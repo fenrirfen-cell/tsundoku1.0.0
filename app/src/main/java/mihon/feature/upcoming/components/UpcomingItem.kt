@@ -1,6 +1,20 @@
 package mihon.feature.upcoming.components
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +41,10 @@ fun UpcomingItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        MugiUpcomingItem(upcoming, onClick, modifier)
+        return
+    }
     Row(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -49,6 +67,77 @@ fun UpcomingItem(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/**
+ * MugiVerse: gold-bordered cover, serif title, how often it usually updates (from its own
+ * history; no chapter number or time is shown because sources don't publish them) and a bell
+ * for a reminder on the expected day.
+ */
+@Composable
+private fun MugiUpcomingItem(
+    upcoming: Manga,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { mihon.feature.upcoming.UpcomingReminders.load(context) }
+    val reminders by mihon.feature.upcoming.UpcomingReminders.ids.collectAsState()
+    val on = upcoming.id in reminders
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .height(84.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MangaCover.Book(
+            modifier = Modifier
+                .fillMaxHeight()
+                .border(1.dp, gold, RoundedCornerShape(4.dp))
+                .padding(1.dp),
+            data = upcoming.asMangaCover(),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = upcoming.title,
+                fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+                fontWeight = FontWeight.Bold,
+                color = androidx.compose.ui.graphics.Color(0xFFF5E8D0),
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val every = upcoming.fetchInterval.takeIf { it > 0 }
+            Text(
+                text = if (every != null) "Expected · usually every ${if (every == 1) "day" else "$every days"}" else "Expected",
+                color = androidx.compose.ui.graphics.Color(0xFFBFA77F),
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+        Icon(
+            imageVector = if (on) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone,
+            contentDescription = if (on) "Reminder on" else "Remind me",
+            tint = gold,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable {
+                    mihon.feature.upcoming.UpcomingReminders.toggle(
+                        context,
+                        upcoming.id,
+                        upcoming.title,
+                        upcoming.expectedNextUpdate?.toEpochMilliseconds(),
+                    )
+                }
+                .padding(8.dp)
+                .size(22.dp),
         )
     }
 }

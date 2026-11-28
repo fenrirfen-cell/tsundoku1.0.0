@@ -53,14 +53,40 @@ fun UpcomingScreenContent(
     onClickFilter: () -> Unit,
     hasActiveFilters: Boolean,
     modifier: Modifier = Modifier,
-) {
+    onSelectDate: (LocalDate) -> Unit = {},
+    onWeekView: (Boolean) -> Unit = {},
+    onStartedOnly: (Boolean) -> Unit = {},
+) = MugiUpcomingTheme {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+    // tapping a date selects it and jumps to its releases (header + the filter row before it)
     val onClickDay: (LocalDate, Int) -> Unit = { date, offset ->
+        onSelectDate(date)
         state.headerIndexes[date]?.let {
             scope.launch {
                 listState.animateScrollToItem(it + offset)
             }
+        }
+    }
+    val calendarHeader: @Composable () -> Unit = {
+        androidx.compose.foundation.layout.Column {
+            Calendar(
+                selectedYearMonth = state.selectedYearMonth,
+                events = state.events,
+                setSelectedYearMonth = setSelectedYearMonth,
+                onClickDay = { onClickDay(it, if (isTabletUi()) 0 else 2) },
+                selectedDate = state.selectedDate,
+                weekView = state.weekView,
+                mugi = mugi,
+            )
+            UpcomingViewSwitches(
+                weekView = state.weekView,
+                startedOnly = state.startedOnly,
+                onWeekView = onWeekView,
+                onStartedOnly = onStartedOnly,
+                mugi = mugi,
+            )
         }
     }
     Scaffold(
@@ -71,27 +97,22 @@ fun UpcomingScreenContent(
             )
         },
         modifier = modifier,
+        containerColor = if (mugi) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
     ) { paddingValues ->
         if (isTabletUi()) {
             UpcomingScreenLargeImpl(
                 listState = listState,
                 items = state.items,
-                events = state.events,
                 paddingValues = paddingValues,
-                selectedYearMonth = state.selectedYearMonth,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = { onClickDay(it, 0) },
+                calendar = calendarHeader,
                 onClickUpcoming = onClickUpcoming,
             )
         } else {
             UpcomingScreenSmallImpl(
                 listState = listState,
                 items = state.items,
-                events = state.events,
                 paddingValues = paddingValues,
-                selectedYearMonth = state.selectedYearMonth,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = { onClickDay(it, 1) },
+                calendar = calendarHeader,
                 onClickUpcoming = onClickUpcoming,
             )
         }
@@ -109,8 +130,11 @@ private fun UpcomingToolbar(
     val spokenPref = androidx.compose.runtime.remember { eu.kanade.tachiyomi.data.notification.SpokenChapterAlerts.enabledPreference() }
     val spokenOn by spokenPref.collectAsState()
 
+    val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
+    val title = stringResource(MR.strings.label_upcoming)
     AppBar(
-        title = stringResource(MR.strings.label_upcoming),
+        titleContent = { if (mugi) MugiUpcomingTitle(title) else eu.kanade.presentation.components.AppBarTitle(title) },
         navigateUp = navigator::pop,
         actions = {
             AppBarActions(
@@ -118,18 +142,19 @@ private fun UpcomingToolbar(
                     AppBar.Action(
                         title = if (spokenOn) "Stop saying new chapters out loud" else "Say new chapters out loud",
                         icon = if (spokenOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-                        iconTint = if (spokenOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        iconTint = if (mugi) gold else if (spokenOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         onClick = { spokenPref.set(!spokenOn) },
                     ),
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = Icons.Outlined.FilterList,
-                        iconTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
+                        iconTint = if (hasFilters) MaterialTheme.colorScheme.active else if (mugi) gold else LocalContentColor.current,
                         onClick = onClickFilter,
                     ),
                     AppBar.Action(
                         title = stringResource(MR.strings.upcoming_guide),
                         icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                        iconTint = if (mugi) gold else null,
                         onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) },
                     ),
                 ),
@@ -143,6 +168,10 @@ private fun DateHeading(
     date: LocalDate,
     mangaCount: Int,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        MugiDateBanner(relativeDateText(date), mangaCount)
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
@@ -169,25 +198,16 @@ private fun DateHeading(
 private fun UpcomingScreenSmallImpl(
     listState: LazyListState,
     items: List<UpcomingUIModel>,
-    events: Map<LocalDate, Int>,
     paddingValues: PaddingValues,
-    selectedYearMonth: YearMonth,
-    setSelectedYearMonth: (YearMonth) -> Unit,
-    onClickDay: (LocalDate) -> Unit,
+    calendar: @Composable () -> Unit,
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     FastScrollLazyColumn(
         contentPadding = paddingValues,
         state = listState,
     ) {
-        item(key = "upcoming-calendar") {
-            Calendar(
-                selectedYearMonth = selectedYearMonth,
-                events = events,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = onClickDay,
-            )
-        }
+        item(key = "upcoming-calendar") { calendar() }
+        item(key = "upcoming-switches-spacer") { androidx.compose.foundation.layout.Spacer(Modifier) }
         items(
             items = items,
             key = { "upcoming-${it.hashCode()}" },
@@ -221,23 +241,13 @@ private fun UpcomingScreenSmallImpl(
 private fun UpcomingScreenLargeImpl(
     listState: LazyListState,
     items: List<UpcomingUIModel>,
-    events: Map<LocalDate, Int>,
     paddingValues: PaddingValues,
-    selectedYearMonth: YearMonth,
-    setSelectedYearMonth: (YearMonth) -> Unit,
-    onClickDay: (LocalDate) -> Unit,
+    calendar: @Composable () -> Unit,
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     TwoPanelBox(
         modifier = Modifier.padding(paddingValues),
-        startContent = {
-            Calendar(
-                selectedYearMonth = selectedYearMonth,
-                events = events,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = onClickDay,
-            )
-        },
+        startContent = { calendar() },
         endContent = {
             FastScrollLazyColumn(state = listState) {
                 items(

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -30,6 +31,7 @@ import kotlin.time.Clock
 
 class UpcomingViewModel(
     private val getUpcomingManga: GetUpcomingManga = Injekt.get(),
+    private val getLibraryManga: tachiyomi.domain.library.interactor.GetLibraryManga = Injekt.get(),
     val getCategories: GetCategories = Injekt.get(),
     val upcomingPreferences: UpcomingPreferences = Injekt.get(),
 ) : StateViewModel<UpcomingViewModel.State>(State()) {
@@ -48,6 +50,22 @@ class UpcomingViewModel(
                     )
                         .distinctUntilChanged()
                 }
+                // Private Library books stay out of the calendar while the vault is locked;
+                // "My Library" keeps only books you've started reading.
+                .let { upcoming ->
+                    combine(
+                        upcoming,
+                        eu.kanade.tachiyomi.vault.Vault.hiddenFlow,
+                        kotlinx.coroutines.flow.flow {
+                            emit(runCatching { getLibraryManga.awaitForUpdate() }.getOrDefault(emptyList()))
+                        },
+                        mutableState.map { it.startedOnly }.distinctUntilChanged(),
+                    ) { list, hidden, library, startedOnly ->
+                        val started = library.asSequence().filter { it.hasStarted }.map { it.id }.toHashSet()
+                        list.filter { it.id !in hidden && (!startedOnly || it.id in started) }
+                    }
+                }
+                .distinctUntilChanged()
                 .collectLatest {
                     mutableState.update { state ->
                         val upcomingItems = it.toUpcomingUIModels()
@@ -104,6 +122,18 @@ class UpcomingViewModel(
         mutableState.update { it.copy(selectedYearMonth = yearMonth) }
     }
 
+    fun selectDate(date: LocalDate) {
+        mutableState.update { it.copy(selectedDate = date, selectedYearMonth = date.yearMonth) }
+    }
+
+    fun setWeekView(on: Boolean) {
+        mutableState.update { it.copy(weekView = on) }
+    }
+
+    fun setStartedOnly(on: Boolean) {
+        mutableState.update { it.copy(startedOnly = on) }
+    }
+
     private fun getUpcomingItemPreferenceFlow(): Flow<ItemPreferences> {
         return combine(
             upcomingPreferences.filterExcludedCategories.changes(),
@@ -152,6 +182,10 @@ class UpcomingViewModel(
         val headerIndexes: Map<LocalDate, Int> = mapOf(),
         val hasActiveFilters: Boolean = false,
         val dialog: Dialog? = null,
+        val selectedDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
+        val weekView: Boolean = false,
+        /** "My Library": only books you've started reading. */
+        val startedOnly: Boolean = false,
     )
 
     sealed interface Dialog {

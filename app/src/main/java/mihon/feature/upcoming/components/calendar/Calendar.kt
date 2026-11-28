@@ -1,6 +1,11 @@
 package mihon.feature.upcoming.components.calendar
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,11 +34,20 @@ import mihon.core.designsystem.utils.isMediumWidthWindow
 import tachiyomi.presentation.core.components.material.padding
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 import java.util.Locale
 
 private val FontSize = 16.sp
 private const val DAYS_OF_WEEK = 7
+
+/** MugiVerse Read colours for the calendar. */
+internal object MugiCalendarColors {
+    val Gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
+    val BrightGold = androidx.compose.ui.graphics.Color(0xFFF2D592)
+    val Ivory = androidx.compose.ui.graphics.Color(0xFFF5E8D0)
+    val Walnut = androidx.compose.ui.graphics.Color(0xFF1A100A)
+    val Panel = androidx.compose.ui.graphics.Color(0xFF24160D)
+    val Muted = androidx.compose.ui.graphics.Color(0xFFBFA77F)
+}
 
 @Composable
 fun Calendar(
@@ -42,11 +56,28 @@ fun Calendar(
     setSelectedYearMonth: (YearMonth) -> Unit,
     onClickDay: (day: LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    selectedDate: LocalDate? = null,
+    weekView: Boolean = false,
+    mugi: Boolean = false,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (mugi) {
+                    // a thin gold border around the calendar on dark walnut
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .background(MugiCalendarColors.Panel.copy(alpha = 0.85f))
+                        .border(1.dp, MugiCalendarColors.Gold.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .padding(bottom = 6.dp)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (mugi) 2.dp else 4.dp),
     ) {
         CalenderHeader(
             yearMonth = selectedYearMonth,
@@ -54,13 +85,16 @@ fun Calendar(
             onNextClick = { setSelectedYearMonth(selectedYearMonth.plusMonth()) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = MaterialTheme.padding.small)
+                .padding(vertical = if (mugi) 2.dp else MaterialTheme.padding.small)
                 .padding(start = MaterialTheme.padding.medium),
         )
         CalendarGrid(
             selectedYearMonth = selectedYearMonth,
             events = events,
             onClickDay = onClickDay,
+            selectedDate = selectedDate,
+            weekView = weekView,
+            mugi = mugi,
         )
     }
 }
@@ -70,15 +104,29 @@ private fun CalendarGrid(
     selectedYearMonth: YearMonth,
     events: Map<LocalDate, Int>,
     onClickDay: (day: LocalDate) -> Unit,
+    selectedDate: LocalDate?,
+    weekView: Boolean,
+    mugi: Boolean,
 ) {
-    val localeFirstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek.value
-    val weekDays = remember {
+    // Monday first by default; Sunday when chosen in MugiVerse's Appearance & Motion
+    val sunday = eu.kanade.tachiyomi.EmbeddedHost.weekStartsSunday?.invoke() == true
+    val firstDayOfWeek = if (sunday) DayOfWeek.SUNDAY.value else DayOfWeek.MONDAY.value
+    val weekDays = remember(firstDayOfWeek) {
         (0 until DAYS_OF_WEEK)
-            .map { DayOfWeek.of((localeFirstDayOfWeek - 1 + it) % DAYS_OF_WEEK + 1) }
+            .map { DayOfWeek.of((firstDayOfWeek - 1 + it) % DAYS_OF_WEEK + 1) }
     }
 
-    val emptyFieldCount = weekDays.indexOf(selectedYearMonth.firstDay.dayOfWeek.toJavaDayOfWeek())
-    val daysInMonth = selectedYearMonth.numberOfDays
+    val days: List<LocalDate?> = if (weekView) {
+        // the week holding the chosen day (or the 1st of the month shown)
+        val anchor = selectedDate?.takeIf { it.year == selectedYearMonth.year && it.month == selectedYearMonth.month }
+            ?: LocalDate(selectedYearMonth.year, selectedYearMonth.month, 1)
+        val back = weekDays.indexOf(anchor.dayOfWeek.toJavaDayOfWeek())
+        val start = anchor.toJavaLocalDate().minusDays(back.toLong())
+        (0 until DAYS_OF_WEEK).map { start.plusDays(it.toLong()).toKotlinLocalDate() }
+    } else {
+        val empty = weekDays.indexOf(selectedYearMonth.firstDay.dayOfWeek.toJavaDayOfWeek())
+        List(empty) { null } + (1..selectedYearMonth.numberOfDays).map { LocalDate(selectedYearMonth.year, selectedYearMonth.month, it) }
+    }
 
     VerticalGrid(
         columns = SimpleGridCells.Fixed(DAYS_OF_WEEK),
@@ -96,17 +144,23 @@ private fun CalendarGrid(
                 ),
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = FontSize,
+                fontSize = if (mugi) 14.sp else FontSize,
+                fontFamily = if (mugi) eu.kanade.presentation.components.MugiCinzel else null,
+                color = if (mugi) MugiCalendarColors.Ivory else androidx.compose.ui.graphics.Color.Unspecified,
             )
         }
-        repeat(emptyFieldCount) { Box { } }
-        repeat(daysInMonth) { dayIndex ->
-            val localDate = LocalDate(selectedYearMonth.year, selectedYearMonth.month, dayIndex + 1)
-            CalendarDay(
-                date = localDate,
-                onDayClick = { onClickDay(localDate) },
-                events = events[localDate] ?: 0,
-            )
+        days.fastForEach { localDate ->
+            if (localDate == null) {
+                Box { }
+            } else {
+                CalendarDay(
+                    date = localDate,
+                    onDayClick = { onClickDay(localDate) },
+                    events = events[localDate] ?: 0,
+                    selected = localDate == selectedDate,
+                    mugi = mugi,
+                )
+            }
         }
     }
 }

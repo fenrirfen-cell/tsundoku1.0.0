@@ -92,6 +92,9 @@ object EmbeddedHost {
     /** MugiVerse Appearance & Motion (set by the host): skip motion / leave out decorations. */
     var reduceMotion: (() -> Boolean)? = null
     var showDecorations: (() -> Boolean)? = null
+
+    /** Calendars start the week on Sunday (MugiVerse Appearance & Motion); Monday otherwise. */
+    var weekStartsSunday: (() -> Boolean)? = null
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
 
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true

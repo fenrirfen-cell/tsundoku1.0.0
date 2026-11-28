@@ -52,17 +52,22 @@ fun CalenderHeader(
             transitionSpec = { getAnimation() },
             label = "Change Month",
         ) { monthYear ->
+            val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
             Text(
                 text = getTitleText(monthYear),
                 style = MaterialTheme.typography.titleLarge,
+                // MugiVerse: antique gold serif
+                fontFamily = if (mugi) eu.kanade.presentation.components.MugiPlayfair else null,
+                color = if (mugi) androidx.compose.ui.graphics.Color(0xFFF2D592) else androidx.compose.ui.graphics.Color.Unspecified,
             )
         }
         Row {
+            val tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.ui.graphics.Color(0xFFD4AF65) else androidx.compose.material3.LocalContentColor.current
             IconButton(onClick = onPreviousClick) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(MR.strings.upcoming_calendar_prev))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(MR.strings.upcoming_calendar_prev), tint = tint)
             }
             IconButton(onClick = onNextClick) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(MR.strings.upcoming_calendar_next))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(MR.strings.upcoming_calendar_next), tint = tint)
             }
         }
     }

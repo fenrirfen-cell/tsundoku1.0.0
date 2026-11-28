@@ -60,6 +60,9 @@ class UpcomingScreen : Screen() {
             onClickUpcoming = { navigator.push(MangaScreen(it.id)) },
             hasActiveFilters = state.hasActiveFilters,
             onClickFilter = viewModel::showFilterDialog,
+            onSelectDate = viewModel::selectDate,
+            onWeekView = viewModel::setWeekView,
+            onStartedOnly = viewModel::setStartedOnly,
         )
     }
 }
