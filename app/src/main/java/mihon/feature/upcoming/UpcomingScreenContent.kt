@@ -69,13 +69,14 @@ fun UpcomingScreenContent(
             }
         }
     }
+    val tablet = isTabletUi()
     val calendarHeader: @Composable () -> Unit = {
         androidx.compose.foundation.layout.Column {
             Calendar(
                 selectedYearMonth = state.selectedYearMonth,
                 events = state.events,
                 setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = { onClickDay(it, if (isTabletUi()) 0 else 2) },
+                onClickDay = { onClickDay(it, if (tablet) 0 else 2) },
                 selectedDate = state.selectedDate,
                 weekView = state.weekView,
                 mugi = mugi,
@@ -99,7 +100,7 @@ fun UpcomingScreenContent(
         modifier = modifier,
         containerColor = if (mugi) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
     ) { paddingValues ->
-        if (isTabletUi()) {
+        if (tablet) {
             UpcomingScreenLargeImpl(
                 listState = listState,
                 items = state.items,
