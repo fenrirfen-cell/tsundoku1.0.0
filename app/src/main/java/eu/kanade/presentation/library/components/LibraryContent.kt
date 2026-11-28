@@ -182,26 +182,51 @@ fun LibraryContent(
                     LuxTower(false, Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(end = 3.dp).wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true).width(geom.tower))
                 }
             }
-            // MugiVerse: the large "Read" page title under the logo, above Continue Reading
+            // MugiVerse: the "Read" page title. With decorations on it sits inside the carved header
+            // trim's open panel (artwork x 8–68 %, y 30–82 %) instead of on its own row above it, so
+            // the header takes one band rather than two.
             if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf) {
-                androidx.compose.material3.Text(
-                    "Read",
-                    color = androidx.compose.ui.graphics.Color(0xFFF2D592),
-                    fontFamily = eu.kanade.presentation.components.MugiCinzel,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    fontSize = 32.sp,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp),
-                )
-            }
-            // MugiVerse: the carved wooden header trim (supplied artwork) above Continue Reading
-            if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_header_trim),
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 164f),
-                )
+                val titleColor = androidx.compose.ui.graphics.Color(0xFFF2D592)
+                if (eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 164f),
+                    ) {
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_header_trim),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        val panelH = maxHeight * 0.52f
+                        Box(
+                            Modifier
+                                .padding(start = maxWidth * 0.09f, top = maxHeight * 0.30f)
+                                .height(panelH),
+                            contentAlignment = androidx.compose.ui.Alignment.CenterStart,
+                        ) {
+                            androidx.compose.material3.Text(
+                                "Read",
+                                color = titleColor,
+                                fontFamily = eu.kanade.presentation.components.MugiCinzel,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (panelH * 0.78f).toSp() },
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentHeight(unbounded = true),
+                            )
+                        }
+                    }
+                } else {
+                    androidx.compose.material3.Text(
+                        "Read",
+                        color = titleColor,
+                        fontFamily = eu.kanade.presentation.components.MugiCinzel,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = 28.sp,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp),
+                    )
+                }
             }
             // Fenrir: "Continue reading" glass display case for the most recently read book.
             if (searchQuery.isNullOrEmpty() && selection.isEmpty()) {

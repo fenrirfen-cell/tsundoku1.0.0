@@ -2152,7 +2152,77 @@ class JSLibraryProvider(
                         }
                     };
                 case '@libs/novelStatus':
-                    return { NovelStatus: { Unknown: 'Unknown', Ongoing: 'Ongoing', Completed: 'Completed', Licensed: 'Licensed', PublishingFinished: 'Publishing Finished', Cancelled: 'Cancelled', OnHiatus: 'On Hiatus' } };
+                    return { NovelStatus: { Unknown: 'Unknown', Ongoing: 'Ongoing', Completed: 'Completed', Licensed: 'Licensed', PublishingFinished: 'Publishing Finished', Cancelled: 'Cancelled', OnHiatus: 'On Hiatus', Stub: 'STUB', Inactive: 'Inactive' } };
+                case '@libs/pluginError':
+                    // Newer LNReader plugins (e.g. novelfire) report failures through this module.
+                    // Without it PluginError was undefined ("Cannot read property 'ChapterNotFound'").
+                    var PluginError = {
+                        Captcha: 'Captcha required: open the site in WebView, solve it, then retry.',
+                        Cloudflare: 'Blocked by Cloudflare: open the site in WebView, then retry.',
+                        RateLimited: 'Too many requests (429): wait a moment, then retry.',
+                        NotFound: 'Not found (404).',
+                        NovelNotFound: 'Novel not found (404), it may have been removed from this source.',
+                        ChapterNotFound: 'Chapter not found (404), it may have been removed from this source.',
+                        AuthRequired: 'Sign-in required: log in to the site in WebView, then retry.',
+                        EmptyContent: 'The source returned an empty chapter.',
+                        InvalidResponse: 'The source returned something unexpected.',
+                        NetworkError: 'Could not reach the site: check your connection or open it in WebView.'
+                    };
+                    var pluginErrorCodes = Object.keys(PluginError).map(function(k) { return PluginError[k]; });
+                    function createPluginError(code, options) {
+                        options = options || {};
+                        var e = new Error(options.message || code);
+                        e.name = 'PluginError';
+                        e.code = code;
+                        if (options.status !== undefined) e.status = options.status;
+                        if (options.url) e.url = options.url;
+                        return e;
+                    }
+                    function httpError(status, message, url) {
+                        var code = status === 401 ? PluginError.AuthRequired
+                            : (status === 403 || status === 503) ? PluginError.Cloudflare
+                            : status === 404 ? PluginError.NotFound
+                            : status === 429 ? PluginError.RateLimited
+                            : PluginError.NetworkError;
+                        return createPluginError(code, { status: status, message: message || (code + (status ? ' (HTTP ' + status + ')' : '')), url: url });
+                    }
+                    function checkResponse(response, options) {
+                        options = options || {};
+                        if (response.ok || (response.status === 404 && options.search)) return response;
+                        if (response.status === 404 && options.notFoundCode) {
+                            throw createPluginError(options.notFoundCode, { status: 404, url: response.url, message: options.message });
+                        }
+                        throw httpError(response.status, options.message, response.url);
+                    }
+                    function isChallengeHtml(html, requestUrl, responseUrl) {
+                        try {
+                            if (requestUrl && responseUrl) {
+                                var host = function(u) { var h = (u.split('//')[1] || '').split('/')[0].replace(/^www\./, ''); var parts = h.split('.'); parts.pop(); return parts.join('.'); };
+                                if (host(requestUrl) && host(responseUrl) && host(requestUrl) !== host(responseUrl)) return true;
+                            }
+                            var m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html || '');
+                            if (!m) return false;
+                            var t = m[1].trim().toLowerCase();
+                            return t === 'just a moment...' || t === 'attention required! | cloudflare' || t.indexOf('cloudflare') !== -1;
+                        } catch (err) { return false; }
+                    }
+                    function assertNoChallenge(html, requestUrl, responseUrl, message) {
+                        if (isChallengeHtml(html, requestUrl, responseUrl)) {
+                            throw createPluginError(PluginError.Captcha, { status: 403, message: message, url: responseUrl || requestUrl });
+                        }
+                    }
+                    function isPluginError(e) {
+                        return e instanceof Error && typeof e.code === 'string' && pluginErrorCodes.indexOf(e.code) !== -1;
+                    }
+                    return {
+                        PluginError: PluginError,
+                        createPluginError: createPluginError,
+                        httpError: httpError,
+                        checkResponse: checkResponse,
+                        isChallengeHtml: isChallengeHtml,
+                        assertNoChallenge: assertNoChallenge,
+                        isPluginError: isPluginError
+                    };
                 case '@libs/filterInputs':
                     return { FilterTypes: { TextInput: 'Text', Picker: 'Picker', CheckboxGroup: 'Checkbox', Switch: 'Switch', ExcludableCheckboxGroup: 'XCheckbox' } };
                 case '@libs/defaultCover':

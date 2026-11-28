@@ -183,6 +183,10 @@ class MainActivity : BaseActivity() {
                         // dialog is opened instead.
                         // Set start screen
                         handleIntentAction(intent, navigator, closeImportScreenOnDone = true)
+                        // A plain start (e.g. switching to Read from Watch) carries no action, so
+                        // handleIntentAction returned without marking the screen ready and the
+                        // splash stayed up for its full 5 s maximum (the black screen on the switch).
+                        ready = true
 
                         // Reset Incognito Mode on relaunch
                         preferences.incognitoMode.set(false)

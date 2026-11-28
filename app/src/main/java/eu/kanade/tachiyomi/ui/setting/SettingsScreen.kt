@@ -30,7 +30,7 @@ class SettingsScreen(
     constructor(destination: Destination) : this(destination.id)
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiReadSettingsTheme {
         val parentNavigator = LocalNavigator.currentOrThrow
         if (!isTabletUi()) {
             Navigator(

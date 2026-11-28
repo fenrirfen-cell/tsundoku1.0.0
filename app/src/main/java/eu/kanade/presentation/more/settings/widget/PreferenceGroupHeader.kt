@@ -1,6 +1,8 @@
 package eu.kanade.presentation.more.settings.widget
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -18,11 +20,31 @@ fun PreferenceGroupHeader(title: String) {
             .fillMaxWidth()
             .padding(bottom = 8.dp, top = 14.dp),
     ) {
+        val mugi = eu.kanade.presentation.more.settings.LocalMugiReadSettings.current
         Text(
             text = title,
-            color = MaterialTheme.colorScheme.secondary,
+            color = if (mugi) eu.kanade.presentation.more.settings.MugiReadSettingsColors.Gold else MaterialTheme.colorScheme.secondary,
             modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (mugi) {
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = eu.kanade.presentation.components.MugiCinzel,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp),
+                )
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
         )
+        if (mugi) {
+            // a subtle gold rule under each heading
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = PrefsHorizontalPadding)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(eu.kanade.presentation.more.settings.MugiReadSettingsColors.Gold.copy(alpha = 0.3f)),
+            )
+        }
     }
 }
