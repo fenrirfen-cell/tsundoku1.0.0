@@ -770,24 +770,31 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
             modifier = Modifier.matchParentSize(),
         )
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val roomy = maxWidth >= 380.dp
+        // narrow screens (Fold cover) get a smaller cover and type, never a clipped heading
+        val narrow = maxWidth < 360.dp
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = if (narrow) 14.dp else 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 modifier = Modifier
-                    .width(64.dp)
+                    .width(if (narrow) 54.dp else 64.dp)
                     .border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(4.dp))
                     .onGloballyPositioned { bookRect = it.boundsInRoot() }
                     .alpha(if (flying) 0f else 1f),
                 data = cover,
                 onClick = tapped,
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(if (narrow) 10.dp else 14.dp))
             Column(Modifier.weight(1f)) {
+                // heading on the left, See all at its right
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Continue Reading", color = ink, fontFamily = serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(
+                        "Continue Reading",
+                        color = ink, fontFamily = serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = FontWeight.Bold,
+                        fontSize = if (narrow) 16.sp else 19.sp, maxLines = 1, softWrap = false,
+                    )
+                    Spacer(Modifier.weight(1f))
                     // MugiVerse Continue: everything unfinished from Watch, Ani-Drama and Read
                     if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -798,33 +805,31 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "CONTINUE") }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .padding(start = 6.dp, top = 8.dp, bottom = 8.dp),
                         )
                     }
                 }
-                Text(manga.manga.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(chapterLine, color = ink.copy(alpha = 0.8f), fontFamily = serif, fontSize = 12.sp, maxLines = 1)
-                Spacer(Modifier.height(8.dp))
+                // book details, with Resume beside them
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Color(0xFF9C8460))) {
-                        Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFC9323A), Color(0xFF8E1C22)))))
+                    Column(Modifier.weight(1f)) {
+                        Text(manga.manga.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = if (narrow) 14.sp else 15.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(chapterLine, color = ink.copy(alpha = 0.8f), fontFamily = serif, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Color(0xFF9C8460))) {
+                                Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFC9323A), Color(0xFF8E1C22)))))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text("${(progress * 100).toInt()}%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text("${(progress * 100).toInt()}%", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))
+                    MugiResumeButton(tapped, compact = narrow)
                 }
-                if (!roomy) {
-                    Spacer(Modifier.height(8.dp))
-                    MugiResumeButton(tapped)
-                }
-            }
-            if (roomy) {
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.width(1.dp).height(72.dp).background(Color(0x55704A24)))
-                Spacer(Modifier.width(10.dp))
-                MugiResumeButton(tapped)
             }
         }
         }
@@ -834,20 +839,20 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
 
 /** "▶ Resume" on a dark wooden plate with a brass edge (Continue Reading). */
 @Composable
-private fun MugiResumeButton(onClick: () -> Unit) {
+private fun MugiResumeButton(onClick: () -> Unit, compact: Boolean = false) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
-            .height(40.dp)
+            .height(if (compact) 36.dp else 40.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
             .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
             .clickable(onClickLabel = "Resume", onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (compact) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("▶", color = Color(0xFFF4E5C7), fontSize = 13.sp)
-        Spacer(Modifier.width(8.dp))
-        Text("Resume", color = Color(0xFFF4E5C7), fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        Text("▶", color = Color(0xFFF4E5C7), fontSize = if (compact) 11.sp else 13.sp)
+        Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
+        Text("Resume", color = Color(0xFFF4E5C7), fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else 15.sp, maxLines = 1, softWrap = false)
     }
 }
