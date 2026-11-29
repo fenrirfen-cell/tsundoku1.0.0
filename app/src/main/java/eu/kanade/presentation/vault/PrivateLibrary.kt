@@ -1,5 +1,10 @@
 package eu.kanade.presentation.vault
 
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import eu.kanade.presentation.components.LockedReadTab
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -986,7 +991,8 @@ fun CaptainsQuartersGate() {
                         }
                     },
                     onThreshold = {
-                        if (!opening) {
+                        // MugiVerse: the island bar below the door does this (and Ani-Drama) now
+                        if (!opening && !eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                             Text(
                                 "‹  Back to Watch",
                                 color = Color(0xFFF2D592),
@@ -1015,6 +1021,38 @@ fun CaptainsQuartersGate() {
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC1A0E06)).padding(8.dp),
+                )
+            }
+            // MugiVerse: the Clear Water island under the door, like every other screen. Swipe it
+            // (or tap the lens) to go to Watch or Ani-Drama; Read's tabs stay dimmed until unlocked.
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !opening) {
+                var lensMenu by remember { mutableStateOf(false) }
+                eu.kanade.presentation.components.ClearWaterReadBar(
+                    popoverOpen = lensMenu,
+                    onPopoverChange = { lensMenu = it },
+                    onSwitch = { m ->
+                        val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
+                        when (m) {
+                            eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity)
+                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity)
+                            eu.kanade.presentation.components.MugiReadMode.READ -> Unit
+                        }
+                    },
+                    canEnter = { m ->
+                        when (m) {
+                            eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch != null
+                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama != null
+                            eu.kanade.presentation.components.MugiReadMode.READ -> true
+                        }
+                    },
+                    left = {
+                        LockedReadTab("Library", Icons.Outlined.CollectionsBookmark)
+                        LockedReadTab("Updates", Icons.Outlined.NewReleases)
+                    },
+                    right = {
+                        LockedReadTab("History", Icons.Outlined.History)
+                        LockedReadTab("Browse", Icons.Outlined.Explore)
+                    },
                 )
             }
         }

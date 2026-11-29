@@ -165,7 +165,8 @@ private class ReadRoll(val to: MugiReadMode?, val dir: Int, val closed: Boolean)
 
 /**
  * The Read bar: [left] tabs · Eternal Lens · [right] tabs, on the amber Clear Water glass.
- * Swipe right anywhere on the island to go to Ani-Drama (Read is last: Watch · Ani-Drama · Read);
+ * Swipe anywhere on the island: right goes to Ani-Drama, left goes round to Watch (the modes cycle
+ * Watch · Ani-Drama · Read · Watch);
  * the chip above the lens names the destination and it switches when you let go past the line.
  * Tap the lens for the popover (Watch, Ani-Drama). [onSwitch] opens the other side.
  */
@@ -197,6 +198,7 @@ fun ClearWaterReadBar(
         busy = true
         onPopoverChange(false)
         roll = ReadRoll(to, dir, closed = false)
+        eu.kanade.tachiyomi.EmbeddedHost.lastSwitchDir = dir
         scope.launch {
             val reduce = reduceMotion(context)
             launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing)) }
@@ -224,7 +226,7 @@ fun ClearWaterReadBar(
     fun pick(m: MugiReadMode) {
         onPopoverChange(false)
         if (m == MugiReadMode.READ || !canEnter(m)) return
-        commit(m, -1)
+        commit(m, if (m == MugiReadMode.WATCH) 1 else -1)
     }
 
     val p = progress.value
@@ -267,9 +269,10 @@ fun ClearWaterReadBar(
                                 if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
                                     dragging = true
                                     dir = if (dx < 0) 1 else -1
-                                    // Read is last: swiping right goes back to Ani-Drama, left has nothing
-                                    target = if (dir == -1) MugiReadMode.ANI_DRAMA.takeIf { enter(it) } else null
-                                    roll = ReadRoll(if (dir == -1) MugiReadMode.ANI_DRAMA else null, dir, closed = target == null)
+                                    // right goes back to Ani-Drama, left goes round to Watch
+                                    val next = if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
+                                    target = next.takeIf { enter(it) }
+                                    roll = ReadRoll(next, dir, closed = target == null)
                                     onPopoverChange(false)
                                 }
                             }
@@ -303,15 +306,24 @@ fun ClearWaterReadBar(
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .drawBehind {
                         drawPillSlices(readArt)
-                        if (to != null && p > 0f) {
-                            // the new colour flows in from the left (you're swiping right), soft edge
-                            val edge = size.width * p
+                        if (to != null && p > 0f && r != null) {
+                            // the new colour flows in from the side you're swiping toward, soft edge
+                            val w = size.width
+                            val edge = w * p
                             val feather = 22.dp.toPx()
                             val bands = 6
-                            clipRect(left = 0f, right = edge) { drawPillSlices(toArt) }
-                            for (i in 1..bands) {
-                                val l = edge + feather * (i - 1) / bands
-                                clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
+                            if (r.dir == 1) {
+                                clipRect(left = w - edge, right = w) { drawPillSlices(toArt) }
+                                for (i in 1..bands) {
+                                    val l = w - edge - feather * i / bands
+                                    clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
+                                }
+                            } else {
+                                clipRect(left = 0f, right = edge) { drawPillSlices(toArt) }
+                                for (i in 1..bands) {
+                                    val l = edge + feather * (i - 1) / bands
+                                    clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
+                                }
                             }
                         }
                     }
@@ -348,7 +360,7 @@ fun ClearWaterReadBar(
                 progress = p,
                 needleAngle = needle.value,
                 onTap = { if (!busy) onPopoverChange(!popoverOpen) },
-                onSwipe = { d -> if (d == -1) MugiReadMode.ANI_DRAMA.takeIf { canEnter(it) }?.let { commit(it, -1) } },
+                onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
             ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
@@ -367,6 +379,7 @@ private fun ReadSwitchChip(r: ReadRoll, modifier: Modifier) {
     val label = when {
         r.to == null -> "No mode that way"
         r.closed -> "${r.to?.title} unavailable"
+        r.dir == 1 -> "‹  ${r.to?.title}"
         else -> "${r.to?.title}  ›"
     }
     val accent = if (r.closed || r.to == null) Color(0xFF8A8A8A) else r.to.clearWaterAccent
@@ -522,5 +535,18 @@ private fun ReadLensPopover(canEnter: (MugiReadMode) -> Boolean, onPick: (MugiRe
                 }
             }
         }
+    }
+}
+
+/** A Read tab shown dimmed and inert while Read is locked (the island stays, the library doesn't). */
+@Composable
+fun RowScope.LockedReadTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Column(
+        Modifier.weight(1f).semantics { contentDescription = "$label, locked" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = MugiRead.Ivory.copy(alpha = 0.38f), modifier = Modifier.size(23.dp))
+        Text(label, color = MugiRead.Ivory.copy(alpha = 0.38f), fontSize = 11.5.sp, fontFamily = FontFamily.Serif, maxLines = 1)
     }
 }

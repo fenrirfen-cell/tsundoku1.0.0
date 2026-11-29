@@ -95,6 +95,9 @@ object EmbeddedHost {
 
     /** Calendars start the week on Sunday (MugiVerse Appearance & Motion); Monday otherwise. */
     var weekStartsSunday: (() -> Boolean)? = null
+
+    /** MugiVerse: +1 when the island was swiped left to leave Read, -1 when swiped right (page slide direction). */
+    @JvmStatic var lastSwitchDir: Int = -1
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
 
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
