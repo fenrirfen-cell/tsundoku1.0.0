@@ -914,118 +914,118 @@ fun CaptainsQuartersGate() {
     val reduce = remember { reduceMotion(context) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val gateAlpha by animateFloatAsState(if (opening && !locked) 0f else 1f, tween(if (reduce) 0 else 150, delayMillis = if (reduce) 0 else 800), label = "gate")
+    // the door swings (~420ms), the cabin holds for a beat, then we step forward into the library
+    val swing = remember { androidx.compose.animation.core.Animatable(0f) }
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    var afterUnlock by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(opening, locked) {
         if (opening && !locked) {
-            kotlinx.coroutines.delay(if (reduce) 0L else 960L)
+            if (reduce) {
+                swing.snapTo(1f); enter.snapTo(1f)
+            } else {
+                swing.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                kotlinx.coroutines.delay(100)
+                enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+            }
             visible = false
             opening = false
+            afterUnlock?.invoke()
+            afterUnlock = null
+        } else if (locked) {
+            swing.snapTo(0f); enter.snapTo(0f)
+        }
+    }
+    val unlock: (() -> Unit) -> Unit = unlock@{ then ->
+        val activity = context.findFragmentActivity() ?: return@unlock
+        if (busy || opening) return@unlock
+        busy = true
+        error = null
+        scope.launch {
+            // authentication first; the door only opens after it succeeds
+            val err = Vault.unlockRead(activity)
+            busy = false
+            if (err == null && !Vault.readLocked()) {
+                afterUnlock = then
+                opening = true
+            } else {
+                error = err
+            }
         }
     }
     SecureWindow()
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = gateAlpha }
-            .background(Color(0xFF19120E))
             // nothing underneath can be touched while the door is shut
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { }
-            .windowInsetsPadding(WindowInsets.systemBars),
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { },
     ) {
-        // the plank wall behind the whole doorway, darker towards the edges
-        androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.quarters_plank_wall),
-            contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.9f },
-        )
-        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xAA000000)), radius = 1400f)))
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // the MugiVerse logo with its gold READ ribbon (no library content here)
-            Box(Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp).height(60.dp)) {
+            // the same walnut header as the open library, so it never moves while the door opens
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                eu.kanade.presentation.components.MugiReadLockedHeader(guard = { go -> unlock(go) })
+            } else {
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = 1f - enter.value }
+                    .background(Color(0xFF19120E))
+                    .clipToBounds(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // the plank wall behind the doorway, darker towards the edges
                 androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo),
-                    contentDescription = "MugiVerse",
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier.width(168.dp).height(46.dp),
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.quarters_plank_wall),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.9f },
                 )
-                Text(
-                    "READ",
-                    color = Color(0xFF2E180A),
-                    fontFamily = Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .offset(x = 38.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFFF3C75F), Color(0xFFB98222))))
-                        .padding(horizontal = 16.dp, vertical = 1.dp),
-                )
-                Icon(Icons.Filled.Lock, contentDescription = "Read is locked", tint = VaultColors.Gold, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(24.dp))
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                QuartersDoorAnimation(
-                    unlocked = opening && !locked,
-                    reduce = reduce,
-                    modifier = Modifier.widthIn(max = 560.dp),
-                    onDoor = { d ->
-                        if (!opening) {
-                            // Unlock Read on the lower door (door coordinates: from y 566)
-                            Box(Modifier.fillMaxWidth().offset(y = d(566f)), contentAlignment = Alignment.TopCenter) {
-                                GoldButton(if (busy) "Checking…" else "Unlock Read", Icons.Filled.Lock, filled = true) {
-                                    val activity = context.findFragmentActivity() ?: return@GoldButton
-                                    if (busy || opening) return@GoldButton
-                                    busy = true
-                                    error = null
-                                    scope.launch {
-                                        // authentication first; the door only opens after it succeeds
-                                        val err = Vault.unlockRead(activity)
-                                        busy = false
-                                        if (err == null && !Vault.readLocked()) opening = true else error = err
-                                    }
+                Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xAA000000)), radius = 1400f)))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Box(Modifier.weight(1f, fill = false)) {
+                        CabinDoorScene(
+                            swing = swing.value,
+                            enter = enter.value,
+                            unlocked = opening && !locked,
+                            onDoorButton = if (opening) null else ({ unlock {} }),
+                            busy = busy,
+                        )
+                    }
+                    if (!opening && !eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                        Text(
+                            "‹  Back to Watch",
+                            color = Color(0xFFF2D592),
+                            fontFamily = Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x99170D08))
+                                .clickable(onClickLabel = "Back to Watch") {
+                                    val activity = context.findFragmentActivity() ?: return@clickable
+                                    eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity)
                                 }
-                            }
-                        }
-                    },
-                    onThreshold = {
-                        // MugiVerse: the island bar below the door does this (and Ani-Drama) now
-                        if (!opening && !eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                            Text(
-                                "‹  Back to Watch",
-                                color = Color(0xFFF2D592),
-                                fontFamily = Serif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x99170D08))
-                                    .clickable(onClickLabel = "Back to Watch") {
-                                        val activity = context.findFragmentActivity() ?: return@clickable
-                                        eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        }
-                    },
-                    libraryPreview = { QuartersPreview() },
-                )
-            }
-            error?.let {
-                Text(
-                    it,
-                    color = Color(0xFFF2B8A8),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC1A0E06)).padding(8.dp),
-                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                error?.let {
+                    Text(
+                        it,
+                        color = Color(0xFFF2B8A8),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC1A0E06)).padding(8.dp),
+                    )
+                }
             }
             // MugiVerse: the Clear Water island under the door, like every other screen. Swipe it
             // (or tap the lens) to go to Watch or Ani-Drama; Read's tabs stay dimmed until unlocked.
-            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !opening) {
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                 var lensMenu by remember { mutableStateOf(false) }
                 eu.kanade.presentation.components.ClearWaterReadBar(
                     popoverOpen = lensMenu,
@@ -1054,6 +1054,129 @@ fun CaptainsQuartersGate() {
                         LockedReadTab("Browse", Icons.Outlined.Explore)
                     },
                 )
+            } else {
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+            }
+        }
+    }
+}
+
+/**
+ * Captain's Quarters, single door. Layers (art 620×887 units): the cabin interior (only seen through
+ * the doorway), the stationary arch, then the door leaf hinged on its left edge carrying the frosted
+ * porthole, the live plaque text and the Unlock button. The interior is generic art, never real titles.
+ */
+@Composable
+private fun CabinDoorScene(
+    swing: Float,
+    enter: Float,
+    unlocked: Boolean,
+    onDoorButton: (() -> Unit)?,
+    busy: Boolean,
+) {
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val w = if (maxWidth / maxHeight > 620f / 887f) maxHeight * (620f / 887f) else maxWidth
+        val u = w / 620f   // one art unit
+        val h = u * 887f
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        Box(
+            Modifier
+                .size(w, h)
+                .graphicsLayer {
+                    // the brief step forward into the library
+                    val sc = 1f + 0.35f * enter
+                    scaleX = sc; scaleY = sc
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.45f)
+                },
+        ) {
+            // interior, clipped to the doorway (frame's opening is x 100..530)
+            Box(
+                Modifier
+                    .offset(x = u * 100f)
+                    .size(u * 430f, u * 873f)
+                    .clipToBounds(),
+            ) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.captain_cabin_interior),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    modifier = Modifier.offset(x = -u * 107f).size(u * 634f, u * 887f),
+                )
+            }
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.captain_cabin_frame),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                modifier = Modifier.size(w, h),
+            )
+            // the door leaf (art 520×887 placed at 54,-8), hinged on its left edge (x 20)
+            Box(
+                Modifier
+                    .offset(x = u * 54f, y = -u * 8f)
+                    .size(u * 520f, u * 887f)
+                    .graphicsLayer {
+                        rotationY = -90f * swing
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(20f / 520f, 0.5f)
+                        cameraDistance = 12f * density
+                        alpha = if (swing >= 0.98f) 0f else 1f
+                    },
+            ) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.captain_cabin_door),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize(),
+                )
+                // frosted amber porthole glass (centre 262,240, radius ~75)
+                Box(
+                    Modifier
+                        .offset(x = u * 187f, y = u * 165f)
+                        .size(u * 150f)
+                        .clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0x66FFD98A), Color(0x88C98A2E), Color(0xAA6B3A12)))),
+                )
+                // the plaque, live text in its safe inset (x 150..385, y 410..525)
+                Column(
+                    Modifier
+                        .offset(x = u * 160f, y = u * 418f)
+                        .size(u * 215f, u * 100f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val fs = (u.value * 21f).coerceAtLeast(9f)
+                    Text(
+                        "CAPTAIN'S QUARTERS",
+                        color = Color(0xFFF2D592),
+                        fontFamily = Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = fs.sp,
+                        lineHeight = (fs * 1.1f).sp,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                    )
+                    Box(Modifier.padding(vertical = (u.value * 5f).dp).width(u * 150f).height(1.dp).background(Color(0x99D9B26A)))
+                    Text(
+                        if (unlocked) "UNLOCKED" else "LOCKED",
+                        color = if (unlocked) Color(0xFFFFE6A6) else Color(0xFFE7C27A),
+                        fontFamily = Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (fs * 1.05f).sp,
+                        letterSpacing = 2.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                // Unlock Read on the lower door
+                if (onDoorButton != null) {
+                    Box(
+                        Modifier.offset(y = u * 600f).width(u * 520f),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        GoldButton(if (busy) "Checking…" else "Unlock Read", Icons.Filled.Lock, filled = true) { onDoorButton() }
+                    }
+                }
             }
         }
     }
