@@ -246,7 +246,7 @@ fun ClearWaterReadBar(
                 .height(lensSize + 4.dp)
                 // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
                 .pointerInput(Unit) {
-                    val slop = viewConfiguration.touchSlop
+                    val slop = 12.dp.toPx()
                     val commitPx = 60.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -419,7 +419,7 @@ private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modif
                 Modifier
                     .size((5f + 4f * lit).dp)
                     .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), m.clearWaterAccent, lit)),
+                    .background(androidx.compose.ui.graphics.lerp(m.clearWaterAccent.copy(alpha = 0.38f), m.clearWaterAccent, lit)),
             )
         }
     }
