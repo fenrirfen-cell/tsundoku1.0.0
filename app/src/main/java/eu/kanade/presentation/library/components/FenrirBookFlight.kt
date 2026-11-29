@@ -769,6 +769,8 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
             contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
             modifier = Modifier.matchParentSize(),
         )
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val roomy = maxWidth >= 380.dp
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -813,7 +815,39 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text("${(progress * 100).toInt()}%", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
+                if (!roomy) {
+                    Spacer(Modifier.height(8.dp))
+                    MugiResumeButton(tapped)
+                }
+            }
+            if (roomy) {
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.width(1.dp).height(72.dp).background(Color(0x55704A24)))
+                Spacer(Modifier.width(10.dp))
+                MugiResumeButton(tapped)
             }
         }
+        }
+    }
+}
+
+
+/** "▶ Resume" on a dark wooden plate with a brass edge (Continue Reading). */
+@Composable
+private fun MugiResumeButton(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
+            .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
+            .clickable(onClickLabel = "Resume", onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("▶", color = Color(0xFFF4E5C7), fontSize = 13.sp)
+        Spacer(Modifier.width(8.dp))
+        Text("Resume", color = Color(0xFFF4E5C7), fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
     }
 }

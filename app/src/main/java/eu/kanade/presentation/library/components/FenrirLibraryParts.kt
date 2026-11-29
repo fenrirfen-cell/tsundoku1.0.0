@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,6 +114,10 @@ internal fun FenrirCategoryBar(
     // Fenrir: the bookcase's carved top rail, with a brass nameplate and brass knobs.
     // MugiVerse: no rail (the cabin shows through) and a parchment plate.
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // MugiVerse: the Private Library cabinet sits beside the category; on narrow screens on its own row below
+    val cabinetInline = mugi && maxWidth >= 400.dp
+    Column {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -201,9 +206,16 @@ internal fun FenrirCategoryBar(
                 }
             }
         }
+        if (cabinetInline) {
+            MugiPrivateCabinetShortcut()
+            Spacer(Modifier.width(6.dp))
+        }
         FenrirBrassKnob(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next category", enabled = current < categories.lastIndex) { onGoTo(current + 1) }
-        // MugiVerse: the Private Library as a little locked cabinet beside the category
-        if (mugi) MugiPrivateCabinetShortcut()
+    }
+    if (mugi && !cabinetInline) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) { MugiPrivateCabinetShortcut() }
+    }
+    }
     }
 }
 
@@ -211,23 +223,34 @@ internal fun FenrirCategoryBar(
 private fun MugiPrivateCabinetShortcut() {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current ?: return
     val shape = RoundedCornerShape(10.dp)
-    Column(
+    Row(
         Modifier
-            .padding(start = 6.dp)
-            .size(width = 54.dp, height = 58.dp)
+            .height(54.dp)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
-            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
-            .clickable(onClickLabel = "Private Library") { nav.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF24140A))))
+            .border(1.2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
+            .clickable(onClickLabel = "Private Library") { nav.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_padlock),
-            contentDescription = null,
-            modifier = Modifier.size(26.dp),
+        // the Private Library's own cabinet doors with the padlock
+        Box(Modifier.size(width = 40.dp, height = 36.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_door_left), null, Modifier.weight(1f).fillMaxHeight(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_door_right), null, Modifier.weight(1f).fillMaxHeight(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+            }
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_padlock), null, Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Private\nLibrary",
+            color = Color(0xFFF4E5C7),
+            fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
         )
-        Text("Private", color = Color(0xFFF0E4CC), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -310,7 +333,7 @@ private fun FenrirCategoryButton(
         val parchment = androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_parchment)
         Box(
             Modifier
-                .widthIn(min = 176.dp, max = if (mugi) 272.dp else 250.dp)
+                .widthIn(min = if (mugi) 110.dp else 176.dp, max = if (mugi) 272.dp else 250.dp)
                 .height(if (mugi) 50.dp else 32.dp)
                 .then(
                     if (mugi) {
