@@ -408,7 +408,7 @@ private fun ReadSwitchChip(r: ReadRoll, modifier: Modifier) {
 /** Watch • Ani-Drama • Read; the lit dot is Read, and the light moves as you swipe. */
 @Composable
 private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         Cycle.forEach { m ->
             val lit = when (m) {
                 MugiReadMode.READ -> if (target != null) 1f - progress else 1f
@@ -417,7 +417,7 @@ private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modif
             }
             Box(
                 Modifier
-                    .size((9f + 3f * lit).dp)
+                    .size((11f + 3f * lit).dp)
                     .clip(CircleShape)
                     .background(m.clearWaterAccent)
                     .border((1.6f * lit).dp, Color(0xFFF6DA92).copy(alpha = lit), CircleShape),

@@ -706,8 +706,8 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
             Modifier
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .fillMaxWidth()
-                .height(66.dp)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .height(84.dp)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             val narrow = maxWidth < 370.dp
             val panel = RoundedCornerShape(14.dp)
@@ -740,9 +740,9 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                         },
                     ) {
-                        Box(Modifier.width(176.dp).height(60.dp)) {
+                        Box(Modifier.width(176.dp).height(70.dp)) {
                             val readLogo: @Composable () -> Unit = {
-                                Box(Modifier.width(176.dp).height(60.dp)) {
+                                Box(Modifier.width(176.dp).height(70.dp)) {
                                     androidx.compose.foundation.Image(
                                         androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo),
                                         contentDescription = "MugiVerse",
@@ -754,15 +754,15 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                                         color = androidx.compose.ui.graphics.Color(0xFF2E180A),
                                         fontFamily = MugiPlayfair,
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        letterSpacing = 1.sp,
+                                        fontSize = 14.sp,
+                                        letterSpacing = 0.5.sp,
                                         maxLines = 1,
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
-                                            .offset(x = 30.dp)
-                                            .clip(RoundedCornerShape(3.dp))
+                                            .offset(x = 22.dp, y = (-2).dp)
+                                            .clip(RoundedCornerShape(50))
                                             .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFF3C75F), androidx.compose.ui.graphics.Color(0xFFB98222))))
-                                            .padding(horizontal = 14.dp, vertical = 1.dp),
+                                            .padding(horizontal = 16.dp, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -773,8 +773,8 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomStart)
-                                        .offset(x = 112.dp, y = 4.dp)
-                                        .size(width = 34.dp, height = 24.dp)
+                                        .offset(x = 118.dp, y = (-2).dp)
+                                        .size(width = 36.dp, height = 26.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(androidx.compose.ui.graphics.Color(0xFF1C110A).copy(alpha = 0.85f))
                                         .border(1.dp, androidx.compose.ui.graphics.Color(0xFFC9954D), RoundedCornerShape(8.dp))
@@ -795,16 +795,16 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                             androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_log_ship),
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.size(width = 30.dp, height = 22.dp),
+                            modifier = Modifier.size(width = 38.dp, height = 30.dp),
                         )
                     }
                     MugiReadHeaderTile("Surprise", narrow, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "SURPRISE") }; if (guard != null) guard(go) else go() }) {
-                        MugiChestIcon(Modifier.size(width = 30.dp, height = 22.dp))
+                        MugiChestIcon(Modifier.size(width = 38.dp, height = 30.dp))
                     }
                 }
                 Box {
                     MugiReadHeaderTile("Alerts", narrow, onClick = { bell = true }, badge = appUpdate != null) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(30.dp))
                     }
                     androidx.compose.material3.DropdownMenu(
                         expanded = bell,
@@ -885,7 +885,7 @@ private fun MugiReadHeaderTile(
     val shape = RoundedCornerShape(11.dp)
     Box(
         Modifier
-            .size(width = if (narrow) 44.dp else 52.dp, height = 52.dp)
+            .size(width = if (narrow) 48.dp else 60.dp, height = if (narrow) 56.dp else 64.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF3A2414), androidx.compose.ui.graphics.Color(0xFF1C110A))))
             .border(1.dp, Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFF1CF7E), androidx.compose.ui.graphics.Color(0xFF7A5520))), shape)
@@ -896,7 +896,7 @@ private fun MugiReadHeaderTile(
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon()
             if (!narrow) {
-                Text(label, color = androidx.compose.ui.graphics.Color(0xFFF0E4CC), fontFamily = MugiPlayfair, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 10.sp, maxLines = 1, lineHeight = 11.sp)
+                Text(label, color = androidx.compose.ui.graphics.Color(0xFFF0E4CC), fontFamily = MugiPlayfair, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 12.sp, maxLines = 1, lineHeight = 13.sp)
             }
         }
         if (badge) {
