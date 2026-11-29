@@ -65,7 +65,7 @@ internal fun LazyLibraryGrid(
         val rowH = if (measuredPx > 0) with(density) { measuredPx.toDp() } else guessH
         // Fenrir: keep the last shelf's titles clear of the glass island at the bottom.
         val islandPad = if (header != null) {
-            92.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            (if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) 120.dp else 92.dp) + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         } else {
             0.dp
         }

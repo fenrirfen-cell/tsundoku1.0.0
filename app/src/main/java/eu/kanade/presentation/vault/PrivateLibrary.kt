@@ -1033,7 +1033,7 @@ fun CaptainsQuartersGate() {
                     modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.9f },
                 )
                 Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xAA000000)), radius = 1400f)))
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 4.dp)) {
                     Box(Modifier.weight(1f, fill = false)) {
                         CabinDoorScene(
                             swing = swing.value,
@@ -1220,11 +1220,19 @@ private fun CabinDoorScene(
                 }
                 // Unlock Read on the lower door
                 if (onDoorButton != null) {
-                    Box(
-                        Modifier.offset(y = u * 600f).width(u * 520f),
-                        contentAlignment = Alignment.TopCenter,
+                    Column(
+                        Modifier.offset(y = u * 590f).width(u * 520f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        GoldButton(if (busy) "Checking…" else "Unlock Read", Icons.Filled.Lock, filled = true) { onDoorButton() }
+                        GoldButton(if (busy) "Checking…" else "Unlock Read", null, filled = true) { onDoorButton() }
+                        Text(
+                            "Use fingerprint or PIN",
+                            color = Color(0xFFF2D592),
+                            fontFamily = Serif,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
                 }
             }

@@ -236,7 +236,7 @@ fun ClearWaterReadBar(
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
     val lensSize = 72.dp
     Box(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -365,7 +365,7 @@ fun ClearWaterReadBar(
                 onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
-            ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+            ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 20.dp))
             var chipRoll by remember { mutableStateOf<ReadRoll?>(null) }
             if (r != null) chipRoll = r
             androidx.compose.animation.AnimatedVisibility(
@@ -417,9 +417,10 @@ private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modif
             }
             Box(
                 Modifier
-                    .size((5f + 4f * lit).dp)
+                    .size((9f + 3f * lit).dp)
                     .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.lerp(m.clearWaterAccent.copy(alpha = 0.38f), m.clearWaterAccent, lit)),
+                    .background(m.clearWaterAccent)
+                    .border((1.6f * lit).dp, Color(0xFFF6DA92).copy(alpha = lit), CircleShape),
             )
         }
     }
