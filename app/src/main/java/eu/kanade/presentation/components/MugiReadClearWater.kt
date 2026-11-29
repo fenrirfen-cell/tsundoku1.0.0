@@ -247,7 +247,7 @@ fun ClearWaterReadBar(
                 // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
                 .pointerInput(Unit) {
                     val slop = viewConfiguration.touchSlop
-                    val commitPx = 56.dp.toPx()
+                    val commitPx = 60.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
@@ -276,6 +276,8 @@ fun ClearWaterReadBar(
                                     onPopoverChange(false)
                                 }
                             }
+                            // a swipe that turns mostly vertical (or diagonal) is cancelled
+                            if (dragging && abs(dy) > abs(dx) * 0.9f) target = null
                             if (dragging) {
                                 event.changes.forEach { it.consume() }
                                 val along = (-dx * dir).coerceAtLeast(0f)
@@ -364,8 +366,15 @@ fun ClearWaterReadBar(
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
             ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
-            if (r != null && (p > 0.02f || r.closed)) {
-                ReadSwitchChip(r, Modifier.align(Alignment.TopCenter).offset(y = (-34).dp))
+            var chipRoll by remember { mutableStateOf<ReadRoll?>(null) }
+            if (r != null) chipRoll = r
+            androidx.compose.animation.AnimatedVisibility(
+                visible = r != null && (p > 0.02f || r.closed),
+                enter = androidx.compose.animation.fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(120), initialScale = 0.9f),
+                exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(160), targetScale = 0.9f),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp),
+            ) {
+                chipRoll?.let { ReadSwitchChip(it, Modifier) }
             }
             if (popoverOpen) {
                 ReadLensPopover(canEnter = canEnter, onPick = ::pick, onDismiss = { onPopoverChange(false) })
@@ -374,27 +383,25 @@ fun ClearWaterReadBar(
     }
 }
 
+/** The compact capsule naming where the swipe leads: mode-coloured glass, thin gold trim. */
 @Composable
 private fun ReadSwitchChip(r: ReadRoll, modifier: Modifier) {
+    val name = r.to?.title ?: ""
     val label = when {
-        r.to == null -> "No mode that way"
-        r.closed -> "${r.to?.title} unavailable"
-        r.dir == 1 -> "‹  ${r.to?.title}"
-        else -> "${r.to?.title}  ›"
+        r.closed -> name
+        r.dir == 1 -> "‹  $name"
+        else -> "$name  ›"
     }
-    val accent = if (r.closed || r.to == null) Color(0xFF8A8A8A) else r.to.clearWaterAccent
+    val glass = if (r.closed || r.to == null) Color(0xCC3A3A40) else r.to.clearWaterAccent.copy(alpha = 0.78f)
     Box(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xF01A1008))
-            .border(1.dp, accent, RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .background(Color(0xB3140C06))
+            .background(glass)
+            .border(0.75.dp, Color(0xFFD6AF65), RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(7.dp))
-            Text(label, color = MugiRead.Ivory, fontFamily = FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-        }
+        Text(label, color = MugiRead.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -410,7 +417,7 @@ private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modif
             }
             Box(
                 Modifier
-                    .size((5f + 2f * lit).dp)
+                    .size((5f + 4f * lit).dp)
                     .clip(CircleShape)
                     .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), m.clearWaterAccent, lit)),
             )
