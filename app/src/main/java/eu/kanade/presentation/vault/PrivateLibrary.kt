@@ -1016,25 +1016,46 @@ fun CaptainsQuartersGate() {
             } else {
                 Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
             }
-            Box(
+            BoxWithConstraints(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = 1f - enter.value }
                     .background(Color(0xFF19120E))
                     .clipToBounds(),
-                contentAlignment = Alignment.Center,
             ) {
-                // the plank wall behind the doorway, darker towards the edges
+                // the door stands at the top; the cabin floor runs from its threshold to the bottom of
+                // the screen, behind the island bar (room is kept for the bar and a strip of floor)
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val barRoom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) 116.dp + navBottom else 56.dp + navBottom
+                val sceneH = (maxHeight - barRoom - 36.dp).coerceAtLeast(200.dp).coerceAtMost(maxWidth * (887f / 620f))
+                val threshold = 4.dp + sceneH * 0.975f
+                // plank wall behind the doorway, darker towards the edges
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.quarters_plank_wall),
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.9f },
+                    modifier = Modifier.fillMaxWidth().height(threshold).graphicsLayer { alpha = 0.9f },
                 )
-                Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xAA000000)), radius = 1400f)))
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 4.dp)) {
-                    Box(Modifier.weight(1f, fill = false)) {
+                Box(Modifier.fillMaxWidth().height(threshold).background(Brush.radialGradient(listOf(Color.Transparent, Color(0xAA000000)), radius = 1400f)))
+                // the polished floor, far edge at the threshold
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.captain_cabin_floor),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.offset(y = threshold).fillMaxWidth().height(maxHeight - threshold),
+                )
+                // a soft shadow where the floor meets the wall
+                Box(
+                    Modifier.offset(y = threshold).fillMaxWidth().height(18.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))),
+                )
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.height(sceneH)) {
                         CabinDoorScene(
                             swing = swing.value,
                             enter = enter.value,
@@ -1069,13 +1090,15 @@ fun CaptainsQuartersGate() {
                         color = Color(0xFFF2B8A8),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC1A0E06)).padding(8.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = barRoom + 8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC1A0E06)).padding(8.dp),
                     )
                 }
             }
-            // MugiVerse: the Clear Water island under the door, like every other screen. Swipe it
-            // (or tap the lens) to go to Watch or Ani-Drama; Read's tabs stay dimmed until unlocked.
-            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        }
+        // MugiVerse: the Clear Water island over the floor, like every other screen (no dark band
+        // behind it). Swipe it (or tap the lens) to go to Watch or Ani-Drama; Read's tabs stay dimmed.
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 var lensMenu by remember { mutableStateOf(false) }
                 eu.kanade.presentation.components.ClearWaterReadBar(
                     popoverOpen = lensMenu,
@@ -1104,8 +1127,6 @@ fun CaptainsQuartersGate() {
                         LockedReadTab("Browse", Icons.Outlined.Explore)
                     },
                 )
-            } else {
-                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
             }
         }
     }
