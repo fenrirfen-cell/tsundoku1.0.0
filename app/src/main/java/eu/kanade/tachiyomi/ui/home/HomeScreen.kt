@@ -215,24 +215,7 @@ object HomeScreen : Screen() {
                         }
                         // Fenrir: "may not work · Install anyway?" for novel plugins whose site is down.
                         eu.kanade.presentation.browse.FenrirInstallCheckDialog()
-                        // MugiVerse: the compass menu (Watch / Ani-Drama / Read), over the page.
-                        if (mugi) {
-                            val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
-                            eu.kanade.presentation.components.MugiReadModeMenu(
-                                expanded = mugiMenu.value,
-                                onDismiss = { mugiMenu.value = false },
-                                onPick = { m ->
-                                    mugiMenu.value = false
-                                    when (m) {
-                                        eu.kanade.presentation.components.MugiReadMode.WATCH ->
-                                            activity?.let { eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(it) }
-                                        eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA ->
-                                            activity?.let { eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(it) }
-                                        eu.kanade.presentation.components.MugiReadMode.READ -> Unit
-                                    }
-                                },
-                            )
-                        }
+                        // MugiVerse: the Eternal Lens popover lives in the bar (ClearWaterReadBar).
                         run {
                             AnimatedVisibility(
                                 visible = (mugiMenu.value || bottomNavVisible && barsShown) &&
@@ -334,9 +317,27 @@ object HomeScreen : Screen() {
             eu.kanade.presentation.components.MugiReadMore.selected = onMore
         }
         val shown = tabs.filter { it != MoreTab }
-        eu.kanade.presentation.components.MugiReadBar(
-            menuOpen = menuOpen,
-            onCompass = onCompass,
+        // Clear Water island + Eternal Lens: swipe the lens to roll to Watch / Ani-Drama, tap it for the popover
+        val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+        eu.kanade.presentation.components.ClearWaterReadBar(
+            popoverOpen = menuOpen,
+            onPopoverChange = { open -> if (open != menuOpen) onCompass() },
+            onSwitch = { m ->
+                when (m) {
+                    eu.kanade.presentation.components.MugiReadMode.WATCH ->
+                        activity?.let { eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(it) }
+                    eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA ->
+                        activity?.let { eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(it) }
+                    eu.kanade.presentation.components.MugiReadMode.READ -> Unit
+                }
+            },
+            canEnter = { m ->
+                when (m) {
+                    eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch != null
+                    eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama != null
+                    eu.kanade.presentation.components.MugiReadMode.READ -> true
+                }
+            },
             left = { shown.take(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
             right = { shown.drop(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
         )

@@ -38,6 +38,17 @@ class SettingsScreen(
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
+                    // MugiVerse Read settings: each category opens straight on its page
+                    Destination.Library.id -> eu.kanade.presentation.more.settings.screen.SettingsLibraryScreen
+                    Destination.Reader.id -> eu.kanade.presentation.more.settings.screen.SettingsReaderScreen
+                    Destination.NovelReader.id -> eu.kanade.presentation.more.settings.screen.SettingsNovelReaderScreen
+                    Destination.Appearance.id -> eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
+                    Destination.Browse.id -> eu.kanade.presentation.more.settings.screen.SettingsBrowseScreen
+                    Destination.Security.id -> eu.kanade.presentation.more.settings.screen.SettingsSecurityScreen
+                    Destination.Downloads.id -> eu.kanade.presentation.more.settings.screen.SettingsDownloadScreen
+                    Destination.NovelDownloads.id -> eu.kanade.presentation.more.settings.screen.SettingsNovelDownloadScreen
+                    Destination.Advanced.id -> eu.kanade.presentation.more.settings.screen.SettingsAdvancedScreen
+                    Destination.Search.id -> eu.kanade.presentation.more.settings.screen.SettingsSearchScreen()
                     else -> SettingsMainScreen
                 },
                 onBackPressed = null,
@@ -59,6 +70,17 @@ class SettingsScreen(
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
+                    // MugiVerse Read settings: each category opens straight on its page
+                    Destination.Library.id -> eu.kanade.presentation.more.settings.screen.SettingsLibraryScreen
+                    Destination.Reader.id -> eu.kanade.presentation.more.settings.screen.SettingsReaderScreen
+                    Destination.NovelReader.id -> eu.kanade.presentation.more.settings.screen.SettingsNovelReaderScreen
+                    Destination.Appearance.id -> eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
+                    Destination.Browse.id -> eu.kanade.presentation.more.settings.screen.SettingsBrowseScreen
+                    Destination.Security.id -> eu.kanade.presentation.more.settings.screen.SettingsSecurityScreen
+                    Destination.Downloads.id -> eu.kanade.presentation.more.settings.screen.SettingsDownloadScreen
+                    Destination.NovelDownloads.id -> eu.kanade.presentation.more.settings.screen.SettingsNovelDownloadScreen
+                    Destination.Advanced.id -> eu.kanade.presentation.more.settings.screen.SettingsAdvancedScreen
+                    Destination.Search.id -> eu.kanade.presentation.more.settings.screen.SettingsSearchScreen()
                     else -> SettingsAppearanceScreen
                 },
                 onBackPressed = null,
@@ -83,5 +105,15 @@ class SettingsScreen(
         data object About : Destination(0)
         data object DataAndStorage : Destination(1)
         data object Tracking : Destination(2)
+        data object Library : Destination(3)
+        data object Reader : Destination(4)
+        data object NovelReader : Destination(5)
+        data object Appearance : Destination(6)
+        data object Browse : Destination(7)
+        data object Security : Destination(8)
+        data object Downloads : Destination(9)
+        data object NovelDownloads : Destination(10)
+        data object Advanced : Destination(11)
+        data object Search : Destination(12)
     }
 }
