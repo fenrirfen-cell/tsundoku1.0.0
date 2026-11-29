@@ -237,11 +237,13 @@ private fun VaultCabinet(
         tween(if (reduce) 0 else 400, delayMillis = if (opened && !reduce) 100 else 0, easing = FastOutSlowInEasing),
         label = "doors",
     )
-    BoxWithConstraints(modifier) {
-        val w = maxWidth
-        val h = maxHeight
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        // keep the cabinet artwork's own proportions (1080 × 1280): never stretched to the space
+        val w = if (maxWidth / maxHeight > 1080f / 1280f) maxHeight * (1080f / 1280f) else maxWidth
+        val h = w * (1280f / 1080f)
         fun x(v: Float) = w * (v / 1080f)
         fun y(v: Float) = h * (v / 1280f)
+        Box(Modifier.size(w, h)) {
         val res = androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_shelf_background)
         androidx.compose.foundation.Image(res, null, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds, modifier = Modifier.offset(x(134f), y(134f)).size(x(836f), y(1060f)))
         Box(Modifier.offset(x(134f), y(134f)).size(x(836f), y(1060f)).androidxClip(), content = inside)
@@ -279,6 +281,7 @@ private fun VaultCabinet(
             modifier = Modifier.fillMaxSize(),
         )
         front()
+        }
     }
 }
 
