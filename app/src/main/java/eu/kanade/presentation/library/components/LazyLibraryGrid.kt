@@ -38,7 +38,7 @@ internal fun LazyLibraryGrid(
             columns
         } else if (mugiShelfCols) {
             // MugiVerse shelves: 120 dp spots edge to edge (so every row can be filled out)
-            (maxWidth / 120.dp).toInt().coerceAtLeast(1)
+            (maxWidth / 116.dp).toInt().coerceIn(2, 8)
         } else {
             ((maxWidth - 16.dp + CommonMangaItemDefaults.GridHorizontalSpacer) / (128.dp + CommonMangaItemDefaults.GridHorizontalSpacer)).toInt().coerceAtLeast(1)
         }
@@ -107,7 +107,7 @@ internal fun LazyLibraryGrid(
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalLuxCells provides luxCells) {
         FastScrollLazyVerticalGrid(
-            columns = if (lux) GridCells.Fixed(luxCols) else if (columns == 0) GridCells.Adaptive(if (look == FenrirLibraryLook.Look.Regular) 104.dp else if (mugiShelves) 120.dp else 128.dp) else GridCells.Fixed(columns),
+            columns = if (lux) GridCells.Fixed(luxCols) else if (columns == 0) GridCells.Adaptive(if (look == FenrirLibraryLook.Look.Regular) 104.dp else if (mugiShelves) 116.dp else 128.dp) else GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = if (lux) {

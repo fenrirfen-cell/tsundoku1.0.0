@@ -58,6 +58,17 @@ object Vault {
     val lockOnBackground = MutableStateFlow(true)
     val hideNotifications = MutableStateFlow(true)
 
+    /** Seconds in the background before Read locks again: 0 = immediately, -1 = only by hand. */
+    val lockTimeout = MutableStateFlow(120)
+    val timeoutChoices = listOf(0 to "Immediately", 30 to "After 30 seconds", 120 to "After 2 minutes", 300 to "After 5 minutes", -1 to "Manually only")
+
+    /** Also lock when you briefly leave while a chapter is open (off: a quick app switch while reading doesn't ask again). */
+    val lockWhileReading = MutableStateFlow(false)
+
+    /** Set by the reader while a chapter is open. */
+    @Volatile var readerActive = false
+    private var backgroundAt = 0L
+
     /** Collector's-edition books on the shelves (off = the ornate tomes, as before). */
     val collectorBooks = MutableStateFlow(true)
 
@@ -71,6 +82,9 @@ object Vault {
             lockEntireRead.value = prefs.getBoolean("lock_entire_read", false)
             lockOnBackground.value = prefs.getBoolean("lock_on_background", true)
             hideNotifications.value = prefs.getBoolean("hide_notifications", true)
+            // older installs only had "lock when leaving app" on / off
+            lockTimeout.value = if (prefs.contains("lock_timeout")) prefs.getInt("lock_timeout", 120) else if (lockOnBackground.value) 120 else -1
+            lockWhileReading.value = prefs.getBoolean("lock_while_reading", false)
             collectorBooks.value = prefs.getBoolean("collector_books", true)
             // Before the two levels existed the vault always asked: keep that for anyone with private books.
             protectPrivateLibrary.value = if (prefs.contains("protect_private_library")) {
@@ -148,6 +162,12 @@ object Vault {
         if (on) _vaultGrant.value = false
         refresh()
     }
+    fun setLockTimeout(seconds: Int) {
+        lockTimeout.value = seconds
+        lockOnBackground.value = seconds != -1
+        prefs.edit().putInt("lock_timeout", seconds).putBoolean("lock_on_background", seconds != -1).apply()
+    }
+    fun setLockWhileReading(on: Boolean) { lockWhileReading.value = on; prefs.edit().putBoolean("lock_while_reading", on).apply() }
     fun setLockOnBackground(on: Boolean) { lockOnBackground.value = on; prefs.edit().putBoolean("lock_on_background", on).apply() }
     fun setHideNotifications(on: Boolean) { hideNotifications.value = on; prefs.edit().putBoolean("hide_notifications", on).apply() }
 
@@ -169,7 +189,31 @@ object Vault {
     /** Called when the whole app goes to the background. */
     fun onAppBackground() {
         ensureLoaded()
-        if (lockOnBackground.value) lockRead()
+        backgroundAt = android.os.SystemClock.elapsedRealtime()
+        if (effectiveTimeout() == 0) lockRead()
+    }
+
+    /** Called when MugiVerse comes back: locks if it was away longer than the chosen time. */
+    fun onAppForeground() {
+        ensureLoaded()
+        val at = backgroundAt
+        backgroundAt = 0L
+        if (at == 0L) return
+        val t = effectiveTimeout()
+        if (t < 0) return
+        if (android.os.SystemClock.elapsedRealtime() - at >= t * 1000L) lockRead()
+    }
+
+    /** The phone's screen turned off / locked: always locks (no timeout). */
+    fun onScreenOff() {
+        ensureLoaded()
+        lockRead()
+    }
+
+    private fun effectiveTimeout(): Int {
+        val t = lockTimeout.value
+        // reading with "lock while reading" off: a quick switch away doesn't ask again
+        return if (t >= 0 && readerActive && !lockWhileReading.value) maxOf(t, 300) else t
     }
 
     /** Whether notifications should leave out titles because Read itself is locked. */

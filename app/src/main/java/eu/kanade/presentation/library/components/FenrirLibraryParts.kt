@@ -202,6 +202,32 @@ internal fun FenrirCategoryBar(
             }
         }
         FenrirBrassKnob(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next category", enabled = current < categories.lastIndex) { onGoTo(current + 1) }
+        // MugiVerse: the Private Library as a little locked cabinet beside the category
+        if (mugi) MugiPrivateCabinetShortcut()
+    }
+}
+
+@Composable
+private fun MugiPrivateCabinetShortcut() {
+    val nav = cafe.adriel.voyager.navigator.LocalNavigator.current ?: return
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .padding(start = 6.dp)
+            .size(width = 54.dp, height = 58.dp)
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
+            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
+            .clickable(onClickLabel = "Private Library") { nav.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_padlock),
+            contentDescription = null,
+            modifier = Modifier.size(26.dp),
+        )
+        Text("Private", color = Color(0xFFF0E4CC), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

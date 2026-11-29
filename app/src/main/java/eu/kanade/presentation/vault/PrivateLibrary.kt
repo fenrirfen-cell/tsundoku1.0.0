@@ -287,14 +287,32 @@ private fun Modifier.androidxClip(): Modifier = this.clipToBounds()
 /** The plaque artwork with its title written on it. */
 @Composable
 private fun Plaque(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.height(64.dp).aspectRatio900(), contentAlignment = Alignment.Center) {
+    Box(modifier.height(72.dp).aspectRatio900(), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_plaque),
             contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
             modifier = Modifier.matchParentSize(),
         )
-        Text(text, color = Color(0xFFF2D592), fontFamily = eu.kanade.presentation.components.MugiCinzel, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 28.dp))
+        // live text centred inside the plaque's wooden inset (never clipped or stretched)
+        BoxWithConstraints(
+            Modifier.matchParentSize().padding(horizontal = maxOf(14.dp, 0.dp)).fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val inset = maxWidth * 0.72f
+            val fit = (inset.value / (text.length.coerceAtLeast(1) * 0.68f)).coerceIn(9f, 21f)
+            Text(
+                text,
+                color = Color(0xFFF2D592),
+                fontFamily = eu.kanade.presentation.components.MugiCinzel,
+                fontWeight = FontWeight.Bold,
+                fontSize = fit.sp,
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(inset),
+            )
+        }
     }
 }
 
@@ -667,7 +685,9 @@ class ReadPrivacySettingsScreen : Screen() {
         LaunchedEffect(Unit) { Vault.ensureLoaded() }
         val lockAll by Vault.lockEntireRead.collectAsState()
         val protectVault by Vault.protectPrivateLibrary.collectAsState()
-        val lockBg by Vault.lockOnBackground.collectAsState()
+        val timeout by Vault.lockTimeout.collectAsState()
+        val lockReading by Vault.lockWhileReading.collectAsState()
+        var timeoutMenu by remember { mutableStateOf(false) }
         val hideNotes by Vault.hideNotifications.collectAsState()
         val collector by Vault.collectorBooks.collectAsState()
         val basePrefs = remember { Injekt.get<BasePreferences>() }
@@ -704,7 +724,37 @@ class ReadPrivacySettingsScreen : Screen() {
                 Divider()
                 SettingRow("Captain's Vault", "Ask to unlock the Private Library (unlocking Read doesn't open it)", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
                 Divider()
-                SettingRow("Lock when leaving app", "Lock Read and the cabinet whenever MugiVerse goes to the background", lockBg) { on -> guarded(!on) { Vault.setLockOnBackground(on) } }
+                // when to lock again after leaving MugiVerse (making it later asks to unlock first)
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { timeoutMenu = true }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Lock after leaving", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Switching to Watch or Ani-Drama, locking the phone or restarting always locks", color = Color(0xFFCBB892), fontSize = 13.sp)
+                        }
+                        Text(
+                            Vault.timeoutChoices.firstOrNull { it.first == timeout }?.second ?: "After 2 minutes",
+                            color = VaultColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Text(" ▾", color = VaultColors.Gold, fontSize = 13.sp)
+                    }
+                    DropdownMenu(expanded = timeoutMenu, onDismissRequest = { timeoutMenu = false }) {
+                        Vault.timeoutChoices.forEach { (secs, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    timeoutMenu = false
+                                    val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
+                                    guarded(rank(secs) > rank(timeout)) { Vault.setLockTimeout(secs) }
+                                },
+                            )
+                        }
+                    }
+                }
+                Divider()
+                SettingRow("Lock while reading", "Also lock when you briefly leave during a chapter (off: a quick app switch while reading won't ask again)", lockReading) { on -> guarded(!on) { Vault.setLockWhileReading(on) } }
                 Divider()
                 SettingRow("Hide private notifications", "No private titles in notifications (no Read titles at all while Read is locked)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
             }
@@ -1033,8 +1083,8 @@ fun CaptainsQuartersGate() {
                     onSwitch = { m ->
                         val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
                         when (m) {
-                            eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity)
-                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity)
+                            eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
+                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
                             eu.kanade.presentation.components.MugiReadMode.READ -> Unit
                         }
                     },

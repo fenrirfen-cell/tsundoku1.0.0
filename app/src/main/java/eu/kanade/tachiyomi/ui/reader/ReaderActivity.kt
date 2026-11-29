@@ -707,6 +707,7 @@ class ReaderActivity : BaseActivity() {
      * Called when the activity is destroyed. Cleans up the viewer, configuration and any view.
      */
     override fun onDestroy() {
+        eu.kanade.tachiyomi.vault.Vault.readerActive = false
         if (closedByMugiPrivacy) {
             // closed before anything was set up
             super.onDestroy()
@@ -747,6 +748,7 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
+        eu.kanade.tachiyomi.vault.Vault.readerActive = true
         // Read was locked again (e.g. after going to the background): close the book
         if (closedByMugiPrivacy || leaveIfLockedByMugiPrivacy()) return
         lifecycleScope.launch { viewModel.restartReadTimerSynced() }
