@@ -271,7 +271,12 @@ class MainActivity : BaseActivity() {
         }
 
         val startTime = System.currentTimeMillis()
+        // MugiVerse: switching here from Watch / Ani-Drama inside the app slides straight in;
+        // holding the splash then only showed a blank screen. Launches from the icon keep it.
+        val inAppSwitch = eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
+            intent?.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) != true
         splashScreen?.setKeepOnScreenCondition {
+            if (inAppSwitch) return@setKeepOnScreenCondition false
             val elapsed = System.currentTimeMillis() - startTime
             elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
         }

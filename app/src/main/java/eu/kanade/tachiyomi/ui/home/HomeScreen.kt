@@ -171,7 +171,9 @@ object HomeScreen : Screen() {
                         modifier = Modifier
                             .padding(contentPadding)
                             .consumeWindowInsets(contentPadding)
-                            .nestedScroll(barsScroll),
+                            .nestedScroll(barsScroll)
+                            // MugiVerse: scrolling here briefly stops the island taking swipes
+                            .nestedScroll(eu.kanade.presentation.components.MugiReadScrollGuard.connection),
                     ) {
                         val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
                         val mugiMenu = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }

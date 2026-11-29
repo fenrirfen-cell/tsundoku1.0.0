@@ -57,6 +57,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -142,8 +145,28 @@ private fun reduceMotion(context: android.content.Context): Boolean =
     }.getOrDefault(false)
 
 /**
+ * Set while Read's page scrolls or flings; the island ignores swipes that start within half a
+ * second of that, so scrolling can never turn into a mode switch.
+ */
+object MugiReadScrollGuard {
+    @Volatile private var last = 0L
+    val recentlyScrolled: Boolean get() = android.os.SystemClock.uptimeMillis() - last < 450
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+            if (consumed.y != 0f || available.y != 0f) last = android.os.SystemClock.uptimeMillis()
+            return Offset.Zero
+        }
+    }
+}
+
+/** A swipe in progress on the Read island: toward [to] ([closed] when nothing is that way). */
+private class ReadRoll(val to: MugiReadMode?, val dir: Int, val closed: Boolean)
+
+/**
  * The Read bar: [left] tabs · Eternal Lens · [right] tabs, on the amber Clear Water glass.
- * [onSwitch] opens Watch or Ani-Drama once the roll has landed.
+ * Swipe right anywhere on the island to go to Ani-Drama (Read is last: Watch · Ani-Drama · Read);
+ * the chip above the lens names the destination and it switches when you let go past the line.
+ * Tap the lens for the popover (Watch, Ani-Drama). [onSwitch] opens the other side.
  */
 @Composable
 fun ClearWaterReadBar(
@@ -158,73 +181,136 @@ fun ClearWaterReadBar(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val switch by rememberUpdatedState(onSwitch)
-    var target by remember { mutableStateOf<MugiReadMode?>(null) }
-    var dir by remember { mutableStateOf(1) }
+    val enter by rememberUpdatedState(canEnter)
+    val popOpen by rememberUpdatedState(popoverOpen)
+    var roll by remember { mutableStateOf<ReadRoll?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
     val needle = remember { Animatable(240f) } // Read is the third stop (2 × 120°)
 
-    fun startRoll(d: Int) {
-        if (target != null) return
-        var i = Cycle.indexOf(MugiReadMode.READ)
-        var to: MugiReadMode? = null
-        repeat(2) {
-            i = (i + d + 3) % 3
-            if (to == null && canEnter(Cycle[i])) to = Cycle[i]
-        }
-        val dest = to ?: return
+    fun tick() = runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+
+    // go to [to]; dir is -1 (back toward Watch) for both other modes
+    fun commit(to: MugiReadMode, dir: Int) {
+        if (busy) return
+        busy = true
         onPopoverChange(false)
+        roll = ReadRoll(to, dir, closed = false)
         scope.launch {
             val reduce = reduceMotion(context)
-            dir = d
-            target = dest
-            progress.snapTo(0f)
-            launch { needle.animateTo(needle.value + 120f * d, if (reduce) tween(0) else tween(ROLL_MS, easing = FastOutSlowInEasing)) }
-            progress.animateTo(1f, if (reduce) tween(0) else tween(ROLL_MS, easing = FastOutSlowInEasing))
-            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-            switch(dest)
-            // the other side is opening; put this bar back on Read for when you come back
+            launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing)) }
+            progress.animateTo(1f, if (reduce) tween(0) else tween(200, easing = FastOutSlowInEasing))
+            tick()
+            switch(to)
+            // the other side is sliding in; put this bar back on Read for when you come back
             kotlinx.coroutines.delay(900)
-            target = null
+            roll = null
             progress.snapTo(0f)
             needle.snapTo(240f)
+            busy = false
+        }
+    }
+
+    fun cancel() {
+        val r = roll ?: return
+        scope.launch {
+            launch { needle.animateTo(240f, tween(180)) }
+            progress.animateTo(0f, tween(180))
+            if (roll === r) roll = null
         }
     }
 
     fun pick(m: MugiReadMode) {
         onPopoverChange(false)
         if (m == MugiReadMode.READ || !canEnter(m)) return
-        startRoll(if (m == MugiReadMode.WATCH) 1 else -1)
+        commit(m, -1)
     }
 
     val p = progress.value
-    val to = target
+    val r = roll
+    val to = r?.takeIf { !it.closed }?.to
     val readArt = ImageBitmap.imageResource(R.drawable.mugi_island_read)
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
-    val rippleColor = (to ?: MugiReadMode.READ).clearWaterAccent
     val lensSize = 72.dp
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(lensSize + 4.dp), contentAlignment = Alignment.BottomCenter) {
-            val h = with(LocalDensity.current) { 64.dp.toPx() }
+        Box(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .height(lensSize + 4.dp)
+                // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
+                .pointerInput(Unit) {
+                    val slop = viewConfiguration.touchSlop
+                    val commitPx = 56.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
+                        val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
+                        var dx = 0f
+                        var dy = 0f
+                        var dir = 0
+                        var target: MugiReadMode? = null
+                        var dragging = false
+                        var ticked = false
+                        while (true) {
+                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val d = change.positionChange()
+                            dx += d.x
+                            dy += d.y
+                            if (!dragging) {
+                                if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break
+                                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
+                                    dragging = true
+                                    dir = if (dx < 0) 1 else -1
+                                    // Read is last: swiping right goes back to Ani-Drama, left has nothing
+                                    target = if (dir == -1) MugiReadMode.ANI_DRAMA.takeIf { enter(it) } else null
+                                    roll = ReadRoll(if (dir == -1) MugiReadMode.ANI_DRAMA else null, dir, closed = target == null)
+                                    onPopoverChange(false)
+                                }
+                            }
+                            if (dragging) {
+                                event.changes.forEach { it.consume() }
+                                val along = (-dx * dir).coerceAtLeast(0f)
+                                val pp = if (target == null) (along / full * 0.5f).coerceAtMost(0.5f) else (along / full).coerceIn(0f, 1f)
+                                scope.launch { progress.snapTo(pp) }
+                                if (target != null) {
+                                    scope.launch { needle.snapTo(240f + 120f * dir * pp) }
+                                    val over = along >= commitPx
+                                    if (over && !ticked) { ticked = true; tick() }
+                                    if (!over) ticked = false
+                                }
+                            }
+                            if (!change.pressed) break
+                        }
+                        if (dragging) {
+                            val t = target
+                            if (t != null && (-dx * dir) >= commitPx) commit(t, dir) else cancel()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            val travel = with(LocalDensity.current) { 120.dp.toPx() }
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .drawBehind {
-                        if (to == null) {
-                            drawPillSlices(readArt)
-                        } else {
-                            drawPillSlices(readArt, 1f - p)
-                            drawPillSlices(toArt, p)
-                            if (!reduceMotion(context) && p in 0.01f..0.99f) {
-                                drawCircle(
-                                    rippleColor.copy(alpha = 0.28f * (1f - p)),
-                                    radius = size.width * 0.55f * p,
-                                    center = Offset(size.width / 2, size.height / 2),
-                                    style = Stroke(2.dp.toPx()),
-                                )
+                        drawPillSlices(readArt)
+                        if (to != null && p > 0f) {
+                            // the new colour flows in from the left (you're swiping right), soft edge
+                            val edge = size.width * p
+                            val feather = 22.dp.toPx()
+                            val bands = 6
+                            clipRect(left = 0f, right = edge) { drawPillSlices(toArt) }
+                            for (i in 1..bands) {
+                                val l = edge + feather * (i - 1) / bands
+                                clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
                             }
                         }
                     }
@@ -234,10 +320,8 @@ fun ClearWaterReadBar(
                 Row(
                     Modifier.fillMaxSize().padding(horizontal = 14.dp).graphicsLayer {
                         if (to != null) {
-                            cameraDistance = 12f * density
-                            rotationX = 90f * p * dir
-                            translationY = -h * 0.5f * p * dir
-                            alpha = 1f - p
+                            alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
+                            translationX = -r!!.dir * p * travel
                         }
                     },
                     verticalAlignment = Alignment.CenterVertically,
@@ -247,13 +331,12 @@ fun ClearWaterReadBar(
                     Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) { right() }
                 }
                 if (to != null) {
+                    // the next mode's tabs slide in with the colour, so the island is never empty
                     PreviewRow(
                         to,
                         Modifier.fillMaxSize().graphicsLayer {
-                            cameraDistance = 12f * density
-                            rotationX = -90f * (1f - p) * dir
-                            translationY = h * 0.5f * (1f - p) * dir
-                            alpha = p
+                            alpha = ((p - 0.15f) / 0.6f).coerceIn(0f, 1f)
+                            translationX = r!!.dir * (1f - p) * travel
                         },
                     )
                 }
@@ -263,13 +346,60 @@ fun ClearWaterReadBar(
                 to = to,
                 progress = p,
                 needleAngle = needle.value,
-                onTap = { onPopoverChange(!popoverOpen) },
-                onSwipe = ::startRoll,
+                onTap = { if (!busy) onPopoverChange(!popoverOpen) },
+                onSwipe = { d -> if (d == -1) MugiReadMode.ANI_DRAMA.takeIf { canEnter(it) }?.let { commit(it, -1) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
+            ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+            if (r != null && (p > 0.02f || r.closed)) {
+                ReadSwitchChip(r, Modifier.align(Alignment.TopCenter).offset(y = (-34).dp))
+            }
             if (popoverOpen) {
                 ReadLensPopover(canEnter = canEnter, onPick = ::pick, onDismiss = { onPopoverChange(false) })
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadSwitchChip(r: ReadRoll, modifier: Modifier) {
+    val label = when {
+        r.to == null -> "No mode that way"
+        r.closed -> "${r.to?.title} unavailable"
+        else -> "${r.to?.title}  ›"
+    }
+    val accent = if (r.closed || r.to == null) Color(0xFF8A8A8A) else r.to.clearWaterAccent
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xF01A1008))
+            .border(1.dp, accent, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = MugiRead.Ivory, fontFamily = FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Watch • Ani-Drama • Read; the lit dot is Read, and the light moves as you swipe. */
+@Composable
+private fun ReadModeDots(target: MugiReadMode?, progress: Float, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cycle.forEach { m ->
+            val lit = when (m) {
+                MugiReadMode.READ -> if (target != null) 1f - progress else 1f
+                target -> progress
+                else -> 0f
+            }
+            Box(
+                Modifier
+                    .size((5f + 2f * lit).dp)
+                    .clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), m.clearWaterAccent, lit)),
+            )
         }
     }
 }
@@ -313,31 +443,10 @@ private fun ReadEternalLens(
     Box(
         modifier
             .clip(CircleShape)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dy = 0f
-                    var dx = 0f
-                    var fired = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val d = change.positionChange()
-                        dy += d.y
-                        dx += d.x
-                        if (!fired && abs(dy) > threshold && abs(dy) > abs(dx)) {
-                            fired = true
-                            swipe(if (dy < 0) 1 else -1)
-                        }
-                        if (fired) change.consume()
-                        if (!change.pressed) break
-                    }
-                    if (!fired && abs(dy) < slop && abs(dx) < slop) tap()
-                }
-            }
+            .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = "Eternal Lens, Read. Swipe up or down to change mode"
+                contentDescription = "Eternal Lens, Read. Swipe the island right for Ani-Drama"
                 onClick(label = "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
