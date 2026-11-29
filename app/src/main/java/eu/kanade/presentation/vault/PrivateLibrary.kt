@@ -391,9 +391,10 @@ class PrivateLibraryScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        SecureWindow()
         LaunchedEffect(Unit) { Vault.ensureLoaded() }
         val unlocked by Vault.unlocked.collectAsState()
+        // the locked cabinet is generic art and may be captured; private books never can
+        if (unlocked) SecureWindow()
         val reduce = remember { reduceMotion(context) }
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(Modifier.fillMaxSize().walnut().padding(top = top)) {
@@ -1005,7 +1006,9 @@ fun CaptainsQuartersGate() {
             }
         }
     }
-    SecureWindow()
+    // the closed door is generic art and may be captured; from the moment it opens (when the
+    // library starts to show behind it) screen capture is blocked
+    if (opening || !locked) SecureWindow()
     Box(
         Modifier
             .fillMaxSize()
