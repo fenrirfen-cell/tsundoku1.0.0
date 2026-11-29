@@ -225,7 +225,7 @@ private fun MugiPrivateCabinetShortcut() {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
-            .height(54.dp)
+            .height(56.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF24140A))))
             .border(1.2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
@@ -233,9 +233,10 @@ private fun MugiPrivateCabinetShortcut() {
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // the Private Library's own cabinet doors with the padlock
-        Box(Modifier.size(width = 40.dp, height = 36.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxSize()) {
+        // the Private Library cabinet: carved frame, two doors and the padlock
+        Box(Modifier.size(width = 38.dp, height = 45.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_cabinet_frame), null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+            Row(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp)) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_door_left), null, Modifier.weight(1f).fillMaxHeight(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.vault_door_right), null, Modifier.weight(1f).fillMaxHeight(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
             }
@@ -250,6 +251,7 @@ private fun MugiPrivateCabinetShortcut() {
             fontSize = 13.sp,
             lineHeight = 15.sp,
             maxLines = 2,
+            softWrap = false,
         )
     }
 }

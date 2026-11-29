@@ -1,5 +1,8 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +31,9 @@ internal fun LibraryList(
 ) {
     FastScrollLazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
+        // MugiVerse: keep the last rows clear of the floating compass bar
+        contentPadding = contentPadding + PaddingValues(vertical = 8.dp) +
+            PaddingValues(bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) 120.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp),
     ) {
         item {
             if (!searchQuery.isNullOrEmpty()) {
