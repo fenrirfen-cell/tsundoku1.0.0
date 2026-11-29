@@ -20,6 +20,9 @@ open class BaseActivity :
     override fun getSystemService(name: String): Any? {
         val service = super.getSystemService(name)
         if (name != Context.WINDOW_SERVICE || service == null) return service
+        // Android's Dialog needs the real window manager (it casts it); a dialog gets its own
+        // window anyway, so the guard has nothing to do there
+        if (eu.kanade.tachiyomi.util.system.SourcePopupGuard.forDialog()) return service
         return fenrirGuardedWindowManager
             ?: eu.kanade.tachiyomi.util.system.SourcePopupGuard.wrap(this, service).also { fenrirGuardedWindowManager = it }
     }

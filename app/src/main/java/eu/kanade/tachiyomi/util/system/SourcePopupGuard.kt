@@ -27,6 +27,12 @@ object SourcePopupGuard {
         "com.android.", "org.chromium.", "com.google.", "sun.", "jdk.", "org.jetbrains.",
     )
 
+    /** True when Android's Dialog (or a Window being set up) is asking for the window manager. */
+    fun forDialog(): Boolean = Thread.currentThread().stackTrace.any { f ->
+        (f.className == "android.app.Dialog" && f.methodName == "<init>") ||
+            (f.className == "android.view.Window" && f.methodName == "setWindowManager")
+    }
+
     fun wrap(context: Context, windowManager: Any?): Any? {
         val wm = windowManager as? WindowManager ?: return windowManager
         if (Proxy.isProxyClass(wm.javaClass)) return wm
