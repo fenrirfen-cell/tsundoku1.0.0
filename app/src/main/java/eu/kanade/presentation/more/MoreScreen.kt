@@ -76,6 +76,26 @@ fun MoreScreen(
 ) {
     val uriHandler = LocalUriHandler.current
 
+    // MugiVerse: Captain's Log, Private Library / Offline Voyage, the two switches and four categories
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        Scaffold(containerColor = MugiReadSettingsColors.Background) { contentPadding ->
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
+            val voyage = eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null
+            MugiReadSettingsHome(
+                contentPadding = contentPadding,
+                downloadedOnly = downloadedOnly,
+                onDownloadedOnlyChange = onDownloadedOnlyChange,
+                incognitoMode = incognitoMode,
+                onIncognitoModeChange = onIncognitoModeChange,
+                onLog = if (voyage) ({ eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }) else onClickStats,
+                onOffline = if (voyage) ({ eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "OFFLINE") }) else null,
+                onVault = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
+            )
+        }
+        return
+    }
+
     Scaffold { contentPadding ->
         val downloadQueueState = downloadQueueStateProvider()
         val pending = when (downloadQueueState) {
