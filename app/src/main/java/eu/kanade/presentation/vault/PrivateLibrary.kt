@@ -112,7 +112,7 @@ import tachiyomi.domain.manga.model.MangaCover
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-private val Serif = eu.kanade.presentation.components.MugiPlayfair
+private val Serif get() = eu.kanade.presentation.components.MugiPlayfair
 
 private fun android.content.Context.findFragmentActivity(): FragmentActivity? =
     generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<FragmentActivity>().firstOrNull()
