@@ -257,12 +257,13 @@ object FenrirRecs {
             }.toMutableList()
             put(0, FenrirRecRow("Readers also liked", "", items.toList()))
             // … then swap in the ones this source has, a few at a time.
-            val gate = kotlinx.coroutines.sync.Semaphore(4)
+            // two at a time and one name each, so the source stays free for what you open next
+            val gate = kotlinx.coroutines.sync.Semaphore(2)
             similar.mapIndexed { i, s ->
                 launch {
                     val hit = gate.withPermitCompat {
                         withTimeoutOrNull(12_000) {
-                            s.names.take(2).firstNotNullOfOrNull { name ->
+                            s.names.take(1).firstNotNullOfOrNull { name ->
                                 search(manga.source, name).firstOrNull { FenrirRatings.matches(it.title, s.names) }
                             }
                         }
@@ -504,8 +505,13 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
 @Composable
 fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
     var expanded by remember(manga.id) { mutableStateOf(false) }
-    // starts looking as soon as the book page opens, so it's ready when you unfold it
-    val state by remember(manga.id) { FenrirRecs.rowsFor(manga) }.collectAsState()
+    // only looks once you unfold it: these are many searches on the book's own source, and on
+    // rate-limited sources (WeebCentral…) they used to hold up the chapter list for ~10 seconds
+    var asked by remember(manga.id) { mutableStateOf(false) }
+    if (expanded) asked = true
+    val state by remember(manga.id, asked) {
+        if (asked) FenrirRecs.rowsFor(manga) else kotlinx.coroutines.flow.MutableStateFlow(FenrirRecs.RecState(emptyList(), true))
+    }.collectAsState()
     val scope = rememberCoroutineScope()
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     Column(

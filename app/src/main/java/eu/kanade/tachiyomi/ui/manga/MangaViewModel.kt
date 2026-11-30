@@ -314,6 +314,9 @@ class MangaViewModel(
 
             // Fetch info-chapters when needed
             if ((needRefreshInfo || needRefreshChapter) && viewModelScope.isActive) {
+                // Fenrir: a library first-page prefetch still running would take the source's
+                // turn (rate-limited sources); this book's chapters come first
+                runCatching { eu.kanade.presentation.library.components.FenrirFirstPage.cancelPending() }
                 fetchAllFromSource(
                     manualFetch = false,
                     fetchDetails = needRefreshInfo,
