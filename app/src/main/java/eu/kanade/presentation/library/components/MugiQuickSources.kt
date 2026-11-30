@@ -195,6 +195,18 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         }
                     }
                 }
+                // Check sources: only when you tap it, only the installed sources of this type
+                val checking by MugiSourceHealth.checking
+                val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (checking) "Checking sources…" else lastAt?.let { "Last check: " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: "Sources not checked yet",
+                        color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                    )
+                    QuickAction(if (checking) "Checking…" else "Check sources", accent, Modifier.widthIn(min = 140.dp)) {
+                        if (!checking) scope.launch { MugiSourceHealth.check(all.map { it.id }) }
+                    }
+                }
                 // the two actions stay at the bottom
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction("All sources ›", accent, Modifier.weight(1f)) {
@@ -220,7 +232,26 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Open ${s.name}", onClick = onOpen).padding(vertical = 6.dp, horizontal = 4.dp)) {
             Text(s.name, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(s.lang.uppercase(), color = muted, fontSize = 12.sp, maxLines = 1)
+            val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.lang.uppercase(), color = muted, fontSize = 12.sp, maxLines = 1)
+                if (health != null) {
+                    val dot = when (health.status) {
+                        MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
+                        MugiSourceHealth.Status.SLOW -> Color(0xFFFFB62E)
+                        MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
+                        else -> muted
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+                    Spacer(Modifier.width(4.dp))
+                    // text as well as colour; the error type and time show with it
+                    Text(
+                        health.status.label + (health.error?.let { " · $it" } ?: "") + " · ${health.ms / 100 / 10.0}s",
+                        color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (pinned) "Unpin" else "Pin", onClick = onPin),
