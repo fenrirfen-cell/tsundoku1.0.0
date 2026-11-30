@@ -210,7 +210,14 @@ object HomeScreen : Screen() {
                             label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
-                                it.Content()
+                                // MugiVerse: pages other than the shelves end above the island bar, so
+                                // nothing (last rows, buttons) is ever hidden under it
+                                val pad = if (mugi && it != LibraryTab && it != NovelsTab) {
+                                    eu.kanade.presentation.components.MugiReadBarSpace.height.value
+                                } else {
+                                    0.dp
+                                }
+                                Box(Modifier.padding(bottom = pad)) { it.Content() }
                             }
                         }
                         }

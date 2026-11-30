@@ -65,6 +65,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
@@ -235,8 +236,13 @@ fun ClearWaterReadBar(
     val readArt = ImageBitmap.imageResource(R.drawable.mugi_island_read)
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
     val lensSize = 72.dp
+    val barDensity = LocalDensity.current
     Box(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
+        Modifier
+            .fillMaxWidth()
+            // the bar's real height (lens, dots and the phone's own bottom bar included), for page padding
+            .onSizeChanged { MugiReadBarSpace.height.value = with(barDensity) { it.height.toDp() } }
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -557,4 +563,10 @@ fun RowScope.LockedReadTab(label: String, icon: androidx.compose.ui.graphics.vec
         Icon(icon, null, tint = MugiRead.Ivory.copy(alpha = 0.38f), modifier = Modifier.size(23.dp))
         Text(label, color = MugiRead.Ivory.copy(alpha = 0.38f), fontSize = 11.5.sp, fontFamily = FontFamily.Serif, maxLines = 1)
     }
+}
+
+
+/** How tall the Read island bar really is right now (0 until it has been measured). */
+object MugiReadBarSpace {
+    val height = androidx.compose.runtime.mutableStateOf(0.dp)
 }
