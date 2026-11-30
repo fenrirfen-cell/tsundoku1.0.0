@@ -358,7 +358,19 @@ private fun Modifier.mugiCabinBack(): Modifier {
 @Composable
 fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
-    val openPrivate = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()); Unit }
+    // Modern: a compact unlock popup over the Library first (the Voyage cabinet keeps its own flow)
+    var askUnlock by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val openPrivate = {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) askUnlock = true
+        else nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+        Unit
+    }
+    if (askUnlock) {
+        eu.kanade.presentation.vault.ModernPrivateUnlockDialog(
+            onDismiss = { askUnlock = false },
+            onUnlocked = { askUnlock = false; nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
+        )
+    }
     if (voyageStrip) {
         // the existing walnut strip (lantern and scrolls stay on the right); buttons sit on its left
         Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f)) {

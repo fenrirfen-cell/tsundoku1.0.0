@@ -1312,3 +1312,59 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
         }
     }
 }
+
+
+/**
+ * Modern Private Library unlock (Phase 2 picture 3): a small card over the Library (at most ~40% of
+ * the screen) with the amber lock, Unlock and the alternative method. Unlocking Read never unlocks it.
+ */
+@Composable
+fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val amber = Color(0xFFFFB62E)
+    val tryUnlock = {
+        val activity = context.findFragmentActivity()
+        if (activity != null && !busy) {
+            busy = true; error = null
+            scope.launch {
+                val err = Vault.unlock(activity)
+                busy = false
+                if (err == null && Vault.unlocked.value) onUnlocked() else error = err
+            }
+        }
+        Unit
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
+        Box(
+            Modifier.fillMaxWidth(0.82f).heightIn(max = maxOf(maxH, 260.dp)).clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(20.dp)).padding(18.dp),
+        ) {
+            Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
+                Text("✕", color = Color(0xFFF5F5F6), fontSize = 18.sp)
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(6.dp))
+                Text("Private Library", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Unlock to continue", color = Color(0xFFB9BEC9), fontSize = 15.sp)
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(amber).clickable(enabled = !busy, onClickLabel = "Unlock", onClick = tryUnlock),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (busy) "Unlocking…" else "Unlock", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                Text(
+                    "Use PIN or password",
+                    color = Color(0xFFF5F5F6), fontSize = 14.sp,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    // the system prompt offers the phone's PIN, pattern or password as well as biometrics
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clickable(enabled = !busy, onClickLabel = "Use PIN or password", onClick = tryUnlock).padding(10.dp),
+                )
+                error?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+}
