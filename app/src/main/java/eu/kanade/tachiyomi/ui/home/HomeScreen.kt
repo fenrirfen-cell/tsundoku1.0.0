@@ -7,6 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.RowScope
@@ -211,14 +212,26 @@ object HomeScreen : Screen() {
                             label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
-                                // MugiVerse: pages other than the shelves end above the island bar, so
-                                // nothing (last rows, buttons) is ever hidden under it
-                                val pad = if (mugi && it != LibraryTab && it != NovelsTab) {
-                                    eu.kanade.presentation.components.MugiReadBarSpace.height.value
+                                // MugiVerse: every page (shelves too) ends above the island's measured footprint
+                                // and is clipped there, so nothing scrolls under it; the wood continues behind
+                                val pad = if (mugi) {
+                                    eu.kanade.presentation.components.MugiReadBarSpace.height.value.takeIf { h -> h > 0.dp }?.plus(6.dp)
+                                        ?: 126.dp
                                 } else {
                                     0.dp
                                 }
-                                Box(Modifier.padding(bottom = pad)) { it.Content() }
+                                Box(Modifier.fillMaxSize()) {
+                                    if (mugi) {
+                                        Box(
+                                            Modifier.fillMaxSize().background(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    Box(Modifier.padding(bottom = pad).clipToBounds()) { it.Content() }
+                                }
                             }
                         }
                         }
