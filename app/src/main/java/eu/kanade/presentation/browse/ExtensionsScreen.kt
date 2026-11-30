@@ -419,6 +419,22 @@ private fun ExtensionItemContent(
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
         )
+        // Fenrir: where it came from, so one causing ads or pop-ups can be traced and removed
+        val from = when (extension) {
+            is Extension.Installed -> extension.store?.let { listOfNotNull(it.name.ifBlank { null }, fenrirStoreLabel(it.indexUrl)).joinToString(" · ").ifBlank { null } }
+            is Extension.Available -> listOfNotNull(extension.store.name.ifBlank { null }, fenrirStoreLabel(extension.store.indexUrl)).joinToString(" · ").ifBlank { null }
+            is Extension.JsPlugin -> fenrirStoreLabel(extension.repoUrl)
+            else -> null
+        }
+        if (extension !is Extension.Untrusted) {
+            Text(
+                text = "From: " + (from ?: "unknown (not in your extension stores)"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFD9B66A),
+            )
+        }
         // Won't look good but it's not like we can ellipsize overflowing content
         FlowRow(
             modifier = Modifier.secondaryItemAlpha(),
@@ -671,4 +687,17 @@ private fun ExtensionTrustDialog(
         },
         onDismissRequest = onDismissRequest,
     )
+}
+
+/** "github.com/owner/repo" for GitHub links (raw / jsDelivr included), otherwise the website's address. */
+private fun fenrirStoreLabel(url: String?): String? {
+    val u = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val noScheme = u.substringAfter("://")
+    val host = noScheme.substringBefore('/').substringBefore('?').lowercase()
+    val parts = noScheme.substringAfter('/', "").split('/').filter { it.isNotBlank() }
+    return when {
+        (host == "raw.githubusercontent.com" || host == "github.com") && parts.size >= 2 -> "github.com/${parts[0]}/${parts[1]}"
+        host == "cdn.jsdelivr.net" && parts.size >= 3 && parts[0] == "gh" -> "github.com/${parts[1]}/${parts[2].substringBefore('@')}"
+        else -> host.removePrefix("www.")
+    }
 }
