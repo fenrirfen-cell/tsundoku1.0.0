@@ -75,6 +75,8 @@ object MugiBrowse {
 
 /** Dark walnut with warm light at the top and faint sea-chart lines from two corners. */
 fun Modifier.mugiBrowseBackground(): Modifier = drawBehind {
+    // Modern: plain graphite
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) { drawRect(Color(0xFF111318)); return@drawBehind }
     drawRect(Brush.verticalGradient(listOf(Color(0xFF241509), MugiBrowse.Background, Color(0xFF0E0905))))
     drawRect(
         Brush.radialGradient(

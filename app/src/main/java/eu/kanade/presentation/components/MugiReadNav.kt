@@ -242,6 +242,8 @@ object MugiCabin {
 
 @Composable
 fun Modifier.mugiCabin(header: Boolean): Modifier {
+    // Modern: plain graphite (the cabin picture isn't loaded at all)
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) return this.background(Color(0xFF111318))
     val img = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.mugi_library_cabin)
     return this
         .onSizeChanged { if (header) MugiCabin.headerPx.intValue = it.height else MugiCabin.bodyPx.intValue = it.height }

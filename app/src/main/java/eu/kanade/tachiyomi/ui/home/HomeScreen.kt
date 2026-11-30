@@ -341,7 +341,7 @@ object HomeScreen : Screen() {
     // MugiVerse: Library · Updates · compass · History · Browse · More, gold rim, amber highlight.
     @Composable
     private fun MugiNavBar(tabs: List<eu.kanade.presentation.util.Tab>, menuOpen: Boolean, onCompass: () -> Unit) {
-        val amber = androidx.compose.ui.graphics.Color(0xFFE4BC77) // MugiVerse antique gold
+        val amber = androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFFFFB62E else 0xFFE4BC77) // Modern amber / Voyage antique gold
         // MugiVerse: More lives in the header (⋯ More next to the bell); the bar keeps four tabs
         val tabNavigator = LocalTabNavigator.current
         val onMore = tabNavigator.current == MoreTab
@@ -387,7 +387,7 @@ object HomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
-        val tint = if (selected) accent else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
+        val tint = if (selected) accent else if (plain && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFF5F5F6) else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
         androidx.compose.foundation.layout.Column(
             Modifier
                 .weight(1f)
