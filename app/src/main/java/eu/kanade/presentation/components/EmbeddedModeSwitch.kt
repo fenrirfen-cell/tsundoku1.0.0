@@ -1035,7 +1035,7 @@ internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
             ),
             r, c,
         )
-        androidx.compose.ui.graphics.drawscope.withTransform({ rotate(-18f, c) }) {
+        withTransform({ rotate(-18f, c) }) {
             drawOval(
                 androidx.compose.ui.graphics.Color(0xFFFFD27A),
                 topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 1.65f, c.y - r * 0.42f),
