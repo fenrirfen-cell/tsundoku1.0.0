@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -181,6 +182,13 @@ object HomeScreen : Screen() {
                         val bottomNavVisible by produceState(initialValue = true) {
                             showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                         }
+                        val islandVisible = (mugiMenu.value || bottomNavVisible && barsShown) &&
+                            eu.kanade.presentation.library.components.FenrirBookFlight.current == null
+                        val islandShown by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (islandVisible) 1f else 0f,
+                            animationSpec = androidx.compose.animation.core.tween(260),
+                            label = "mugiReadBarShown",
+                        )
                         // Fenrir: what's behind the island, so its glass can blur it (like the Watch side).
                         val fenrirHaze = dev.chrisbanes.haze.rememberHazeState()
                         // Fenrir: every Read page sits on the same dark wood as the library, with gold
@@ -212,11 +220,14 @@ object HomeScreen : Screen() {
                             label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
-                                // MugiVerse: every page (shelves too) ends above the island's measured footprint
-                                // and is clipped there, so nothing scrolls under it; the wood continues behind
+                                // MugiVerse: pages end above the island while it shows and get the space back
+                                // smoothly as it slides away (same show state and timing as the island)
                                 val pad = if (mugi) {
-                                    eu.kanade.presentation.components.MugiReadBarSpace.height.value.takeIf { h -> h > 0.dp }?.plus(6.dp)
-                                        ?: 126.dp
+                                    val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+                                        .asPaddingValues().calculateBottomPadding()
+                                    val measuredHeight = eu.kanade.presentation.components.MugiReadBarSpace.height.value
+                                        .takeIf { h -> h > 0.dp } ?: (126.dp + navInset)
+                                    navInset + ((measuredHeight - navInset + 6.dp).coerceAtLeast(0.dp) * islandShown)
                                 } else {
                                     0.dp
                                 }
@@ -241,8 +252,7 @@ object HomeScreen : Screen() {
                         // MugiVerse: the Eternal Lens popover lives in the bar (ClearWaterReadBar).
                         run {
                             AnimatedVisibility(
-                                visible = (mugiMenu.value || bottomNavVisible && barsShown) &&
-                                    eu.kanade.presentation.library.components.FenrirBookFlight.current == null,
+                                visible = islandVisible,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it } +
                                     androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
