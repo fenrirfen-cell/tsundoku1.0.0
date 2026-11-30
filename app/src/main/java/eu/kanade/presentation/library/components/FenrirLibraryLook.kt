@@ -53,6 +53,12 @@ object FenrirLibraryLook {
 
     /** Shown from the FENRIR READ menu. */
     val pickerOpen = mutableStateOf(false)
+
+    /**
+     * The look actually drawn: MugiVerse Modern always uses plain covers (no bookcase furniture or
+     * leather tomes); otherwise the look you picked.
+     */
+    fun effective(): Look = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Look.Regular else current.value
 }
 
 /** Sizes the Luxury look shares between the header, the page background and the shelves. */

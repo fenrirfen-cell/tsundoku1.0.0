@@ -106,7 +106,7 @@ internal fun FenrirCategoryBar(
     val current = pagerState.currentPage.coerceIn(0, categories.lastIndex)
     val category = categories[current]
     val newCount = newCountFor(category)
-    val look = FenrirLibraryLook.current.value
+    val look = FenrirLibraryLook.effective()
     if (look != FenrirLibraryLook.Look.Bookshelf) {
         FenrirPlainCategoryBar(categories, current, newCountFor, onGoTo, countFor, luxury = look == FenrirLibraryLook.Look.Luxury)
         return
@@ -116,7 +116,8 @@ internal fun FenrirCategoryBar(
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     // MugiVerse: the Private Library cabinet sits beside the category; on narrow screens on its own row below
-    val cabinetInline = mugi && maxWidth >= 400.dp
+    // the Private Library now sits on the strip above Continue Reading (with Sources)
+    val cabinetInline = false
     Column {
     Row(
         modifier = Modifier
@@ -212,9 +213,7 @@ internal fun FenrirCategoryBar(
         }
         FenrirBrassKnob(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next category", enabled = current < categories.lastIndex) { onGoTo(current + 1) }
     }
-    if (mugi && !cabinetInline) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) { MugiPrivateCabinetShortcut() }
-    }
+
     }
     }
 }
@@ -643,7 +642,7 @@ internal fun FenrirLibraryGridItem(
     flyOnClick: Boolean = false,
     index: Int = -1,
 ) {
-    when (FenrirLibraryLook.current.value) {
+    when (FenrirLibraryLook.effective()) {
         FenrirLibraryLook.Look.Luxury -> {
             LuxGridItem(item, index, isSelected, onClick, onLongClick, flyOnClick)
             return

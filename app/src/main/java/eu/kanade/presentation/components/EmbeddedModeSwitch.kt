@@ -3,6 +3,9 @@ package eu.kanade.presentation.components
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.FilterList
@@ -188,7 +191,7 @@ private fun FenrirReadHeader(modifier: Modifier, openWatch: (Activity) -> Unit) 
         MugiReadHeader(modifier)
         return
     }
-    val topLook = eu.kanade.presentation.library.components.FenrirLibraryLook.current.value
+    val topLook = eu.kanade.presentation.library.components.FenrirLibraryLook.effective()
     val context = LocalContext.current
     val accent = eu.kanade.presentation.reader.FenrirAccent
     val white = androidx.compose.ui.graphics.Color.White
@@ -659,6 +662,10 @@ fun MugiReadLockedHeader(guard: (() -> Unit) -> Unit, modifier: Modifier = Modif
 
 @Composable
 private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = null) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiReadModernHeader(modifier, guard)
+        return
+    }
     val gold = androidx.compose.ui.graphics.Color(0xFFD9B26A)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -903,6 +910,137 @@ private fun MugiReadHeaderTile(
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape).background(eu.kanade.presentation.reader.FenrirAccent),
+            )
+        }
+    }
+}
+
+
+/**
+ * Modern Read header: brand mark + MugiVerse with the READ pill (opens the library menu), then
+ * Log · Surprise · Alerts · More as plain icons with labels. Stays put while the page scrolls.
+ */
+@Composable
+private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
+    var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ctx = LocalContext.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Color(0xFF111318))
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        val narrow = maxWidth < 370.dp
+        Row(
+            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val brand: @Composable () -> Unit = {
+                    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MugiPlanetMarkRead(Modifier.size(28.dp))
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                            Text("MugiVerse", color = text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                        }
+                        Text(
+                            "READ ▾",
+                            color = androidx.compose.ui.graphics.Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).background(amber).padding(horizontal = 14.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
+            }
+            Box(Modifier.width(1.dp).height(36.dp).background(border))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+            if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
+                MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go() }
+                MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go() }
+            }
+            Box {
+                MugiReadModernTile("Alerts", Icons.Outlined.Notifications, narrow, badge = appUpdate != null) { bell = true }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = bell,
+                    onDismissRequest = { bell = false },
+                    modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D2028),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, border),
+                ) {
+                    val u = appUpdate
+                    if (u != null) FenrirUpdateMenuItem(u) { bell = false }
+                    else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                }
+            }
+            val more = MugiReadMore.open
+            if (more != null && guard == null) {
+                MugiReadModernTile("More", Icons.Filled.MoreHoriz, narrow, selected = MugiReadMore.selected) { more() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MugiReadModernTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    narrow: Boolean,
+    badge: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFFB62E) else androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    Box(
+        Modifier
+            .size(width = if (narrow) 44.dp else 56.dp, height = 56.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            if (!narrow) Text(label, color = tint, fontSize = 12.sp, maxLines = 1, lineHeight = 14.sp)
+        }
+        if (badge) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFFE62441)),
+            )
+        }
+    }
+}
+
+/** The small ringed-planet brand mark (drawn, crisp at any size). */
+@Composable
+internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension * 0.30f
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        drawCircle(
+            Brush.linearGradient(
+                listOf(androidx.compose.ui.graphics.Color(0xFFFFC24A), androidx.compose.ui.graphics.Color(0xFFE8562A)),
+                start = androidx.compose.ui.geometry.Offset(c.x - r, c.y - r),
+                end = androidx.compose.ui.geometry.Offset(c.x + r, c.y + r),
+            ),
+            r, c,
+        )
+        androidx.compose.ui.graphics.drawscope.withTransform({ rotate(-18f, c) }) {
+            drawOval(
+                androidx.compose.ui.graphics.Color(0xFFFFD27A),
+                topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 1.65f, c.y - r * 0.42f),
+                size = androidx.compose.ui.geometry.Size(r * 3.3f, r * 0.84f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.06f),
             )
         }
     }

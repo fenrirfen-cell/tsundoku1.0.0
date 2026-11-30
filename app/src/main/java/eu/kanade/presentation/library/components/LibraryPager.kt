@@ -74,10 +74,10 @@ fun LibraryPager(
             return@HorizontalPager
         }
         // Fenrir: revolving bookcase. Each category is one side of a box that turns as you switch.
-        val look = FenrirLibraryLook.current.value
+        val look = FenrirLibraryLook.effective()
         val pageBack = when (look) {
             FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(LocalLuxGeom.current)
-            FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(0xFF0B0B0F))
+            FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFF111318 else 0xFF0B0B0F))
             else -> Modifier.fenrirBookcaseBack()
         }
         Box(Modifier.fillMaxSize().fenrirBookcaseTurn(state, page).then(pageBack)) {

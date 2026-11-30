@@ -2,6 +2,13 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -93,7 +100,7 @@ fun LibraryContent(
             )
             .clipToBounds(),
     ) {
-      val look = FenrirLibraryLook.current.value
+      val look = FenrirLibraryLook.effective()
       // MugiVerse: the captain's cabin (Bookshelf look): gold frame, parchment category, cabin behind
       val mugiRead = eu.kanade.tachiyomi.EmbeddedHost.isMugi && look == FenrirLibraryLook.Look.Bookshelf
       androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -159,7 +166,9 @@ fun LibraryContent(
                 .then(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
-                        FenrirLibraryLook.Look.Regular -> Modifier.background(
+                        FenrirLibraryLook.Look.Regular -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                            Modifier.background(androidx.compose.ui.graphics.Color(0xFF111318))
+                        } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),
                             ),
@@ -184,7 +193,16 @@ fun LibraryContent(
             }
             // MugiVerse: no second READ title (the header ribbon says it); the lantern-and-scrolls
             // shelf trim sits above Continue Reading instead.
-            if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
+            // MugiVerse: Private Library and Sources. Voyage: on the walnut strip with the lantern;
+            // Modern: a compact pair of buttons.
+            val mugiAny = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+            var quickSources by remember { mutableStateOf(false) }
+            if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+                MugiLibraryShortcuts(
+                    voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
+                    onSources = { quickSources = true },
+                )
+            } else if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_top_shelf_lantern),
                     contentDescription = null,
@@ -192,6 +210,7 @@ fun LibraryContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f),
                 )
             }
+            if (quickSources) MugiQuickSources(onDismiss = { quickSources = false })
             // Fenrir: "Continue reading" glass display case for the most recently read book.
             if (searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 val shownBooks = categories.asSequence()
@@ -203,7 +222,18 @@ fun LibraryContent(
                 // Fenrir: from reading history (fresh), not only the books the list shows right now
                 val kinds = shownBooks.map { it.manga.isNovel }.toSet().takeIf { it.isNotEmpty() }
                 val lastRead = rememberFenrirContinueBook(listPick, kinds)
-                if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
+                // MugiVerse: from reading history, saved and unsaved books, one full card at a time
+                val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) rememberContinueReading(kinds) else emptyList()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    MugiContinueReadingPager(
+                        entries = mugiContinue,
+                        savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
+                        onResumeSaved = { book ->
+                            val resume = onResumeBook ?: onContinueReadingClicked
+                            if (resume != null) resume(book) else onClickManga(book.manga.id)
+                        },
+                    )
+                } else if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
                     val open = {
                         val resume = onResumeBook ?: onContinueReadingClicked
                         if (resume != null) resume(lastRead) else onClickManga(lastRead.manga.id)
@@ -313,5 +343,73 @@ private fun Modifier.mugiCabinBack(): Modifier {
             dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
         )
         drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f))
+    }
+}
+
+
+/** MugiVerse: Private Library and Sources side by side. */
+@Composable
+private fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
+    val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val openPrivate = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()); Unit }
+    if (voyageStrip) {
+        // the existing walnut strip (lantern and scrolls stay on the right); buttons sit on its left
+        Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f)) {
+            if (eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_top_shelf_lantern),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            androidx.compose.foundation.layout.Row(
+                Modifier.align(androidx.compose.ui.Alignment.CenterStart).padding(start = 14.dp, end = 120.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                MugiStripButton("Private Library", lock = true, voyage = true, onClick = openPrivate)
+                MugiStripButton("Sources", lock = false, voyage = true, onClick = onSources)
+            }
+        }
+    } else {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            MugiStripButton("Private Library", lock = true, voyage = false, modifier = Modifier.weight(1f), onClick = openPrivate)
+            MugiStripButton("Sources", lock = false, voyage = false, modifier = Modifier.weight(1f), onClick = onSources)
+        }
+    }
+}
+
+@Composable
+private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (voyage) androidx.compose.ui.graphics.Color(0xE61C110A) else androidx.compose.ui.graphics.Color(0xFF1D2028))
+            .border(1.dp, if (voyage) androidx.compose.ui.graphics.Color(0xFFC9954D) else androidx.compose.ui.graphics.Color(0xFF2E323D), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            if (lock) androidx.compose.material.icons.Icons.Outlined.Lock else androidx.compose.material.icons.Icons.Outlined.Explore,
+            contentDescription = null, tint = tint, modifier = Modifier.size(18.dp),
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Text(
+            "$label ›",
+            color = if (voyage) androidx.compose.ui.graphics.Color(0xFFF4E5C7) else androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+            fontFamily = if (voyage) eu.kanade.presentation.components.MugiPlayfair else null,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            fontSize = if (voyage) 13.sp else 15.sp,
+            maxLines = 1,
+        )
     }
 }
