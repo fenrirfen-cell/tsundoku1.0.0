@@ -236,7 +236,9 @@ object HomeScreen : Screen() {
                                         Box(
                                             Modifier.fillMaxSize().background(
                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
+                                                    // Modern: the same graphite as the pages, so no band shows behind the island
+                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(androidx.compose.ui.graphics.Color(0xFF111318), androidx.compose.ui.graphics.Color(0xFF111318))
+                                                    else listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
                                                 ),
                                             ),
                                         )
