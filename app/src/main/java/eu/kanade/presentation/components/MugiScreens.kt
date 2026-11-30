@@ -75,6 +75,10 @@ fun Modifier.mugiCoverBorder(color: Color = MugiScreenColors.Gold, radius: Dp = 
 /** "History" / "Updates": gold serif with a short gold underline. */
 @Composable
 fun MugiScreenTitle(title: String) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
+        return
+    }
     Column {
         Text(
             title,
@@ -100,6 +104,10 @@ fun Modifier.mugiReadScreenBackground(): Modifier = mugiBrowseBackground()
 /** Italic serif heading with a gold line that fades out. */
 @Composable
 fun MugiSectionTitle(title: String, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = modifier.fillMaxWidth())
+        return
+    }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
@@ -126,11 +134,11 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
             Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.background(Color(0x66140B05)))
+                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0x66140B05)))
                 .border(1.dp, MugiScreenColors.Gold, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = if (filled) MugiScreenColors.DarkBrown else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = if (filled) MugiScreenColors.DarkBrown else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F5F6) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -138,14 +146,14 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
 /** All | Manga | Novels chips: antique gold with dark brown letters when picked. */
 @Composable
 fun MugiReadChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 18.dp else 8.dp)
     val a by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "mugiReadChip")
     Box(
         Modifier
             .heightIn(min = 36.dp)
             .widthIn(min = 64.dp)
             .clip(shape)
-            .background(Color(0xFF231509))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0xFF231509))
             .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -188,7 +196,7 @@ fun MugiReadSegmented(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .height(48.dp)
             .clip(shape)
-            .background(Color(0xFF1E120A))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0xFF1E120A))
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = 0.85f), shape),
     ) {
         labels.forEachIndexed { i, label ->
@@ -218,6 +226,10 @@ fun MugiReadSegmented(
 /** NEW: bright gold on dark red with a gold edge. */
 @Composable
 fun MugiNewBadge(modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text("New", color = Color(0xFFB9BEC9), fontSize = 13.sp, modifier = modifier)
+        return
+    }
     val shape = RoundedCornerShape(5.dp)
     Text(
         "NEW",
@@ -235,6 +247,14 @@ fun MugiNewBadge(modifier: Modifier = Modifier) {
 /** A date written on the parchment strip, with a thin gold line to the edge. */
 @Composable
 fun MugiParchmentDate(text: String, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: a grey band with the day in bold (reference 06)
+        Box(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)).padding(horizontal = 14.dp, vertical = 8.dp),
+        ) { Text(text, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1) }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.height(32.dp).widthIn(min = 140.dp), contentAlignment = Alignment.Center) {
             Image(
