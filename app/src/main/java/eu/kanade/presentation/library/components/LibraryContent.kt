@@ -2,6 +2,7 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
@@ -158,11 +159,17 @@ fun LibraryContent(
         }
 
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.
+        // dragging up / down anywhere on the top part (shortcuts, Continue Reading, category) scrolls
+        // the books too, so the page scrolls from everywhere, not only from the covers
+        val headerScroll = androidx.compose.foundation.gestures.rememberScrollableState { delta ->
+            scrollHeader.grids[pagerState.currentPage]?.dispatchRawDelta(delta) ?: 0f
+        }
         Column(
             Modifier
                 .fillMaxWidth()
                 .onSizeChanged { scrollHeader.heightPx = it.height }
                 .graphicsLayer { translationY = scrollHeader.offsetFor(pagerState.currentPage) }
+                .androidx_scrollable(headerScroll)
                 .then(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
@@ -413,3 +420,7 @@ private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modif
         )
     }
 }
+
+
+private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gestures.ScrollableState): Modifier =
+    this.scrollable(state, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true)
