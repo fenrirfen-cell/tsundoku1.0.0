@@ -91,6 +91,8 @@ object EmbeddedHost {
 
     /** MugiVerse App Style is Modern (clean, flat) rather than Voyage (pirate artwork). Set by the host. */
     var mugiModern: (() -> Boolean)? = null
+    /** Sets the app-wide App Style (true = Modern, false = Voyage); the same setting as Watch's. */
+    var setMugiModern: ((Boolean) -> Unit)? = null
 
     /** The one-time "swipe the bar" tip: seen already? / mark it seen (shared with Watch and Ani-Drama). */
     var swipeHintSeen: (() -> Boolean)? = null

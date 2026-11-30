@@ -190,6 +190,29 @@ fun MugiReadSettingsHome(
                 }
             }
         }
+        // App Style: Modern or Voyage for the whole app (same setting as in Watch's Settings)
+        if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) item(key = "app-style") {
+            GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Palette, contentDescription = null, tint = C.Text, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("App Style", color = C.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    val shape = RoundedCornerShape(18.dp)
+                    Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
+                        listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
+                            val on = modern == value
+                            Box(
+                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFFFFB62E) else Color.Transparent)
+                                    .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(if (on) "✓ $label" else label, color = if (on) Color(0xFF111318) else C.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                        }
+                    }
+                }
+            }
+        }
         item(key = "quick") {
             GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
                 QuickSwitch(
