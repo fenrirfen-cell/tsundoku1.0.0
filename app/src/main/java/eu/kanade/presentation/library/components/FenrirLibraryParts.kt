@@ -51,6 +51,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -1459,6 +1460,44 @@ private fun FenrirPlainCategoryBar(
             Text(category.visualName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
+    }
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
+        val amber = Color(0xFFFFB62E)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(14.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(52.dp).clickable(enabled = current > 0, onClickLabel = "Previous category") { onGoTo(current - 1) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous category", tint = if (current > 0) Color.White else Color(0xFF5A5F6B)) }
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "All categories") { jump = true },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(category.visualName.uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                Box(
+                    Modifier.size(52.dp).clickable(enabled = current < categories.lastIndex, onClickLabel = "Next category") { onGoTo(current + 1) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next category", tint = if (current < categories.lastIndex) Color.White else Color(0xFF5A5F6B)) }
+            }
+            val books = countFor(category)
+            val unread = newCountFor(category)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F5F6), fontSize = 14.sp, maxLines = 1)
+                if (unread > 0) {
+                    Text("  ·  ", color = Color(0xFFB9BEC9), fontSize = 14.sp)
+                    Text("$unread unread", color = amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        return
     }
     if (luxury) {
         LuxCategoryBand(
