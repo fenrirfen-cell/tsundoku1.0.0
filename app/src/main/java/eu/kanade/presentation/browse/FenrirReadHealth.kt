@@ -95,6 +95,15 @@ object FenrirReadHealth {
             val id = p.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
             Off(id, p.getOrElse(1) { "Source" }, p.getOrElse(2) { "Not loading" }, p.getOrElse(3) { "1" } == "1")
         }
+        // MugiVerse: sources are never switched off by a check any more. Give back every one the
+        // checks turned off before, and drop the "Not working" notice for them.
+        val auto = turnedOff.value.filter { it.auto }
+        if (auto.isNotEmpty()) {
+            prefs.disabledSources.set(prefs.disabledSources.get() - auto.map { it.id.toString() }.toSet())
+            auto.forEach { setStrikes(it.id, 0) }
+            turnedOff.value = turnedOff.value - auto.toSet()
+            save()
+        }
         // Turn back on what was switched off only for showing nothing ("No results").
         val empty = turnedOff.value.filter { it.auto && it.reason == "No results" }
         if (empty.isNotEmpty()) {
@@ -115,6 +124,9 @@ object FenrirReadHealth {
     /** The daily quiet check: every enabled source plus the ones it turned off. */
     fun checkIfDue() {
         load()
+        // MugiVerse: no automatic checks; "Check sources" runs one when you ask
+        return
+        @Suppress("UNREACHABLE_CODE")
         val last = store.getLong("last", 0L)
         if (System.currentTimeMillis() - last < 20 * 60 * 60 * 1000L) return
         scope.launch {
@@ -168,9 +180,8 @@ object FenrirReadHealth {
                     }
                 }
             }
-            if (newlyOff.isNotEmpty()) {
-                prefs.disabledSources.set(prefs.disabledSources.get() + newlyOff.map { it.id.toString() })
-            }
+            // MugiVerse: report only; never switch a source off (slow today isn't broken)
+            newlyOff.clear()
             val backIds = results.filter { it.second != Status.Broken }.map { it.first.id }.toSet()
             turnedOff.value = turnedOff.value.filterNot { it.id in backIds && it.auto } + newlyOff
             lastRun.value = newlyOff

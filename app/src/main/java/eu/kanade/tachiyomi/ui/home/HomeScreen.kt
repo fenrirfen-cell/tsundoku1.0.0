@@ -201,7 +201,8 @@ object HomeScreen : Screen() {
                                 if (fenrirWood) androidx.compose.ui.graphics.Color(0xFFE8B95A) else androidx.compose.ui.graphics.Color.Unspecified,
                         ) {
                         AnimatedContent(
-                            modifier = Modifier.then(woodBack).hazeSource(state = fenrirHaze),
+                            // MugiVerse's island doesn't blur: no per-frame blur copy of the whole Read screen
+                            modifier = Modifier.then(woodBack).then(if (mugi) Modifier else Modifier.hazeSource(state = fenrirHaze)),
                             targetState = tabNavigator.current,
                             transitionSpec = {
                                 materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
