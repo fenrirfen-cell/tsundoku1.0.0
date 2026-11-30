@@ -286,6 +286,8 @@ class ReaderActivity : BaseActivity() {
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         super.onCreate(savedInstanceState)
+        // MugiVerse: the library's first-page prefetch steps aside for the reader
+        runCatching { eu.kanade.presentation.library.components.FenrirFirstPage.cancelPending() }
 
         // MugiVerse privacy: a locked Read (Captain's Quarters) or a locked private book never
         // opens straight into the reader, whatever link or notification led here.

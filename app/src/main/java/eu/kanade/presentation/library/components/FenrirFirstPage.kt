@@ -57,6 +57,32 @@ internal object FenrirFirstPage {
     /** Forget it once you've read on, so next time it shows the new chapter. */
     fun forget(mangaId: Long) = synchronized(cache) { cache.remove(mangaId) }
 
+    private val seenReadCount = HashMap<Long, Long>()
+
+    /**
+     * Prefetch only when something changed (you've read on since last time). Coming back to the
+     * library no longer asks the source again: on slow or rate-limited sites (WeebCentral...) those
+     * extra requests queued in front of the reader's own pages.
+     */
+    fun refresh(manga: Manga, readCount: Long) {
+        val changed = synchronized(seenReadCount) {
+            val before = seenReadCount[manga.id]
+            seenReadCount[manga.id] = readCount
+            before != null && before != readCount
+        }
+        if (changed) forget(manga.id)
+        prefetch(manga)
+    }
+
+    /** The reader is opening: stop any prefetch still running so it doesn't compete for the source. */
+    fun cancelPending() = synchronized(cache) {
+        val it = cache.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (!e.value.isCompleted) { e.value.cancel(); it.remove() }
+        }
+    }
+
     private suspend fun load(manga: Manga): Content? {
         val chapters = Injekt.get<GetChaptersByMangaId>().await(manga.id, applyScanlatorFilter = true)
         val downloads = Injekt.get<DownloadManager>()

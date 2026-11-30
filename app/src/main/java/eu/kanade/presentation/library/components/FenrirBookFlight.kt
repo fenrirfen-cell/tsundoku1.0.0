@@ -428,8 +428,7 @@ internal fun FenrirContinueReadingCase(manga: LibraryManga, onOpen: () -> Unit) 
 
     // start fetching the first page of the chapter you're on, so it's there when the book opens
     LaunchedEffect(manga.manga.id, manga.readCount) {
-        FenrirFirstPage.forget(manga.manga.id)
-        FenrirFirstPage.prefetch(manga.manga)
+        FenrirFirstPage.refresh(manga.manga, manga.readCount)
     }
     val tapped: () -> Unit = {
         if (doors.value == 0f && FenrirBookFlight.current == null) {
@@ -745,8 +744,7 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
     var bookRect by remember { mutableStateOf(Rect.Zero) }
     val flying = FenrirBookFlight.isFlying(manga.manga.id)
     LaunchedEffect(manga.manga.id, manga.readCount) {
-        FenrirFirstPage.forget(manga.manga.id)
-        FenrirFirstPage.prefetch(manga.manga)
+        FenrirFirstPage.refresh(manga.manga, manga.readCount)
     }
     val tapped: () -> Unit = {
         if (FenrirBookFlight.current == null) {

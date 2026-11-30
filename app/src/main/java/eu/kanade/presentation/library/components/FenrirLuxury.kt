@@ -312,8 +312,7 @@ internal fun LuxContinueCabinet(manga: LibraryManga, onOpen: () -> Unit) {
     val flying = FenrirBookFlight.isFlying(manga.manga.id)
     LaunchedEffect(flying) { if (!flying && doors.value > 0f) doors.snapTo(0f) }
     LaunchedEffect(manga.manga.id, manga.readCount) {
-        FenrirFirstPage.forget(manga.manga.id)
-        FenrirFirstPage.prefetch(manga.manga)
+        FenrirFirstPage.refresh(manga.manga, manga.readCount)
     }
     val tapped: () -> Unit = {
         if (doors.value == 0f && FenrirBookFlight.current == null) {
