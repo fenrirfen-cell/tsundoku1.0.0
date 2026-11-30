@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -553,7 +554,7 @@ private fun ReadEternalLens(
                 val rr = size.minDimension / 2
                 drawCircle(MugiModernRead.Surface, rr, c)
                 drawCircle(ring, rr - 2.dp.toPx(), c, style = Stroke(width = 3.dp.toPx()))
-                androidx.compose.ui.graphics.drawscope.rotate(needleAngle + 45f, c) {
+                rotate(needleAngle + 45f, c) {
                     val len = rr * 0.62f
                     val w = rr * 0.16f
                     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x + w, c.y); lineTo(c.x - w, c.y); close() }, ring)
