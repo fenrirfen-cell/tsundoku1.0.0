@@ -199,7 +199,10 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction("All sources ›", accent, Modifier.weight(1f)) {
                         onDismiss()
-                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
+                        scope.launch {
+                            eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                            eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                        }
                     }
                     QuickAction("Manage extensions", muted, Modifier.weight(1f)) {
                         onDismiss()
