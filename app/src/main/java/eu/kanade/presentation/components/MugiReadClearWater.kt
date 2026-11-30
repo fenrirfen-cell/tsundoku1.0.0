@@ -104,8 +104,24 @@ private const val ROLL_MS = 280
 private const val NEEDLE_SCALE = 0.62f
 private val Cycle = listOf(MugiReadMode.WATCH, MugiReadMode.ANI_DRAMA, MugiReadMode.READ)
 
-private val MugiReadMode.clearWaterAccent: Color
-    get() = when (this) {
+/** Modern (clean) style colours, shared with the rest of the app. */
+internal object MugiModernRead {
+    val Background = Color(0xFF111318)
+    val Surface = Color(0xFF1D2028)
+    val SurfaceHigh = Color(0xFF262A34)
+    val Border = Color(0xFF2E323D)
+    val Text = Color(0xFFF5F5F6)
+    val Muted = Color(0xFFB9BEC9)
+}
+
+private val modernStyle: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+
+internal val MugiReadMode.clearWaterAccent: Color
+    get() = if (modernStyle) when (this) {
+        MugiReadMode.WATCH -> Color(0xFFE62441)
+        MugiReadMode.ANI_DRAMA -> Color(0xFFA53BE8)
+        MugiReadMode.READ -> Color(0xFFFFB62E)
+    } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
         MugiReadMode.READ -> Color(0xFFD9AE54)
@@ -205,6 +221,7 @@ fun ClearWaterReadBar(
             launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing)) }
             progress.animateTo(1f, if (reduce) tween(0) else tween(200, easing = FastOutSlowInEasing))
             tick()
+            eu.kanade.tachiyomi.EmbeddedHost.markSwipeHintSeen?.invoke()
             switch(to)
             // the other side is sliding in; put this bar back on Read for when you come back
             kotlinx.coroutines.delay(900)
@@ -237,14 +254,24 @@ fun ClearWaterReadBar(
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
     val lensSize = 72.dp
     val barDensity = LocalDensity.current
-    Box(
+    val modern = modernStyle
+    var hintSeen by remember { mutableStateOf(eu.kanade.tachiyomi.EmbeddedHost.swipeHintSeen?.invoke() ?: true) }
+    androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxWidth()
-            // the bar's real height (lens, dots and the phone's own bottom bar included), for page padding
+            // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiReadBarSpace.height.value = with(barDensity) { it.height.toDp() } }
-            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
-        contentAlignment = Alignment.BottomCenter,
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+    if (!hintSeen) {
+        ReadSwipeHint(modern) {
+            hintSeen = true
+            eu.kanade.tachiyomi.EmbeddedHost.markSwipeHintSeen?.invoke()
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier
                 .widthIn(max = 560.dp)
@@ -312,7 +339,13 @@ fun ClearWaterReadBar(
                     .fillMaxWidth()
                     .height(64.dp)
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
+                    .then(
+                        if (modern) {
+                            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModernRead.Border, RoundedCornerShape(32.dp))
+                        } else Modifier,
+                    )
                     .drawBehind {
+                        if (modern) return@drawBehind
                         drawPillSlices(readArt)
                         if (to != null && p > 0f && r != null) {
                             // the new colour flows in from the side you're swiping toward, soft edge
@@ -371,7 +404,6 @@ fun ClearWaterReadBar(
                 onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
-            ReadModeDots(target = to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 20.dp))
             var chipRoll by remember { mutableStateOf<ReadRoll?>(null) }
             if (r != null) chipRoll = r
             androidx.compose.animation.AnimatedVisibility(
@@ -385,6 +417,37 @@ fun ClearWaterReadBar(
             if (popoverOpen) {
                 ReadLensPopover(canEnter = canEnter, onPick = ::pick, onDismiss = { onPopoverChange(false) })
             }
+        }
+    }
+    }
+}
+
+/** First use only: how to switch worlds. Gone after Got it or the first real switch. */
+@Composable
+private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (modern) MugiModernRead.SurfaceHigh else Color(0xF23A2414))
+            .border(1.dp, if (modern) MugiModernRead.Border else Color(0xFFD6AF65), shape)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Swipe the navigation bar to switch worlds.",
+            color = if (modern) MugiModernRead.Text else MugiRead.Ivory,
+            fontFamily = if (modern) null else FontFamily.Serif,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Got it", color = if (modern) Color(0xFFFFB62E) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -404,10 +467,10 @@ private fun ReadSwitchChip(r: ReadRoll, modifier: Modifier) {
             .clip(RoundedCornerShape(50))
             .background(Color(0xB3140C06))
             .background(glass)
-            .border(0.75.dp, Color(0xFFD6AF65), RoundedCornerShape(50))
+            .border(0.75.dp, if (modernStyle) MugiModernRead.Border else Color(0xFFD6AF65), RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
-        Text(label, color = MugiRead.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        Text(label, color = MugiRead.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = if (modernStyle) null else FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -483,6 +546,23 @@ private fun ReadEternalLens(
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (modernStyle) {
+            val ring = if (to != null && progress > 0f) androidx.compose.ui.graphics.lerp(from.clearWaterAccent, to.clearWaterAccent, progress) else from.clearWaterAccent
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize(0.86f)) {
+                val c = center
+                val rr = size.minDimension / 2
+                drawCircle(MugiModernRead.Surface, rr, c)
+                drawCircle(ring, rr - 2.dp.toPx(), c, style = Stroke(width = 3.dp.toPx()))
+                androidx.compose.ui.graphics.drawscope.rotate(needleAngle + 45f, c) {
+                    val len = rr * 0.62f
+                    val w = rr * 0.16f
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x + w, c.y); lineTo(c.x - w, c.y); close() }, ring)
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y + len); lineTo(c.x + w, c.y); lineTo(c.x - w, c.y); close() }, Color(0xFFFFB45A))
+                }
+                drawCircle(MugiModernRead.Text, 2.dp.toPx(), c)
+            }
+            return@Box
+        }
         Image(painterResource(lensRes(from)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (to != null && progress > 0f) {
             Image(painterResource(lensRes(to)), null, Modifier.fillMaxSize().graphicsLayer { alpha = progress }, contentScale = ContentScale.Fit)

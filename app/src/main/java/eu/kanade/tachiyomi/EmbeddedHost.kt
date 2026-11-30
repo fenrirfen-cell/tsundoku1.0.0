@@ -89,6 +89,13 @@ object EmbeddedHost {
     /** MugiVerse look on (compass bar on the Read side too). Set by the host app. */
     var mugi: (() -> Boolean)? = null
 
+    /** MugiVerse App Style is Modern (clean, flat) rather than Voyage (pirate artwork). Set by the host. */
+    var mugiModern: (() -> Boolean)? = null
+
+    /** The one-time "swipe the bar" tip: seen already? / mark it seen (shared with Watch and Ani-Drama). */
+    var swipeHintSeen: (() -> Boolean)? = null
+    var markSwipeHintSeen: (() -> Unit)? = null
+
     /** MugiVerse Appearance & Motion (set by the host): skip motion / leave out decorations. */
     var reduceMotion: (() -> Boolean)? = null
     var showDecorations: (() -> Boolean)? = null
@@ -99,6 +106,12 @@ object EmbeddedHost {
     /** MugiVerse: +1 when the island was swiped left to leave Read, -1 when swiped right (page slide direction). */
     @JvmStatic var lastSwitchDir: Int = -1
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
+
+    /** MugiVerse in its Modern style. */
+    val isMugiModern: Boolean get() = isMugi && mugiModern?.invoke() == true
+
+    /** MugiVerse in its Voyage (pirate artwork) style. */
+    val isMugiVoyage: Boolean get() = isMugi && mugiModern?.invoke() != true
 
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
 
