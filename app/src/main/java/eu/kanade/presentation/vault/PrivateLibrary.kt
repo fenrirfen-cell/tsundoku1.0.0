@@ -454,6 +454,15 @@ private fun UnlockedLibrary(reduce: Boolean, onBack: () -> Unit) {
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        ModernUnlockedLibrary(
+            books = books, loading = library == null, emptyVault = privateIds.isEmpty(),
+            query = query, onQuery = { query = it }, kind = kind, onKind = { kind = it },
+            bottom = bottom, onBack = onBack,
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         TitleBar("Private Library", onBack = onBack) {
             Icon(Icons.Filled.Settings, contentDescription = "Read privacy settings", tint = VaultColors.Gold, modifier = Modifier.clip(CircleShape).clickable { navigator.push(ReadPrivacySettingsScreen()) }.padding(10.dp))
@@ -1365,6 +1374,130 @@ fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
                 )
                 error?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center) }
             }
+        }
+    }
+}
+
+
+/**
+ * Modern Private Library after unlocking (Phase 2 picture 3, right): back, title, manual lock,
+ * Private badge, search, All / Manga / Novels, the private Continue Reading card (same component as
+ * the normal Library, private history only) and the cover grid with unread counts.
+ */
+@Composable
+private fun ModernUnlockedLibrary(
+    books: List<LibraryManga>,
+    loading: Boolean,
+    emptyVault: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    kind: Int,
+    onKind: (Int) -> Unit,
+    bottom: androidx.compose.ui.unit.Dp,
+    onBack: () -> Unit,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val amber = Color(0xFFFFB62E)
+    val text = Color(0xFFF5F5F6)
+    val muted = Color(0xFFB9BEC9)
+    val border = Color(0xFF2E323D)
+    val kinds = when (kind) { 1 -> setOf(false); 2 -> setOf(true); else -> null }
+    val continueEntries = eu.kanade.presentation.library.components.rememberContinueReading(kinds, privateOnly = true)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF111318))) {
+        val columns = (maxWidth.value / 120f).toInt().coerceIn(3, 8)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = text)
+                    }
+                    Text("Private Library", color = text, fontWeight = FontWeight.Bold, fontSize = 28.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, amber, CircleShape).clickable(onClickLabel = "Lock Private Library") { Vault.lock() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Lock, contentDescription = "Lock", tint = amber) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Add books") { navigator.push(VaultAddBooksScreen()) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add books", tint = text)
+                    }
+                }
+                Row(
+                    Modifier.padding(start = 56.dp, bottom = 6.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, amber, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = amber, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Private", color = amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+            item(key = "search") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, border, RoundedCornerShape(24.dp)).background(Color(0xFF1D2028)).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search private library", color = muted, fontSize = 15.sp)
+                        BasicTextField(query, onQuery, singleLine = true, textStyle = TextStyle(color = text, fontSize = 15.sp), cursorBrush = SolidColor(amber), modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            item(key = "kinds") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("All", "Manga", "Novels").forEachIndexed { i, l ->
+                        val on = i == kind
+                        Box(
+                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) amber else Color.Transparent)
+                                .border(1.dp, if (on) amber else border, RoundedCornerShape(20.dp)).clickable(onClickLabel = l) { onKind(i) }
+                                .padding(horizontal = 22.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(l, color = if (on) Color(0xFF111318) else text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp) }
+                    }
+                }
+            }
+            if (continueEntries.isNotEmpty()) item(key = "continue") {
+                eu.kanade.presentation.library.components.MugiContinueReadingPager(
+                    entries = continueEntries,
+                    savedBook = { id -> books.firstOrNull { it.manga.id == id } },
+                    onResumeSaved = { lm -> navigator.push(MangaScreen(lm.manga.id)) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            when {
+                loading -> item(key = "loading") { Text("Opening…", color = muted, modifier = Modifier.padding(24.dp)) }
+                books.isEmpty() -> item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (emptyVault) "Nothing here yet" else "No books match", color = text, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Text(
+                            if (emptyVault) "Tap + to move books here. They keep their progress and downloads." else "Try another search or filter.",
+                            color = muted, fontSize = 14.sp, textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                else -> items(books.chunked(columns), key = { row -> "p-" + row.joinToString("|") { it.manga.id.toString() } }) { row ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { lm -> ModernPrivateCover(lm, Modifier.weight(1f)) { navigator.push(MangaScreen(lm.manga.id)) } }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A portrait cover with its unread-chapter count in an amber badge. */
+@Composable
+private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: () -> Unit) {
+    val m = lm.manga
+    val cover = remember(m.id, m.coverLastModified, m.thumbnailUrl) { MangaCover(m.id, m.source, m.favorite, m.thumbnailUrl, m.coverLastModified) }
+    val unread = (lm.totalChapters - lm.readCount).coerceAtLeast(0L)
+    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(12.dp)).clickable(onClickLabel = m.title, onClick = onClick)) {
+        coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (unread > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFB62E)).padding(horizontal = 7.dp, vertical = 2.dp),
+            ) { Text(unread.toString(), color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }
 }

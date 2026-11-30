@@ -105,12 +105,12 @@ object MugiContinueHidden {
 }
 
 @Composable
-internal fun rememberContinueReading(kinds: Set<Boolean>?): List<ContinueEntry> {
+internal fun rememberContinueReading(kinds: Set<Boolean>?, privateOnly: Boolean = false): List<ContinueEntry> {
     val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 80) }
     val recent by history.collectAsState(initial = null)
     val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
     val removed = MugiContinueHidden.state.value
-    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed) {
+    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly) {
         val list = recent ?: return@produceState
         value = runCatching {
             withContext(Dispatchers.IO) {
@@ -120,7 +120,8 @@ internal fun rememberContinueReading(kinds: Set<Boolean>?): List<ContinueEntry> 
                 val out = ArrayList<ContinueEntry>()
                 for (h in list.sortedByDescending { it.readAt?.time ?: 0L }) {
                     if (!seen.add(h.mangaId)) continue
-                    if (h.mangaId in vaultHidden) continue // Private Library stays private
+                    // Private Library stays private: only shown inside it (privateOnly), never outside
+                    if ((h.mangaId in vaultHidden) != privateOnly) continue
                     if (kinds != null && h.isNovel !in kinds) continue
                     val readAt = h.readAt?.time ?: 0L
                     val hiddenAt = removed[h.mangaId]
