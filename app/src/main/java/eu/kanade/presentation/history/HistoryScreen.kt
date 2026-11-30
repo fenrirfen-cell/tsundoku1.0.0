@@ -408,13 +408,26 @@ private fun MugiHistoryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(5.dp))
-                Text(
-                    listOf(chapter, time).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = eu.kanade.presentation.components.MugiScreenColors.Secondary,
-                    fontFamily = eu.kanade.presentation.components.MugiPlayfair,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOf(chapter, time).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = eu.kanade.presentation.components.MugiScreenColors.Secondary,
+                        fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // saved in your library, or read without saving
+                    val saved = entry.coverData.isMangaFavorite
+                    Text(
+                        if (saved) "In library" else "Not saved",
+                        color = if (saved) Color(0xFF7BD89C) else eu.kanade.presentation.components.MugiScreenColors.Secondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x22FFFFFF)).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                }
             }
             eu.kanade.presentation.components.MugiHeaderAction(
                 icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook,

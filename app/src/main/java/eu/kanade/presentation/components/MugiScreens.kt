@@ -51,17 +51,19 @@ import androidx.compose.ui.unit.sp
 
 /** MugiVerse History / Updates: shared colours from the approved design. */
 object MugiScreenColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
-    val DarkGold = Color(0xFFA87832)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDAE98)
-    val ReadBackground = Color(0xFF160D08)
-    val ReadSurface = Color(0xFF28190F)
+    // Voyage: gold, ivory and warm wood. Modern: graphite surfaces with Read's amber.
+    private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
+    val BrightGold get() = if (m) Color(0xFFFFB62E) else Color(0xFFFFD478)
+    val DarkGold get() = if (m) Color(0xFF2E323D) else Color(0xFFA87832)
+    val Ivory get() = if (m) Color(0xFFF5F5F6) else Color(0xFFF5E8D0)
+    val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFBDAE98)
+    val ReadBackground get() = if (m) Color(0xFF111318) else Color(0xFF160D08)
+    val ReadSurface get() = if (m) Color(0xFF1D2028) else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
-    val DarkBrown = Color(0xFF2B1A0C)
-    val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
+    val DarkBrown get() = if (m) Color(0xFF1D2028) else Color(0xFF2B1A0C)
+    val GoldGradient get() = if (m) Brush.verticalGradient(listOf(Color(0xFFFFB62E), Color(0xFFFFB62E))) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
 }
 
 /** Thin gold frame for covers and posters (not for the ornate 3D books). */
