@@ -96,6 +96,8 @@ object EmbeddedHost {
 
     /** The one-time "swipe the bar" tip: seen already? / mark it seen (shared with Watch and Ani-Drama). */
     var swipeHintSeen: (() -> Boolean)? = null
+    /** Counts one visible showing of the swipe tip (at most once per app run). */
+    var countSwipeHint: (() -> Unit)? = null
     var markSwipeHintSeen: (() -> Unit)? = null
 
     /** MugiVerse Appearance & Motion (set by the host): skip motion / leave out decorations. */

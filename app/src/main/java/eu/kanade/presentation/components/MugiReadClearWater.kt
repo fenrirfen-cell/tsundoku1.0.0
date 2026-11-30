@@ -266,6 +266,7 @@ fun ClearWaterReadBar(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
     if (!hintSeen) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.EmbeddedHost.countSwipeHint?.invoke() }
         ReadSwipeHint(modern) {
             hintSeen = true
             eu.kanade.tachiyomi.EmbeddedHost.markSwipeHintSeen?.invoke()
