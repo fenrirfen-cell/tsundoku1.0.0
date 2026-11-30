@@ -356,7 +356,7 @@ private fun Modifier.mugiCabinBack(): Modifier {
 
 /** MugiVerse: Private Library and Sources side by side. */
 @Composable
-private fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
+fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
     val openPrivate = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()); Unit }
     if (voyageStrip) {

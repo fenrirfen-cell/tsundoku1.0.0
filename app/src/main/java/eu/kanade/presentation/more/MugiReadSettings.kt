@@ -101,15 +101,18 @@ import tachiyomi.presentation.core.i18n.stringResource
  */
 
 internal object MugiReadSettingsColors {
-    val Background = Color(0xFF140E09)
-    val Glass = Color(0xFF302116)
-    val LightGlass = Color(0xFF48321D)
-    val Gold = Color(0xFFC79B50)
-    val Text = Color(0xFFF5D99A)
-    val Secondary = Color(0xFFC8BAA5)
-    val SwitchOn = Color(0xFFD9A441)
-    val SwitchOff = Color(0xFF493721)
+    // Voyage: walnut glass and gold; Modern: graphite cards with Read's amber
+    private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val Background get() = if (m) Color(0xFF111318) else Color(0xFF140E09)
+    val Glass get() = if (m) Color(0xFF1D2028) else Color(0xFF302116)
+    val LightGlass get() = if (m) Color(0xFF1D2028) else Color(0xFF48321D)
+    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFC79B50)
+    val Text get() = if (m) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
+    val SwitchOn get() = if (m) Color(0xFFFFB62E) else Color(0xFFD9A441)
+    val SwitchOff get() = if (m) Color(0xFF2E323D) else Color(0xFF493721)
 }
+private val readSerif get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif
 
 private val C = MugiReadSettingsColors
 
@@ -159,7 +162,7 @@ fun MugiReadSettingsHome(
 ) {
     val navigator = LocalNavigator.currentOrThrow
     LazyColumn(
-        Modifier.fillMaxSize().background(C.Background).mugiMapBackground(),
+        Modifier.fillMaxSize().background(C.Background).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier else Modifier.mugiMapBackground()),
         contentPadding = contentPadding,
     ) {
         item(key = "title") {
@@ -175,10 +178,14 @@ fun MugiReadSettingsHome(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ShortcutCard("Private Library", Modifier.weight(1f), onVault) { LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp)) }
+                ShortcutCard("Private Library", Modifier.weight(1f), onVault) {
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Lock, null, tint = Color(0xFFFFB62E), modifier = Modifier.size(28.dp))
+                    else LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
+                }
                 if (onOffline != null) {
                     ShortcutCard("Offline Voyage", Modifier.weight(1f), onOffline) {
-                        Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Download, null, tint = Color(0xFFFFB62E), modifier = Modifier.size(28.dp))
+                        else Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
                     }
                 }
             }
@@ -295,7 +302,7 @@ private fun MugiReadSettingsTitle(title: String, onBack: (() -> Unit)?, onSearch
             title,
             color = C.Text,
             fontSize = if (onBack == null) 28.sp else 22.sp,
-            fontFamily = FontFamily.Serif,
+            fontFamily = readSerif,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
             maxLines = 1,
@@ -313,6 +320,12 @@ private fun MugiReadSettingsTitle(title: String, onBack: (() -> Unit)?, onSearch
 
 @Composable
 private fun CaptainsLogPlaque(onClick: () -> Unit) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+            CategoryRow("Captain's Log", "Streaks, stats & bounties", Icons.AutoMirrored.Outlined.MenuBook, onClick)
+        }
+        return
+    }
     val plaque = ImageBitmap.imageResource(R.drawable.quarters_plaque)
     Row(
         Modifier
@@ -329,7 +342,7 @@ private fun CaptainsLogPlaque(onClick: () -> Unit) {
         Box(Modifier.width(1.dp).height(44.dp).background(C.Gold.copy(alpha = 0.7f)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Captain's Log", color = C.Text, fontSize = 22.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Captain's Log", color = C.Text, fontSize = 22.sp, fontFamily = readSerif, fontWeight = FontWeight.Bold, maxLines = 1)
             Text("Streaks, stats & bounties", color = C.Secondary, fontSize = 13.sp, maxLines = 1)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = C.Gold, modifier = Modifier.size(26.dp))
@@ -356,7 +369,7 @@ private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit,
             .heightIn(min = 72.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(C.LightGlass, C.Glass)))
-            .border(1.dp, C.Gold, shape)
+            .border(1.dp, if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) C.Gold else C.Gold, shape)
             .mugiPress("Open $title", onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -365,7 +378,7 @@ private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit,
         Spacer(Modifier.width(10.dp))
         Box(Modifier.width(1.dp).height(36.dp).background(C.Gold.copy(alpha = 0.6f)))
         Spacer(Modifier.width(10.dp))
-        Text(title, color = C.Text, fontSize = 17.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+        Text(title, color = C.Text, fontSize = 17.sp, fontFamily = readSerif, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
     }
 }
 
@@ -403,7 +416,7 @@ private fun QuickSwitch(title: String, icon: ImageVector, checked: Boolean, onCh
                 checkedThumbColor = Color(0xFFFFF2D6),
                 checkedBorderColor = C.SwitchOn,
                 uncheckedTrackColor = C.SwitchOff,
-                uncheckedThumbColor = Color(0xFFCDB58A),
+                uncheckedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFCDB58A),
                 uncheckedBorderColor = C.Gold.copy(alpha = 0.6f),
             ),
         )
@@ -422,13 +435,13 @@ private fun CategoryRow(title: String, subtitle: String?, icon: ImageVector, onC
     ) {
         Icon(icon, contentDescription = null, tint = C.Text, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
-        Box(Modifier.width(1.dp).height(32.dp).background(C.Gold.copy(alpha = 0.45f)))
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Box(Modifier.width(1.dp).height(32.dp).background(C.Gold.copy(alpha = 0.45f)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = C.Text, fontSize = 18.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+            Text(title, color = C.Text, fontSize = 18.sp, fontFamily = readSerif, fontWeight = FontWeight.Bold)
             if (subtitle != null) Text(subtitle, color = C.Secondary, fontSize = 13.sp)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = C.Gold, modifier = Modifier.size(24.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) C.Secondary else C.Gold, modifier = Modifier.size(24.dp))
     }
 }
 

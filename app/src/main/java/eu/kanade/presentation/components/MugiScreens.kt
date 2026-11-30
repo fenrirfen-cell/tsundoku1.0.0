@@ -1,5 +1,9 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -345,7 +349,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF1D2028), Color(0xFF1D2028))) else Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
             .border(1.dp, MugiScreenColors.DarkGold, RoundedCornerShape(14.dp)),
     ) {
         listOfNotNull(
@@ -359,10 +363,13 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
                 Modifier.fillMaxWidth().clickable(onClick = click).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.material3.Icon(
+                    listOf(androidx.compose.material.icons.Icons.Outlined.MenuBook, androidx.compose.material.icons.Icons.Outlined.Download, androidx.compose.material.icons.Icons.Outlined.Lock, androidx.compose.material.icons.Icons.Outlined.Shield)[i.coerceAtMost(3)],
+                    contentDescription = null, tint = Color(0xFFFFB62E), modifier = Modifier.size(26.dp),
+                ) else MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(title, color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F5F6) else Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(sub, color = MugiScreenColors.Secondary, fontSize = 12.5.sp)
                 }
                 Text("›", color = MugiScreenColors.Gold, fontSize = 24.sp)
