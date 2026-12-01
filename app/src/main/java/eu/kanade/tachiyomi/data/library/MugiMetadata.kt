@@ -237,7 +237,7 @@ object MugiMetadata {
     // ---- polite, rate-limited network ---------------------------------------------------------
 
     private class Gate(val gapMs: Long) {
-        val lock = Mutex(); var last = 0L
+        val lock = Mutex(); var last = 0L; var pausedUntil = 0L
         suspend fun <T> run(block: suspend () -> T): T? = lock.withLock {
             val wait = last + gapMs - System.currentTimeMillis()
             if (wait > 0) delay(wait)
@@ -245,10 +245,13 @@ object MugiMetadata {
                 withTimeoutOrNull(10_000) { block() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
+                // "too many requests": leave that service alone for a minute, as its terms ask
+                val code = (e as? eu.kanade.tachiyomi.network.HttpException)?.code
+                if (code == 429 || code == 412) pausedUntil = System.currentTimeMillis() + 60_000
                 null // a failed or blocked service just gives no answer
             } finally {
-                last = System.currentTimeMillis()
+                last = maxOf(System.currentTimeMillis(), pausedUntil - gapMs)
             }
         }
     }
@@ -357,13 +360,13 @@ object MugiMetadata {
                     }
                 }
                 TrackerManager.MANGABAKA -> tm.get(TrackerManager.MANGABAKA)?.let { mb ->
-                    gate("mangabaka", 1_000).run { mb.search("id:${t.remoteId}") }?.firstOrNull()?.let { r ->
+                    gate("mangabaka", 2_200).run { mb.search("id:${t.remoteId}") }?.firstOrNull()?.let { r ->
                         ids.baka = t.remoteId
                         kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaBaka (tracked)") }
                     }
                 }
                 7L -> tm.get(7L)?.let { mu ->
-                    val hits = gate("mangaupdates", 1_000).run { if (novel) mu.searchNovels(t.title) else mu.search(t.title) }.orEmpty()
+                    val hits = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(t.title) else mu.search(t.title) }.orEmpty()
                     hits.firstOrNull { it.remote_id == t.remoteId }?.let { r ->
                         ids.mu = t.remoteId
                         kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaUpdates (tracked)") }
@@ -412,7 +415,7 @@ object MugiMetadata {
         }
         // 2) MangaUpdates (public)
         if (!v.settled() && ids.mu == null) tm.get(7L)?.let { mu ->
-            val hits = gate("mangaupdates", 1_000).run { if (novel) mu.searchNovels(title) else mu.search(title) }.orEmpty()
+            val hits = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(title) else mu.search(title) }.orEmpty()
             pick(title, hits, novel)?.let { (r, m) ->
                 ids.mu = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates") }
@@ -420,7 +423,7 @@ object MugiMetadata {
         }
         // 3) MangaBaka (public)
         if (!v.settled() && ids.baka == null) tm.get(TrackerManager.MANGABAKA)?.let { mb ->
-            val hits = gate("mangabaka", 1_000).run { if (novel) mb.searchNovels(title) else mb.search(title) }.orEmpty()
+            val hits = gate("mangabaka", 2_200).run { if (novel) mb.searchNovels(title) else mb.search(title) }.orEmpty()
             pick(title, hits, novel)?.let { (r, m) ->
                 ids.baka = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "MangaBaka") }
@@ -540,6 +543,7 @@ object MugiMetadata {
             single.withPermit {
                 val info = runCatching { resolve(manga) }.getOrNull() ?: return@withPermit
                 if (autoFiledInto == null || !SmartCategories.enabled || info.kind == null) return@withPermit
+                delay(1_500) // let the add finish saving its categories first
                 runCatching { refile(manga.id, info, autoFiledInto) }
             }
         }

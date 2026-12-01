@@ -199,6 +199,10 @@ class MugiSmartSorterScreen : Screen() {
                         line("Kitsu", if (signed(TrackerManager.KITSU)) "Signed in" else "Sign in for more", signed(TrackerManager.KITSU))
                         line("Novel Updates plugin", if (plugin) "Installed" else "Not installed", plugin)
                         Text("Sign in under Settings → Tracking. Tracking and your progress are never changed by the sorter.", color = muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text(
+                            "Type information from AniList, MangaUpdates (mangaupdates.com), MangaBaka (mangabaka.org) and the sources they credit, and RanobeDB. Used for your own library only, at a gentle pace.",
+                            color = muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+                        )
                     }
                 }
                 item { Spacer(Modifier.height(8.dp)) }

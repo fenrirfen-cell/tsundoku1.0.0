@@ -512,13 +512,26 @@ class BrowseSourceViewModel(
 
             val defaultCategoryId = libraryPreferences.defaultCategory.get()
             val defaultCategory = categories.find { it.id == defaultCategoryId.toLong() }
+            val meta = eu.kanade.tachiyomi.data.library.MugiMetadata
+            // Smart Categories: when the book clearly belongs in one of your categories, put it there
+            val smart = eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
+                ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
 
             when {
+                smart != null -> {
+                    val ids = listOfNotNull(smart, defaultCategory).map { it.id }.distinct()
+                    moveMangaToCategories(manga, ids)
+
+                    changeMangaFavorite(manga)
+                    meta.enqueue(manga, ids)
+                }
+
                 // Default category set and matches content type
                 defaultCategory != null -> {
                     moveMangaToCategories(manga, defaultCategory)
 
                     changeMangaFavorite(manga)
+                    meta.enqueue(manga, listOf(defaultCategory.id))
                 }
 
                 // Automatic 'Default' or no matching categories
@@ -526,6 +539,7 @@ class BrowseSourceViewModel(
                     moveMangaToCategories(manga)
 
                     changeMangaFavorite(manga)
+                    meta.enqueue(manga, emptyList())
                 }
 
                 // Choose a category - show only matching content type categories
