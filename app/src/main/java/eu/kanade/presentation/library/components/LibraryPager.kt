@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
@@ -240,6 +242,42 @@ private fun LibraryPagerEmptyScreen(
             val openBrowse: () -> Unit = {
                 scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
             }
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                // Modern: a plain amber book icon, readable text and a button (no Voyage artwork)
+                val filtered = MugiCollections.active
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(top = 32.dp, start = 24.dp, end = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.AutoStories, null,
+                        tint = androidx.compose.ui.graphics.Color(0xFFFFB62E), modifier = Modifier.width(52.dp).aspectRatio(1f),
+                    )
+                    androidx.compose.material3.Text(
+                        if (filtered) "No ${MugiCollections.label} books here" else "No books in this category yet",
+                        color = androidx.compose.ui.graphics.Color(0xFFF5F5F6), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
+                    )
+                    androidx.compose.material3.Text(
+                        if (filtered) "Books only show under a collection when their source tags them clearly. The rest are in Uncategorized."
+                        else "Find something in Browse and add it here.",
+                        color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+                    )
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.padding(top = 16.dp).heightIn(min = 46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(23.dp))
+                            .background(androidx.compose.ui.graphics.Color(0xFFFFB62E))
+                            .clickable(onClickLabel = if (filtered) "Show all books" else "Browse") { if (filtered) MugiCollections.pick(MugiCollections.ALL).also { MugiCollections.pickStatus(null) } else openBrowse() }
+                            .padding(horizontal = 22.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Text(
+                            if (filtered) "Show all books" else "Browse",
+                            color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
+                        )
+                    }
+                }
+            } else
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
