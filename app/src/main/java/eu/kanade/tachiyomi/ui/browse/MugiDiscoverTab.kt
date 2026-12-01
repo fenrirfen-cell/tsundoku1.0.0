@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -124,8 +125,19 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
         }
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinnedIds = shortlist.filter { Pin.Actual in it.pin }.map { it.id }.toSet()
+    // drag and drop (Edit order): a source moves within its own group, pinned ones stay on top
+    val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
+        val f = (from.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
+        val t = (to.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
+        if ((f in pinnedIds) != (t in pinnedIds)) return@rememberReorderableLazyListState
+        eu.kanade.presentation.library.components.MugiSourceOrder.moveTo(shortlist.map { it.id }.distinct(), f, t)
+    }
+
     LazyColumn(
         Modifier.fillMaxWidth(),
+        state = listState,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -200,13 +212,19 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
                 Text("All sources ›", color = accent, fontSize = 14.sp, modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onAllSources).padding(10.dp))
             }
         }
+        if (editOrder && sources.isNotEmpty()) {
+            item(key = "drag-tip") { Text("Drag ≡ (or hold a card) to move it. Pinned stay on top.", color = muted, fontSize = 12.sp) }
+        }
         if (sources.isEmpty()) {
             item(key = "none") { Text("No ${if (novels) "novel" else "manga"} sources installed yet. Add some in Extensions.", color = muted, fontSize = 14.sp) }
         }
         items(shortlist, key = { "s-${it.id}" }) { s ->
+            sh.calvin.reorderable.ReorderableItem(reorder, key = "s-${s.id}", enabled = editOrder) { dragging ->
             Row(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(surface)
-                    .border(1.dp, line, RoundedCornerShape(14.dp))
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (dragging && modern) Color(0xFF262A34) else surface)
+                    .border(if (dragging) 1.5.dp else 1.dp, if (dragging) accent else line, RoundedCornerShape(14.dp))
+                    .then(if (editOrder) Modifier.longPressDraggableHandle() else Modifier)
                     .clickable(enabled = !editOrder, onClickLabel = "Open ${s.name}") {
                         MugiRecentSources.opened(s.id)
                         nav?.push(BrowseSourceScreen(s.id, if (s.supportsLatest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else null))
@@ -222,21 +240,18 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
                     )
                 }
                 if (editOrder) {
-                    val ids = shortlist.map { it.id }.distinct()
-                    val i = ids.indexOf(s.id)
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = i > 0, onClickLabel = "Move ${s.name} up") {
-                            eu.kanade.presentation.library.components.MugiSourceOrder.move(ids, s.id, -1)
-                        },
+                        Modifier.size(44.dp).clip(CircleShape).draggableHandle(),
                         contentAlignment = Alignment.Center,
-                    ) { Text("▲", color = if (i > 0) text else muted.copy(alpha = 0.4f), fontSize = 16.sp) }
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = i < ids.lastIndex, onClickLabel = "Move ${s.name} down") {
-                            eu.kanade.presentation.library.components.MugiSourceOrder.move(ids, s.id, 1)
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("▼", color = if (i < ids.lastIndex) text else muted.copy(alpha = 0.4f), fontSize = 16.sp) }
+                    ) {
+                        Icon(
+                            Icons.Outlined.DragHandle,
+                            contentDescription = "Drag to move ${s.name}",
+                            tint = if (dragging) accent else muted,
+                        )
+                    }
                 } else Text("›", color = muted, fontSize = 20.sp)
+            }
             }
         }
     }

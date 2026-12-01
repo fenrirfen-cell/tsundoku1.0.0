@@ -112,6 +112,18 @@ object MugiSourceOrder {
         return items.withIndex().sortedWith(compareBy({ idx[id(it.value)] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
     }
 
+    /** Drag and drop: puts [fromId] where [toId] is within [visible] (the list you're looking at). */
+    fun moveTo(visible: List<Long>, fromId: Long, toId: Long) {
+        val list = visible.toMutableList()
+        val i = list.indexOf(fromId)
+        val j = list.indexOf(toId)
+        if (i < 0 || j < 0 || i == j) return
+        list.add(j, list.removeAt(i))
+        val next = list + order.value.filterNot { it in list }
+        order.value = next
+        prefs()?.edit()?.putString("order", next.joinToString(","))?.apply()
+    }
+
     /** Moves [sourceId] one step up (-1) or down (+1) within [visible] (the list you're looking at). */
     fun move(visible: List<Long>, sourceId: Long, dir: Int) {
         val list = visible.toMutableList()
