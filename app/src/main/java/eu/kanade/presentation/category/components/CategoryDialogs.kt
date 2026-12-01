@@ -255,6 +255,8 @@ fun ChangeCategoryDialog(
     onDismissRequest: () -> Unit,
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
+    /** Smart Categories: the suggested collection (pre-ticked when a category of that name exists and nothing is ticked yet). */
+    suggestion: eu.kanade.tachiyomi.data.library.SmartCategories.Suggestion? = null,
 ) {
     if (initialSelection.isEmpty()) {
         AlertDialog(
@@ -278,7 +280,17 @@ fun ChangeCategoryDialog(
         )
         return
     }
-    var selection by remember { mutableStateOf(initialSelection) }
+    var selection by remember {
+        val nothingTicked = initialSelection.none { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+        val names = listOfNotNull(suggestion?.subtype, suggestion?.primary).map { it.lowercase() }
+        mutableStateOf(
+            if (suggestion != null && nothingTicked) {
+                initialSelection.map { cb ->
+                    if (cb is CheckboxState.State && !cb.isChecked && cb.value.name.trim().lowercase() in names) cb.next() else cb
+                }
+            } else initialSelection,
+        )
+    }
     val initialById = remember(initialSelection) {
         initialSelection.associateBy { it.value.id }
     }
@@ -331,6 +343,14 @@ fun ChangeCategoryDialog(
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
+                if (suggestion != null) {
+                    Text(
+                        text = "Suggested: ${suggestion.label}" +
+                            if (initialSelection.none { it.value.name.trim().equals(suggestion.subtype ?: suggestion.primary, true) || it.value.name.trim().equals(suggestion.primary, true) }) " (make a category with that name to use it)" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
+                    )
+                }
                 selection.forEach { checkbox ->
                     val onChange: (CheckboxState<Category>) -> Unit = {
                         val index = selection.indexOf(it)

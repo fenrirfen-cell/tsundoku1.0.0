@@ -56,6 +56,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -220,6 +221,15 @@ fun MugiReadSettingsHome(
                     icon = Icons.Outlined.Download,
                     checked = downloadedOnly,
                     onCheckedChange = onDownloadedOnlyChange,
+                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(C.Gold.copy(alpha = 0.22f)))
+                // Smart Categories: suggest a collection when you save a new book (on by default)
+                var smart by remember { androidx.compose.runtime.mutableStateOf(eu.kanade.tachiyomi.data.library.SmartCategories.enabled) }
+                QuickSwitch(
+                    title = "Smart Categories",
+                    icon = Icons.Outlined.Layers,
+                    checked = smart,
+                    onCheckedChange = { smart = it; eu.kanade.tachiyomi.data.library.SmartCategories.enabled = it },
                 )
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(C.Gold.copy(alpha = 0.22f)))
                 QuickSwitch(
