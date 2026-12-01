@@ -226,7 +226,12 @@ object HomeScreen : Screen() {
                             tabNavigator.saveableState(key = "currentTab", it) {
                                 // MugiVerse: pages end above the island while it shows and get the space back
                                 // smoothly as it slides away (same show state and timing as the island)
-                                val pad = if (mugi) {
+                                // Library, History and Updates leave room for the island themselves, so they
+                                // run right behind it (no dark band); other pages still end above it
+                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab)
+                                val pad = if (behindIsland) {
+                                    0.dp
+                                } else if (mugi) {
                                     val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
                                         .asPaddingValues().calculateBottomPadding()
                                     // the island's own size (lens row 76dp + its 6dp/8dp padding), not the whole bar
@@ -249,7 +254,7 @@ object HomeScreen : Screen() {
                                     }
                                     Box(
                                         Modifier.padding(bottom = pad).clipToBounds().then(
-                                            if (mugi) {
+                                            if (mugi && !behindIsland) {
                                                 // a soft fade where the page meets the island, not a hard cut
                                                 Modifier
                                                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }

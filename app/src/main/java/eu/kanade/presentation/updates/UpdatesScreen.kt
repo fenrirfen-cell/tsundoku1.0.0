@@ -1,6 +1,9 @@
 package eu.kanade.presentation.updates
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import eu.kanade.presentation.components.mugiReadScreenBackground
 import androidx.compose.runtime.collectAsState
@@ -172,7 +175,19 @@ fun UpdateScreen(
                     }
 
                     FastScrollLazyColumn(
-                        contentPadding = contentPadding,
+                        // MugiVerse: the page runs behind the island, so leave room to scroll past it
+                        contentPadding = if (mugi) {
+                            val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+                            androidx.compose.foundation.layout.PaddingValues(
+                                start = contentPadding.calculateStartPadding(dir),
+                                top = contentPadding.calculateTopPadding(),
+                                end = contentPadding.calculateEndPadding(dir),
+                                bottom = contentPadding.calculateBottomPadding() + 112.dp +
+                                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            )
+                        } else {
+                            contentPadding
+                        },
                         state = lazyListState,
                     ) {
                         // Fenrir: New chapters / Calendar switch (the calendar lives here now).
