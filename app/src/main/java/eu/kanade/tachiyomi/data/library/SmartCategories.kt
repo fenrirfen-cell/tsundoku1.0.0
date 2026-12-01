@@ -81,7 +81,9 @@ object SmartCategories {
 
     private val aliases = mapOf(
         "Manga" to listOf("manga"),
-        "Manhwa" to listOf("manhwa", "webtoon", "webtoons", "korean"),
+        "Manhwa" to listOf("manhwa", "korean"),
+        // vertical full-colour comics (Korean manhwa and Japanese/other webtoons): your WEBTOON folder
+        "Webtoon" to listOf("webtoon", "webtoons"),
         "Manhua" to listOf("manhua", "chinese"),
         "Comics" to listOf("comics", "comic", "western comics"),
         "Novels" to listOf("novels", "novel"),
@@ -93,7 +95,13 @@ object SmartCategories {
     /** Your existing category for a suggestion (Webtoon counts as Manhwa, Light Novel as Light Novels…). */
     fun findCategory(categories: List<tachiyomi.domain.category.model.Category>, s: Suggestion): tachiyomi.domain.category.model.Category? {
         fun match(name: String) = aliases[name].orEmpty().let { a -> categories.firstOrNull { !it.isSystemCategory && it.name.trim().lowercase() in a } }
-        return s.subtype?.let { match(it) } ?: match(s.primary)
+        // a Webtoon folder takes manhwa when you have no Manhwa folder, and the other way round
+        fun matchOrPartner(name: String) = match(name) ?: when (name) {
+            "Manhwa" -> match("Webtoon")
+            "Webtoon" -> match("Manhwa")
+            else -> null
+        }
+        return s.subtype?.let { match(it) } ?: matchOrPartner(s.primary)
     }
 
     /** The category name to make when none of yours matches. */

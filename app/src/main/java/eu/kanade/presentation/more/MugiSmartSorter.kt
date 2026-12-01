@@ -74,6 +74,8 @@ class MugiSmartSorterScreen : Screen() {
         val picks: Int,
         val worstSource: String?,
         val notSure: Int,
+        /** Every checked book with its type and why (Check my books). */
+        val all: List<Unsure> = emptyList(),
     )
 
     @Composable
@@ -93,6 +95,7 @@ class MugiSmartSorterScreen : Screen() {
         var report by remember { mutableStateOf<Report?>(null) }
         var refresh by remember { mutableIntStateOf(0) }
         var picking by remember { mutableStateOf<Unsure?>(null) }
+        var showAll by remember { mutableStateOf(false) }
 
         LaunchedEffect(progress.done / 10, progress.running, progress.finishedAt, refresh) {
             report = withContext(Dispatchers.IO) { buildReport() }
@@ -136,7 +139,7 @@ class MugiSmartSorterScreen : Screen() {
                 }
                 if (r != null && r.checked > 0) {
                     item(key = "grid") {
-                        val tiles = listOf("Manga", "Manhwa", "Manhua", "Novels", "Comics", "Not sure")
+                        val tiles = listOf("Manga", "Manhwa", "Webtoon", "Manhua", "Novels", "Comics", "Not sure")
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             tiles.chunked(2).forEach { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,6 +176,29 @@ class MugiSmartSorterScreen : Screen() {
                                     Text("${u.source} · ${u.question}", color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text("›", color = muted, fontSize = 20.sp)
+                            }
+                        }
+                    }
+                    item(key = "check-h") {
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Check my books", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text(
+                                if (showAll) "Hide" else "Show all (${r.all.size})", color = accent, fontSize = 14.sp,
+                                modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable { showAll = !showAll }.padding(horizontal = 8.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    if (showAll) {
+                        item(key = "check-tip") { Text("Each book's type and where the answer came from. Tap one to change it.", color = muted, fontSize = 12.sp) }
+                        items(r.all, key = { "a" + it.manga.id }) { u ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).clickable(onClickLabel = "Change type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(u.manga.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(u.question.substringBefore(" — "), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(u.source + " · " + u.question.substringAfter(" — ", ""), color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -223,7 +249,7 @@ class MugiSmartSorterScreen : Screen() {
             val options = if (u.manga.isNovel) {
                 listOf(Kind.LIGHT_NOVEL, Kind.WEB_NOVEL, Kind.TRADITIONAL)
             } else {
-                listOf(Kind.MANGA, Kind.MANHWA, Kind.MANHUA, Kind.COMICS)
+                listOf(Kind.MANGA, Kind.MANHWA, Kind.WEBTOON, Kind.MANHUA, Kind.COMICS)
             }
             AlertDialog(
                 onDismissRequest = { picking = null },
@@ -236,7 +262,11 @@ class MugiSmartSorterScreen : Screen() {
                                 fontSize = 16.sp,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(8.dp)).clickable {
                                     scope.launch {
-                                        withContext(Dispatchers.IO) { MugiMetadata.setManual(u.manga, k) }
+                                        withContext(Dispatchers.IO) {
+                                            MugiMetadata.setManual(u.manga, k)
+                                            // your pick moves it into your folder for that type
+                                            runCatching { MugiMetadata.sortIntoFolders() }
+                                        }
                                         picking = null; refresh++
                                     }
                                 }.padding(horizontal = 8.dp, vertical = 12.dp),
@@ -256,6 +286,7 @@ class MugiSmartSorterScreen : Screen() {
         val sm = Injekt.get<SourceManager>()
         val counts = LinkedHashMap<String, Int>()
         val unsure = ArrayList<Unsure>()
+        val all = ArrayList<Unsure>()
         var checked = 0; var picks = 0; var ln = 0; var wn = 0; var tn = 0
         books.forEach { m ->
             val info = MugiMetadata.cached(m.id) ?: return@forEach
@@ -263,6 +294,8 @@ class MugiSmartSorterScreen : Screen() {
             if (info.manual) picks++
             val k = info.kind
             val src = runCatching { sm.get(m.source)?.name }.getOrNull() ?: "Unknown source"
+            // "Type — why" (e.g. "Manhwa — AniList: Manhwa · MangaUpdates: Manhwa"); nothing found says so
+            all += Unsure(m, src, (k?.label ?: "Not sure") + " — " + info.why.ifBlank { "No source recognised this title" })
             fun ask(): String = info.maybe.take(2).map { it.label.removeSuffix("s").let { l -> if (l == "Comic") "Comics" else l } }
                 .let { if (it.size == 2) "${it[0]} or ${it[1]}?" else if (m.isNovel) "Light or Web novel?" else "Which type?" }
             when {
@@ -292,6 +325,7 @@ class MugiSmartSorterScreen : Screen() {
             counts = counts, novelSplit = split,
             unsure = unsure.sortedWith(compareBy({ MugiMetadata.cached(it.manga.id)?.kind != null }, { it.manga.title.lowercase() })),
             checked = checked, total = books.size, picks = picks, worstSource = worst, notSure = notSureCount,
+            all = all.sortedWith(compareBy({ it.question.substringBefore(" — ") }, { it.manga.title.lowercase() })),
         )
     }
 

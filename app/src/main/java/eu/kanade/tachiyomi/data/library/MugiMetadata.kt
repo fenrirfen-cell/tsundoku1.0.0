@@ -62,6 +62,8 @@ object MugiMetadata {
 
     enum class Kind(val label: String) {
         MANGA("Manga"), MANHWA("Manhwa"), MANHUA("Manhua"), COMICS("Comics"),
+        // a Japanese (or other) vertical, full-colour webtoon: your WEBTOON folder, not MANGA
+        WEBTOON("Webtoon"),
         LIGHT_NOVEL("Light Novels"), WEB_NOVEL("Web Novels"), TRADITIONAL("Traditional Novels"), NOVEL("Novels"),
         ;
         val isNovel get() = this == LIGHT_NOVEL || this == WEB_NOVEL || this == TRADITIONAL || this == NOVEL
@@ -110,6 +112,14 @@ object MugiMetadata {
         if (memLoaded) return
         synchronized(this) {
             if (memLoaded) return
+            runCatching {
+                val p = metaPrefs()
+                if ((p?.getInt("schema", 1) ?: 1) < 2) {
+                    // Japanese vertical webtoons are told apart now: ask again about books called "Manga"
+                    db.writableDatabase.delete("book", "manual = 0 AND kind = ?", arrayOf("MANGA"))
+                    p?.edit()?.putInt("schema", 2)?.remove("last_fill")?.apply()
+                }
+            }
             runCatching {
                 db.readableDatabase.rawQuery("SELECT * FROM book", null).use { c ->
                     while (c.moveToNext()) read(c)?.let { mem[it.mangaId] = it }
@@ -270,13 +280,13 @@ object MugiMetadata {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private data class AlHit(val id: Long, val malId: Long?, val format: String, val country: String, val names: List<String>, val genres: List<String>, val year: Int?)
+    private data class AlHit(val id: Long, val malId: Long?, val format: String, val country: String, val names: List<String>, val genres: List<String>, val year: Int?, val longStrip: Boolean = false)
 
     /** AniList's public API: no sign-in, so it works for everyone; it also gives the country. */
     private suspend fun anilist(search: String?, id: Long?, novel: Boolean): List<AlHit> = gate("anilist", 2_200).run {
         val q = "query(\$s:String,\$id:Int){Page(perPage:8){media(search:\$s,id:\$id,type:MANGA," +
             (if (novel) "format_in:[NOVEL]" else "format_not_in:[NOVEL]") +
-            "){id idMal format countryOfOrigin title{romaji english native} synonyms genres startDate{year}}}}"
+            "){id idMal format countryOfOrigin title{romaji english native} synonyms genres startDate{year} tags{name}}}}"
         val body = buildJsonObject {
             put("query", q)
             put("variables", buildJsonObject { if (search != null) put("s", search); if (id != null) put("id", id) })
@@ -296,6 +306,7 @@ object MugiMetadata {
                     ((o["synonyms"] as? JsonArray)?.mapNotNull { it.takeIf { e -> e !is JsonNull }?.jsonPrimitive?.contentOrNull } ?: emptyList()),
                 genres = (o["genres"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
                 year = (o["startDate"] as? JsonObject)?.get("year")?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull,
+                longStrip = (o["tags"] as? JsonArray)?.any { t -> ((t as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull).equals("Long Strip", true) } == true,
             )
         }
     } ?: emptyList()
@@ -325,8 +336,9 @@ object MugiMetadata {
     /** Folds a novel's kinds into its subtype votes, and keeps manga-side kinds out (and the reverse). */
     private fun fits(k: Kind?, novel: Boolean) = k != null && k.isNovel == novel
 
-    private fun sourceEvidence(manga: Manga, v: Votes) {
+    private fun sourceEvidence(manga: Manga, v: Votes, ids: IdBag) {
         val novel = manga.isNovel
+        if (!novel && manga.genre.orEmpty().any { it.trim().lowercase() in setOf("long strip", "webtoon", "webtoons", "vertical", "full color long strip") }) ids.longStrip = true
         // explicit tags and source names, as before
         SmartCategories.suggestFromTags(manga)?.let { (s, strength) ->
             val k = when (s.subtype ?: s.primary) {
@@ -360,7 +372,7 @@ object MugiMetadata {
             if (v.settled()) return
             when (t.trackerId) {
                 TrackerManager.ANILIST -> anilist(null, t.remoteId, novel).firstOrNull()?.let { h ->
-                    ids.anilist = h.id; ids.mal = ids.mal ?: h.malId; ids.genres += h.genres; ids.year = ids.year ?: h.year
+                    ids.anilist = h.id; ids.mal = ids.mal ?: h.malId; ids.genres += h.genres; ids.year = ids.year ?: h.year; ids.longStrip = ids.longStrip || h.longStrip
                     alKind(h).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "AniList (tracked)") }
                 }
                 1L -> tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
@@ -395,7 +407,7 @@ object MugiMetadata {
         }
     }
 
-    private class IdBag { var anilist: Long? = null; var mal: Long? = null; var mu: Long? = null; var baka: Long? = null; val genres = LinkedHashSet<String>(); var year: Int? = null }
+    private class IdBag { var anilist: Long? = null; var mal: Long? = null; var mu: Long? = null; var baka: Long? = null; val genres = LinkedHashSet<String>(); var year: Int? = null; var longStrip = false }
 
     /** A tracker's title search: only the single clearly-best match counts, and only if it is clearly the same title. */
     private fun pick(title: String, hits: List<TrackSearch>, novel: Boolean): Pair<TrackSearch, Double>? {
@@ -420,6 +432,7 @@ object MugiMetadata {
             val rival = scored.getOrNull(1)
             if (top != null && top.second >= 0.8 && !(rival != null && rival.second >= top.second - 0.02 && alKind(rival.first) != alKind(top.first))) {
                 ids.anilist = top.first.id; ids.mal = ids.mal ?: top.first.malId; ids.genres += top.first.genres; ids.year = ids.year ?: top.first.year
+                ids.longStrip = ids.longStrip || top.first.longStrip
                 alKind(top.first).takeIf { fits(it, novel) }?.let { v.add(it, top.second, "AniList") }
             }
         }
@@ -504,7 +517,7 @@ object MugiMetadata {
             }
         }
         val v = Votes(); val ids = IdBag()
-        sourceEvidence(manga, v)
+        sourceEvidence(manga, v, ids)
         // a clear format tag from the source is enough on its own: no network
         val sourceOnly = v.best()?.value ?: 0.0
         if (!(sourceOnly >= 1.0 && v.share() == 1.0)) {
@@ -536,7 +549,10 @@ object MugiMetadata {
         }
         val b = v.best()
         return if (b != null && b.value >= 1.0 && v.share() >= 0.66) {
-            base.copy(kind = b.key, confidence = v.share() * minOf(1.0, b.value / 1.5), maybe = emptyList())
+            // a Japanese work published as a vertical full-colour webtoon goes with the webtoons
+            val k = if (b.key == Kind.MANGA && ids.longStrip) Kind.WEBTOON else b.key
+            base.copy(kind = k, confidence = v.share() * minOf(1.0, b.value / 1.5), maybe = emptyList(),
+                why = if (k == Kind.WEBTOON) (why + " · Long Strip (webtoon format)").trimStart(' ', '·') else why)
         } else base
     }
 
@@ -648,15 +664,14 @@ object MugiMetadata {
         val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
         val setCats = Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>()
         val prefs = metaPrefs()
-        // your WEBTOON folder takes manhwa's real name (once; rename it back any time)
-        if (prefs?.getBoolean("renamed_webtoon", false) != true) {
+        // an earlier build renamed your WEBTOON folder to MANHWA: it goes back to WEBTOON (once)
+        if (prefs?.getBoolean("renamed_webtoon", false) == true && prefs.getBoolean("renamed_back", false) != true) {
             val all = getCats.await().filterNot { it.isSystemCategory }
-            val web = all.firstOrNull { it.name.trim().equals("webtoon", true) || it.name.trim().equals("webtoons", true) }
-            if (web != null && all.none { it.name.trim().equals("manhwa", true) }) {
-                val upper = web.name == web.name.uppercase()
-                runCatching { Injekt.get<tachiyomi.domain.category.interactor.RenameCategory>().await(web.id, if (upper) "MANHWA" else "Manhwa") }
+            val m = all.firstOrNull { it.name.trim().equals("manhwa", true) }
+            if (m != null && all.none { it.name.trim().equals("webtoon", true) }) {
+                runCatching { Injekt.get<tachiyomi.domain.category.interactor.RenameCategory>().await(m.id, if (m.name == m.name.uppercase()) "WEBTOON" else "Webtoon") }
             }
-            prefs?.edit()?.putBoolean("renamed_webtoon", true)?.apply()
+            prefs.edit().putBoolean("renamed_back", true).apply()
         }
         var cats = getCats.await().filterNot { it.isSystemCategory }
         // only when you already have type folders (otherwise there's nothing of yours to sort into)
@@ -666,22 +681,38 @@ object MugiMetadata {
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
             .distinctBy { it.manga.id }
         val before = HashMap<Long, List<Long>>()
-        // the first full sort tidies everything once; after that, books already in one of your type
-        // folders are never moved again (you may have put them there), only loose / new books are
-        val sortedOnce = prefs?.getBoolean("sorted_once", false) == true || prefs?.contains("undo") == true
+        // where the sorter itself put each book; a book you moved since is yours and never moved again
+        val placed = HashMap<Long, Long>()
+        prefs?.getString("placed", null).orEmpty().split(';').forEach { e ->
+            val k = e.substringBefore(':').toLongOrNull(); val c = e.substringAfter(':', "").toLongOrNull()
+            if (k != null && c != null) placed[k] = c
+        }
+        // books an earlier sort moved (before this record existed) count as placed by the sorter
+        val movedBefore = prefs?.getString("undo", null).orEmpty().split(';').mapNotNull { it.substringBefore(':').toLongOrNull() }.toSet()
+        // after the first full sort, books you keep in one of your type folders are left alone
+        val sortedOnce = prefs?.getBoolean("sorted_once", false) == true || movedBefore.isNotEmpty()
+        fun isType(id: Long) = cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it.name) } == true
         for (lm in books) {
-            if (sortedOnce) {
-                val mine = lm.categories.mapNotNull { id -> cats.firstOrNull { it.id == id } }.filter { SmartCategories.isTypeCategory(it.name) }
-                if (mine.isNotEmpty()) {
-                    // the folder you keep it in is your answer: remember it (so the Smart sorter agrees)
-                    val k = mine.singleOrNull()?.let { kindForFolder(it.name) }
-                    val old = mem[lm.manga.id]
-                    if (k != null && old?.manual != true && old?.kind != k && !(k == Kind.NOVEL && old?.kind?.isNovel == true)) setManual(lm.manga, k)
-                    continue
+            val id = lm.manga.id
+            val current = lm.categories.filter { it != 0L }
+            val typeFolders = current.filter(::isType)
+            val info = mem[id]
+            if (typeFolders.isNotEmpty()) {
+                val placedId = placed[id] ?: if (id in movedBefore && typeFolders.size == 1) typeFolders[0].also { placed[id] = it } else null
+                if (placedId != null) {
+                    if (typeFolders != listOf(placedId)) {
+                        // you moved it: the folder you chose is its type from now on
+                        val k = typeFolders.singleOrNull()?.let { fid -> cats.firstOrNull { it.id == fid } }?.let { kindForFolder(it.name) }
+                        if (k != null && info?.manual != true) mem[id]?.let { setManualById(id, it, k) } ?: setManual(lm.manga, k)
+                        placed.remove(id)
+                        continue
+                    }
+                    // still where the sorter put it: it may be re-sorted with a better answer (below)
+                } else if (sortedOnce && info?.manual != true) {
+                    continue // you put it there yourself
                 }
             }
-            val info = mem[lm.manga.id] ?: continue
-            val kind = info.kind ?: continue
+            val kind = info?.kind ?: continue
             if (!info.manual && info.confidence < 0.6 && kind != Kind.NOVEL) continue
             val type = if (lm.manga.isNovel) tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL else tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
             fun fits(c: tachiyomi.domain.category.model.Category) = c.contentType == type || c.contentType == tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
@@ -695,21 +726,36 @@ object MugiMetadata {
                 target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
             }
             if (target == null) continue
-            val current = lm.categories.filter { it != 0L }
-            val typeFolders = current.filter { id -> cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it.name) } == true }
             if (typeFolders == listOf(target.id)) continue // already right
-            // "a novel" with no Light/Web answer: leave it in the novel folder you already chose
+            // "a novel" with no Light/Web answer: leave it in the novel folder it's in
             if (kind == Kind.NOVEL && typeFolders.isNotEmpty()) continue
-            // taking a book out of a type folder you (or an earlier sort) put it in needs a surer answer
+            // taking a book out of a type folder needs a surer answer (your pick always counts)
             if (typeFolders.isNotEmpty() && !info.manual && info.confidence < 0.7) continue
             val next = (current - typeFolders.toSet() + target.id).distinct()
-            runCatching { setCats.await(lm.manga.id, next) }.onSuccess { before[lm.manga.id] = current }
+            runCatching { setCats.await(id, next) }.onSuccess {
+                before[id] = current
+                placed[id] = target.id
+            }
         }
-        prefs?.edit()?.putBoolean("sorted_once", true)?.apply()
+        prefs?.edit()
+            ?.putBoolean("sorted_once", true)
+            ?.putString("placed", placed.entries.joinToString(";") { "${it.key}:${it.value}" })
+            ?.apply()
         if (before.isNotEmpty()) {
-            prefs?.edit()?.putString("undo", before.entries.joinToString(";") { (id, c) -> "$id:" + c.joinToString(",") })?.apply()
+            prefs?.edit()?.putString("undo", before.entries.joinToString(";") { (bid, c) -> "$bid:" + c.joinToString(",") })?.apply()
             lastSort.value = LastSort(before.size, System.currentTimeMillis())
         }
+    }
+
+    private fun setManualById(id: Long, old: Info, kind: Kind) {
+        mem[id] = old.copy(kind = kind, confidence = 1.0, why = "Your folder", maybe = emptyList(), manual = true, checkedAt = now())
+        runCatching {
+            db.writableDatabase.execSQL(
+                "UPDATE book SET kind = ?, confidence = 1.0, why = 'Your folder', maybe = '', manual = 1, checked_at = ? WHERE manga_id = ?",
+                arrayOf<Any>(kind.name, now(), id),
+            )
+        }
+        bump()
     }
 
     /** The type a folder of yours stands for (MANHWA / Webtoon → Manhwa, LIGHT NOVEL → Light Novels…). */
