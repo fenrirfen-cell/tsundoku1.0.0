@@ -129,8 +129,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).windowInsetsPadding(WindowInsets.ime),
             contentAlignment = Alignment.Center,
         ) {
-            // at most 55% of the space actually available (keyboard and bars taken out)
-            val limit = maxHeight * 0.55f
+            // about 70% of the space actually available (keyboard and bars taken out), so the list
+            // always gets room for at least three sources; on short screens it takes almost all of it
+            val limit = if (maxHeight < 520.dp) maxHeight * 0.95f else maxHeight * 0.72f
             Column(
                 Modifier
                     .widthIn(max = 460.dp)
@@ -185,7 +186,8 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 }
                 // only this part scrolls
                 val checking by MugiSourceHealth.checking
-                LazyColumn(Modifier.weight(1f, fill = false).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // the list takes all the room left between the search and the footer (never squeezed to nothing)
+                LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var firstHeader = true
                     fun section(title: String) {
                         val withCheck = firstHeader
@@ -212,18 +214,21 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         if (matching.isEmpty()) item { Text("No matching sources", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp)) }
                         items(matching, key = { "m-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                     } else {
-                        if (favorites.isNotEmpty() || recent.isEmpty()) section("Pinned")
+                        if (favorites.isNotEmpty()) section("Pinned")
                         items(favorites, key = { "f-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         if (recent.isNotEmpty()) section("Recently used")
                         items(recent, key = { "r-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
+                        // then every other installed source of this type
+                        val shownIds = (favorites + recent).map { it.id }.toSet()
+                        val others = all.filter { it.id !in shownIds }.sortedBy { it.name.lowercase() }
+                        if (others.isNotEmpty()) section("Installed")
+                        items(others, key = { "o-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         if (all.isEmpty()) item {
-                            Text("No installed sources for this type", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp))
-                        } else if (favorites.isEmpty() && recent.isEmpty()) item {
-                            Text("Pin a source (📌) or open one to see it here.", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                            Text("No installed sources for this type. Add some in Manage extensions.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp))
                         }
                     }
                 }
-                // when the last check was (or that there wasn't one)
+                // when the last check was (or that there wasn't one), small
                 val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
                 Text(
                     when {
@@ -231,28 +236,21 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         lastAt == null -> "Not checked yet"
                         else -> "Last checked " + ago(lastAt)
                     },
-                    color = muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                // the two actions stay at the bottom
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, accent, RoundedCornerShape(16.dp))
-                            .clickable(role = Role.Button, onClickLabel = "All sources") {
-                                onDismiss()
-                                scope.launch {
-                                    eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
-                                    eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("All sources →", color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                    Text(
-                        "Manage extensions", color = muted, fontSize = 14.sp,
-                        modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Manage extensions") {
-                            onDismiss()
-                            scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
-                        }.padding(horizontal = 12.dp, vertical = 12.dp),
-                    )
+                // compact actions side by side
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickAction("All sources →", accent, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch {
+                            eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                            eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                        }
+                    }
+                    QuickAction("Manage extensions", muted, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
+                    }
                 }
                 if (false) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction("All sources ›", accent, Modifier.weight(1f)) {
@@ -279,7 +277,8 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
     val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
     val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen)
             .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
