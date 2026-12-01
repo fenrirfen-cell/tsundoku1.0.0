@@ -105,12 +105,19 @@ object MugiContinueHidden {
 }
 
 @Composable
-internal fun rememberContinueReading(kinds: Set<Boolean>?, privateOnly: Boolean = false): List<ContinueEntry> {
+internal fun rememberContinueReading(
+    kinds: Set<Boolean>?,
+    privateOnly: Boolean = false,
+    /** Saved books must be in this set (the selected category); null = any saved book. */
+    savedIn: Set<Long>? = null,
+    /** Unsaved titles are offered (not for custom categories, where membership can't be guessed). */
+    allowUnsaved: Boolean = true,
+): List<ContinueEntry> {
     val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 80) }
     val recent by history.collectAsState(initial = null)
     val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
     val removed = MugiContinueHidden.state.value
-    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly) {
+    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved) {
         val list = recent ?: return@produceState
         value = runCatching {
             withContext(Dispatchers.IO) {
@@ -132,6 +139,9 @@ internal fun rememberContinueReading(kinds: Set<Boolean>?, privateOnly: Boolean 
                     val read = chapters.count { it.read }
                     if (total > 0 && read >= total) continue // finished
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
+                    // category scope: saved books only from the selected category; unsaved only where allowed
+                    if (manga.favorite && savedIn != null && h.mangaId !in savedIn) continue
+                    if (!manga.favorite && !allowUnsaved) continue
                     out += ContinueEntry(
                         mangaId = h.mangaId,
                         title = h.title,

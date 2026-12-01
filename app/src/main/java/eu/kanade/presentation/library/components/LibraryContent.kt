@@ -230,8 +230,25 @@ fun LibraryContent(
                 val kinds = shownBooks.map { it.manga.isNovel }.toSet().takeIf { it.isNotEmpty() }
                 val lastRead = rememberFenrirContinueBook(listPick, kinds)
                 // MugiVerse: from reading history, saved and unsaved books, one full card at a time
-                val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) rememberContinueReading(kinds) else emptyList()
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                // Continue Reading follows the selected category: its saved books first, then unsaved
+                // titles of the same type (not for custom categories, whose membership isn't guessed)
+                val currentCat = categories.getOrNull(pagerState.currentPage)
+                val catBooks = currentCat?.let { c -> getItemsForCategory(c).map { it.libraryManga } }
+                val catIds = catBooks?.map { it.manga.id }?.toSet()
+                val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
+                val systemCat = currentCat == null || currentCat.isSystemCategory || categories.size <= 1
+                val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    rememberContinueReading(catKinds, savedIn = if (systemCat) null else catIds, allowUnsaved = systemCat)
+                } else emptyList()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id) {
+                    if (mugiContinue.isEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
+                        androidx.compose.material3.Text(
+                            "Nothing to continue in this category",
+                            color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                            fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                     MugiContinueReadingPager(
                         entries = mugiContinue,
                         savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
