@@ -109,6 +109,14 @@ object MugiCollections {
         }
     }
 
+    /** The page of your own folder for a collection (Manhwa → your Manhwa/Webtoon folder…), or null. */
+    fun folderFor(name: String, categories: List<Category>): Int? {
+        if (name == ALL || name == "Uncategorized") return null
+        // (a Light/Web/Traditional type only counts when you have that exact folder, not just Novels)
+        val c = SmartCategories.findCategory(categories, SmartCategories.Suggestion(name)) ?: return null
+        return categories.indexOfFirst { it.id == c.id }.takeIf { it >= 0 }
+    }
+
     fun pick(p: String, s: String? = null) {
         primary.value = p
         subtype.value = s
@@ -185,11 +193,21 @@ internal fun MugiCollectionsPanel(
                 MugiCollections.main.forEach { name ->
                     val on = p == name && (name != "Novels" || sub == null)
                     TreeRow(name, if (name == "Novels") Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.Folder, on, 0, text, amber) {
-                        MugiCollections.pick(name); if (name != "Novels") onDismiss()
+                        // your own folder for this type: just go there (no filter left on every page)
+                        val folder = MugiCollections.folderFor(name, categories)
+                        if (folder != null) {
+                            MugiCollections.pick(MugiCollections.ALL); onPickCategory(folder); onDismiss()
+                        } else {
+                            MugiCollections.pick(name); if (name != "Novels") onDismiss()
+                        }
                     }
                     if (name == "Novels" && p == "Novels") {
                         MugiCollections.novelTypes.forEach { t ->
-                            TreeRow(t, Icons.AutoMirrored.Outlined.MenuBook, sub == t, 1, text, amber) { MugiCollections.pick("Novels", t); onDismiss() }
+                            TreeRow(t, Icons.AutoMirrored.Outlined.MenuBook, sub == t, 1, text, amber) {
+                                val folder = MugiCollections.folderFor(t, categories)
+                                if (folder != null) { MugiCollections.pick(MugiCollections.ALL); onPickCategory(folder) } else MugiCollections.pick("Novels", t)
+                                onDismiss()
+                            }
                         }
                     }
                 }

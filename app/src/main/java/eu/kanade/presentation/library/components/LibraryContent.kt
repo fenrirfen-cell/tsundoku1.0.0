@@ -7,6 +7,8 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,6 +92,12 @@ fun LibraryContent(
     // the Smart sorter quietly works out books it doesn't know yet; the filters refresh as it learns
     val metaVersion by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
     LaunchedEffect(Unit) { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) eu.kanade.tachiyomi.data.library.MugiMetadata.backgroundFill() }
+    // a type filter left on from before (e.g. "Manhua" on every page) is cleared when you have a folder for it
+    LaunchedEffect(categories) {
+        val p = MugiCollections.primary.value
+        val sub = MugiCollections.subtype.value
+        if (MugiCollections.folderFor(sub ?: p, categories) != null) MugiCollections.pick(MugiCollections.ALL)
+    }
     val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value + "|" + metaVersion
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
@@ -167,6 +175,35 @@ fun LibraryContent(
                 getLoadMoreKey = getLoadMoreKey,
                 isCategoryLoading = isCategoryLoading,
             )
+        }
+
+        // MugiVerse: after books were sorted into your folders, a small bar with Undo (until closed)
+        val lastSort by eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.collectAsState()
+        lastSort?.let { ls ->
+            val modernBar = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    .background(if (modernBar) androidx.compose.ui.graphics.Color(0xF21D2028) else androidx.compose.ui.graphics.Color(0xF22A1A0E))
+                    .padding(start = 14.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Text(
+                    "Sorted ${ls.moved} book" + (if (ls.moved == 1) "" else "s") + " into your folders",
+                    color = androidx.compose.ui.graphics.Color(0xFFF5F5F6), fontSize = 14.sp, modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.Text(
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFFB62E), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+                androidx.compose.material3.Text(
+                    "✕", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 16.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.value = null }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
         }
 
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.

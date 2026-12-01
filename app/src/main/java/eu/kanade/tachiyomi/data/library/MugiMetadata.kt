@@ -581,7 +581,7 @@ object MugiMetadata {
     private var runJob: Job? = null
 
     /** Checks every library book (cached answers are reused; unsure ones are asked again if [recheckUnsure]). */
-    fun startTestRun(recheckUnsure: Boolean) {
+    fun startTestRun(recheckUnsure: Boolean, sortAfter: Boolean = false) {
         if (runJob?.isActive == true) return
         runJob = scope.launch {
             val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
@@ -602,6 +602,11 @@ object MugiMetadata {
                 }
             }.forEach { it.join() }
             _progress.value = _progress.value.copy(running = false, current = "", finishedAt = now())
+            if (sortAfter) {
+                // only a finished pass counts (closed early, it carries on next time)
+                metaPrefs()?.edit()?.putLong("last_fill", System.currentTimeMillis())?.apply()
+                runCatching { sortIntoFolders() }
+            }
         }
     }
 
@@ -611,11 +616,100 @@ object MugiMetadata {
      */
     fun backgroundFill() {
         if (runJob?.isActive == true) return
-        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull()
-        val last = prefs?.getLong("last_fill", 0L) ?: 0L
-        if (System.currentTimeMillis() - last < 6 * 3600_000L) return
-        prefs?.edit()?.putLong("last_fill", System.currentTimeMillis())?.apply()
-        startTestRun(recheckUnsure = false)
+        val last = metaPrefs()?.getLong("last_fill", 0L) ?: 0L
+        if (System.currentTimeMillis() - last < 6 * 3600_000L) {
+            // already checked lately: just put any known books into your folders
+            scope.launch { runCatching { sortIntoFolders() } }
+            return
+        }
+        startTestRun(recheckUnsure = false, sortAfter = true)
+    }
+
+    private fun metaPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    // ---- sorting books into your own folders (Option 1) ------------------------------------------
+
+    /** The last automatic sort: how many books moved and when (for the library's Undo bar). */
+    data class LastSort(val moved: Int, val at: Long)
+    val lastSort = MutableStateFlow<LastSort?>(null)
+
+    /**
+     * Puts each library book the sorter is sure about into your folder for its type (Manhwa → your
+     * Manhwa/Webtoon folder, Manga → Manga, Comics → Comic, Light Novels → Light Novel, …). It takes
+     * the book out of your other type folders only; Favorites and your own themes stay. Books you
+     * picked a type for always follow your pick. Unsure books stay where they are. Manhua gets its own
+     * MANHUA folder if you don't have one. The old folders are kept for Undo.
+     */
+    suspend fun sortIntoFolders() {
+        if (!SmartCategories.enabled) return
+        loadAll()
+        val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+        val setCats = Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>()
+        val prefs = metaPrefs()
+        // your WEBTOON folder takes manhwa's real name (once; rename it back any time)
+        if (prefs?.getBoolean("renamed_webtoon", false) != true) {
+            val all = getCats.await().filterNot { it.isSystemCategory }
+            val web = all.firstOrNull { it.name.trim().equals("webtoon", true) || it.name.trim().equals("webtoons", true) }
+            if (web != null && all.none { it.name.trim().equals("manhwa", true) }) {
+                val upper = web.name == web.name.uppercase()
+                runCatching { Injekt.get<tachiyomi.domain.category.interactor.RenameCategory>().await(web.id, if (upper) "MANHWA" else "Manhwa") }
+            }
+            prefs?.edit()?.putBoolean("renamed_webtoon", true)?.apply()
+        }
+        var cats = getCats.await().filterNot { it.isSystemCategory }
+        // only when you already have type folders (otherwise there's nothing of yours to sort into)
+        if (cats.none { SmartCategories.isTypeCategory(it.name) }) return
+        val upperStyle = cats.filter { SmartCategories.isTypeCategory(it.name) }.all { it.name == it.name.uppercase() }
+        val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
+            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+            .distinctBy { it.manga.id }
+        val before = HashMap<Long, List<Long>>()
+        for (lm in books) {
+            val info = mem[lm.manga.id] ?: continue
+            val kind = info.kind ?: continue
+            if (!info.manual && info.confidence < 0.6 && kind != Kind.NOVEL) continue
+            val type = if (lm.manga.isNovel) tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL else tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
+            fun fits(c: tachiyomi.domain.category.model.Category) = c.contentType == type || c.contentType == tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
+            var target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
+            if (target == null && kind == Kind.MANHUA) {
+                // you asked for a separate MANHUA folder
+                val name = if (upperStyle) "MANHUA" else "Manhua"
+                val sameType = cats.firstOrNull { SmartCategories.isTypeCategory(it.name) && fits(it) }?.contentType ?: tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
+                runCatching { Injekt.get<tachiyomi.domain.category.interactor.CreateCategoryWithName>().await(name, sameType) }
+                cats = getCats.await().filterNot { it.isSystemCategory }
+                target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
+            }
+            if (target == null) continue
+            val current = lm.categories.filter { it != 0L }
+            val typeFolders = current.filter { id -> cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it.name) } == true }
+            if (typeFolders == listOf(target.id)) continue // already right
+            // "a novel" with no Light/Web answer: leave it in the novel folder you already chose
+            if (kind == Kind.NOVEL && typeFolders.isNotEmpty()) continue
+            // taking a book out of a type folder you (or an earlier sort) put it in needs a surer answer
+            if (typeFolders.isNotEmpty() && !info.manual && info.confidence < 0.7) continue
+            val next = (current - typeFolders.toSet() + target.id).distinct()
+            runCatching { setCats.await(lm.manga.id, next) }.onSuccess { before[lm.manga.id] = current }
+        }
+        if (before.isNotEmpty()) {
+            prefs?.edit()?.putString("undo", before.entries.joinToString(";") { (id, c) -> "$id:" + c.joinToString(",") })?.apply()
+            lastSort.value = LastSort(before.size, System.currentTimeMillis())
+        }
+    }
+
+    /** Puts the books from the last automatic sort back in the folders they were in. */
+    suspend fun undoLastSort() {
+        val prefs = metaPrefs()
+        val raw = prefs?.getString("undo", null).orEmpty()
+        val setCats = Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>()
+        raw.split(';').filter { it.isNotBlank() }.forEach { e ->
+            val id = e.substringBefore(':').toLongOrNull() ?: return@forEach
+            val cats = e.substringAfter(':', "").split(',').mapNotNull { it.toLongOrNull() }
+            runCatching { setCats.await(id, cats) }
+        }
+        prefs?.edit()?.remove("undo")?.apply()
+        lastSort.value = null
     }
 
     fun stopTestRun() {
