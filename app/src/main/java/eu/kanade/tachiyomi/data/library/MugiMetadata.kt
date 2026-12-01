@@ -632,7 +632,20 @@ object MugiMetadata {
      */
     fun backgroundFill() {
         if (runJob?.isActive == true) return
-        val last = metaPrefs()?.getLong("last_fill", 0L) ?: 0L
+        // you signed in to (or out of) a tracker: ask again about the books it wasn't sure of
+        val signedIn = runCatching {
+            Injekt.get<TrackerManager>().trackers.filter { it.isLoggedIn }.map { it.id }.sorted().joinToString(",")
+        }.getOrDefault("")
+        val p = metaPrefs()
+        if (p != null && p.getString("signed_in", null) != signedIn) {
+            val first = !p.contains("signed_in")
+            p.edit().putString("signed_in", signedIn).apply()
+            if (!first || signedIn.isNotEmpty()) {
+                startTestRun(recheckUnsure = true, sortAfter = true)
+                return
+            }
+        }
+        val last = p?.getLong("last_fill", 0L) ?: 0L
         if (System.currentTimeMillis() - last < 6 * 3600_000L) {
             // already checked lately: just put any known books into your folders
             scope.launch { runCatching { sortIntoFolders() } }
