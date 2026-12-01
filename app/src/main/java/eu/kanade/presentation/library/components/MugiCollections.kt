@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import eu.kanade.presentation.category.visualName
 import eu.kanade.tachiyomi.data.library.SmartCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.manga.model.Manga
