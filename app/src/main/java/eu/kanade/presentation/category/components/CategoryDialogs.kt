@@ -1,5 +1,13 @@
 package eu.kanade.presentation.category.components
 
+import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -257,7 +265,13 @@ fun ChangeCategoryDialog(
     onConfirm: (List<Long>, List<Long>) -> Unit,
     /** Smart Categories: the suggested collection (pre-ticked when a category of that name exists and nothing is ticked yet). */
     suggestion: eu.kanade.tachiyomi.data.library.SmartCategories.Suggestion? = null,
+    /** The book being added (Modern shows the picture-01 "Add to Library" card for it). */
+    addingManga: tachiyomi.domain.manga.model.Manga? = null,
 ) {
+    if (addingManga != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && initialSelection.isNotEmpty()) {
+        ModernAddToLibraryDialog(addingManga, initialSelection, suggestion, onDismissRequest, onEditCategories, onConfirm)
+        return
+    }
     if (initialSelection.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
@@ -390,4 +404,109 @@ fun ChangeCategoryDialog(
             }
         },
     )
+}
+
+
+/**
+ * Modern "Add to Library" (Final Patch picture 01): the book, the suggested collection, your own
+ * categories to tick, Change category / Create collection and Save. Your ticks always win; the
+ * suggestion is only pre-ticked when a category of that name exists and nothing else is ticked.
+ */
+@Composable
+private fun ModernAddToLibraryDialog(
+    manga: tachiyomi.domain.manga.model.Manga,
+    initialSelection: List<CheckboxState<Category>>,
+    suggestion: eu.kanade.tachiyomi.data.library.SmartCategories.Suggestion?,
+    onDismissRequest: () -> Unit,
+    onEditCategories: () -> Unit,
+    onConfirm: (List<Long>, List<Long>) -> Unit,
+) {
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val muted = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
+    val line = androidx.compose.ui.graphics.Color(0xFF2E323D)
+    val names = listOfNotNull(suggestion?.subtype, suggestion?.primary).map { it.lowercase() }
+    var ticked by remember {
+        val start = initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
+        mutableStateOf(
+            if (start.isEmpty() && suggestion != null) initialSelection.filter { it.value.name.trim().lowercase() in names }.map { it.value.id }.toSet() else start,
+        )
+    }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0xFF1D2028))
+                .border(1.dp, line, shape).padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.LibraryAdd, null, tint = amber, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Add to Library", color = text, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Close", onClick = onDismissRequest),
+                    contentAlignment = Alignment.Center,
+                ) { Text("✕", color = text, fontSize = 18.sp) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row {
+                val cover = remember(manga.id) { tachiyomi.domain.manga.model.MangaCover(manga.id, manga.source, manga.favorite, manga.thumbnailUrl, manga.coverLastModified) }
+                coil3.compose.AsyncImage(
+                    model = cover, contentDescription = manga.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.width(92.dp).height(130.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(manga.title, color = text, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 18.sp, maxLines = 3)
+                    if (suggestion != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Suggested:", color = text, fontSize = 14.sp)
+                        Row(
+                            Modifier.padding(top = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(amber).padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(suggestion.label, color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp)
+                            Text("  ✦", color = androidx.compose.ui.graphics.Color(0xFF111318), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Categories (manual choice)", color = text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Column(
+                Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 220.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .border(1.dp, line, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState()),
+            ) {
+                initialSelection.forEach { cb ->
+                    val on = cb.value.id in ticked
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { ticked = if (on) ticked - cb.value.id else ticked + cb.value.id }.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = on, onCheckedChange = { ticked = if (on) ticked - cb.value.id else ticked + cb.value.id })
+                        Text(cb.value.visualName, color = text, fontSize = 15.sp)
+                    }
+                }
+            }
+            listOf("Change category", "Create collection").forEach { label ->
+                Row(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .border(1.dp, line, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = label) { onDismissRequest(); onEditCategories() }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (label.startsWith("Create")) "＋  $label" else "✎  $label", color = text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = text, fontSize = 22.sp)
+                }
+            }
+            androidx.compose.foundation.layout.Box(
+                Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).background(amber)
+                    .clickable(onClickLabel = "Save") {
+                        onDismissRequest()
+                        val initial = initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
+                        onConfirm((ticked - initial).toList(), (initial - ticked).toList())
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Text("Save", color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 19.sp) }
+        }
+    }
 }
