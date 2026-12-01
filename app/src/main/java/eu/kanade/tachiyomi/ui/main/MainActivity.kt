@@ -122,6 +122,12 @@ class MainActivity : BaseActivity() {
         registerSecureActivity(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // back in Read after a trip to Watch / Ani-Drama: lock if the timer ran out
+        eu.kanade.tachiyomi.vault.Vault.onReadEntered()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val isLaunch = savedInstanceState == null
 

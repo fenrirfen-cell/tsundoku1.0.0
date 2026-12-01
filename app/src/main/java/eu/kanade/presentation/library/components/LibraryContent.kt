@@ -385,8 +385,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
     // Modern: a compact unlock popup over the Library first (the Voyage cabinet keeps its own flow)
     var askUnlock by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val openPrivate = {
-        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) askUnlock = true
-        else nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+        nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
         Unit
     }
     if (askUnlock) {
