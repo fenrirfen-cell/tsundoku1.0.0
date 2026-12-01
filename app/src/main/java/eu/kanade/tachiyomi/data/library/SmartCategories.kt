@@ -46,16 +46,23 @@ object SmartCategories {
         val tags = manga.genre.orEmpty().map { it.trim().lowercase() }.toSet()
         fun has(vararg t: String) = t.any { it in tags }
         // the source itself, when it only publishes one kind (e.g. web-novel sites)
+        // spaces and dashes don't matter: "Novel Fire" = "novelfire"
         val sourceName = runCatching {
             Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(manga.source)?.name.orEmpty().lowercase()
-        }.getOrDefault("")
+        }.getOrDefault("").filter { it.isLetterOrDigit() }
         fun sourceIs(vararg names: String) = names.any { sourceName.contains(it) }
         if (manga.isNovel) {
             return when {
                 has("light novel", "light novels", "ln") -> Suggestion("Novels", "Light Novels") to 1.0
-                sourceIs("j-novel", "jnovel", "yen press", "ranobe") -> Suggestion("Novels", "Light Novels") to 0.8
+                sourceIs("jnovel", "yenpress", "ranobedb") -> Suggestion("Novels", "Light Novels") to 0.95
                 has("web novel", "web novels", "webnovel") -> Suggestion("Novels", "Web Novels") to 1.0
-                sourceIs("royal road", "royalroad", "scribble", "wuxiaworld", "webnovel", "novelbin", "novelfull", "freewebnovel", "readnovelfull", "boxnovel", "wtr-lab", "fanmtl", "novelhi", "lightnovelpub", "novelfire") -> Suggestion("Novels", "Web Novels") to 0.8
+                // sites that publish web novels (Chinese, Korean and English web serials)
+                sourceIs(
+                    "royalroad", "scribblehub", "wuxiaworld", "wuxiabox", "wuxiaspot", "webnovel", "novelbin", "novelfull", "freewebnovel",
+                    "readnovelfull", "boxnovel", "wtrlab", "fanmtl", "novelhi", "lightnovelpub", "lightnovelworld", "novelfire", "novelarchive",
+                    "novelphoenix", "novelbuddy", "mtlnovel", "readwn", "wattpad", "allnovel", "novellive", "empirenovel", "mvlempyr",
+                    "novelsonline", "lnmtl", "mtlreader", "novelbuddy", "novelcool", "novelnext", "novelsknight", "readlightnovel", "ranobes",
+                ) -> Suggestion("Novels", "Web Novels") to 0.95
                 has("traditional novel", "literature", "classic literature", "classics") -> Suggestion("Novels", "Traditional Novels") to 1.0
                 else -> null // the subtype isn't guessed
             }
@@ -64,7 +71,7 @@ object SmartCategories {
             has("manhwa", "korean webtoon", "korean") -> Suggestion("Manhwa") to 1.0
             has("manhua", "chinese webtoon", "chinese") -> Suggestion("Manhua") to 1.0
             has("comic", "comics", "western comic", "western", "graphic novel", "american comic", "superhero") -> Suggestion("Comics") to 1.0
-            sourceIs("comick", "readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "comix") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics") to 0.8
+            sourceIs("readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "readallcomics") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics") to 0.8
             has("japanese", "japanese manga") -> Suggestion("Manga") to 1.0
             // "Webtoon" alone is a format, not a country (Japanese and Chinese webtoons exist): a hint only
             has("webtoon", "webtoons") -> Suggestion("Manhwa") to 0.5

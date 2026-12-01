@@ -119,6 +119,11 @@ object MugiMetadata {
                     db.writableDatabase.delete("book", "manual = 0 AND kind = ?", arrayOf("MANGA"))
                     p?.edit()?.putInt("schema", 2)?.remove("last_fill")?.apply()
                 }
+                if ((p?.getInt("schema", 2) ?: 2) < 3) {
+                    // better title matching and web-novel sites: ask again about unsure books and plain "Novel"
+                    db.writableDatabase.delete("book", "manual = 0 AND (kind IS NULL OR kind = ?)", arrayOf("NOVEL"))
+                    p?.edit()?.putInt("schema", 3)?.remove("last_fill")?.apply()
+                }
             }
             runCatching {
                 db.readableDatabase.rawQuery("SELECT * FROM book", null).use { c ->
@@ -221,7 +226,10 @@ object MugiMetadata {
         val contains = if (xs.length >= 6 && ys.length >= 6 && (xs.contains(ys) || ys.contains(xs))) {
             minOf(xs.length, ys.length).toDouble() / maxOf(xs.length, ys.length)
         } else 0.0
-        return maxOf(jac * 0.95, if (contains >= 0.7) 0.8 + 0.15 * contains else 0.0)
+        // long titles: one is the other plus extra words (subtitles, "…so I broke up with her")
+        val small = minOf(ta.size, tb.size)
+        val cover = if (small >= 5) ta.intersect(tb).size.toDouble() / small else 0.0
+        return maxOf(jac * 0.95, if (contains >= 0.7) 0.8 + 0.15 * contains else 0.0, if (cover >= 0.9) 0.85 else 0.0)
     }
 
     private fun bestMatch(title: String, names: List<String>) = names.filter { it.isNotBlank() }.maxOfOrNull { match(title, it) } ?: 0.0
@@ -426,7 +434,11 @@ object MugiMetadata {
         val tm = Injekt.get<TrackerManager>()
         // 1) AniList (public)
         if (!v.settled() && ids.anilist == null) {
-            val hits = anilist(title, null, novel)
+            val words = title.split(' ').filter { it.isNotBlank() }
+            val hits = anilist(title, null, novel).ifEmpty {
+                // very long titles often find nothing: try the first words
+                if (words.size > 8) anilist(words.take(7).joinToString(" "), null, novel) else emptyList()
+            }
             val scored = hits.map { it to bestMatch(title, it.names) }.sortedByDescending { it.second }
             val top = scored.firstOrNull()
             val rival = scored.getOrNull(1)
