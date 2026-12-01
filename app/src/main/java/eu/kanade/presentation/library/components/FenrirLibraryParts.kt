@@ -135,7 +135,7 @@ internal fun FenrirCategoryBar(
         var manage by remember { mutableStateOf(false) }
         var startNew by remember { mutableStateOf(false) }
         var tree by remember { mutableStateOf(false) }
-        if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false })
+        if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false }, countFor = countFor)
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { fenrirCategoryHintSeen(ctx); if (mugi) tree = true else jump = true }, onLongClick = { fenrirCategoryHintSeen(ctx); jump = true }),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1466,7 +1466,7 @@ private fun FenrirPlainCategoryBar(
     }
     if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false }, startNew = startNew)
     var tree by remember { mutableStateOf(false) }
-    if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false })
+    if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false }, countFor = countFor)
     val name: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(

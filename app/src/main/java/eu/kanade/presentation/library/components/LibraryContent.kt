@@ -86,10 +86,10 @@ fun LibraryContent(
     // of resizing it, so scrolling stays smooth and never jumps.
     // MugiVerse Smart Categories: the chosen collection narrows every category page (counts, unread,
     // Continue Reading and the grid all use the same filtered list)
-    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value
+    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
-        else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) } }
+        else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) } }
     }
     val scrollHeader = remember { FenrirScrollingHeader() }
     val density = androidx.compose.ui.platform.LocalDensity.current

@@ -61,16 +61,41 @@ object MugiCollections {
     val primary = mutableStateOf(prefs()?.getString("primary", ALL) ?: ALL)
     val subtype = mutableStateOf(prefs()?.getString("subtype", null))
 
+    /** Optional smart collections from the existing reading status (Unread, Reading, Completed). */
+    val statuses = listOf("Unread", "Reading", "Completed")
+    val status = mutableStateOf(prefs()?.getString("status", null))
+    val showSmart = mutableStateOf(prefs()?.getBoolean("show_smart", true) ?: true)
+    val hideEmpty = mutableStateOf(prefs()?.getBoolean("hide_empty", false) ?: false)
+
+    fun pickStatus(s: String?) { status.value = s; prefs()?.edit()?.putString("status", s)?.apply() }
+    fun setShowSmart(on: Boolean) {
+        showSmart.value = on
+        if (!on) pickStatus(null)
+        prefs()?.edit()?.putBoolean("show_smart", on)?.apply()
+    }
+    fun setHideEmpty(on: Boolean) { hideEmpty.value = on; prefs()?.edit()?.putBoolean("hide_empty", on)?.apply() }
+
+    fun statusMatches(lm: tachiyomi.domain.library.model.LibraryManga): Boolean {
+        val st = status.value ?: return true
+        val s = bookStatusOf(lm.readCount, lm.totalChapters, lm.manga.status)
+        return when (st) {
+            "Unread" -> s == BookReadingStatus.UNREAD
+            "Reading" -> s == BookReadingStatus.READING
+            "Completed" -> s == BookReadingStatus.COMPLETED
+            else -> true
+        }
+    }
+
     fun pick(p: String, s: String? = null) {
         primary.value = p
         subtype.value = s
         prefs()?.edit()?.putString("primary", p)?.putString("subtype", s)?.apply()
     }
 
-    val active: Boolean get() = primary.value != ALL
+    val active: Boolean get() = primary.value != ALL || status.value != null
 
-    /** The label under the category bar ("Light Novels", "Manhwa"…); null for All. */
-    val label: String? get() = subtype.value ?: primary.value.takeIf { it != ALL }
+    /** The label under the category bar ("Light Novels", "Manhwa · Reading"…); null for All. */
+    val label: String? get() = listOfNotNull(subtype.value ?: primary.value.takeIf { it != ALL }, status.value).joinToString(" · ").ifEmpty { null }
 
     fun matches(manga: Manga): Boolean {
         val p = primary.value
@@ -94,6 +119,7 @@ internal fun MugiCollectionsPanel(
     onPickCategory: (Int) -> Unit,
     onManage: () -> Unit,
     onDismiss: () -> Unit,
+    countFor: (Category) -> Int = { 1 },
 ) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
@@ -130,11 +156,24 @@ internal fun MugiCollectionsPanel(
                     }
                 }
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 1.dp).background(line))
+                if (MugiCollections.showSmart.value) {
+                    Text("Smart collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    val st = MugiCollections.status.value
+                    TreeRow("Any status", Icons.Outlined.Folder, st == null, 0, text, amber) { MugiCollections.pickStatus(null); onDismiss() }
+                    MugiCollections.statuses.forEach { name ->
+                        TreeRow(name, Icons.Outlined.Folder, st == name, 0, text, amber) { MugiCollections.pickStatus(name); onDismiss() }
+                    }
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 1.dp).background(line))
+                }
                 Text("Custom collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 categories.forEachIndexed { i, c ->
+                    // optional: leave out categories with no books (the one you're on always shows)
+                    if (MugiCollections.hideEmpty.value && i != current && countFor(c) == 0) return@forEachIndexed
                     TreeRow(c.visualName, Icons.Outlined.BookmarkBorder, i == current, 0, text, amber, chevron = true) { onPickCategory(i); onDismiss() }
                 }
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 1.dp).background(line))
+                OptionRow("Show smart collections", MugiCollections.showSmart.value, text, amber) { MugiCollections.setShowSmart(it) }
+                OptionRow("Hide empty categories", MugiCollections.hideEmpty.value, text, amber) { MugiCollections.setHideEmpty(it) }
                 TreeRow("Manage categories", Icons.Outlined.Settings, false, 0, text, amber, chevron = true) { onDismiss(); onManage() }
             }
         }
@@ -163,5 +202,21 @@ private fun TreeRow(
         Text(label, color = if (selected) amber else text, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
         if (selected) Text("✓", color = amber, fontSize = 18.sp)
         if (chevron) Text("›", color = text, fontSize = 20.sp)
+    }
+}
+
+
+@Composable
+private fun OptionRow(label: String, on: Boolean, text: Color, amber: Color, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = label) { onChange(!on) }.padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(
+            checked = on, onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = amber, checkedThumbColor = Color(0xFF111318)),
+        )
     }
 }
