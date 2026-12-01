@@ -1,0 +1,598 @@
+package eu.kanade.tachiyomi.data.library
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.POST
+import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.source.CatalogueSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.track.interactor.GetTracks
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.text.Normalizer
+
+/**
+ * MugiVerse metadata engine: one shared place that works out what a book is (Manga, Manhwa,
+ * Manhua, Comics, Light/Web Novel) and keeps the answer in one cache for every feature.
+ *
+ * Rules it keeps:
+ * - Background only. Nothing that opens, loads or reads a book ever waits for it.
+ * - Reuse first: your manual fix, then this cache, then the book's own source details, then the
+ *   trackers the book is already linked to (exact ID, no title guessing), and only then a title
+ *   search on the public tracker APIs. Each answer is cached, so nothing is asked twice.
+ * - Read-only towards tracking: it never binds, syncs, updates or logs in/out a tracker. Trackers
+ *   that need sign-in are only asked when you're signed in to them.
+ * - Installed metadata plugins (Novel Updates) are a last resort, for novels only, one at a time
+ *   with a short time limit.
+ * - Your fixes are never overwritten.
+ */
+object MugiMetadata {
+
+    // ---- types -------------------------------------------------------------------------------
+
+    enum class Kind(val label: String) {
+        MANGA("Manga"), MANHWA("Manhwa"), MANHUA("Manhua"), COMICS("Comics"),
+        LIGHT_NOVEL("Light Novels"), WEB_NOVEL("Web Novels"), TRADITIONAL("Traditional Novels"), NOVEL("Novels"),
+        ;
+        val isNovel get() = this == LIGHT_NOVEL || this == WEB_NOVEL || this == TRADITIONAL || this == NOVEL
+        fun toSuggestion(): SmartCategories.Suggestion = when (this) {
+            LIGHT_NOVEL, WEB_NOVEL, TRADITIONAL -> SmartCategories.Suggestion("Novels", label)
+            else -> SmartCategories.Suggestion(label)
+        }
+    }
+
+    /** One cached answer. [kind] is null when it isn't sure; [maybe] then holds the top guesses. */
+    data class Info(
+        val mangaId: Long,
+        val kind: Kind?,
+        val confidence: Double,
+        val why: String,
+        val maybe: List<Kind>,
+        val manual: Boolean,
+        val checkedAt: Long,
+        val anilistId: Long? = null,
+        val malId: Long? = null,
+        val muId: Long? = null,
+        val bakaId: Long? = null,
+        val genres: String = "",
+        val year: Int? = null,
+    )
+
+    // ---- cache (its own small database: nothing in the main library tables changes) -----------
+
+    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, "mugi_metadata.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE book (manga_id INTEGER PRIMARY KEY, title_key TEXT, is_novel INTEGER, kind TEXT, " +
+                    "confidence REAL, why TEXT, maybe TEXT, manual INTEGER, checked_at INTEGER, anilist_id INTEGER, " +
+                    "mal_id INTEGER, mu_id INTEGER, baka_id INTEGER, genres TEXT, year INTEGER)",
+            )
+            db.execSQL("CREATE INDEX book_title ON book(title_key, is_novel)")
+        }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+
+    private val db by lazy { Db(Injekt.get<android.app.Application>()) }
+    private val mem = java.util.concurrent.ConcurrentHashMap<Long, Info>()
+    @Volatile private var memLoaded = false
+
+    private fun loadAll() {
+        if (memLoaded) return
+        synchronized(this) {
+            if (memLoaded) return
+            runCatching {
+                db.readableDatabase.rawQuery("SELECT * FROM book", null).use { c ->
+                    while (c.moveToNext()) read(c)?.let { mem[it.mangaId] = it }
+                }
+            }
+            memLoaded = true
+        }
+    }
+
+    private fun read(c: android.database.Cursor): Info? = runCatching {
+        fun s(n: String) = c.getString(c.getColumnIndexOrThrow(n))
+        fun l(n: String) = c.getColumnIndexOrThrow(n).let { if (c.isNull(it)) null else c.getLong(it) }
+        Info(
+            mangaId = c.getLong(c.getColumnIndexOrThrow("manga_id")),
+            kind = s("kind")?.let { k -> Kind.entries.firstOrNull { it.name == k } },
+            confidence = c.getDouble(c.getColumnIndexOrThrow("confidence")),
+            why = s("why").orEmpty(),
+            maybe = s("maybe").orEmpty().split(',').mapNotNull { k -> Kind.entries.firstOrNull { it.name == k } },
+            manual = (l("manual") ?: 0L) == 1L,
+            checkedAt = l("checked_at") ?: 0L,
+            anilistId = l("anilist_id"), malId = l("mal_id"), muId = l("mu_id"), bakaId = l("baka_id"),
+            genres = s("genres").orEmpty(), year = l("year")?.toInt(),
+        )
+    }.getOrNull()
+
+    private fun save(info: Info, titleKey: String, isNovel: Boolean) {
+        mem[info.mangaId] = info
+        runCatching {
+            db.writableDatabase.insertWithOnConflict(
+                "book", null,
+                ContentValues().apply {
+                    put("manga_id", info.mangaId); put("title_key", titleKey); put("is_novel", if (isNovel) 1 else 0)
+                    put("kind", info.kind?.name); put("confidence", info.confidence); put("why", info.why)
+                    put("maybe", info.maybe.joinToString(",") { it.name }); put("manual", if (info.manual) 1 else 0)
+                    put("checked_at", info.checkedAt); put("anilist_id", info.anilistId); put("mal_id", info.malId)
+                    put("mu_id", info.muId); put("baka_id", info.bakaId); put("genres", info.genres); put("year", info.year)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    /** The cached answer for a book, if any (instant, no network). */
+    fun cached(mangaId: Long): Info? { loadAll(); return mem[mangaId] }
+
+    /** Saves your own pick for a book. It is never overwritten by a later check. */
+    fun setManual(manga: Manga, kind: Kind) {
+        val old = cached(manga.id)
+        save(
+            (old ?: Info(manga.id, null, 0.0, "", emptyList(), false, 0L)).copy(kind = kind, confidence = 1.0, why = "Your pick", maybe = emptyList(), manual = true, checkedAt = now()),
+            titleKey(manga.title), manga.isNovel,
+        )
+    }
+
+    /** Removes your pick so the book is checked again. */
+    fun clearManual(manga: Manga) {
+        cached(manga.id)?.takeIf { it.manual } ?: return
+        mem.remove(manga.id)
+        runCatching { db.writableDatabase.delete("book", "manga_id = ?", arrayOf(manga.id.toString())) }
+    }
+
+    private fun sameTitle(key: String, isNovel: Boolean, exclude: Long): Info? = runCatching {
+        db.readableDatabase.rawQuery(
+            "SELECT * FROM book WHERE title_key = ? AND is_novel = ? AND kind IS NOT NULL AND manga_id != ? ORDER BY manual DESC, confidence DESC LIMIT 1",
+            arrayOf(key, if (isNovel) "1" else "0", exclude.toString()),
+        ).use { c -> if (c.moveToFirst()) read(c) else null }
+    }.getOrNull()
+
+    // ---- title matching ------------------------------------------------------------------------
+
+    private val noise = Regex("""\s*[\(\[][^\)\]]*(official|webtoon|novel|manga|manhwa|manhua|colou?red|uncensored|raw|eng|english)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
+
+    fun titleKey(title: String): String {
+        val t = Normalizer.normalize(noise.replace(title, ""), Normalizer.Form.NFKD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase()
+        return t.filter { it.isLetterOrDigit() || it == ' ' }.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** 0..1: how sure we are that two titles name the same work. */
+    private fun match(a: String, b: String): Double {
+        val x = titleKey(a); val y = titleKey(b)
+        if (x.isEmpty() || y.isEmpty()) return 0.0
+        if (x == y) return 1.0
+        val xs = x.replace(" ", ""); val ys = y.replace(" ", "")
+        if (xs == ys) return 0.97
+        val ta = x.split(' ').toSet(); val tb = y.split(' ').toSet()
+        val jac = ta.intersect(tb).size.toDouble() / ta.union(tb).size
+        val contains = if (xs.length >= 6 && ys.length >= 6 && (xs.contains(ys) || ys.contains(xs))) {
+            minOf(xs.length, ys.length).toDouble() / maxOf(xs.length, ys.length)
+        } else 0.0
+        return maxOf(jac * 0.95, if (contains >= 0.7) 0.8 + 0.15 * contains else 0.0)
+    }
+
+    private fun bestMatch(title: String, names: List<String>) = names.filter { it.isNotBlank() }.maxOfOrNull { match(title, it) } ?: 0.0
+
+    // ---- type words from any tracker ------------------------------------------------------------
+
+    /** Turns a tracker's type word into a kind (null when it says nothing useful). */
+    fun kindOf(word: String?, country: String? = null): Kind? {
+        val w = word.orEmpty().trim().lowercase().replace('_', ' ').replace('-', ' ')
+        val c = country.orEmpty().uppercase()
+        return when (w) {
+            "manga", "one shot", "oneshot", "doujinshi", "doujin" -> when (c) {
+                "", "JP" -> Kind.MANGA
+                "KR" -> Kind.MANHWA
+                "CN", "TW", "HK" -> Kind.MANHUA
+                else -> Kind.COMICS
+            }
+            "manhwa" -> Kind.MANHWA
+            "manhua" -> Kind.MANHUA
+            "oel", "comic", "comics", "french", "spanish", "nordic", "filipino", "thai", "indonesian", "vietnamese", "malaysian" -> Kind.COMICS
+            "light novel" -> Kind.LIGHT_NOVEL
+            "web novel" -> Kind.WEB_NOVEL
+            "novel" -> when (c) {
+                "JP" -> Kind.LIGHT_NOVEL
+                "KR", "CN", "TW", "HK" -> Kind.WEB_NOVEL
+                else -> Kind.NOVEL
+            }
+            "published novel" -> Kind.NOVEL
+            else -> null
+        }
+    }
+
+    // ---- polite, rate-limited network ---------------------------------------------------------
+
+    private class Gate(val gapMs: Long) {
+        val lock = Mutex(); var last = 0L
+        suspend fun <T> run(block: suspend () -> T): T? = lock.withLock {
+            val wait = last + gapMs - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            try {
+                withTimeoutOrNull(10_000) { block() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null // a failed or blocked service just gives no answer
+            } finally {
+                last = System.currentTimeMillis()
+            }
+        }
+    }
+    private val gates = HashMap<String, Gate>()
+    private fun gate(name: String, gap: Long) = synchronized(gates) { gates.getOrPut(name) { Gate(gap) } }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private data class AlHit(val id: Long, val malId: Long?, val format: String, val country: String, val names: List<String>, val genres: List<String>, val year: Int?)
+
+    /** AniList's public API: no sign-in, so it works for everyone; it also gives the country. */
+    private suspend fun anilist(search: String?, id: Long?, novel: Boolean): List<AlHit> = gate("anilist", 2_200).run {
+        val q = "query(\$s:String,\$id:Int){Page(perPage:8){media(search:\$s,id:\$id,type:MANGA," +
+            (if (novel) "format_in:[NOVEL]" else "format_not_in:[NOVEL]") +
+            "){id idMal format countryOfOrigin title{romaji english native} synonyms genres startDate{year}}}}"
+        val body = buildJsonObject {
+            put("query", q)
+            put("variables", buildJsonObject { if (search != null) put("s", search); if (id != null) put("id", id) })
+        }.toString().toRequestBody("application/json".toMediaType())
+        val text = Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use { it.body.string() }
+        val media = ((json.parseToJsonElement(text) as JsonObject)["data"] as JsonObject)["Page"].let { it as JsonObject }["media"] as JsonArray
+        media.mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            fun str(k: String, from: JsonObject = o) = from[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
+            val t = o["title"] as? JsonObject
+            AlHit(
+                id = o["id"]?.jsonPrimitive?.intOrNull?.toLong() ?: return@mapNotNull null,
+                malId = o["idMal"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull?.toLong(),
+                format = str("format").orEmpty(),
+                country = str("countryOfOrigin").orEmpty(),
+                names = listOfNotNull(t?.let { str("romaji", it) }, t?.let { str("english", it) }, t?.let { str("native", it) }) +
+                    ((o["synonyms"] as? JsonArray)?.mapNotNull { it.takeIf { e -> e !is JsonNull }?.jsonPrimitive?.contentOrNull } ?: emptyList()),
+                genres = (o["genres"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
+                year = (o["startDate"] as? JsonObject)?.get("year")?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull,
+            )
+        }
+    } ?: emptyList()
+
+    private fun alKind(h: AlHit) = when (h.format) {
+        "NOVEL" -> kindOf("novel", h.country)
+        "MANGA", "ONE_SHOT" -> kindOf("manga", h.country)
+        else -> null
+    }
+
+    // ---- the check ------------------------------------------------------------------------------
+
+    private class Votes {
+        val score = LinkedHashMap<Kind, Double>()
+        val why = ArrayList<String>()
+        fun add(k: Kind?, w: Double, from: String) {
+            if (k == null || w <= 0) return
+            score[k] = (score[k] ?: 0.0) + w
+            why += "$from: ${k.label}"
+        }
+        fun best() = score.maxByOrNull { it.value }
+        fun share(): Double { val t = score.values.sum(); return if (t <= 0) 0.0 else (best()?.value ?: 0.0) / t }
+        /** Strong enough to stop asking more services. */
+        fun settled() = (best()?.value ?: 0.0) >= 2.0 && share() >= 0.8
+    }
+
+    /** Folds a novel's kinds into its subtype votes, and keeps manga-side kinds out (and the reverse). */
+    private fun fits(k: Kind?, novel: Boolean) = k != null && k.isNovel == novel
+
+    private fun sourceEvidence(manga: Manga, v: Votes) {
+        val novel = manga.isNovel
+        // explicit tags and source names, as before
+        SmartCategories.suggestFromTags(manga)?.let { (s, strength) ->
+            val k = when (s.subtype ?: s.primary) {
+                "Light Novels" -> Kind.LIGHT_NOVEL; "Web Novels" -> Kind.WEB_NOVEL; "Traditional Novels" -> Kind.TRADITIONAL
+                "Manhwa" -> Kind.MANHWA; "Manhua" -> Kind.MANHUA; "Comics" -> Kind.COMICS; "Manga" -> Kind.MANGA
+                else -> null
+            }
+            if (fits(k, novel)) v.add(k, strength, "Source")
+        }
+        // a "Type: …" line in the description (Novel Updates and others write one)
+        Regex("""(?im)^\s*(?:type|format)\s*[:：]\s*([A-Za-z \-]{3,20})""").find(manga.description.orEmpty())?.groupValues?.get(1)?.let { w ->
+            val k = kindOf(w)
+            if (fits(k, novel)) v.add(k, 1.2, "Source details")
+        }
+        // the script of the title or alternate names in the description (weak hint only)
+        val text = manga.title + " " + manga.description.orEmpty().take(600)
+        val hangul = text.count { it in '가'..'힯' }
+        val kana = text.count { it in '぀'..'ヿ' }
+        if (!novel) {
+            if (hangul >= 2 && kana == 0) v.add(Kind.MANHWA, 0.5, "Korean title")
+            else if (kana >= 2 && hangul == 0) v.add(Kind.MANGA, 0.4, "Japanese title")
+        }
+    }
+
+    private suspend fun trackedEvidence(manga: Manga, v: Votes, ids: IdBag) {
+        val tracks = runCatching { Injekt.get<GetTracks>().await(manga.id) }.getOrDefault(emptyList())
+        if (tracks.isEmpty()) return
+        val tm = Injekt.get<TrackerManager>()
+        val novel = manga.isNovel
+        for (t in tracks) {
+            if (v.settled()) return
+            when (t.trackerId) {
+                TrackerManager.ANILIST -> anilist(null, t.remoteId, novel).firstOrNull()?.let { h ->
+                    ids.anilist = h.id; ids.mal = ids.mal ?: h.malId; ids.genres += h.genres; ids.year = ids.year ?: h.year
+                    alKind(h).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "AniList (tracked)") }
+                }
+                1L -> tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
+                    gate("mal", 1_000).run { mal.search("id:${t.remoteId}") }?.firstOrNull()?.let { r ->
+                        ids.mal = t.remoteId
+                        kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MyAnimeList (tracked)") }
+                    }
+                }
+                TrackerManager.MANGABAKA -> tm.get(TrackerManager.MANGABAKA)?.let { mb ->
+                    gate("mangabaka", 1_000).run { mb.search("id:${t.remoteId}") }?.firstOrNull()?.let { r ->
+                        ids.baka = t.remoteId
+                        kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaBaka (tracked)") }
+                    }
+                }
+                7L -> tm.get(7L)?.let { mu ->
+                    val hits = gate("mangaupdates", 1_000).run { if (novel) mu.searchNovels(t.title) else mu.search(t.title) }.orEmpty()
+                    hits.firstOrNull { it.remote_id == t.remoteId }?.let { r ->
+                        ids.mu = t.remoteId
+                        kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaUpdates (tracked)") }
+                    }
+                }
+                TrackerManager.KITSU -> tm.get(TrackerManager.KITSU)?.takeIf { it.isLoggedIn }?.let { k ->
+                    gate("kitsu", 1_000).run { k.search(t.title) }.orEmpty().firstOrNull { it.remote_id == t.remoteId }?.let { r ->
+                        kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "Kitsu (tracked)") }
+                    }
+                }
+                TrackerManager.RANOBEDB -> if (novel) v.add(Kind.LIGHT_NOVEL, 1.5, "RanobeDB (tracked)")
+                TrackerManager.NOVELLIST -> if (novel) v.add(Kind.WEB_NOVEL, 0.5, "NovelList (tracked)")
+                // Novel Updates only says "novel", which the source already told us; the plugin step can add the subtype
+                else -> Unit
+            }
+        }
+    }
+
+    private class IdBag { var anilist: Long? = null; var mal: Long? = null; var mu: Long? = null; var baka: Long? = null; val genres = LinkedHashSet<String>(); var year: Int? = null }
+
+    /** A tracker's title search: only the single clearly-best match counts, and only if it is clearly the same title. */
+    private fun pick(title: String, hits: List<TrackSearch>, novel: Boolean): Pair<TrackSearch, Double>? {
+        val scored = hits.map { it to bestMatch(title, listOf(it.title) + it.synonyms) }.sortedByDescending { it.second }
+        val top = scored.firstOrNull() ?: return null
+        if (top.second < 0.8) return null
+        // two equally good matches that disagree on type: don't guess
+        val rival = scored.getOrNull(1)
+        if (rival != null && rival.second >= top.second - 0.02 && kindOf(rival.first.publishing_type) != kindOf(top.first.publishing_type)) return null
+        return top
+    }
+
+    private suspend fun searchEvidence(manga: Manga, v: Votes, ids: IdBag) {
+        val novel = manga.isNovel
+        val title = manga.title
+        val tm = Injekt.get<TrackerManager>()
+        // 1) AniList (public)
+        if (!v.settled() && ids.anilist == null) {
+            val hits = anilist(title, null, novel)
+            val scored = hits.map { it to bestMatch(title, it.names) }.sortedByDescending { it.second }
+            val top = scored.firstOrNull()
+            val rival = scored.getOrNull(1)
+            if (top != null && top.second >= 0.8 && !(rival != null && rival.second >= top.second - 0.02 && alKind(rival.first) != alKind(top.first))) {
+                ids.anilist = top.first.id; ids.mal = ids.mal ?: top.first.malId; ids.genres += top.first.genres; ids.year = ids.year ?: top.first.year
+                alKind(top.first).takeIf { fits(it, novel) }?.let { v.add(it, top.second, "AniList") }
+            }
+        }
+        // 2) MangaUpdates (public)
+        if (!v.settled() && ids.mu == null) tm.get(7L)?.let { mu ->
+            val hits = gate("mangaupdates", 1_000).run { if (novel) mu.searchNovels(title) else mu.search(title) }.orEmpty()
+            pick(title, hits, novel)?.let { (r, m) ->
+                ids.mu = r.remote_id
+                kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates") }
+            }
+        }
+        // 3) MangaBaka (public)
+        if (!v.settled() && ids.baka == null) tm.get(TrackerManager.MANGABAKA)?.let { mb ->
+            val hits = gate("mangabaka", 1_000).run { if (novel) mb.searchNovels(title) else mb.search(title) }.orEmpty()
+            pick(title, hits, novel)?.let { (r, m) ->
+                ids.baka = r.remote_id
+                kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "MangaBaka") }
+            }
+        }
+        // 4) Signed-in trackers: only when you're signed in, never starting a sign-in
+        if (!v.settled() && ids.mal == null) tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
+            val hits = gate("mal", 1_000).run { if (novel) mal.searchNovels(title) else mal.search(title) }.orEmpty()
+            pick(title, hits, novel)?.let { (r, m) ->
+                ids.mal = r.remote_id
+                kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MyAnimeList") }
+            }
+        } else if (!v.settled() && ids.mal != null) tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
+            // AniList already told us the MyAnimeList ID: ask for that exact entry (MAL tells Light from Web novels best)
+            gate("mal", 1_000).run { mal.search("id:${ids.mal}") }?.firstOrNull()?.let { r ->
+                kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.0, "MyAnimeList") }
+            }
+        }
+        if (!v.settled() && !novel) tm.get(TrackerManager.KITSU)?.takeIf { it.isLoggedIn }?.let { k ->
+            val hits = gate("kitsu", 1_000).run { k.search(title) }.orEmpty()
+            pick(title, hits, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "Kitsu") } }
+        }
+        // 5) Novel-only databases, for the Light/Web split
+        if (novel && !subtypeKnown(v)) tm.get(TrackerManager.RANOBEDB)?.let { rb ->
+            val hits = gate("ranobedb", 1_500).run { rb.search(title) }.orEmpty()
+            val m = hits.maxOfOrNull { bestMatch(title, listOf(it.title) + it.synonyms) } ?: 0.0
+            if (m >= 0.85) v.add(Kind.LIGHT_NOVEL, 0.9, "RanobeDB")
+        }
+    }
+
+    private fun subtypeKnown(v: Votes): Boolean {
+        val sub = v.score.filterKeys { it != Kind.NOVEL }
+        val b = sub.maxByOrNull { it.value } ?: return false
+        return b.value >= 1.0 && b.value / sub.values.sum() >= 0.75
+    }
+
+    /** Last resort for novels: your installed Novel Updates plugin, one at a time, short time limit. */
+    private suspend fun pluginEvidence(manga: Manga, v: Votes) {
+        if (!manga.isNovel || subtypeKnown(v)) return
+        val src = runCatching {
+            Injekt.get<tachiyomi.domain.source.service.SourceManager>().getAll()
+                .firstOrNull { it.isNovelSource && it.name.lowercase().replace(" ", "").contains("novelupdates") && it.id != manga.source }
+        }.getOrNull() as? CatalogueSource ?: return
+        gate("plugin-nu", 3_000).run {
+            val page = src.getSearchManga(1, manga.title, src.getFilterList())
+            val hit = page.mangas.map { it to match(manga.title, it.title) }.maxByOrNull { it.second }?.takeIf { it.second >= 0.85 }?.first ?: return@run
+            val details = src.getMangaDetails(hit)
+            Regex("""(?im)type\s*[:：]\s*([A-Za-z ]{3,20})""").find(details.description.orEmpty())?.groupValues?.get(1)?.let { w ->
+                kindOf(w.trim())?.takeIf { it.isNovel }?.let { v.add(it, 1.2, "Novel Updates plugin") }
+            }
+        }
+    }
+
+    /** Works a book out (or returns the cached answer). Network is only touched when needed. */
+    suspend fun resolve(manga: Manga, force: Boolean = false): Info {
+        loadAll()
+        val key = titleKey(manga.title)
+        mem[manga.id]?.let { old ->
+            if (old.manual) return old
+            if (!force && old.kind != null) return old
+            if (!force && System.currentTimeMillis() - old.checkedAt < 24 * 3600_000L) return old
+        }
+        // the same title already worked out for another copy of the book (another source)
+        sameTitle(key, manga.isNovel, manga.id)?.let { other ->
+            if (other.manual || other.confidence >= 0.75) {
+                val copy = other.copy(mangaId = manga.id, manual = false, why = "Same title as another of your books (" + other.why + ")", checkedAt = now())
+                save(copy, key, manga.isNovel); return copy
+            }
+        }
+        val v = Votes(); val ids = IdBag()
+        sourceEvidence(manga, v)
+        // a clear format tag from the source is enough on its own: no network
+        val sourceOnly = v.best()?.value ?: 0.0
+        if (!(sourceOnly >= 1.0 && v.share() == 1.0)) {
+            trackedEvidence(manga, v, ids)
+            searchEvidence(manga, v, ids)
+            pluginEvidence(manga, v)
+        }
+        val info = decide(manga, v, ids)
+        save(info, key, manga.isNovel)
+        return info
+    }
+
+    private fun decide(manga: Manga, v: Votes, ids: IdBag): Info {
+        val why = v.why.distinct().joinToString(" · ")
+        val ranked = v.score.entries.sortedByDescending { it.value }
+        val base = Info(
+            manga.id, null, 0.0, why, ranked.take(2).map { it.key }, false, now(),
+            ids.anilist, ids.mal, ids.mu, ids.baka, ids.genres.take(12).joinToString(","), ids.year,
+        )
+        if (manga.isNovel) {
+            // the source already says it's a novel: only the Light/Web split can be unsure
+            val sub = v.score.filterKeys { it != Kind.NOVEL }
+            val b = sub.maxByOrNull { it.value }
+            return if (b != null && b.value >= 0.9 && b.value / sub.values.sum() >= 0.66) {
+                base.copy(kind = b.key, confidence = (b.value / sub.values.sum()) * minOf(1.0, b.value / 1.5), maybe = emptyList())
+            } else {
+                base.copy(kind = Kind.NOVEL, confidence = 0.7, maybe = ranked.map { it.key }.filter { it != Kind.NOVEL }.ifEmpty { listOf(Kind.LIGHT_NOVEL, Kind.WEB_NOVEL) })
+            }
+        }
+        val b = v.best()
+        return if (b != null && b.value >= 1.0 && v.share() >= 0.66) {
+            base.copy(kind = b.key, confidence = v.share() * minOf(1.0, b.value / 1.5), maybe = emptyList())
+        } else base
+    }
+
+    private fun now() = System.currentTimeMillis()
+
+    // ---- background queue (never blocks loading) --------------------------------------------------
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val single = Semaphore(1)
+
+    /** Check one newly added book in the background, then move it if it was auto-filed and you haven't touched it. */
+    fun enqueue(manga: Manga, autoFiledInto: List<Long>?) {
+        scope.launch {
+            single.withPermit {
+                val info = runCatching { resolve(manga) }.getOrNull() ?: return@withPermit
+                if (autoFiledInto == null || !SmartCategories.enabled || info.kind == null) return@withPermit
+                runCatching { refile(manga.id, info, autoFiledInto) }
+            }
+        }
+    }
+
+    private suspend fun refile(mangaId: Long, info: Info, autoFiledInto: List<Long>) {
+        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) return
+        val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+        val current = getCats.await(mangaId).map { it.id }.filter { it != 0L }
+        // only if the book is still exactly where it was put when you added it
+        if (current.toSet() != autoFiledInto.filter { it != 0L }.toSet()) return
+        val target = SmartCategories.findCategory(getCats.await(), info.kind!!.toSuggestion()) ?: return
+        if (target.id in current) return
+        val all = getCats.await()
+        val typed = current.filter { id -> all.firstOrNull { it.id == id }?.let { c -> SmartCategories.isTypeCategory(c.name) } == true }
+        Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, (current - typed.toSet() + target.id).distinct())
+    }
+
+    // ---- test run over the whole library (dry run: moves nothing) --------------------------------
+
+    data class Progress(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val current: String = "", val finishedAt: Long = 0L)
+
+    private val _progress = MutableStateFlow(Progress())
+    val progress: StateFlow<Progress> = _progress.asStateFlow()
+    private var runJob: Job? = null
+
+    /** Checks every library book (cached answers are reused; unsure ones are asked again if [recheckUnsure]). */
+    fun startTestRun(recheckUnsure: Boolean) {
+        if (runJob?.isActive == true) return
+        runJob = scope.launch {
+            val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
+                .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+                .map { it.manga }.distinctBy { it.id }
+            _progress.value = Progress(true, 0, books.size)
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val lanes = Semaphore(3)
+            books.map { m ->
+                launch {
+                    lanes.withPermit {
+                        if (!isActive) return@withPermit
+                        val old = cached(m.id)
+                        val force = recheckUnsure && old != null && !old.manual && (old.kind == null || old.kind == Kind.NOVEL)
+                        runCatching { resolve(m, force) }
+                        _progress.value = _progress.value.copy(done = done.incrementAndGet(), current = m.title)
+                    }
+                }
+            }.forEach { it.join() }
+            _progress.value = _progress.value.copy(running = false, current = "", finishedAt = now())
+        }
+    }
+
+    fun stopTestRun() {
+        runJob?.cancel()
+        _progress.value = _progress.value.copy(running = false, current = "")
+    }
+}

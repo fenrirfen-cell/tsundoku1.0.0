@@ -1,0 +1,292 @@
+package eu.kanade.presentation.more
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.library.MugiMetadata
+import eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * Smart sorter: runs the shared metadata engine over your library as a test run. It only fills the
+ * cache and shows what it found; nothing is moved until you open Review and apply (Organize My
+ * Library). Books it isn't sure about can be picked by hand; your picks are never overwritten.
+ */
+class MugiSmartSorterScreen : Screen() {
+
+    private data class Unsure(val manga: Manga, val source: String, val question: String)
+
+    private data class Report(
+        val counts: Map<String, Int>,
+        val novelSplit: String,
+        val unsure: List<Unsure>,
+        val checked: Int,
+        val total: Int,
+        val picks: Int,
+        val worstSource: String?,
+        val notSure: Int,
+    )
+
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val scope = rememberCoroutineScope()
+        val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+        val bg = if (modern) Color(0xFF111318) else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF1D2028) else Color(0xFF302116)
+        val track = if (modern) Color(0xFF2A2E38) else Color(0xFF3E2C1D)
+        val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+        val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
+        val accent = Color(0xFFFFB62E)
+        val good = Color(0xFF5DCAA5)
+
+        val progress by MugiMetadata.progress.collectAsState()
+        var report by remember { mutableStateOf<Report?>(null) }
+        var refresh by remember { mutableIntStateOf(0) }
+        var picking by remember { mutableStateOf<Unsure?>(null) }
+
+        LaunchedEffect(progress.done / 10, progress.running, progress.finishedAt, refresh) {
+            report = withContext(Dispatchers.IO) { buildReport() }
+        }
+
+        Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) { Text("←", color = text, fontSize = 24.sp) }
+                Text("Smart sorter", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            }
+            Text(
+                "Works in the background. Never slows down reading or loading.",
+                color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            val r = report
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "run") {
+                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Test run", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text("Moves nothing", color = muted, fontSize = 12.sp)
+                        }
+                        val total = if (progress.running) progress.total else (r?.total ?: 0)
+                        val done = if (progress.running) progress.done else (r?.checked ?: 0)
+                        val frac = if (total > 0) done.toFloat() / total else 0f
+                        Box(Modifier.padding(top = 8.dp, bottom = 4.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(track)) {
+                            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(accent))
+                        }
+                        val sorted = r?.let { it.checked - it.notSure } ?: 0
+                        val pct = if ((r?.checked ?: 0) > 0) sorted * 100 / r!!.checked else 0
+                        Text(
+                            when {
+                                progress.running -> "$done of $total books checked" + (progress.current.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                                total == 0 -> "Loading your library…"
+                                done == 0 -> "Not run yet. It checks every book and shows what it finds."
+                                else -> "$done of $total books checked · $pct% sorted"
+                            },
+                            color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (r != null && r.checked > 0) {
+                    item(key = "grid") {
+                        val tiles = listOf("Manga", "Manhwa", "Manhua", "Novels", "Comics", "Not sure")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tiles.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { name ->
+                                        val n = r.counts[name] ?: 0
+                                        val warn = name == "Not sure"
+                                        Column(
+                                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (warn) Color(0xFF2A2216) else card).padding(horizontal = 10.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(name, color = if (warn) accent else muted, fontSize = 12.sp)
+                                            Row(verticalAlignment = Alignment.Bottom) {
+                                                Text("$n", color = if (warn) accent else text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                                                Text("  ${n * 100 / r.checked}%", color = if (warn) accent else muted, fontSize = 12.sp)
+                                            }
+                                            if (name == "Novels" && r.novelSplit.isNotBlank()) Text(r.novelSplit, color = muted, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (r.worstSource != null) {
+                        item(key = "worst") { Text("Most unsure books come from ${r.worstSource}.", color = muted, fontSize = 12.sp) }
+                    }
+                    if (r.unsure.isNotEmpty()) {
+                        item(key = "unsure-h") { Text("Not sure · tap to pick", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+                        items(r.unsure.take(200), key = { "u" + it.manga.id }) { u ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).clickable(onClickLabel = "Pick a type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(u.manga.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${u.source} · ${u.question}", color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text("›", color = muted, fontSize = 20.sp)
+                            }
+                        }
+                    }
+                    if (r.picks > 0) item(key = "picks") { Text("Your picks: ${r.picks}. They're kept and never changed by a check.", color = muted, fontSize = 12.sp) }
+                }
+                item(key = "where-h") { Text("Where answers come from", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+                item(key = "where") {
+                    val tm = remember { Injekt.get<TrackerManager>() }
+                    fun signed(id: Long) = tm.get(id)?.isLoggedIn == true
+                    val plugin = remember {
+                        runCatching { Injekt.get<SourceManager>().getAll().any { it.isNovelSource && it.name.lowercase().replace(" ", "").contains("novelupdates") } }.getOrDefault(false)
+                    }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val line: @Composable (String, String, Boolean) -> Unit = { name, state, ok ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(name, color = text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                Text(state, color = if (ok) good else accent, fontSize = 12.sp)
+                            }
+                        }
+                        line("Your books' own source details", "Always used", true)
+                        line("AniList, MangaUpdates, MangaBaka", "No sign-in needed", true)
+                        line("RanobeDB", "No sign-in needed", true)
+                        line("MyAnimeList", if (signed(1L)) "Signed in" else "Sign in for more", signed(1L))
+                        line("Kitsu", if (signed(TrackerManager.KITSU)) "Signed in" else "Sign in for more", signed(TrackerManager.KITSU))
+                        line("Novel Updates plugin", if (plugin) "Installed" else "Not installed", plugin)
+                        Text("Sign in under Settings → Tracking. Tracking and your progress are never changed by the sorter.", color = muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                item { Spacer(Modifier.height(8.dp)) }
+            }
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (progress.running) {
+                    Pill("Stop", muted, Modifier.weight(1f)) { MugiMetadata.stopTestRun() }
+                } else {
+                    Pill(if ((r?.checked ?: 0) > 0) "Run again" else "Start test run", if ((r?.checked ?: 0) > 0) muted else accent, Modifier.weight(1f)) {
+                        MugiMetadata.startTestRun(recheckUnsure = true)
+                    }
+                }
+                if ((r?.checked ?: 0) > 0) Pill("Review and apply", accent, Modifier.weight(1f)) { navigator.push(MugiOrganizeLibraryScreen()) }
+            }
+        }
+
+        picking?.let { u ->
+            val options = if (u.manga.isNovel) {
+                listOf(Kind.LIGHT_NOVEL, Kind.WEB_NOVEL, Kind.TRADITIONAL)
+            } else {
+                listOf(Kind.MANGA, Kind.MANHWA, Kind.MANHUA, Kind.COMICS)
+            }
+            AlertDialog(
+                onDismissRequest = { picking = null },
+                title = { Text(u.manga.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column {
+                        options.forEach { k ->
+                            Text(
+                                k.label,
+                                fontSize = 16.sp,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { MugiMetadata.setManual(u.manga, k) }
+                                        picking = null; refresh++
+                                    }
+                                }.padding(horizontal = 8.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { picking = null }) { Text("Cancel") } },
+            )
+        }
+    }
+
+    private suspend fun buildReport(): Report {
+        val books = runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList())
+            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+            .map { it.manga }.distinctBy { it.id }
+        val sm = Injekt.get<SourceManager>()
+        val counts = LinkedHashMap<String, Int>()
+        val unsure = ArrayList<Unsure>()
+        var checked = 0; var picks = 0; var ln = 0; var wn = 0; var tn = 0
+        books.forEach { m ->
+            val info = MugiMetadata.cached(m.id) ?: return@forEach
+            checked++
+            if (info.manual) picks++
+            val k = info.kind
+            val src = runCatching { sm.get(m.source)?.name }.getOrNull() ?: "Unknown source"
+            fun ask(): String = info.maybe.take(2).map { it.label.removeSuffix("s").let { l -> if (l == "Comic") "Comics" else l } }
+                .let { if (it.size == 2) "${it[0]} or ${it[1]}?" else if (m.isNovel) "Light or Web novel?" else "Which type?" }
+            when {
+                k == null -> { counts.merge("Not sure", 1, Int::plus); unsure += Unsure(m, src, ask()) }
+                k.isNovel -> {
+                    counts.merge("Novels", 1, Int::plus)
+                    when (k) { Kind.LIGHT_NOVEL -> ln++; Kind.WEB_NOVEL -> wn++; Kind.TRADITIONAL -> tn++; else -> unsure += Unsure(m, src, "Novel · Light or Web novel?") }
+                }
+                else -> counts.merge(k.label, 1, Int::plus)
+            }
+        }
+        // novels without a subtype still count as sorted (they go to Novels); they're listed so you can refine them
+        val split = listOfNotNull(ln.takeIf { it > 0 }?.let { "Light $it" }, wn.takeIf { it > 0 }?.let { "Web $it" }, tn.takeIf { it > 0 }?.let { "Other $it" }).joinToString(" · ")
+        val notSureCount = counts["Not sure"] ?: 0
+        val worst = unsure.filter { MugiMetadata.cached(it.manga.id)?.kind == null }.groupingBy { it.source }.eachCount().maxByOrNull { it.value }
+            ?.takeIf { it.value >= 3 && notSureCount > 0 }?.let { "${it.key} (${it.value})" }
+        return Report(
+            counts = counts, novelSplit = split,
+            unsure = unsure.sortedWith(compareBy({ MugiMetadata.cached(it.manga.id)?.kind != null }, { it.manga.title.lowercase() })),
+            checked = checked, total = books.size, picks = picks, worstSource = worst, notSure = notSureCount,
+        )
+    }
+
+    @Composable
+    private fun Pill(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+        Box(
+            modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(color.copy(alpha = 0.18f)).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+    }
+}

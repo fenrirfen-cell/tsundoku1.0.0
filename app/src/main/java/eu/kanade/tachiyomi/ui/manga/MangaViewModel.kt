@@ -509,6 +509,7 @@ class MangaViewModel(
                     if (!result) return@launchIO
                     moveMangaToCategories(listOfNotNull(smart, defaultCategory).distinctBy { it.id })
                     addTracks.bindEnhancedTrackers(manga, state.source)
+                    eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, listOfNotNull(smart, defaultCategory).map { it.id })
                     return@launchIO
                 }
                 when {
@@ -517,6 +518,7 @@ class MangaViewModel(
                         val result = updateManga.awaitUpdateFavorite(manga.id, true)
                         if (!result) return@launchIO
                         moveMangaToCategory(defaultCategory)
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, listOf(defaultCategory.id))
                     }
 
                     // Automatic 'Default' or no categories
@@ -524,10 +526,14 @@ class MangaViewModel(
                         val result = updateManga.awaitUpdateFavorite(manga.id, true)
                         if (!result) return@launchIO
                         moveMangaToCategory(null)
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, emptyList())
                     }
 
-                    // Choose a category
-                    else -> showChangeCategoryDialog()
+                    // Choose a category: you pick, so the background check only fills the cache
+                    else -> {
+                        showChangeCategoryDialog()
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, null)
+                    }
                 }
 
                 // Finally match with enhanced tracking when available

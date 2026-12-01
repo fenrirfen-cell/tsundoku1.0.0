@@ -84,6 +84,8 @@ class MugiOrganizeLibraryScreen : Screen() {
             }
             val cats = withContext(Dispatchers.IO) { runCatching { Injekt.get<GetCategories>().await() }.getOrDefault(emptyList()) }
             val byId = cats.associateBy { it.id }
+            // load the Smart sorter's cache off the main thread before reading it below
+            withContext(Dispatchers.IO) { eu.kanade.tachiyomi.data.library.MugiMetadata.cached(-1L) }
             val out = ArrayList<Row>()
             var none = 0
             list.forEach { lm ->
@@ -106,7 +108,7 @@ class MugiOrganizeLibraryScreen : Screen() {
                 Text("Organize My Library", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
             Text(
-                "Suggestions come only from clear format tags. Pick the ones you want; books keep their other categories, progress and downloads.",
+                "Suggestions come from the Smart sorter (your picks, trackers and public lists) and clear format tags. Pick the ones you want; books keep their other categories, progress and downloads.",
                 color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             val list = rows

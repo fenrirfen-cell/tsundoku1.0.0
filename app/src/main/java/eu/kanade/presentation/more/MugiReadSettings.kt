@@ -246,6 +246,9 @@ fun MugiReadSettingsHome(
                 CategoryRow("Organize My Library", "Suggested collections for books you already have", Icons.Outlined.Layers) {
                     navigator.push(MugiOrganizeLibraryScreen())
                 }
+                CategoryRow("Smart sorter", "Test run, unsure books and where answers come from", Icons.Outlined.Layers) {
+                    navigator.push(MugiSmartSorterScreen())
+                }
             }
         }
         MugiReadSettingsGroup.entries.forEach { g ->

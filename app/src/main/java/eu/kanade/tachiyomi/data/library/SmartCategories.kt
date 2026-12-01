@@ -30,6 +30,19 @@ object SmartCategories {
 
     /** The suggestion whatever the switch says (for Organize My Library, which you open yourself). */
     fun suggestAlways(manga: Manga): Suggestion? {
+        // the shared metadata engine's answer comes first (your fixes, trackers, public APIs), no network here
+        MugiMetadata.cached(manga.id)?.let { info ->
+            val k = info.kind
+            if (k != null && (info.manual || info.confidence >= 0.5 || k == MugiMetadata.Kind.NOVEL)) return k.toSuggestion()
+        }
+        return suggestFromTags(manga)?.first ?: if (manga.isNovel) Suggestion("Novels") else null
+    }
+
+    /**
+     * What the source's own details say, with how strong that is: an explicit format tag is 1.0, a
+     * one-kind source name 0.8, a Japanese magazine demographic 0.5. Null when the source says nothing.
+     */
+    fun suggestFromTags(manga: Manga): Pair<Suggestion, Double>? {
         val tags = manga.genre.orEmpty().map { it.trim().lowercase() }.toSet()
         fun has(vararg t: String) = t.any { it in tags }
         // the source itself, when it only publishes one kind (e.g. web-novel sites)
@@ -39,23 +52,29 @@ object SmartCategories {
         fun sourceIs(vararg names: String) = names.any { sourceName.contains(it) }
         if (manga.isNovel) {
             return when {
-                has("light novel", "light novels", "ln") || sourceIs("j-novel", "jnovel", "yen press") -> Suggestion("Novels", "Light Novels")
-                has("web novel", "web novels", "webnovel") ||
-                    sourceIs("royal road", "royalroad", "scribble", "wuxiaworld", "webnovel", "novelbin", "novelfull", "freewebnovel", "readnovelfull", "boxnovel", "wtr-lab", "fanmtl", "novelhi", "lightnovelpub", "novelfire", "lnreader") -> Suggestion("Novels", "Web Novels")
-                has("traditional novel", "literature", "classic literature", "classics") -> Suggestion("Novels", "Traditional Novels")
-                else -> Suggestion("Novels") // the subtype isn't guessed
+                has("light novel", "light novels", "ln") -> Suggestion("Novels", "Light Novels") to 1.0
+                sourceIs("j-novel", "jnovel", "yen press", "ranobe") -> Suggestion("Novels", "Light Novels") to 0.8
+                has("web novel", "web novels", "webnovel") -> Suggestion("Novels", "Web Novels") to 1.0
+                sourceIs("royal road", "royalroad", "scribble", "wuxiaworld", "webnovel", "novelbin", "novelfull", "freewebnovel", "readnovelfull", "boxnovel", "wtr-lab", "fanmtl", "novelhi", "lightnovelpub", "novelfire") -> Suggestion("Novels", "Web Novels") to 0.8
+                has("traditional novel", "literature", "classic literature", "classics") -> Suggestion("Novels", "Traditional Novels") to 1.0
+                else -> null // the subtype isn't guessed
             }
         }
         return when {
-            has("manhwa", "korean webtoon", "korean", "webtoon", "webtoons") -> Suggestion("Manhwa")
-            has("manhua", "chinese webtoon", "chinese") -> Suggestion("Manhua")
-            has("comic", "comics", "western comic", "western", "graphic novel", "american comic", "superhero") ||
-                sourceIs("comick", "readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "comix") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics")
-            // Japanese manga: explicit tag or a Japanese magazine demographic (shounen, seinen…)
-            has("japanese", "japanese manga", "shounen", "shonen", "seinen", "shoujo", "shojo", "josei", "kodomo") -> Suggestion("Manga")
+            has("manhwa", "korean webtoon", "korean") -> Suggestion("Manhwa") to 1.0
+            has("manhua", "chinese webtoon", "chinese") -> Suggestion("Manhua") to 1.0
+            has("comic", "comics", "western comic", "western", "graphic novel", "american comic", "superhero") -> Suggestion("Comics") to 1.0
+            sourceIs("comick", "readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "comix") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics") to 0.8
+            has("japanese", "japanese manga") -> Suggestion("Manga") to 1.0
+            // "Webtoon" alone is a format, not a country (Japanese and Chinese webtoons exist): a hint only
+            has("webtoon", "webtoons") -> Suggestion("Manhwa") to 0.5
+            has("shounen", "shonen", "seinen", "shoujo", "shojo", "josei", "kodomo") -> Suggestion("Manga") to 0.5
             else -> null // ambiguous: Uncategorized
         }
     }
+
+    /** True for a category that names a format (Manga, Webtoon, Light Novels…), not one of your own themes. */
+    fun isTypeCategory(name: String): Boolean = name.trim().lowercase().let { n -> aliases.values.any { n in it } }
 
     private val aliases = mapOf(
         "Manga" to listOf("manga"),
