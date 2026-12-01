@@ -130,18 +130,34 @@ fun HistoryScreen(
                             } else {
                                 null
                             },
-                            AppBar.Action(
-                                title = if (state.groupByNovel) "List View" else "Last only",
-                                icon = if (state.groupByNovel) Icons.Outlined.ViewList else Icons.Outlined.GridView,
-                                onClick = { onGroupByNovelChanged(!state.groupByNovel) },
-                            ),
-                            AppBar.Action(
-                                title = stringResource(MR.strings.pref_clear_history),
-                                icon = Icons.Outlined.DeleteSweep,
-                                onClick = {
-                                    onDialogChange(HistoryViewModel.Dialog.DeleteAll)
-                                },
-                            ),
+                            // MugiVerse's big round buttons don't all fit beside the title: the
+                            // last two go in the ⋮ menu there (search, grid and ⋮ stay on screen)
+                            if (mugi) {
+                                AppBar.OverflowAction(
+                                    title = if (state.groupByNovel) "Show every chapter" else "Show last chapter only",
+                                    onClick = { onGroupByNovelChanged(!state.groupByNovel) },
+                                )
+                            } else {
+                                AppBar.Action(
+                                    title = if (state.groupByNovel) "List View" else "Last only",
+                                    icon = if (state.groupByNovel) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                                    onClick = { onGroupByNovelChanged(!state.groupByNovel) },
+                                )
+                            },
+                            if (mugi) {
+                                AppBar.OverflowAction(
+                                    title = stringResource(MR.strings.pref_clear_history),
+                                    onClick = { onDialogChange(HistoryViewModel.Dialog.DeleteAll) },
+                                )
+                            } else {
+                                AppBar.Action(
+                                    title = stringResource(MR.strings.pref_clear_history),
+                                    icon = Icons.Outlined.DeleteSweep,
+                                    onClick = {
+                                        onDialogChange(HistoryViewModel.Dialog.DeleteAll)
+                                    },
+                                )
+                            },
                         ),
                     )
                 },

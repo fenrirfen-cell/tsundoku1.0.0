@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -227,9 +229,9 @@ object HomeScreen : Screen() {
                                 val pad = if (mugi) {
                                     val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
                                         .asPaddingValues().calculateBottomPadding()
-                                    val measuredHeight = eu.kanade.presentation.components.MugiReadBarSpace.height.value
-                                        .takeIf { h -> h > 0.dp } ?: (126.dp + navInset)
-                                    navInset + ((measuredHeight - navInset + 6.dp).coerceAtLeast(0.dp) * islandShown)
+                                    // the island's own size (lens row 76dp + its 6dp/8dp padding), not the whole bar
+                                    // area: that also counted space above the lens and cut pages off ~60dp too early
+                                    navInset + (90.dp * islandShown)
                                 } else {
                                     0.dp
                                 }
@@ -245,7 +247,31 @@ object HomeScreen : Screen() {
                                             ),
                                         )
                                     }
-                                    Box(Modifier.padding(bottom = pad).clipToBounds()) { it.Content() }
+                                    Box(
+                                        Modifier.padding(bottom = pad).clipToBounds().then(
+                                            if (mugi) {
+                                                // a soft fade where the page meets the island, not a hard cut
+                                                Modifier
+                                                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                                    .drawWithContent {
+                                                        drawContent()
+                                                        val fade = 22.dp.toPx()
+                                                        drawRect(
+                                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                                listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black),
+                                                                startY = size.height - fade,
+                                                                endY = size.height,
+                                                            ),
+                                                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - fade),
+                                                            size = androidx.compose.ui.geometry.Size(size.width, fade),
+                                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                                        )
+                                                    }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                    ) { it.Content() }
                                 }
                             }
                         }
