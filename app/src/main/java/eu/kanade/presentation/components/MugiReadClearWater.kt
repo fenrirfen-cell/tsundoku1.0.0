@@ -603,8 +603,11 @@ private fun ReadLensPopover(canEnter: (MugiReadMode) -> Boolean, onPick: (MugiRe
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
-                .drawBehind { drawPillSlices(menuArt) }
-                .padding(horizontal = 22.dp, vertical = 10.dp),
+                .then(
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xF21D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(24.dp))
+                    else Modifier.drawBehind { drawPillSlices(menuArt) },
+                )
+                .padding(horizontal = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 12.dp else 22.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Cycle.forEach { m ->
@@ -615,18 +618,20 @@ private fun ReadLensPopover(canEnter: (MugiReadMode) -> Boolean, onPick: (MugiRe
                             .width(74.dp)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) m.clearWaterAccent.copy(alpha = 0.22f) else Color.Transparent)
+                            .background(if (selected && !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) m.clearWaterAccent.copy(alpha = 0.22f) else Color.Transparent)
                             .clickable(enabled = enabled, role = Role.Button, onClickLabel = m.title) { onPick(m) }
                             .padding(vertical = 6.dp)
                             .graphicsLayer { alpha = if (enabled) 1f else 0.4f },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(painterResource(m.art), null, Modifier.size(48.dp), contentScale = ContentScale.Fit)
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) ModernReadModeIcon(m.name, Modifier.size(44.dp))
+                        else Image(painterResource(m.art), null, Modifier.size(48.dp), contentScale = ContentScale.Fit)
                         Text(
                             m.title, color = if (selected) m.clearWaterAccent else MugiRead.Ivory, fontSize = 12.sp,
-                            fontFamily = FontFamily.Serif, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            fontFamily = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             textAlign = TextAlign.Center, maxLines = 1,
                         )
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && selected) Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(m.clearWaterAccent))
                     }
                 }
             }
@@ -651,4 +656,66 @@ fun RowScope.LockedReadTab(label: String, icon: androidx.compose.ui.graphics.vec
 /** How tall the Read island bar really is right now (0 until it has been measured). */
 object MugiReadBarSpace {
     val height = androidx.compose.runtime.mutableStateOf(0.dp)
+}
+
+
+/** Modern world icons (same drawing as the Watch side). */
+@Composable
+fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val c = androidx.compose.ui.geometry.Offset(w / 2, size.height / 2)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        when (kind) {
+            "WATCH" -> {
+                val red = Color(0xFFE62441)
+                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFFFF5A6E), red, Color(0xFF8E1022)), center = c, radius = w * 0.42f), radius = w * 0.42f, center = c)
+                // aperture blades
+                for (i in 0 until 6) {
+                    val a = (i * 60.0 + 15.0) * kotlin.math.PI / 180.0
+                    val p1 = androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a) * w * 0.16f).toFloat(), c.y + (kotlin.math.sin(a) * w * 0.16f).toFloat())
+                    val p2 = androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a + 1.1) * w * 0.4f).toFloat(), c.y + (kotlin.math.sin(a + 1.1) * w * 0.4f).toFloat())
+                    drawLine(Color(0x66000000), p1, p2, strokeWidth = w * 0.035f)
+                }
+                drawCircle(Color(0xFF2A0A10), radius = w * 0.17f, center = c)
+                val tri = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x - w * 0.06f, c.y - w * 0.09f); lineTo(c.x + w * 0.1f, c.y); lineTo(c.x - w * 0.06f, c.y + w * 0.09f); close()
+                }
+                drawPath(tri, Color.White)
+            }
+            "ANI_DRAMA" -> {
+                val violet = Color(0xFFA53BE8)
+                drawRoundRect(violet, topLeft = androidx.compose.ui.geometry.Offset(w * 0.1f, w * 0.18f), size = androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.52f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
+                drawLine(violet, androidx.compose.ui.geometry.Offset(w * 0.38f, w * 0.82f), androidx.compose.ui.geometry.Offset(w * 0.62f, w * 0.82f), strokeWidth = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                // crescent
+                drawCircle(Color(0xFFE9D5FF), radius = w * 0.13f, center = androidx.compose.ui.geometry.Offset(w * 0.52f, w * 0.44f))
+                drawCircle(Color(0xFF1D2028), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
+            }
+            "READ" -> {
+                val amber = Color(0xFFFFB62E)
+                val left = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.3f); cubicTo(w * 0.36f, w * 0.2f, w * 0.18f, w * 0.22f, w * 0.08f, w * 0.28f)
+                    lineTo(w * 0.08f, w * 0.78f); cubicTo(w * 0.2f, w * 0.72f, w * 0.38f, w * 0.72f, c.x, w * 0.82f); close()
+                }
+                val right = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.3f); cubicTo(w * 0.64f, w * 0.2f, w * 0.82f, w * 0.22f, w * 0.92f, w * 0.28f)
+                    lineTo(w * 0.92f, w * 0.78f); cubicTo(w * 0.8f, w * 0.72f, w * 0.62f, w * 0.72f, c.x, w * 0.82f); close()
+                }
+                drawPath(left, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFD27A), amber)))
+                drawPath(right, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFC24D), Color(0xFFE08E12))))
+                drawLine(Color(0xFF7A4A08), androidx.compose.ui.geometry.Offset(c.x, w * 0.3f), androidx.compose.ui.geometry.Offset(c.x, w * 0.82f), strokeWidth = w * 0.03f)
+            }
+            else -> {
+                val cyan = Color(0xFF4FD8F5)
+                drawOval(cyan, topLeft = androidx.compose.ui.geometry.Offset(w * 0.05f, w * 0.36f), size = androidx.compose.ui.geometry.Size(w * 0.9f, w * 0.28f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.045f))
+                val star = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.14f); quadraticTo(c.x + w * 0.04f, c.y - w * 0.04f, w * 0.86f, c.y)
+                    quadraticTo(c.x + w * 0.04f, c.y + w * 0.04f, c.x, w * 0.86f)
+                    quadraticTo(c.x - w * 0.04f, c.y + w * 0.04f, w * 0.14f, c.y)
+                    quadraticTo(c.x - w * 0.04f, c.y - w * 0.04f, c.x, w * 0.14f); close()
+                }
+                drawPath(star, androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White, cyan), center = c, radius = w * 0.4f))
+            }
+        }
+    }
 }
