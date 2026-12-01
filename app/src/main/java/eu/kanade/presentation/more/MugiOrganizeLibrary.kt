@@ -90,11 +90,14 @@ class MugiOrganizeLibraryScreen : Screen() {
                 // suggestions ignore the on/off switch here: this is something you asked to see
                 val s = SmartCategories.suggestAlways(lm.manga)
                 if (s == null) { none++; return@forEach }
-                val already = lm.categories.any { id -> byId[id]?.name?.trim()?.equals(s.subtype ?: s.primary, true) == true }
+                val mine = SmartCategories.findCategory(cats, s)
+                val already = mine != null && mine.id in lm.categories
                 if (!already) out += Row(lm.manga.id, lm.manga.title, lm.categories.filter { it != 0L }, s)
             }
             unclear = none
             rows = out.sortedBy { it.title.lowercase() }
+            // everything is ticked to start with: one tap on Apply sorts the whole library (Undo is there)
+            out.forEach { picked[it.id] = true }
         }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -135,7 +138,10 @@ class MugiOrganizeLibraryScreen : Screen() {
             message?.let { Text(it, color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val list2 = rows.orEmpty()
-                Pill("Select all", muted, Modifier.weight(1f)) { list2.forEach { picked[it.id] = true } }
+                Pill(if (list2.isNotEmpty() && list2.all { picked[it.id] == true }) "Select none" else "Select all", muted, Modifier.weight(1f)) {
+                    val all = list2.isNotEmpty() && list2.all { picked[it.id] == true }
+                    list2.forEach { picked[it.id] = !all }
+                }
                 if (undo != null) {
                     Pill("Undo", muted, Modifier.weight(1f)) {
                         val back = undo ?: return@Pill
@@ -158,11 +164,13 @@ class MugiOrganizeLibraryScreen : Screen() {
                                 val getCats = Injekt.get<GetCategories>()
                                 val set = Injekt.get<SetMangaCategories>()
                                 // make each needed category once (an existing one of that name is reused)
-                                val names = chosen.map { it.suggestion.subtype ?: it.suggestion.primary }.distinct()
-                                names.forEach { n -> if (getCats.await().none { it.name.trim().equals(n, true) }) create.await(n) }
+                                // your own category is used when one matches (Webtoon for Manhwa…); otherwise one is made
+                                chosen.map { it.suggestion }.distinct().forEach { sg ->
+                                    if (SmartCategories.findCategory(getCats.await(), sg) == null) create.await(SmartCategories.categoryName(sg))
+                                }
                                 val cats = getCats.await()
                                 chosen.forEach { r ->
-                                    val target = cats.firstOrNull { it.name.trim().equals(r.suggestion.subtype ?: r.suggestion.primary, true) } ?: return@forEach
+                                    val target = SmartCategories.findCategory(cats, r.suggestion) ?: return@forEach
                                     before[r.id] = r.current
                                     set.await(r.id, (r.current + target.id).distinct())
                                 }

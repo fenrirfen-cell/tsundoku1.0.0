@@ -501,6 +501,16 @@ class MangaViewModel(
 
                 val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
                 val defaultCategory = categories.find { it.id == defaultCategoryId }
+                // Smart Categories: when the book clearly belongs in one of your categories, put it there
+                val smart = eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
+                    ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
+                if (smart != null) {
+                    val result = updateManga.awaitUpdateFavorite(manga.id, true)
+                    if (!result) return@launchIO
+                    moveMangaToCategories(listOfNotNull(smart, defaultCategory).distinctBy { it.id })
+                    addTracks.bindEnhancedTrackers(manga, state.source)
+                    return@launchIO
+                }
                 when {
                     // Default category set
                     defaultCategory != null -> {

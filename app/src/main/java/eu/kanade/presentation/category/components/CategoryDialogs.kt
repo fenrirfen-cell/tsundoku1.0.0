@@ -296,11 +296,11 @@ fun ChangeCategoryDialog(
     }
     var selection by remember {
         val nothingTicked = initialSelection.none { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
-        val names = listOfNotNull(suggestion?.subtype, suggestion?.primary).map { it.lowercase() }
+        val target = suggestion?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(initialSelection.map { it.value }, it) }
         mutableStateOf(
-            if (suggestion != null && nothingTicked) {
+            if (target != null && nothingTicked) {
                 initialSelection.map { cb ->
-                    if (cb is CheckboxState.State && !cb.isChecked && cb.value.name.trim().lowercase() in names) cb.next() else cb
+                    if (cb is CheckboxState.State && !cb.isChecked && cb.value.id == target.id) cb.next() else cb
                 }
             } else initialSelection,
         )
@@ -425,12 +425,10 @@ private fun ModernAddToLibraryDialog(
     val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
     val muted = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
     val line = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val names = listOfNotNull(suggestion?.subtype, suggestion?.primary).map { it.lowercase() }
     var ticked by remember {
         val start = initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
-        mutableStateOf(
-            if (start.isEmpty() && suggestion != null) initialSelection.filter { it.value.name.trim().lowercase() in names }.map { it.value.id }.toSet() else start,
-        )
+        val target = suggestion?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(initialSelection.map { c -> c.value }, it) }
+        mutableStateOf(if (start.isEmpty() && target != null) setOf(target.id) else start)
     }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {

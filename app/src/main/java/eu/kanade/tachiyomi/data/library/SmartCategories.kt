@@ -56,4 +56,24 @@ object SmartCategories {
             else -> null // ambiguous: Uncategorized
         }
     }
+
+    private val aliases = mapOf(
+        "Manga" to listOf("manga"),
+        "Manhwa" to listOf("manhwa", "webtoon", "webtoons", "korean"),
+        "Manhua" to listOf("manhua", "chinese"),
+        "Comics" to listOf("comics", "comic", "western comics"),
+        "Novels" to listOf("novels", "novel"),
+        "Light Novels" to listOf("light novels", "light novel", "ln"),
+        "Web Novels" to listOf("web novels", "web novel", "webnovel", "webnovels"),
+        "Traditional Novels" to listOf("traditional novels", "traditional novel", "literature"),
+    )
+
+    /** Your existing category for a suggestion (Webtoon counts as Manhwa, Light Novel as Light Novels…). */
+    fun findCategory(categories: List<tachiyomi.domain.category.model.Category>, s: Suggestion): tachiyomi.domain.category.model.Category? {
+        fun match(name: String) = aliases[name].orEmpty().let { a -> categories.firstOrNull { !it.isSystemCategory && it.name.trim().lowercase() in a } }
+        return s.subtype?.let { match(it) } ?: match(s.primary)
+    }
+
+    /** The category name to make when none of yours matches. */
+    fun categoryName(s: Suggestion): String = s.subtype ?: s.primary
 }
