@@ -33,6 +33,7 @@ import eu.kanade.presentation.components.mugiCabin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.imageResource
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +87,10 @@ fun LibraryContent(
     // of resizing it, so scrolling stays smooth and never jumps.
     // MugiVerse Smart Categories: the chosen collection narrows every category page (counts, unread,
     // Continue Reading and the grid all use the same filtered list)
-    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value
+    // the Smart sorter quietly works out books it doesn't know yet; the filters refresh as it learns
+    val metaVersion by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
+    LaunchedEffect(Unit) { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) eu.kanade.tachiyomi.data.library.MugiMetadata.backgroundFill() }
+    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value + "|" + metaVersion
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
         else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) } }

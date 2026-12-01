@@ -135,8 +135,18 @@ object MugiMetadata {
         )
     }.getOrNull()
 
+    /** Goes up (at most every few seconds) when answers change, so the library's filters refresh. */
+    val version = MutableStateFlow(0)
+    @Volatile private var bumpPending = false
+    private fun bump() {
+        if (bumpPending) return
+        bumpPending = true
+        scope.launch { delay(3_000); bumpPending = false; version.value = version.value + 1 }
+    }
+
     private fun save(info: Info, titleKey: String, isNovel: Boolean) {
         mem[info.mangaId] = info
+        bump()
         runCatching {
             db.writableDatabase.insertWithOnConflict(
                 "book", null,
@@ -593,6 +603,19 @@ object MugiMetadata {
             }.forEach { it.join() }
             _progress.value = _progress.value.copy(running = false, current = "", finishedAt = now())
         }
+    }
+
+    /**
+     * Quietly checks library books that have no answer yet, in the background (the library calls this
+     * when it opens; at most every 6 hours). Same polite pace as the test run; moves nothing.
+     */
+    fun backgroundFill() {
+        if (runJob?.isActive == true) return
+        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull()
+        val last = prefs?.getLong("last_fill", 0L) ?: 0L
+        if (System.currentTimeMillis() - last < 6 * 3600_000L) return
+        prefs?.edit()?.putLong("last_fill", System.currentTimeMillis())?.apply()
+        startTestRun(recheckUnsure = false)
     }
 
     fun stopTestRun() {

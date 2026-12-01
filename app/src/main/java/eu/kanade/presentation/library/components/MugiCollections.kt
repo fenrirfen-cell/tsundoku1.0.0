@@ -20,13 +20,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +46,8 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.manga.model.Manga
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.items
 
 /**
  * Smart Categories in the library (Final Patch pictures 01–03): main collections (All, Manga,
@@ -51,7 +58,23 @@ import uy.kohesive.injekt.api.get
  */
 object MugiCollections {
     const val ALL = "All"
-    val main = listOf("All", "Manga", "Manhwa", "Manhua", "Comics", "Novels", "Uncategorized")
+    private val defaultMain = listOf("All", "Manga", "Manhwa", "Manhua", "Comics", "Novels", "Uncategorized")
+
+    /** Main collections in your own order (All always first; Edit order in the panel). */
+    val mainOrder = mutableStateOf(
+        (prefs()?.getString("main_order", null)?.split('|')?.filter { it in defaultMain && it != "All" } ?: emptyList())
+            .let { saved -> listOf("All") + saved + defaultMain.filter { it != "All" && it !in saved } },
+    )
+    val main: List<String> get() = mainOrder.value
+
+    fun moveMain(from: String, to: String) {
+        val list = mainOrder.value.toMutableList()
+        val i = list.indexOf(from); val j = list.indexOf(to)
+        if (i <= 0 || j <= 0 || i == j) return // All stays first
+        list.add(j, list.removeAt(i))
+        mainOrder.value = list
+        prefs()?.edit()?.putString("main_order", list.drop(1).joinToString("|"))?.apply()
+    }
     val novelTypes = listOf("Light Novels", "Web Novels", "Traditional Novels")
 
     private fun prefs() = runCatching {
@@ -93,6 +116,7 @@ object MugiCollections {
     }
 
     private val cache = HashMap<Pair<Long, Int>, SmartCategories.Suggestion?>()
+    private var cacheVersion = -1
 
     val active: Boolean get() = primary.value != ALL || status.value != null
 
@@ -104,7 +128,12 @@ object MugiCollections {
         if (p == ALL) return true
         // one classification per book, cached (sorting runs on every scroll otherwise)
         val key = manga.id to (manga.genre?.hashCode() ?: 0)
-        val s = synchronized(cache) { if (cache.containsKey(key)) cache[key] else SmartCategories.suggestAlways(manga).also { cache[key] = it } }
+        val s = synchronized(cache) {
+            // new answers from the Smart sorter: forget the old ones
+            val v = eu.kanade.tachiyomi.data.library.MugiMetadata.version.value
+            if (v != cacheVersion) { cache.clear(); cacheVersion = v }
+            if (cache.containsKey(key)) cache[key] else SmartCategories.suggestAlways(manga).also { cache[key] = it }
+        }
         return when (p) {
             "Novels" -> manga.isNovel && (subtype.value == null || s?.subtype == subtype.value)
             "Uncategorized" -> s == null
@@ -131,6 +160,7 @@ internal fun MugiCollectionsPanel(
     val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
     val p = MugiCollections.primary.value
     val sub = MugiCollections.subtype.value
+    var editing by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(bg)
@@ -140,11 +170,17 @@ internal fun MugiCollectionsPanel(
                 Icon(Icons.Outlined.Layers, null, tint = amber, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Smart Categories", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                Text(
+                    if (editing) "Done" else "Edit order", color = amber, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable { editing = !editing }.padding(horizontal = 8.dp, vertical = 12.dp),
+                )
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
                     Text("✕", color = text, fontSize = 18.sp)
                 }
             }
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+            if (editing) {
+                MugiCollectionsOrderList(categories, text, muted, amber)
+            } else Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                 Text("Main collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 MugiCollections.main.forEach { name ->
                     val on = p == name && (name != "Novels" || sub == null)
@@ -220,5 +256,90 @@ private fun OptionRow(label: String, on: Boolean, text: Color, amber: Color, onC
             checked = on, onCheckedChange = onChange,
             colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = amber, checkedThumbColor = Color(0xFF111318)),
         )
+    }
+}
+
+
+/** Edit order: drag main collections (All stays first) and your own categories into the order you like. */
+@Composable
+private fun MugiCollectionsOrderList(categories: List<Category>, text: Color, muted: Color, amber: Color) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var mine by remember(categories) { mutableStateOf(categories.filterNot { it.isSystemCategory }) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
+        val f = from.key as? String ?: return@rememberReorderableLazyListState
+        val t = to.key as? String ?: return@rememberReorderableLazyListState
+        when {
+            f.startsWith("m-") && t.startsWith("m-") -> MugiCollections.moveMain(f.removePrefix("m-"), t.removePrefix("m-"))
+            f.startsWith("c-") && t.startsWith("c-") -> {
+                val list = mine.toMutableList()
+                val i = list.indexOfFirst { "c-${it.id}" == f }
+                val j = list.indexOfFirst { "c-${it.id}" == t }
+                if (i >= 0 && j >= 0) {
+                    val target = list[j]
+                    val moved = list.removeAt(i)
+                    list.add(j, moved)
+                    mine = list
+                    // saved the same way as Manage categories (its place among all your categories)
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val all = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await().filterNot { it.isSystemCategory }
+                            val newIndex = all.indexOfFirst { it.id == target.id }
+                            if (newIndex >= 0) Injekt.get<tachiyomi.domain.category.interactor.ReorderCategory>().await(moved, newIndex)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 520.dp), state = listState) {
+        item(key = "tip") { Text("Drag ≡ to change the order.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        item(key = "h-main") { Text("Main collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        items(MugiCollections.main, key = { "m-$it" }) { name ->
+            ReorderableItem(reorder, key = "m-$name", enabled = name != MugiCollections.ALL) { dragging ->
+                OrderRow(
+                    name, if (name == "Novels") Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.Folder, dragging, text, muted, amber,
+                    handle = if (name == MugiCollections.ALL) null else Modifier.draggableHandle(),
+                )
+            }
+        }
+        if (mine.isNotEmpty()) {
+            item(key = "h-mine") { Text("Custom collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            items(mine, key = { "c-${it.id}" }) { c ->
+                ReorderableItem(reorder, key = "c-${c.id}") { dragging ->
+                    OrderRow(c.visualName, Icons.Outlined.BookmarkBorder, dragging, text, muted, amber, handle = Modifier.draggableHandle())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    dragging: Boolean,
+    text: Color,
+    muted: Color,
+    amber: Color,
+    handle: Modifier?,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (dragging) amber.copy(alpha = 0.18f) else Color.Transparent)
+            .border(if (dragging) 1.5.dp else 0.dp, if (dragging) amber else Color.Transparent, RoundedCornerShape(10.dp))
+            .padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = text, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (handle == null) {
+            Text("stays first", color = muted, fontSize = 12.sp, modifier = Modifier.padding(end = 12.dp))
+        } else {
+            Box(Modifier.size(44.dp).then(handle), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move $label", tint = if (dragging) amber else muted)
+            }
+        }
     }
 }
