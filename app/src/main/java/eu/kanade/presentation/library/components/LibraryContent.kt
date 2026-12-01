@@ -84,6 +84,13 @@ fun LibraryContent(
     // Fenrir: the top part (Continue reading case + category rail) slides away over the books as
     // you scroll down and slides back as soon as you scroll up. It moves on top of the list instead
     // of resizing it, so scrolling stays smooth and never jumps.
+    // MugiVerse Smart Categories: the chosen collection narrows every category page (counts, unread,
+    // Continue Reading and the grid all use the same filtered list)
+    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value
+    val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
+        else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) } }
+    }
     val scrollHeader = remember { FenrirScrollingHeader() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val context = androidx.compose.ui.platform.LocalContext.current

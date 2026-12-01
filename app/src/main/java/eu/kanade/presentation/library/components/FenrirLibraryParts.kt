@@ -134,8 +134,10 @@ internal fun FenrirCategoryBar(
         var jump by remember { mutableStateOf(false) }
         var manage by remember { mutableStateOf(false) }
         var startNew by remember { mutableStateOf(false) }
+        var tree by remember { mutableStateOf(false) }
+        if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false })
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { fenrirCategoryHintSeen(ctx); jump = true }, onLongClick = { fenrirCategoryHintSeen(ctx); jump = true }),
+            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { fenrirCategoryHintSeen(ctx); if (mugi) tree = true else jump = true }, onLongClick = { fenrirCategoryHintSeen(ctx); jump = true }),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (jump) {
@@ -180,6 +182,8 @@ internal fun FenrirCategoryBar(
                     newCountFor = newCountFor,
                 )
             }
+            // Voyage: the chosen collection in small text under the plaque
+            if (mugi) MugiCollections.label?.let { Text(it, color = Color(0xFFF4E5C7), fontSize = 13.sp, maxLines = 1) }
             Spacer(Modifier.height(if (mugi) 2.dp else 5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (categories.size <= 8) {
@@ -1461,6 +1465,8 @@ private fun FenrirPlainCategoryBar(
         )
     }
     if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false }, startNew = startNew)
+    var tree by remember { mutableStateOf(false) }
+    if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false })
     val name: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -1488,7 +1494,7 @@ private fun FenrirPlainCategoryBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous category", tint = if (current > 0) Color.White else Color(0xFF5A5F6B)) }
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "All categories") { jump = true },
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Collections and categories") { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) tree = true else jump = true },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1500,6 +1506,8 @@ private fun FenrirPlainCategoryBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next category", tint = if (current < categories.lastIndex) Color.White else Color(0xFF5A5F6B)) }
             }
+            // the chosen collection (e.g. "Light Novels") in small text under the bar
+            MugiCollections.label?.let { Text(it, color = Color(0xFFB9BEC9), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
             val books = countFor(category)
             val unread = newCountFor(category)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
