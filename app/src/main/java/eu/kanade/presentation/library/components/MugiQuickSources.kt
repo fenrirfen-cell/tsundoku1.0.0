@@ -121,7 +121,13 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
     fun open(s: Source) {
         MugiRecentSources.opened(s.id)
         onDismiss()
-        nav?.push(eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen(s.id, null))
+        // open on its Latest updates (Popular when the source has no Latest list)
+        nav?.push(
+            eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen(
+                s.id,
+                if (s.supportsLatest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else null,
+            ),
+        )
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -131,7 +137,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
         ) {
             // about 70% of the space actually available (keyboard and bars taken out), so the list
             // always gets room for at least three sources; on short screens it takes almost all of it
-            val limit = if (maxHeight < 520.dp) maxHeight * 0.95f else maxHeight * 0.72f
+            val limit = if (maxHeight < 560.dp) maxHeight * 0.96f else maxHeight * 0.82f
             Column(
                 Modifier
                     .widthIn(max = 460.dp)
@@ -145,7 +151,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Explore, contentDescription = null, tint = accent, modifier = Modifier.padding(start = 4.dp, end = 10.dp).size(26.dp))
                     Text(
-                        "Sources", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1,
+                        "Sources", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1,
                         fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                         modifier = Modifier.weight(1f),
                     )
@@ -193,8 +199,8 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         val withCheck = firstHeader
                         firstHeader = false
                         item(key = "h-$title") {
-                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(title, color = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, color = text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 // Check sources sits beside the first heading (picture 04)
                                 if (withCheck) Row(
                                     Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
@@ -277,7 +283,7 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
     val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
     val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen)
             .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
