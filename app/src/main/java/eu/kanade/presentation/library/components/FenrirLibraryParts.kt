@@ -512,7 +512,20 @@ class FenrirFollowBar {
             available: androidx.compose.ui.geometry.Offset,
             source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
         ): androidx.compose.ui.geometry.Offset {
-            if (heightPx == 0 || available.y == 0f) return androidx.compose.ui.geometry.Offset.Zero
+            // going down: the header goes first. Going up: the list scrolls back to its top first
+            // (onPostScroll), so the header only returns once you're at the very top.
+            if (heightPx == 0 || available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+            val old = offsetPx
+            offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
+            return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
+        }
+
+        override fun onPostScroll(
+            consumed: androidx.compose.ui.geometry.Offset,
+            available: androidx.compose.ui.geometry.Offset,
+            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+        ): androidx.compose.ui.geometry.Offset {
+            if (heightPx == 0 || available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
             val old = offsetPx
             offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
             return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
