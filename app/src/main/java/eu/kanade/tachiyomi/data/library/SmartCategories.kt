@@ -73,6 +73,9 @@ object SmartCategories {
         }
     }
 
+    /** Which type a category of yours names ("Manhwa", "Light Novels"…), or null for your own themes. */
+    fun typeOfCategory(name: String): String? = name.trim().lowercase().let { n -> aliases.entries.firstOrNull { n in it.value }?.key }
+
     /** True for a category that names a format (Manga, Webtoon, Light Novels…), not one of your own themes. */
     fun isTypeCategory(name: String): Boolean = name.trim().lowercase().let { n -> aliases.values.any { n in it } }
 

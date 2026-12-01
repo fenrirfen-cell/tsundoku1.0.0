@@ -666,7 +666,20 @@ object MugiMetadata {
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
             .distinctBy { it.manga.id }
         val before = HashMap<Long, List<Long>>()
+        // the first full sort tidies everything once; after that, books already in one of your type
+        // folders are never moved again (you may have put them there), only loose / new books are
+        val sortedOnce = prefs?.getBoolean("sorted_once", false) == true || prefs?.contains("undo") == true
         for (lm in books) {
+            if (sortedOnce) {
+                val mine = lm.categories.mapNotNull { id -> cats.firstOrNull { it.id == id } }.filter { SmartCategories.isTypeCategory(it.name) }
+                if (mine.isNotEmpty()) {
+                    // the folder you keep it in is your answer: remember it (so the Smart sorter agrees)
+                    val k = mine.singleOrNull()?.let { kindForFolder(it.name) }
+                    val old = mem[lm.manga.id]
+                    if (k != null && old?.manual != true && old?.kind != k && !(k == Kind.NOVEL && old?.kind?.isNovel == true)) setManual(lm.manga, k)
+                    continue
+                }
+            }
             val info = mem[lm.manga.id] ?: continue
             val kind = info.kind ?: continue
             if (!info.manual && info.confidence < 0.6 && kind != Kind.NOVEL) continue
@@ -692,11 +705,15 @@ object MugiMetadata {
             val next = (current - typeFolders.toSet() + target.id).distinct()
             runCatching { setCats.await(lm.manga.id, next) }.onSuccess { before[lm.manga.id] = current }
         }
+        prefs?.edit()?.putBoolean("sorted_once", true)?.apply()
         if (before.isNotEmpty()) {
             prefs?.edit()?.putString("undo", before.entries.joinToString(";") { (id, c) -> "$id:" + c.joinToString(",") })?.apply()
             lastSort.value = LastSort(before.size, System.currentTimeMillis())
         }
     }
+
+    /** The type a folder of yours stands for (MANHWA / Webtoon → Manhwa, LIGHT NOVEL → Light Novels…). */
+    fun kindForFolder(name: String): Kind? = SmartCategories.typeOfCategory(name)?.let { label -> Kind.entries.firstOrNull { it.label == label } }
 
     /** Puts the books from the last automatic sort back in the folders they were in. */
     suspend fun undoLastSort() {
@@ -708,7 +725,7 @@ object MugiMetadata {
             val cats = e.substringAfter(':', "").split(',').mapNotNull { it.toLongOrNull() }
             runCatching { setCats.await(id, cats) }
         }
-        prefs?.edit()?.remove("undo")?.apply()
+        prefs?.edit()?.remove("undo")?.putBoolean("sorted_once", true)?.apply()
         lastSort.value = null
     }
 
