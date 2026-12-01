@@ -240,6 +240,14 @@ fun MugiReadSettingsHome(
                 )
             }
         }
+        // Organize My Library: optional, preview first, never automatic
+        item(key = "organize") {
+            GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                CategoryRow("Organize My Library", "Suggested collections for books you already have", Icons.Outlined.Layers) {
+                    navigator.push(MugiOrganizeLibraryScreen())
+                }
+            }
+        }
         MugiReadSettingsGroup.entries.forEach { g ->
             item(key = "group-${g.name}") {
                 GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {

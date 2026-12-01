@@ -26,8 +26,10 @@ object SmartCategories {
         get() = prefs()?.getBoolean("enabled", true) ?: true
         set(v) { prefs()?.edit()?.putBoolean("enabled", v)?.apply() }
 
-    fun suggest(manga: Manga): Suggestion? {
-        if (!enabled) return null
+    fun suggest(manga: Manga): Suggestion? = if (enabled) suggestAlways(manga) else null
+
+    /** The suggestion whatever the switch says (for Organize My Library, which you open yourself). */
+    fun suggestAlways(manga: Manga): Suggestion? {
         val tags = manga.genre.orEmpty().map { it.trim().lowercase() }.toSet()
         fun has(vararg t: String) = t.any { it in tags }
         if (manga.isNovel) {
