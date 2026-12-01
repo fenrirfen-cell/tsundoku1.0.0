@@ -683,8 +683,13 @@ object MugiMetadata {
      * picked a type for always follow your pick. Unsure books stay where they are. Manhua gets its own
      * MANHUA folder if you don't have one. The old folders are kept for Undo.
      */
-    suspend fun sortIntoFolders() {
-        if (!SmartCategories.enabled) return
+    /**
+     * [everything]: "Sort everything again" re-files every book by its type, also ones that were in
+     * a wrong folder before sorting started. Only books you picked a type for keep your pick.
+     * Returns how many books moved. All of it is a background job: loading and reading never wait.
+     */
+    suspend fun sortIntoFolders(everything: Boolean = false): Int {
+        if (!SmartCategories.enabled) return 0
         loadAll()
         val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
         val setCats = Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>()
@@ -700,7 +705,7 @@ object MugiMetadata {
         }
         var cats = getCats.await().filterNot { it.isSystemCategory }
         // only when you already have type folders (otherwise there's nothing of yours to sort into)
-        if (cats.none { SmartCategories.isTypeCategory(it.name) }) return
+        if (cats.none { SmartCategories.isTypeCategory(it.name) }) return 0
         val upperStyle = cats.filter { SmartCategories.isTypeCategory(it.name) }.all { it.name == it.name.uppercase() }
         val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
@@ -722,7 +727,7 @@ object MugiMetadata {
             val current = lm.categories.filter { it != 0L }
             val typeFolders = current.filter(::isType)
             val info = mem[id]
-            if (typeFolders.isNotEmpty()) {
+            if (typeFolders.isNotEmpty() && !everything) {
                 val placedId = placed[id] ?: if (id in movedBefore && typeFolders.size == 1) typeFolders[0].also { placed[id] = it } else null
                 if (placedId != null) {
                     if (typeFolders != listOf(placedId)) {
@@ -770,6 +775,7 @@ object MugiMetadata {
             prefs?.edit()?.putString("undo", before.entries.joinToString(";") { (bid, c) -> "$bid:" + c.joinToString(",") })?.apply()
             lastSort.value = LastSort(before.size, System.currentTimeMillis())
         }
+        return before.size
     }
 
     private fun setManualById(id: Long, old: Info, kind: Kind) {

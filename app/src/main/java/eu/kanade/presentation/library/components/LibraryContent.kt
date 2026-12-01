@@ -91,14 +91,22 @@ fun LibraryContent(
     // Continue Reading and the grid all use the same filtered list)
     // the Smart sorter quietly works out books it doesn't know yet; the filters refresh as it learns
     val metaVersion by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
-    LaunchedEffect(Unit) { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) eu.kanade.tachiyomi.data.library.MugiMetadata.backgroundFill() }
+    LaunchedEffect(Unit) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            // load the sorter's saved answers off the screen thread, then let it work in the background
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { eu.kanade.tachiyomi.data.library.MugiMetadata.cached(-1L) }
+            eu.kanade.tachiyomi.data.library.MugiMetadata.backgroundFill()
+        }
+    }
     // a type filter left on from before (e.g. "Manhua" on every page) is cleared when you have a folder for it
     LaunchedEffect(categories) {
         val p = MugiCollections.primary.value
         val sub = MugiCollections.subtype.value
         if (MugiCollections.folderFor(sub ?: p, categories) != null) MugiCollections.pick(MugiCollections.ALL)
     }
-    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value + "|" + metaVersion
+    // new sorter answers only matter while a type filter is on: otherwise the page list is left alone
+    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
+        "|" + (if (MugiCollections.active) metaVersion else 0)
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
         else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) } }

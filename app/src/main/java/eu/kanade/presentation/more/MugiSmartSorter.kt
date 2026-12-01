@@ -96,6 +96,8 @@ class MugiSmartSorterScreen : Screen() {
         var refresh by remember { mutableIntStateOf(0) }
         var picking by remember { mutableStateOf<Unsure?>(null) }
         var showAll by remember { mutableStateOf(false) }
+        var resorting by remember { mutableStateOf(false) }
+        var resortDone by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(progress.done / 10, progress.running, progress.finishedAt, refresh) {
             report = withContext(Dispatchers.IO) { buildReport() }
@@ -177,6 +179,27 @@ class MugiSmartSorterScreen : Screen() {
                                 }
                                 Text("›", color = muted, fontSize = 20.sp)
                             }
+                        }
+                    }
+                    item(key = "resort") {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                            Text("Sort everything again", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                "Puts every book in your folder for its type, also books that were in the wrong folder before. Books you picked a type for keep your pick. Undo shows in the library.",
+                                color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                            )
+                            Pill(if (resorting) "Sorting…" else "Sort everything again", accent, Modifier.fillMaxWidth()) {
+                                if (!resorting) {
+                                    resorting = true
+                                    scope.launch {
+                                        val moved = withContext(Dispatchers.IO) { runCatching { MugiMetadata.sortIntoFolders(everything = true) }.getOrDefault(0) }
+                                        resorting = false
+                                        resortDone = if (moved == 0) "Everything is already in the right folder." else "Moved $moved book" + (if (moved == 1) "" else "s") + ". Undo is in the library."
+                                        refresh++
+                                    }
+                                }
+                            }
+                            resortDone?.let { Text(it, color = good, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                         }
                     }
                     item(key = "check-h") {
