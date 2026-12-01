@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
+import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -219,7 +220,7 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
             item(key = "none") { Text("No ${if (novels) "novel" else "manga"} sources installed yet. Add some in Extensions.", color = muted, fontSize = 14.sp) }
         }
         items(shortlist, key = { "s-${it.id}" }) { s ->
-            sh.calvin.reorderable.ReorderableItem(reorder, key = "s-${s.id}", enabled = editOrder) { dragging ->
+            ReorderableItem(reorder, key = "s-${s.id}", enabled = editOrder) { dragging ->
             Row(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (dragging && modern) Color(0xFF262A34) else surface)
