@@ -92,6 +92,8 @@ object MugiCollections {
         prefs()?.edit()?.putString("primary", p)?.putString("subtype", s)?.apply()
     }
 
+    private val cache = HashMap<Pair<Long, Int>, SmartCategories.Suggestion?>()
+
     val active: Boolean get() = primary.value != ALL || status.value != null
 
     /** The label under the category bar ("Light Novels", "Manhwa · Reading"…); null for All. */
@@ -100,12 +102,12 @@ object MugiCollections {
     fun matches(manga: Manga): Boolean {
         val p = primary.value
         if (p == ALL) return true
-        val s = SmartCategories.suggestAlways(manga)
-        val explicitManga = !manga.isNovel && manga.genre.orEmpty().any { it.trim().equals("japanese", true) || it.trim().equals("japanese manga", true) }
+        // one classification per book, cached (sorting runs on every scroll otherwise)
+        val key = manga.id to (manga.genre?.hashCode() ?: 0)
+        val s = synchronized(cache) { if (cache.containsKey(key)) cache[key] else SmartCategories.suggestAlways(manga).also { cache[key] = it } }
         return when (p) {
             "Novels" -> manga.isNovel && (subtype.value == null || s?.subtype == subtype.value)
-            "Manga" -> explicitManga && s == null
-            "Uncategorized" -> !manga.isNovel && s == null && !explicitManga
+            "Uncategorized" -> s == null
             else -> s?.primary == p
         }
     }

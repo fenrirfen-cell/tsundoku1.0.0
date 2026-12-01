@@ -32,19 +32,28 @@ object SmartCategories {
     fun suggestAlways(manga: Manga): Suggestion? {
         val tags = manga.genre.orEmpty().map { it.trim().lowercase() }.toSet()
         fun has(vararg t: String) = t.any { it in tags }
+        // the source itself, when it only publishes one kind (e.g. web-novel sites)
+        val sourceName = runCatching {
+            Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(manga.source)?.name.orEmpty().lowercase()
+        }.getOrDefault("")
+        fun sourceIs(vararg names: String) = names.any { sourceName.contains(it) }
         if (manga.isNovel) {
             return when {
-                has("light novel", "light novels", "ln") -> Suggestion("Novels", "Light Novels")
-                has("web novel", "web novels", "webnovel") -> Suggestion("Novels", "Web Novels")
-                has("traditional novel", "literature", "classic literature") -> Suggestion("Novels", "Traditional Novels")
+                has("light novel", "light novels", "ln") || sourceIs("j-novel", "jnovel", "yen press") -> Suggestion("Novels", "Light Novels")
+                has("web novel", "web novels", "webnovel") ||
+                    sourceIs("royal road", "royalroad", "scribble", "wuxiaworld", "webnovel", "novelbin", "novelfull", "freewebnovel", "readnovelfull", "boxnovel", "wtr-lab", "fanmtl", "novelhi", "lightnovelpub", "novelfire", "lnreader") -> Suggestion("Novels", "Web Novels")
+                has("traditional novel", "literature", "classic literature", "classics") -> Suggestion("Novels", "Traditional Novels")
                 else -> Suggestion("Novels") // the subtype isn't guessed
             }
         }
         return when {
-            has("manhwa", "korean webtoon") -> Suggestion("Manhwa")
-            has("manhua", "chinese webtoon") -> Suggestion("Manhua")
-            has("comic", "comics", "western comic", "western", "graphic novel", "american comic") -> Suggestion("Comics")
-            else -> null // ambiguous: leave it Uncategorized
+            has("manhwa", "korean webtoon", "korean", "webtoon", "webtoons") -> Suggestion("Manhwa")
+            has("manhua", "chinese webtoon", "chinese") -> Suggestion("Manhua")
+            has("comic", "comics", "western comic", "western", "graphic novel", "american comic", "superhero") ||
+                sourceIs("comick", "readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "comix") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics")
+            // Japanese manga: explicit tag or a Japanese magazine demographic (shounen, seinen…)
+            has("japanese", "japanese manga", "shounen", "shonen", "seinen", "shoujo", "shojo", "josei", "kodomo") -> Suggestion("Manga")
+            else -> null // ambiguous: Uncategorized
         }
     }
 }
