@@ -109,7 +109,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
     val all = (if (novels) novel else manga).filterNot { it.isUsedLast }.distinctBy { it.id }
     val matching = all.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.lang.contains(query, ignoreCase = true) }
     val recentIds = (listOf(lastUsed) + MugiRecentSources.recent.value).distinct()
-    val favorites = matching.filter { Pin.Actual in it.pin }
+    // your own order (Browse → Discover → Edit order) everywhere
+    val order by MugiSourceOrder.order
+    val favorites = MugiSourceOrder.sorted(matching.filter { Pin.Actual in it.pin }) { it.id }
     val recent = recentIds.mapNotNull { id -> matching.firstOrNull { it.id == id && Pin.Actual !in it.pin } }.take(2)
 
     val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
@@ -226,7 +228,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         items(recent, key = { "r-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         // then every other installed source of this type
                         val shownIds = (favorites + recent).map { it.id }.toSet()
-                        val others = all.filter { it.id !in shownIds }.sortedBy { it.name.lowercase() }
+                        val others = MugiSourceOrder.sorted(all.filter { it.id !in shownIds }.sortedBy { it.name.lowercase() }) { it.id }
                         if (others.isNotEmpty()) section("Installed")
                         items(others, key = { "o-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         if (all.isEmpty()) item {

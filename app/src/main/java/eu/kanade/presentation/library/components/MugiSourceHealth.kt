@@ -91,3 +91,38 @@ object MugiSourceHealth {
         }
     }
 }
+
+/**
+ * Your own order of sources (set in Browse → Discover with Edit order). The Library's Sources
+ * popup and Discover both list sources in this order; new ones go after, by name.
+ */
+object MugiSourceOrder {
+    private fun prefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences("mugi_source_order", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    val order = androidx.compose.runtime.mutableStateOf(
+        prefs()?.getString("order", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() },
+    )
+
+    fun <T> sorted(items: List<T>, id: (T) -> Long): List<T> {
+        val o = order.value
+        if (o.isEmpty()) return items
+        val idx = o.withIndex().associate { it.value to it.index }
+        return items.withIndex().sortedWith(compareBy({ idx[id(it.value)] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+    }
+
+    /** Moves [sourceId] one step up (-1) or down (+1) within [visible] (the list you're looking at). */
+    fun move(visible: List<Long>, sourceId: Long, dir: Int) {
+        val list = visible.toMutableList()
+        val i = list.indexOf(sourceId)
+        val j = i + dir
+        if (i < 0 || j !in list.indices) return
+        list[i] = list[j]; list[j] = sourceId
+        // keep the order of sources not on screen after these
+        val rest = order.value.filterNot { it in list }
+        val next = list + rest
+        order.value = next
+        prefs()?.edit()?.putString("order", next.joinToString(","))?.apply()
+    }
+}

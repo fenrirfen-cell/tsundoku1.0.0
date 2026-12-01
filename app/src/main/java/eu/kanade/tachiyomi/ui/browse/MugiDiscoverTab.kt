@@ -103,7 +103,9 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     val novel by remember { Injekt.get<GetEnabledNovelSources>().subscribe() }.collectAsState(initial = emptyList())
     val sources = (if (novels) novel else manga).filterNot { it.isUsedLast }.distinctBy { it.id }
     val recentIds = MugiRecentSources.recent.value
-    val shortlist = (sources.filter { Pin.Actual in it.pin } + recentIds.mapNotNull { id -> sources.firstOrNull { it.id == id } })
+    val sourceOrder by eu.kanade.presentation.library.components.MugiSourceOrder.order
+    var editOrder by remember { mutableStateOf(false) }
+    val shortlist = (eu.kanade.presentation.library.components.MugiSourceOrder.sorted(sources.filter { Pin.Actual in it.pin }) { it.id } + recentIds.mapNotNull { id -> sources.firstOrNull { it.id == id } })
         .distinctBy { it.id }.take(6)
     val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
@@ -186,6 +188,11 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
         item(key = "sources-title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Installed sources", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                // pick which source goes on top (the Library's Sources button follows the same order)
+                Text(
+                    if (editOrder) "Done" else "Edit order", color = if (editOrder) accent else muted, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(min = 44.dp).clickable(onClickLabel = if (editOrder) "Done" else "Edit order") { editOrder = !editOrder }.padding(10.dp),
+                )
                 Text("All sources ›", color = accent, fontSize = 14.sp, modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onAllSources).padding(10.dp))
             }
         }
@@ -198,9 +205,9 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
             Row(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(surface)
                     .border(1.dp, line, RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Open ${s.name}") {
+                    .clickable(enabled = !editOrder, onClickLabel = "Open ${s.name}") {
                         MugiRecentSources.opened(s.id)
-                        nav?.push(BrowseSourceScreen(s.id, null))
+                        nav?.push(BrowseSourceScreen(s.id, if (s.supportsLatest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else null))
                     }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +219,22 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
                         color = muted, fontSize = 12.sp, maxLines = 1,
                     )
                 }
-                Text("›", color = muted, fontSize = 20.sp)
+                if (editOrder) {
+                    val ids = shortlist.map { it.id }.distinct()
+                    val i = ids.indexOf(s.id)
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = i > 0, onClickLabel = "Move ${s.name} up") {
+                            eu.kanade.presentation.library.components.MugiSourceOrder.move(ids, s.id, -1)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("▲", color = if (i > 0) text else muted.copy(alpha = 0.4f), fontSize = 16.sp) }
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = i < ids.lastIndex, onClickLabel = "Move ${s.name} down") {
+                            eu.kanade.presentation.library.components.MugiSourceOrder.move(ids, s.id, 1)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("▼", color = if (i < ids.lastIndex) text else muted.copy(alpha = 0.4f), fontSize = 16.sp) }
+                } else Text("›", color = muted, fontSize = 20.sp)
             }
         }
     }

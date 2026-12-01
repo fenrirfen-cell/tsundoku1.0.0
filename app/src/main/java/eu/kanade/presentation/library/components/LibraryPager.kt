@@ -264,17 +264,12 @@ private fun LibraryPagerEmptyScreen(
                         color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, lineHeight = 20.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
                     )
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.padding(top = 16.dp).heightIn(min = 46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(23.dp))
-                            .background(androidx.compose.ui.graphics.Color(0xFFFFB62E))
-                            .clickable(onClickLabel = if (filtered) "Show all books" else "Browse") { if (filtered) MugiCollections.pick(MugiCollections.ALL).also { MugiCollections.pickStatus(null) } else openBrowse() }
-                            .padding(horizontal = 22.dp),
-                        contentAlignment = Alignment.Center,
+                    androidx.compose.material3.Button(
+                        onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else openBrowse() },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFB62E), contentColor = androidx.compose.ui.graphics.Color(0xFF111318)),
+                        modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
                     ) {
-                        androidx.compose.material3.Text(
-                            if (filtered) "Show all books" else "Browse",
-                            color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
-                        )
+                        androidx.compose.material3.Text(if (filtered) "Show all books" else "Browse", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             } else
