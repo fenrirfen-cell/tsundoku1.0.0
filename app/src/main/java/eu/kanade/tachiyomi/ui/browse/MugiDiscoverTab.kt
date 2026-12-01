@@ -105,8 +105,12 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     val recentIds = MugiRecentSources.recent.value
     val sourceOrder by eu.kanade.presentation.library.components.MugiSourceOrder.order
     var editOrder by remember { mutableStateOf(false) }
-    val shortlist = (eu.kanade.presentation.library.components.MugiSourceOrder.sorted(sources.filter { Pin.Actual in it.pin }) { it.id } + recentIds.mapNotNull { id -> sources.firstOrNull { it.id == id } })
-        .distinctBy { it.id }.take(6)
+    // every installed source: pinned first, then the rest; both in your own order (Edit order)
+    val shortlist = run {
+        val order = eu.kanade.presentation.library.components.MugiSourceOrder
+        val byName = sources.sortedBy { it.name.lowercase() }
+        order.sorted(byName.filter { Pin.Actual in it.pin }) { it.id } + order.sorted(byName.filterNot { Pin.Actual in it.pin }) { it.id }
+    }
     val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
     val accent = if (modern) Color(0xFFFFB62E) else Color(0xFFE2BA72)
@@ -198,8 +202,6 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
         }
         if (sources.isEmpty()) {
             item(key = "none") { Text("No ${if (novels) "novel" else "manga"} sources installed yet. Add some in Extensions.", color = muted, fontSize = 14.sp) }
-        } else if (shortlist.isEmpty()) {
-            item(key = "hint") { Text("Pin a source or open one from All sources and it shows up here.", color = muted, fontSize = 14.sp) }
         }
         items(shortlist, key = { "s-${it.id}" }) { s ->
             Row(
@@ -215,7 +217,7 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOf(if (novels) "Novels" else "Manga", s.lang.uppercase(), if (Pin.Actual in s.pin) "Pinned" else "Recent").joinToString(" · "),
+                        listOf(if (novels) "Novels" else "Manga", s.lang.uppercase(), if (Pin.Actual in s.pin) "Pinned" else null).filterNotNull().joinToString(" · "),
                         color = muted, fontSize = 12.sp, maxLines = 1,
                     )
                 }

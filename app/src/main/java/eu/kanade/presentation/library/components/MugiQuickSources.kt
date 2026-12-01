@@ -111,8 +111,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
     val recentIds = (listOf(lastUsed) + MugiRecentSources.recent.value).distinct()
     // your own order (Browse → Discover → Edit order) everywhere
     val order by MugiSourceOrder.order
-    val favorites = MugiSourceOrder.sorted(matching.filter { Pin.Actual in it.pin }) { it.id }
-    val recent = recentIds.mapNotNull { id -> matching.firstOrNull { it.id == id && Pin.Actual !in it.pin } }.take(2)
+    val favorites = MugiSourceOrder.sorted(matching.filter { Pin.Actual in it.pin }.sortedBy { it.name.lowercase() }) { it.id }
+    // the same list and order as Browse → Discover: pinned, then everything else (no separate recent block)
+    val recent = emptyList<Source>()
 
     val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
