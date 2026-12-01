@@ -1,5 +1,6 @@
 package eu.kanade.presentation.vault
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.imageResource
@@ -1607,7 +1608,7 @@ private fun ModernVaultLocked(
                     if (p == 0f) {
                         at(closed, 0f, 0f, 1298f, 1212f)
                     } else {
-                        androidx.compose.ui.graphics.drawscope.clipRect(174f * sx, 120f * sy, 1126f * sx, 1092f * sy) {
+                        clipRect(174f * sx, 120f * sy, 1126f * sx, 1092f * sy) {
                             // a neutral dark gap only, never private covers
                             drawRect(Brush.radialGradient(listOf(Color(0xFF382719), Color(0xFF101012)), center = Offset(size.width / 2f, size.height / 2f)))
                             at(left, 174f - 476f * p, 120f, 476f, 972f)
