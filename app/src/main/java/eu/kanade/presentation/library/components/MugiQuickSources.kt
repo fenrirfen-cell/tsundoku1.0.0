@@ -1,5 +1,12 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -135,8 +142,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Explore, contentDescription = null, tint = accent, modifier = Modifier.padding(start = 4.dp, end = 10.dp).size(26.dp))
                     Text(
-                        "Choose Your Source", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
+                        "Sources", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1,
                         fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                         modifier = Modifier.weight(1f),
                     )
@@ -167,7 +175,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search sources…", color = muted, fontSize = 15.sp)
+                        if (query.isEmpty()) Text("Search installed sources", color = muted, fontSize = 15.sp)
                         BasicTextField(
                             value = query, onValueChange = { query = it }, singleLine = true,
                             textStyle = TextStyle(color = text, fontSize = 15.sp), cursorBrush = SolidColor(accent),
@@ -176,15 +184,35 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     }
                 }
                 // only this part scrolls
-                LazyColumn(Modifier.weight(1f, fill = false).padding(top = 4.dp)) {
-                    fun section(title: String) = item(key = "h-$title") {
-                        Text(title, color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                val checking by MugiSourceHealth.checking
+                LazyColumn(Modifier.weight(1f, fill = false).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var firstHeader = true
+                    fun section(title: String) {
+                        val withCheck = firstHeader
+                        firstHeader = false
+                        item(key = "h-$title") {
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, color = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                // Check sources sits beside the first heading (picture 04)
+                                if (withCheck) Row(
+                                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                                        .clickable(enabled = !checking, role = Role.Button, onClickLabel = "Check sources") {
+                                            scope.launch { MugiSourceHealth.check(all.map { it.id }) }
+                                        }.padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.Sync, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (checking) "Checking…" else "Check sources", color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                     if (query.isNotBlank()) {
                         if (matching.isEmpty()) item { Text("No matching sources", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp)) }
                         items(matching, key = { "m-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                     } else {
-                        if (favorites.isNotEmpty()) section("Favorites")
+                        if (favorites.isNotEmpty() || recent.isEmpty()) section("Pinned")
                         items(favorites, key = { "f-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         if (recent.isNotEmpty()) section("Recently used")
                         items(recent, key = { "r-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
@@ -195,20 +223,38 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         }
                     }
                 }
-                // Check sources: only when you tap it, only the installed sources of this type
-                val checking by MugiSourceHealth.checking
+                // when the last check was (or that there wasn't one)
                 val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (checking) "Checking sources…" else lastAt?.let { "Last check: " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: "Sources not checked yet",
-                        color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
-                    )
-                    QuickAction(if (checking) "Checking…" else "Check sources", accent, Modifier.widthIn(min = 140.dp)) {
-                        if (!checking) scope.launch { MugiSourceHealth.check(all.map { it.id }) }
-                    }
-                }
+                Text(
+                    when {
+                        checking -> "Checking sources…"
+                        lastAt == null -> "Not checked yet"
+                        else -> "Last checked " + ago(lastAt)
+                    },
+                    color = muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
                 // the two actions stay at the bottom
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, accent, RoundedCornerShape(16.dp))
+                            .clickable(role = Role.Button, onClickLabel = "All sources") {
+                                onDismiss()
+                                scope.launch {
+                                    eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                                    eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("All sources →", color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                    Text(
+                        "Manage extensions", color = muted, fontSize = 14.sp,
+                        modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Manage extensions") {
+                            onDismiss()
+                            scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
+                        }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+                }
+                if (false) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction("All sources ›", accent, Modifier.weight(1f)) {
                         onDismiss()
                         scope.launch {
@@ -229,36 +275,85 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
 @Composable
 private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOpen: () -> Unit, onPin: () -> Unit) {
     val pinned = Pin.Actual in s.pin
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Open ${s.name}", onClick = onOpen).padding(vertical = 6.dp, horizontal = 4.dp)) {
-            Text(s.name, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s.lang.uppercase(), color = muted, fontSize = 12.sp, maxLines = 1)
-                if (health != null) {
-                    val dot = when (health.status) {
-                        MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
-                        MugiSourceHealth.Status.SLOW -> Color(0xFFFFB62E)
-                        MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
-                        else -> muted
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(4.dp))
-                    // text as well as colour; the error type and time show with it
-                    Text(
-                        health.status.label + (health.error?.let { " · $it" } ?: "") + " · ${health.ms / 100 / 10.0}s",
-                        color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+    val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0x66C9954D)
+    val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
+    val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+            .padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the extension's own icon (its first letter when it has none)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)), contentAlignment = Alignment.Center) {
+            if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize())
+            else Text(s.name.take(1).uppercase(), color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.name, color = text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.lang.uppercase(), color = muted, fontSize = 13.sp, maxLines = 1)
+        }
+        // status: text and dot (never colour alone); tap it for the detail
+        HealthPill(health, text, muted)
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (pinned) "Unpin" else "Pin", onClick = onPin),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (pinned) "Unpin" else "Pin", tint = if (pinned) accent else muted, modifier = Modifier.size(20.dp))
+            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (pinned) "Unpin" else "Pin", tint = if (pinned) accent else muted, modifier = Modifier.size(22.dp))
         }
+        Box(Modifier.width(1.dp).height(28.dp).background(line))
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open ${s.name}", tint = text, modifier = Modifier.size(26.dp)) }
+    }
+}
+
+@Composable
+private fun HealthPill(health: MugiSourceHealth.Result?, text: Color, muted: Color) {
+    var detail by remember { mutableStateOf(false) }
+    val status = health?.status ?: MugiSourceHealth.Status.NOT_CHECKED
+    val dot = when (status) {
+        MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
+        MugiSourceHealth.Status.SLOW -> Color(0xFFFFB62E)
+        MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
+        else -> Color(0xFF8A8F99)
+    }
+    Box {
+        Row(
+            Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(Color(0x33FFFFFF))
+                .clickable(enabled = health != null, onClickLabel = "Source status") { detail = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(6.dp))
+            Text(status.label, color = text, fontSize = 13.sp, maxLines = 1)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = detail, onDismissRequest = { detail = false }) {
+            health?.let { h ->
+                Text(
+                    buildString {
+                        append(h.status.label)
+                        h.error?.let { append(" · ").append(it) }
+                        append("\nTook ${h.ms / 100 / 10.0}s · ").append(ago(h.at))
+                        append("\nShows the last check only, not every title.")
+                    },
+                    color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "just now", "5 min ago", "2 h ago" or the date. */
+private fun ago(at: Long): String {
+    val d = (System.currentTimeMillis() - at) / 1000
+    return when {
+        d < 60 -> "just now"
+        d < 3600 -> "${d / 60} min ago"
+        d < 86_400 -> "${d / 3600} h ago"
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
     }
 }
 
