@@ -125,6 +125,7 @@ internal fun rememberContinueReading(
                 val getManga = Injekt.get<GetManga>()
                 val seen = HashSet<Long>()
                 val out = ArrayList<ContinueEntry>()
+                val scoped = HashSet<Long>()
                 for (h in list.sortedByDescending { it.readAt?.time ?: 0L }) {
                     if (!seen.add(h.mangaId)) continue
                     // Private Library stays private: only shown inside it (privateOnly), never outside
@@ -133,15 +134,15 @@ internal fun rememberContinueReading(
                     val readAt = h.readAt?.time ?: 0L
                     val hiddenAt = removed[h.mangaId]
                     if (hiddenAt != null && readAt <= hiddenAt) continue
-                    if (out.size >= 20) break
+                    if (out.size >= 30) break
                     val chapters = runCatching { getChapters.await(h.mangaId, applyScanlatorFilter = true) }.getOrNull() ?: continue
                     val total = chapters.size
                     val read = chapters.count { it.read }
                     if (total > 0 && read >= total) continue // finished
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
-                    // category scope: saved books only from the selected category; unsaved only where allowed
-                    if (manga.favorite && savedIn != null && h.mangaId !in savedIn) continue
-                    if (!manga.favorite && !allowUnsaved) continue
+                    // the first card comes from your library (the category you're on); the rest follow
+                    // History, wherever the book is, so nothing you read recently goes missing
+                    if (manga.favorite && (savedIn == null || h.mangaId in savedIn)) scoped.add(h.mangaId)
                     out += ContinueEntry(
                         mangaId = h.mangaId,
                         title = h.title,
@@ -154,8 +155,10 @@ internal fun rememberContinueReading(
                         readAt = readAt,
                     )
                 }
-                // saved books first (newest first), then the ones you haven't saved
-                out.sortedWith(compareByDescending<ContinueEntry> { it.saved }.thenByDescending { it.readAt })
+                // first: the library book you read most recently; then everything by History (newest first)
+                val byTime = out.sortedByDescending { it.readAt }
+                val first = byTime.firstOrNull { it.mangaId in scoped }
+                if (first == null) byTime else listOf(first) + byTime.filter { it.mangaId != first.mangaId }
             }
         }.getOrDefault(emptyList())
     }
