@@ -262,13 +262,22 @@ class MugiSmartSorterScreen : Screen() {
             fun ask(): String = info.maybe.take(2).map { it.label.removeSuffix("s").let { l -> if (l == "Comic") "Comics" else l } }
                 .let { if (it.size == 2) "${it[0]} or ${it[1]}?" else if (m.isNovel) "Light or Web novel?" else "Which type?" }
             when {
-                k == null -> { counts.merge("Not sure", 1, Int::plus); unsure += Unsure(m, src, ask()) }
+                k == null -> {
+                    counts.merge("Not sure", 1, Int::plus)
+                    unsure.add(Unsure(m, src, ask()))
+                }
                 k.isNovel -> {
                     counts.merge("Novels", 1, Int::plus)
-                    when (k) { Kind.LIGHT_NOVEL -> ln++; Kind.WEB_NOVEL -> wn++; Kind.TRADITIONAL -> tn++; else -> unsure += Unsure(m, src, "Novel · Light or Web novel?") }
+                    when (k) {
+                        Kind.LIGHT_NOVEL -> ln++
+                        Kind.WEB_NOVEL -> wn++
+                        Kind.TRADITIONAL -> tn++
+                        else -> unsure.add(Unsure(m, src, "Novel · Light or Web novel?"))
+                    }
                 }
                 else -> counts.merge(k.label, 1, Int::plus)
             }
+            Unit
         }
         // novels without a subtype still count as sorted (they go to Novels); they're listed so you can refine them
         val split = listOfNotNull(ln.takeIf { it > 0 }?.let { "Light $it" }, wn.takeIf { it > 0 }?.let { "Web $it" }, tn.takeIf { it > 0 }?.let { "Other $it" }).joinToString(" · ")
