@@ -68,13 +68,14 @@ object SmartCategories {
             }
         }
         return when {
-            has("manhwa", "korean webtoon", "korean") -> Suggestion("Manhwa") to 1.0
-            has("manhua", "chinese webtoon", "chinese") -> Suggestion("Manhua") to 1.0
+            // manhwa and manhua are scrolling comics: they live in Webtoon (the country is kept as the subtype)
+            has("manhwa", "korean webtoon", "korean") -> Suggestion("Webtoon", "Manhwa") to 1.0
+            has("manhua", "chinese webtoon", "chinese") -> Suggestion("Webtoon", "Manhua") to 1.0
             has("comic", "comics", "western comic", "western", "graphic novel", "american comic", "superhero") -> Suggestion("Comics") to 1.0
             sourceIs("readcomic", "comicextra", "getcomics", "batcave", "xoxocomic", "readallcomics") && !has("manga", "manhwa", "manhua") -> Suggestion("Comics") to 0.8
             has("japanese", "japanese manga") -> Suggestion("Manga") to 1.0
             // "Webtoon" alone is a format, not a country (Japanese and Chinese webtoons exist): a hint only
-            has("webtoon", "webtoons") -> Suggestion("Manhwa") to 0.5
+            has("webtoon", "webtoons") -> Suggestion("Webtoon", "Manhwa") to 0.5
             has("shounen", "shonen", "seinen", "shoujo", "shojo", "josei", "kodomo") -> Suggestion("Manga") to 0.5
             else -> null // ambiguous: Uncategorized
         }
@@ -96,7 +97,7 @@ object SmartCategories {
     }.getOrNull()
 
     /** The labels you can give a folder (null = automatic from its name). */
-    val folderTypeLabels = listOf("Manga", "Manhwa", "Webtoon", "Manhua", "Comics", "Light Novels", "Web Novels", "Novels")
+    val folderTypeLabels = listOf("Manga", "Webtoon", "Comics", "Light Novels", "Web Novels", "Novels")
 
     /** What you set for a folder: a type label, "NONE" (not a type), or null (automatic from its name). */
     fun folderTypeSetting(c: tachiyomi.domain.category.model.Category): String? = folderTypes[c.id]
@@ -105,6 +106,25 @@ object SmartCategories {
     fun setFolderType(c: tachiyomi.domain.category.model.Category, label: String?) {
         if (label == null) folderTypes.remove(c.id) else folderTypes[c.id] = label
         folderPrefs()?.edit()?.putString("folder_types", folderTypes.entries.joinToString(";") { "${it.key}=${it.value}" })?.apply()
+        // also by folder name in the app's backup (ids change after a restore)
+        runCatching {
+            val p = androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+            val m = p.getString("mugi_folder_types", null).orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith(c.name + "\t") }.toMutableList()
+            if (label != null) m += c.name + "\t" + label
+            p.edit().putString("mugi_folder_types", m.joinToString("\n")).apply()
+        }
+    }
+
+    /** After a restore: folder types come back by folder name. */
+    fun restoreFolderTypes(categories: List<tachiyomi.domain.category.model.Category>) {
+        val raw = runCatching {
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>()).getString("mugi_folder_types", null)
+        }.getOrNull().orEmpty()
+        if (raw.isBlank()) return
+        val byName = raw.split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        var changed = false
+        categories.forEach { c -> if (folderTypes[c.id] == null) byName[c.name]?.let { folderTypes[c.id] = it; changed = true } }
+        if (changed) folderPrefs()?.edit()?.putString("folder_types", folderTypes.entries.joinToString(";") { "${it.key}=${it.value}" })?.apply()
     }
 
     /** The type a folder of yours stands for: what you set, else what its name says; null for your themes. */
@@ -143,12 +163,12 @@ object SmartCategories {
         // a Webtoon folder takes manhwa when you have no Manhwa folder, and the other way round
         fun matchOrPartner(name: String) = match(name) ?: when (name) {
             "Manhwa" -> match("Webtoon")
-            "Webtoon" -> match("Manhwa")
+            "Webtoon" -> match("Manhwa") ?: match("Manhua")
             else -> null
         }
         return s.subtype?.let { match(it) } ?: matchOrPartner(s.primary)
     }
 
     /** The category name to make when none of yours matches. */
-    fun categoryName(s: Suggestion): String = s.subtype ?: s.primary
+    fun categoryName(s: Suggestion): String = if (s.primary == "Webtoon") "Webtoon" else s.subtype ?: s.primary
 }

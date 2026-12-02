@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,7 +96,7 @@ internal fun MugiSortChip(category: Category, modern: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-        Text(" " + label(sort.type) + arrow, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(" " + label(sort.type) + arrow + (if (MugiCollections.groupByType.value) " · Grouped" else ""), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     if (open) MugiSortSheet(category, modern) { open = false }
 }
@@ -162,6 +163,17 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
             }
             Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
+                    Text("Group by type", color = text, fontSize = 15.sp)
+                    Text("Manhwa together, then manhua, then Japanese webtoons…", color = muted, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = MugiCollections.groupByType.value,
+                    onCheckedChange = { MugiCollections.setGroupByType(it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF2A1C02)),
+                )
+            }
+            Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text("Only this folder", color = text, fontSize = 15.sp)
                     Text(
                         if (perFolder) "Each folder keeps its own sort." else "One sort for every folder.",
@@ -181,4 +193,56 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
             }
         }
     }
+}
+
+/**
+ * Korean / Chinese / Japanese chips under a folder's name: shown only when the folder holds books
+ * from more than one of them (e.g. your Webtoon folder). "All" is the default; nothing moves.
+ */
+@Composable
+internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyomi.ui.library.LibraryItem>) {
+    val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
+    val counts = remember(books, version) {
+        books.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.country }.groupingBy { it }.eachCount()
+    }
+    val picked = MugiCollections.countryChip[category.id]
+    if (counts.size < 2 && picked == null) return
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val accent = Color(0xFFFFB62E)
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+    ) {
+        val all = listOf(null to books.size) + listOf("Korean", "Chinese", "Japanese").mapNotNull { c -> counts[c]?.let { c to it } }
+        items(all.size) { i ->
+            val (c, n) = all[i]
+            val on = picked == c
+            Box(
+                Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) accent else chip)
+                    .clickable(onClickLabel = "Show ${c ?: "all"}") {
+                        if (c == null) MugiCollections.countryChip.remove(category.id) else MugiCollections.countryChip[category.id] = c
+                    }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("${c ?: "All"} $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+        }
+    }
+}
+
+/** The cover badge: the sorter's type (MANHWA, MANHUA, WEBTOON…) with a small colour, else MANGA / NOVEL. */
+@Composable
+internal fun mugiTypeBadge(manga: tachiyomi.domain.manga.model.Manga): Pair<String, Color> {
+    val k = MugiCollections.kindOf(manga) ?: return (if (manga.isNovel) "NOVEL" else "MANGA") to Color(0xFFE4E4EA)
+    val color = when (k) {
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHWA -> Color(0xFF9FE1CB)
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHUA -> Color(0xFFF0997B)
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEBTOON -> Color(0xFF85B7EB)
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.COMICS -> Color(0xFFFAC775)
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL -> Color(0xFFAFA9EC)
+        else -> Color(0xFFE4E4EA)
+    }
+    return k.badge to color
 }

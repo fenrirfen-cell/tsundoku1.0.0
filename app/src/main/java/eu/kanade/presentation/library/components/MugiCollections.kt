@@ -58,7 +58,24 @@ import androidx.compose.foundation.lazy.items
  */
 object MugiCollections {
     const val ALL = "All"
-    private val defaultMain = listOf("All", "Manga", "Manhwa", "Manhua", "Comics", "Novels", "Uncategorized")
+    private val defaultMain = listOf("All", "Manga", "Webtoon", "Comics", "Novels", "Uncategorized")
+
+    // ---- inside a folder: country chips and "Group by type" ---------------------------------
+
+    /** The country chip picked in each folder ("Korean"…), by category id; none = All. */
+    val countryChip = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+
+    /** "Group by type": manhwa together, then manhua, then Japanese webtoons… inside every folder. */
+    val groupByType = mutableStateOf(prefs()?.getBoolean("group_by_type", false) == true)
+    fun setGroupByType(on: Boolean) {
+        groupByType.value = on
+        prefs()?.edit()?.putBoolean("group_by_type", on)?.apply()
+    }
+
+    /** The sorter's answer for a book, when it's sure enough to show. */
+    fun kindOf(manga: Manga): eu.kanade.tachiyomi.data.library.MugiMetadata.Kind? =
+        eu.kanade.tachiyomi.data.library.MugiMetadata.cached(manga.id)
+            ?.takeIf { it.manual || it.confidence >= 0.5 || it.kind == eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.NOVEL }?.kind
 
     /** Main collections in your own order (All always first; Edit order in the panel). */
     val mainOrder = mutableStateOf(

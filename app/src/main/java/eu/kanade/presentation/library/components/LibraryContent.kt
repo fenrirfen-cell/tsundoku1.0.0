@@ -105,11 +105,23 @@ fun LibraryContent(
         if (MugiCollections.folderFor(sub ?: p, categories) != null) MugiCollections.pick(MugiCollections.ALL)
     }
     // new sorter answers only matter while a type filter is on: otherwise the page list is left alone
+    val chips = MugiCollections.countryChip.toMap()
+    val grouped = MugiCollections.groupByType.value
+    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty()
     val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
-        "|" + (if (MugiCollections.active) metaVersion else 0)
+        "|" + chips + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
+    val baseItemsFor = getItemsForCategory
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
-        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiCollections.active) getItemsForCategory
-        else { c -> getItemsForCategory(c).filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) } }
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) getItemsForCategory
+        else { c ->
+            var list = getItemsForCategory(c)
+            if (MugiCollections.active) list = list.filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) }
+            // a country chip in this folder (Korean / Chinese / Japanese)
+            chips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.country == want } }
+            // manhwa together, then manhua, then Japanese webtoons… keeping your sort inside each group
+            if (grouped) list = list.sortedBy { MugiCollections.kindOf(it.libraryManga.manga)?.rank ?: Int.MAX_VALUE }
+            list
+        }
     }
     val scrollHeader = remember { FenrirScrollingHeader() }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -374,6 +386,11 @@ fun LibraryContent(
                     onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
                     countFor = { category -> getItemsForCategory(category).size },
                 )
+                // MugiVerse: Korean / Chinese / Japanese chips when this folder holds more than one
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    val cat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
+                    MugiCountryChips(cat, baseItemsFor(cat))
+                }
             }
             // Fenrir (Luxury): the case's top cap and ceiling lights, joining the band to the shelves
             if (look == FenrirLibraryLook.Look.Luxury) LuxCaseTop(geom)

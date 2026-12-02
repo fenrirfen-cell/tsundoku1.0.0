@@ -68,6 +68,7 @@ class MugiSmartSorterScreen : Screen() {
     private data class Report(
         val counts: Map<String, Int>,
         val novelSplit: String,
+        val webtoonSplit: String = "",
         val unsure: List<Unsure>,
         val checked: Int,
         val total: Int,
@@ -141,7 +142,7 @@ class MugiSmartSorterScreen : Screen() {
                 }
                 if (r != null && r.checked > 0) {
                     item(key = "grid") {
-                        val tiles = listOf("Manga", "Manhwa", "Webtoon", "Manhua", "Novels", "Comics", "Not sure")
+                        val tiles = listOf("Manga", "Webtoon", "Comics", "Novels", "Not sure")
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             tiles.chunked(2).forEach { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,6 +158,7 @@ class MugiSmartSorterScreen : Screen() {
                                                 Text("  ${n * 100 / r.checked}%", color = if (warn) accent else muted, fontSize = 12.sp)
                                             }
                                             if (name == "Novels" && r.novelSplit.isNotBlank()) Text(r.novelSplit, color = muted, fontSize = 11.sp, maxLines = 1)
+                                            if (name == "Webtoon" && r.webtoonSplit.isNotBlank()) Text(r.webtoonSplit, color = muted, fontSize = 11.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -272,7 +274,7 @@ class MugiSmartSorterScreen : Screen() {
             val options = if (u.manga.isNovel) {
                 listOf(Kind.LIGHT_NOVEL, Kind.WEB_NOVEL, Kind.TRADITIONAL)
             } else {
-                listOf(Kind.MANGA, Kind.MANHWA, Kind.WEBTOON, Kind.MANHUA, Kind.COMICS)
+                listOf(Kind.MANGA, Kind.MANHWA, Kind.MANHUA, Kind.WEBTOON, Kind.COMICS)
             }
             AlertDialog(
                 onDismissRequest = { picking = null },
@@ -310,7 +312,7 @@ class MugiSmartSorterScreen : Screen() {
         val counts = LinkedHashMap<String, Int>()
         val unsure = ArrayList<Unsure>()
         val all = ArrayList<Unsure>()
-        var checked = 0; var picks = 0; var ln = 0; var wn = 0; var tn = 0
+        var checked = 0; var picks = 0; var ln = 0; var wn = 0; var tn = 0; var kr = 0; var cn = 0; var jp = 0
         books.forEach { m ->
             val info = MugiMetadata.cached(m.id) ?: return@forEach
             checked++
@@ -335,6 +337,10 @@ class MugiSmartSorterScreen : Screen() {
                         else -> unsure.add(Unsure(m, src, "Novel · Light or Web novel?"))
                     }
                 }
+                k.webtoonGroup -> {
+                    counts.merge("Webtoon", 1, Int::plus)
+                    when (k) { Kind.MANHWA -> kr++; Kind.MANHUA -> cn++; else -> jp++ }
+                }
                 else -> counts.merge(k.label, 1, Int::plus)
             }
             Unit
@@ -348,6 +354,7 @@ class MugiSmartSorterScreen : Screen() {
             counts = counts, novelSplit = split,
             unsure = unsure.sortedWith(compareBy({ MugiMetadata.cached(it.manga.id)?.kind != null }, { it.manga.title.lowercase() })),
             checked = checked, total = books.size, picks = picks, worstSource = worst, notSure = notSureCount,
+            webtoonSplit = listOfNotNull(kr.takeIf { it > 0 }?.let { "Korean $it" }, cn.takeIf { it > 0 }?.let { "Chinese $it" }, jp.takeIf { it > 0 }?.let { "Japanese $it" }).joinToString(" · "),
             all = all.sortedWith(compareBy({ it.question.substringBefore(" — ") }, { it.manga.title.lowercase() })),
         )
     }

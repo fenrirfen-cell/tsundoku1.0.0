@@ -1627,9 +1627,11 @@ private fun FenrirRegularGridItem(
             )
             // darker bottom so the progress line reads on any cover
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+            // MugiVerse: the real type (MANHWA, MANHUA, WEBTOON…) once the sorter is sure
+            val (badgeText, badgeColor) = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) mugiTypeBadge(manga) else (if (manga.isNovel) "NOVEL" else "MANGA") to Color(0xFFE4E4EA)
             Text(
-                if (manga.isNovel) "NOVEL" else "MANGA",
-                color = Color(0xFFE4E4EA), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                badgeText,
+                color = badgeColor, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(7.dp)
                     .clip(RoundedCornerShape(7.dp)).background(Color(0xE6141419)).padding(horizontal = 6.dp, vertical = 2.dp),
             )

@@ -67,8 +67,22 @@ object MugiMetadata {
         LIGHT_NOVEL("Light Novels"), WEB_NOVEL("Web Novels"), TRADITIONAL("Traditional Novels"), NOVEL("Novels"),
         ;
         val isNovel get() = this == LIGHT_NOVEL || this == WEB_NOVEL || this == TRADITIONAL || this == NOVEL
+        /** Scrolling comics that share the Webtoon folder. */
+        val webtoonGroup get() = this == MANHWA || this == MANHUA || this == WEBTOON
+        /** Where it comes from, for the chips in a folder ("Korean"…); null when not a webtoon. */
+        val country get() = when (this) { MANHWA -> "Korean"; MANHUA -> "Chinese"; WEBTOON -> "Japanese"; else -> null }
+        /** The word on the cover badge. */
+        val badge get() = when (this) {
+            MANGA -> "MANGA"; MANHWA -> "MANHWA"; MANHUA -> "MANHUA"; WEBTOON -> "WEBTOON"; COMICS -> "COMIC"
+            LIGHT_NOVEL -> "LIGHT NOVEL"; WEB_NOVEL -> "WEB NOVEL"; TRADITIONAL, NOVEL -> "NOVEL"
+        }
+        /** The order books are grouped in ("Group by type"). */
+        val rank get() = ordinal
         fun toSuggestion(): SmartCategories.Suggestion = when (this) {
             LIGHT_NOVEL, WEB_NOVEL, TRADITIONAL -> SmartCategories.Suggestion("Novels", label)
+            // all scrolling comics go to Webtoon; Korean / Chinese is kept as the subtype (badges, chips)
+            MANHWA, MANHUA -> SmartCategories.Suggestion("Webtoon", label)
+            WEBTOON -> SmartCategories.Suggestion("Webtoon")
             else -> SmartCategories.Suggestion(label)
         }
     }
@@ -182,6 +196,7 @@ object MugiMetadata {
 
     /** Saves your own pick for a book. It is never overwritten by a later check. */
     fun setManual(manga: Manga, kind: Kind) {
+        rememberPick(manga, kind)
         val old = cached(manga.id)
         save(
             (old ?: Info(manga.id, null, 0.0, "", emptyList(), false, 0L)).copy(kind = kind, confidence = 1.0, why = "Your pick", maybe = emptyList(), manual = true, checkedAt = now()),
@@ -191,6 +206,7 @@ object MugiMetadata {
 
     /** Removes your pick so the book is checked again. */
     fun clearManual(manga: Manga) {
+        rememberPick(manga, null)
         cached(manga.id)?.takeIf { it.manual } ?: return
         mem.remove(manga.id)
         runCatching { db.writableDatabase.delete("book", "manga_id = ?", arrayOf(manga.id.toString())) }
@@ -658,6 +674,7 @@ object MugiMetadata {
             val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
                 .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
                 .map { it.manga }.distinctBy { it.id }
+            runCatching { restorePicks(books) }
             _progress.value = Progress(true, 0, books.size)
             val done = java.util.concurrent.atomic.AtomicInteger(0)
             val lanes = Semaphore(3)
@@ -746,7 +763,28 @@ object MugiMetadata {
             }
             prefs.edit().putBoolean("renamed_back", true).apply()
         }
+        // manhua lives in Webtoon now: an earlier MANHUA folder is emptied into Webtoon and removed (once)
+        if (prefs?.getBoolean("merged_manhua", false) != true) {
+            runCatching {
+                val all = getCats.await().filterNot { it.isSystemCategory }
+                val manhua = all.firstOrNull { it.name.trim().equals("manhua", true) && SmartCategories.folderTypeSetting(it) == null }
+                if (manhua != null) {
+                    val web = SmartCategories.findCategory(all.filter { it.id != manhua.id }, SmartCategories.Suggestion("Webtoon"))
+                    if (web == null) {
+                        // no Webtoon folder yet: this one becomes it
+                        Injekt.get<tachiyomi.domain.category.interactor.RenameCategory>().await(manhua.id, if (manhua.name == manhua.name.uppercase()) "WEBTOON" else "Webtoon")
+                    } else {
+                        Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().distinctBy { it.manga.id }
+                            .filter { manhua.id in it.categories }
+                            .forEach { lm -> setCats.await(lm.manga.id, (lm.categories.filter { it != 0L && it != manhua.id } + web.id).distinct()) }
+                        Injekt.get<tachiyomi.domain.category.interactor.DeleteCategory>().await(manhua.id)
+                    }
+                }
+            }
+            prefs?.edit()?.putBoolean("merged_manhua", true)?.apply()
+        }
         var cats = getCats.await().filterNot { it.isSystemCategory }
+        SmartCategories.restoreFolderTypes(cats)
         // only when you already have type folders (otherwise there's nothing of yours to sort into)
         if (cats.none { SmartCategories.isTypeCategory(it) }) return 0
         val upperStyle = cats.filter { SmartCategories.isTypeCategory(it) }.all { it.name == it.name.uppercase() }
@@ -776,7 +814,10 @@ object MugiMetadata {
                     if (typeFolders != listOf(placedId)) {
                         // you moved it: the folder you chose is its type from now on
                         val k = typeFolders.singleOrNull()?.let { fid -> cats.firstOrNull { it.id == fid } }?.let { kindForFolder(it) }
-                        if (k != null && info?.manual != true) mem[id]?.let { setManualById(id, it, k) } ?: setManual(lm.manga, k)
+                        // (Webtoon folder = Korean, Chinese and Japanese webtoons: keep the country we know)
+                        val sameGroup = k != null && k.webtoonGroup && info?.kind?.webtoonGroup == true
+                        if (k != null && !sameGroup && info?.manual != true) rememberPick(lm.manga, k)
+                        if (k != null && !sameGroup && info?.manual != true) mem[id]?.let { setManualById(id, it, k) } ?: setManual(lm.manga, k)
                         placed.remove(id)
                         continue
                     }
@@ -791,14 +832,6 @@ object MugiMetadata {
             val type = if (lm.manga.isNovel) tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL else tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
             fun fits(c: tachiyomi.domain.category.model.Category) = c.contentType == type || c.contentType == tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
             var target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
-            if (target == null && kind == Kind.MANHUA) {
-                // you asked for a separate MANHUA folder
-                val name = if (upperStyle) "MANHUA" else "Manhua"
-                val sameType = cats.firstOrNull { SmartCategories.isTypeCategory(it) && fits(it) }?.contentType ?: tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
-                runCatching { Injekt.get<tachiyomi.domain.category.interactor.CreateCategoryWithName>().await(name, sameType) }
-                cats = getCats.await().filterNot { it.isSystemCategory }
-                target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
-            }
             if (target == null) continue
             if (typeFolders == listOf(target.id)) continue // already right
             // "a novel" with no Light/Web answer: leave it in the novel folder it's in
@@ -826,8 +859,7 @@ object MugiMetadata {
 
     private fun folderName(k: Kind) = when (k) {
         Kind.MANGA -> "Manga"
-        Kind.MANHWA, Kind.WEBTOON -> "Webtoon"
-        Kind.MANHUA -> "Manhua"
+        Kind.MANHWA, Kind.WEBTOON, Kind.MANHUA -> "Webtoon"
         Kind.COMICS -> "Comics"
         Kind.LIGHT_NOVEL -> "Light Novels"
         Kind.WEB_NOVEL -> "Web Novels"
@@ -847,7 +879,7 @@ object MugiMetadata {
         val counts = LinkedHashMap<String, Int>()
         books.forEach { lm -> mem[lm.manga.id]?.kind?.let { counts.merge(folderName(it), 1, Int::plus) } }
         if (counts.values.sum() < 3) return null // still working them out
-        val order = listOf("Manga", "Webtoon", "Manhua", "Comics", "Light Novels", "Web Novels", "Novels")
+        val order = listOf("Manga", "Webtoon", "Comics", "Light Novels", "Web Novels", "Novels")
         return order.mapNotNull { n -> counts[n]?.let { n to it } }
     }
 
@@ -871,6 +903,88 @@ object MugiMetadata {
     fun declineSetup() {
         metaPrefs()?.edit()?.putBoolean("setup_done", true)?.apply()
         version.value = version.value + 1
+    }
+
+    // ---- your picks go into the app's backup (the main settings file), so a reinstall keeps them ----
+
+    private fun backupPrefs() = runCatching {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+    }.getOrNull()
+
+    /** Your pick for a book, saved by source + link (ids change after a restore). */
+    private fun rememberPick(manga: Manga, kind: Kind?) {
+        val p = backupPrefs() ?: return
+        val key = "${manga.source}|${manga.url}"
+        val map = p.getString("mugi_sorter_picks", null).orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$key\t") }.toMutableList()
+        if (kind != null) map += "$key\t${kind.name}"
+        p.edit().putString("mugi_sorter_picks", map.joinToString("\n")).apply()
+    }
+
+    /** After a restore: your saved picks come back for the books in your library. */
+    private fun restorePicks(books: List<Manga>) {
+        val raw = backupPrefs()?.getString("mugi_sorter_picks", null).orEmpty()
+        if (raw.isBlank()) return
+        val picks = raw.split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        books.forEach { m ->
+            val k = picks["${m.source}|${m.url}"]?.let { n -> Kind.entries.firstOrNull { it.name == n } } ?: return@forEach
+            if (mem[m.id]?.manual != true) {
+                save((mem[m.id] ?: Info(m.id, null, 0.0, "", emptyList(), false, 0L)).copy(kind = k, confidence = 1.0, why = "Your pick", maybe = emptyList(), manual = true, checkedAt = now()), titleKey(m.title), m.isNovel)
+            }
+        }
+    }
+
+    // ---- the pages you read: manga pages or a webtoon strip ------------------------------------
+
+    private val shapeSamples = java.util.concurrent.ConcurrentHashMap<Long, MutableList<Double>>()
+    private val shapeDone = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
+
+    /**
+     * Called by the reader with a page's image (size only is read, for the first few pages of a
+     * book). Tall strips mean a webtoon, normal pages mean manga: it decides between the two for
+     * Japanese titles that exist in both forms (e.g. Monster Eater), because it's *your* copy.
+     */
+    fun notePageShape(mangaId: Long, open: () -> java.io.InputStream) {
+        if (mangaId in shapeDone) return
+        val list = shapeSamples.getOrPut(mangaId) { java.util.Collections.synchronizedList(ArrayList()) }
+        if (list.size >= 6) return
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { open().use { android.graphics.BitmapFactory.decodeStream(it, null, o) } }
+        if (o.outWidth <= 0 || o.outHeight <= 0) return
+        val r = o.outHeight.toDouble() / o.outWidth
+        if (r < 1.1) return // a double-page spread or a wide panel: says nothing
+        list += r
+        if (list.size < 4) return
+        shapeDone += mangaId
+        val median = list.sorted()[list.size / 2]
+        val strip = median >= 2.2
+        val pages = median in 1.2..1.8
+        if (!strip && !pages) return
+        scope.launch {
+            loadAll()
+            val old = mem[mangaId]
+            if (old?.manual == true) return@launch
+            val k = old?.kind
+            val next = when {
+                strip && (k == null || k == Kind.MANGA) -> Kind.WEBTOON
+                pages && k == Kind.WEBTOON -> Kind.MANGA
+                else -> return@launch
+            }
+            val why = ((old?.why ?: "") + " · Your pages: " + (if (strip) "long strip" else "manga pages")).trimStart(' ', '·')
+            val info = (old ?: Info(mangaId, null, 0.0, "", emptyList(), false, 0L)).copy(kind = next, confidence = 0.9, why = why, maybe = emptyList(), checkedAt = now())
+            mem[mangaId] = info
+            runCatching {
+                // update only these fields (the book's other saved details stay)
+                val v = ContentValues().apply {
+                    put("kind", info.kind?.name); put("confidence", info.confidence); put("why", info.why); put("maybe", ""); put("checked_at", info.checkedAt)
+                }
+                if (db.writableDatabase.update("book", v, "manga_id = ?", arrayOf(mangaId.toString())) == 0) {
+                    v.put("manga_id", mangaId); v.put("manual", 0)
+                    db.writableDatabase.insert("book", null, v)
+                }
+            }
+            bump()
+            runCatching { sortIntoFolders() }
+        }
     }
 
     private fun setManualById(id: Long, old: Info, kind: Kind) {
