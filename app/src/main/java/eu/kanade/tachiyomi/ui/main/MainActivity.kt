@@ -349,6 +349,19 @@ class MainActivity : BaseActivity() {
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
             }
+            // MugiVerse: novel plugin updates now notify too, and both are checked in the background
+            runCatching { eu.kanade.tachiyomi.data.notification.MugiUpdateCheckJob.setup(context) }
+            runCatching { eu.kanade.tachiyomi.data.notification.MugiUpdateCheckJob.checkPlugins(context) }
+            // MugiVerse: automatic library updates were off unless you turned them on, so new chapters
+            // never arrived (or notified) until a book was reloaded. If you never chose a setting,
+            // check every 12 hours; your own choice (including "never") is kept.
+            runCatching {
+                val libPrefs = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !libPrefs.autoUpdateInterval.isSet()) {
+                    libPrefs.autoUpdateInterval.set(12)
+                    eu.kanade.tachiyomi.data.library.LibraryUpdateJob.setupTask(context, 12)
+                }
+            }
         }
     }
 

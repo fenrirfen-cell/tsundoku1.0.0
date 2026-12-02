@@ -326,6 +326,29 @@ class MangaViewModel(
 
             // Initial loading finished
             updateSuccessState { it.copy(isRefreshingData = false) }
+
+            // MugiVerse: new chapters used to show only after you pulled to refresh. The first time a
+            // book is opened each session (and at most every 30 minutes), its chapter list is checked
+            // quietly after your saved chapters are already on screen, so opening isn't slower.
+            if (!needRefreshChapter && eu.kanade.tachiyomi.EmbeddedHost.isMugi && viewModelScope.isActive &&
+                System.currentTimeMillis() - (quietChecked[manga.id] ?: 0L) > 30 * 60_000L
+            ) {
+                quietChecked[manga.id] = System.currentTimeMillis()
+                // silent: a source that's down doesn't pop up anything here
+                runCatching {
+                    withIOContext {
+                        val st = successState ?: return@withIOContext
+                        updateMangaFromRemote(
+                            source = st.source,
+                            manga = st.manga,
+                            fetchDetails = false,
+                            fetchChapters = true,
+                            manualFetch = false,
+                        )
+                        updateLibraryChapterCounts()
+                    }
+                }
+            }
         }
     }
 
@@ -2005,3 +2028,6 @@ sealed class ChapterList {
         val isDownloaded = downloadState == Download.State.DOWNLOADED
     }
 }
+
+/** MugiVerse: when each book's chapters were last checked quietly on opening (this session). */
+private val quietChecked = java.util.concurrent.ConcurrentHashMap<Long, Long>()
