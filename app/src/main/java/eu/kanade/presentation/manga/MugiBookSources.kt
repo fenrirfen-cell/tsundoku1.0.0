@@ -241,3 +241,53 @@ private fun SourceLine(
         }
     }
 }
+
+/**
+ * MugiVerse "Other versions": the same story as a manga, webtoon or novel (from AniList, asked once
+ * in the background and saved). One already in your library opens it; otherwise it searches your
+ * installed sources. Hidden when there's nothing to show.
+ */
+@Composable
+internal fun MugiOtherVersions(manga: Manga) {
+    var versions by remember(manga.id) { mutableStateOf<List<Pair<eu.kanade.tachiyomi.data.library.MugiMetadata.Version, Long?>>>(emptyList()) }
+    LaunchedEffect(manga.id) {
+        versions = withContext(Dispatchers.IO) {
+            runCatching {
+                val list = eu.kanade.tachiyomi.data.library.MugiMetadata.otherVersions(manga)
+                if (list.isEmpty()) return@runCatching emptyList()
+                val M = eu.kanade.tachiyomi.data.library.MugiMetadata
+                val library = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }
+                    .distinctBy { it.id }.filter { it.id != manga.id }
+                val byKey = library.associateBy { M.titleKey(it.title) }
+                list.map { v -> v to v.names.firstNotNullOfOrNull { n -> byKey[M.titleKey(n)]?.id } }
+            }.getOrDefault(emptyList())
+        }
+    }
+    if (versions.isEmpty()) return
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val card = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
+    val accent = Color(0xFFFFB62E)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
+        Text("Other versions", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        versions.forEach { (v, inLibrary) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (inLibrary != null) {
+                            navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(inLibrary))
+                        } else {
+                            navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(v.title))
+                        }
+                    }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${v.title} · ${v.label}", color = text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(if (inLibrary != null) "In your library" else "Search sources", color = if (inLibrary != null) muted else accent, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}

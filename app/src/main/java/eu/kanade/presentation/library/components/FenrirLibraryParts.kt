@@ -1635,6 +1635,10 @@ private fun FenrirRegularGridItem(
                 modifier = Modifier.align(Alignment.TopStart).padding(7.dp)
                     .clip(RoundedCornerShape(7.dp)).background(Color(0xE6141419)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
+            // MugiVerse: "Is this right?" dot when the sorter isn't sure about this book
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !isSelected) {
+                MugiUnsureDot(manga, Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 12.dp))
+            }
             val unread = item.badges.unreadCount
             if (unread > 0) {
                 Text(

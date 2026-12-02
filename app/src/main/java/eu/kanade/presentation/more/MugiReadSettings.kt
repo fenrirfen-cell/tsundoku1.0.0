@@ -249,6 +249,9 @@ fun MugiReadSettingsHome(
                 CategoryRow("Smart sorter", "Test run, unsure books and where answers come from", Icons.Outlined.Layers) {
                     navigator.push(MugiSmartSorterScreen())
                 }
+                CategoryRow("Notifications", "New chapters, quiet hours and update alerts", Icons.Outlined.Layers) {
+                    navigator.push(MugiReadNotificationsScreen())
+                }
             }
         }
         MugiReadSettingsGroup.entries.forEach { g ->

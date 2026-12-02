@@ -18,6 +18,12 @@ class ExtensionUpdateNotifier(
     private val securityPreferences: SecurityPreferences = Injekt.get(),
 ) {
     fun promptUpdates(names: List<String>) {
+        // MugiVerse: Read settings → Notifications can turn these off
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
+            runCatching { !eu.kanade.tachiyomi.data.notification.MugiUpdateCheckJob.enabled.get() }.getOrDefault(false)
+        ) {
+            return
+        }
         context.notify(
             Notifications.ID_UPDATES_TO_EXTS,
             Notifications.CHANNEL_EXTENSIONS_UPDATE,

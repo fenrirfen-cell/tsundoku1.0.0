@@ -1,7 +1,10 @@
 package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,7 +99,7 @@ internal fun MugiSortChip(category: Category, modern: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-        Text(" " + label(sort.type) + arrow + (if (MugiCollections.groupByType.value) " · Grouped" else ""), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(" " + label(sort.type) + arrow + (if (MugiCollections.groupByType.value) " · Grouped" else "") + (MugiCollections.genreChip[category.id]?.let { " · $it" } ?: ""), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     if (open) MugiSortSheet(category, modern) { open = false }
 }
@@ -122,7 +125,7 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = bg) {
-        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
             Text("Sort books", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(category.visualName, color = muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,6 +161,37 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
                                 },
                             contentAlignment = Alignment.Center,
                         ) { Text(word, color = if (on) text else muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+                    }
+                }
+            }
+            // Genre: show only books with this genre (from the sources and the sorter's lookups)
+            var genres by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+            androidx.compose.runtime.LaunchedEffect(category.id) {
+                genres = withContext(Dispatchers.IO) {
+                    runCatching {
+                        Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await()
+                            .filter { category.id in it.categories || (category.id == 0L && it.categories.isEmpty()) }
+                            .distinctBy { it.manga.id }
+                            .flatMap { MugiCollections.genresOf(it.manga) }
+                            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+                            .take(24).map { it.key to it.value }
+                    }.getOrDefault(emptyList())
+                }
+            }
+            val pickedGenre = MugiCollections.genreChip[category.id]
+            if (!genres.isNullOrEmpty() || pickedGenre != null) {
+                Text("Genre", color = text, fontSize = 15.sp, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf<Pair<String?, Int>>(null to 0) + genres.orEmpty()).forEach { (g, n) ->
+                        val on = pickedGenre == g
+                        Box(
+                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) accent else chip)
+                                .clickable {
+                                    if (g == null) MugiCollections.genreChip.remove(category.id) else MugiCollections.genreChip[category.id] = g
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (g == null) "All genres" else "$g $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                     }
                 }
             }
@@ -206,6 +240,7 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
         books.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.country }.groupingBy { it }.eachCount()
     }
     val picked = MugiCollections.countryChip[category.id]
+    MugiNovelChips(category, books)
     if (counts.size < 2 && picked == null) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
@@ -232,6 +267,43 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     }
 }
 
+/** Inside a folder with novels: Light novel / Web novel / Traditional chips (only when there's more than one kind). */
+@Composable
+private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.ui.library.LibraryItem>) {
+    val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
+    val M = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
+    val kinds = listOf(M.LIGHT_NOVEL, M.WEB_NOVEL, M.TRADITIONAL)
+    val counts = remember(books, version) {
+        books.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.takeIf { k -> k in kinds }?.label }.groupingBy { it }.eachCount()
+    }
+    val picked = MugiCollections.novelChip[category.id]
+    if (counts.size < 2 && picked == null) return
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val accent = Color(0xFFFFB62E)
+    val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+    ) {
+        val all = listOf(null to books.size) + kinds.map { it.label }.mapNotNull { k -> counts[k]?.let { k to it } }
+        items(all.size) { i ->
+            val (k, n) = all[i]
+            val on = picked == k
+            Box(
+                Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) accent else chip)
+                    .clickable(onClickLabel = "Show ${k?.let { words[it] } ?: "all"}") {
+                        if (k == null) MugiCollections.novelChip.remove(category.id) else MugiCollections.novelChip[category.id] = k
+                    }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("${k?.let { words[it] } ?: "All"} $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+        }
+    }
+}
+
 /** The cover badge: the sorter's type (MANHWA, MANHUA, WEBTOON…) with a small colour, else MANGA / NOVEL. */
 @Composable
 internal fun mugiTypeBadge(manga: tachiyomi.domain.manga.model.Manga): Pair<String, Color> {
@@ -245,4 +317,65 @@ internal fun mugiTypeBadge(manga: tachiyomi.domain.manga.model.Manga): Pair<Stri
         else -> Color(0xFFE4E4EA)
     }
     return k.badge to color
+}
+
+/**
+ * MugiVerse "Is this right?" dot: a small amber dot on covers the sorter isn't sure about.
+ * Tapping it asks one question (what kind of book this is). Your answer is kept and the book
+ * moves to the folder for that type. Nothing shows once you've answered or the sorter is sure.
+ */
+@Composable
+internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: Modifier = Modifier) {
+    val M = eu.kanade.tachiyomi.data.library.MugiMetadata
+    val v by M.version.collectAsState()
+    val info = androidx.compose.runtime.remember(manga.id, v) { M.cached(manga.id) } ?: return
+    if (info.manual || info.checkedAt == 0L) return
+    if (info.kind != null && info.confidence >= 0.7) return
+    var asking by androidx.compose.runtime.remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Is this right?") { asking = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFFB62E)).border(1.5.dp, Color(0xE6141419), CircleShape))
+    }
+    if (asking) {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val guess = info.kind
+        val options = if (manga.isNovel) {
+            listOf(M.Kind.LIGHT_NOVEL, M.Kind.WEB_NOVEL, M.Kind.TRADITIONAL)
+        } else {
+            listOf(M.Kind.MANGA, M.Kind.MANHWA, M.Kind.MANHUA, M.Kind.WEBTOON, M.Kind.COMICS)
+        }.sortedByDescending { it == guess }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = {
+                Text(
+                    if (guess != null) "Is this ${guess.label.lowercase().let { if (it.first() in "aeiou") "an $it" else "a $it" }}?" else "What kind of book is this?",
+                )
+            },
+            text = {
+                Column {
+                    Text(manga.title, fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+                    options.forEach { k ->
+                        Text(
+                            if (k == guess) "Yes, ${k.label.lowercase()}" else k.label,
+                            fontSize = 16.sp,
+                            fontWeight = if (k == guess) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                                asking = false
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    M.setManual(manga, k)
+                                    runCatching { M.sortIntoFolders() }
+                                }
+                            }.padding(horizontal = 8.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("Not sure") } },
+        )
+    }
 }

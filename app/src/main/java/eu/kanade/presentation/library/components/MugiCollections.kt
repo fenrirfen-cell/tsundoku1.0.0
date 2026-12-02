@@ -101,9 +101,32 @@ object MugiCollections {
     val primary = mutableStateOf(prefs()?.getString("primary", ALL) ?: ALL)
     val subtype = mutableStateOf(prefs()?.getString("subtype", null))
 
-    /** Optional smart collections from the existing reading status (Unread, Reading, Completed). */
-    val statuses = listOf("Unread", "Reading", "Completed")
-    val status = mutableStateOf(prefs()?.getString("status", null))
+    /**
+     * Smart collections from how you're reading each book: reading now, caught up and waiting for
+     * new chapters, on pause (not opened for a while), not started, finished (the series ended).
+     */
+    val statuses = listOf("Reading now", "Caught up, waiting", "On pause", "Not started", "Finished")
+    val status = mutableStateOf(prefs()?.getString("status", null)?.takeIf { it in statuses })
+
+    /** After how many days without reading a book counts as "On pause" (14, 30 or 60). */
+    val pauseDays = mutableStateOf(prefs()?.getInt("pause_days", 30) ?: 30)
+    fun nextPauseDays() {
+        val next = when (pauseDays.value) { 14 -> 30; 30 -> 60; else -> 14 }
+        pauseDays.value = next
+        prefs()?.edit()?.putInt("pause_days", next)?.apply()
+    }
+
+    /** Inside a novels folder: Light novel / Web novel chip, by category id; none = All. */
+    val novelChip = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+
+    /** Genre picked in the sort sheet, by category id; none = all genres. */
+    val genreChip = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+
+    fun genresOf(manga: Manga): List<String> =
+        (manga.genre.orEmpty() + (eu.kanade.tachiyomi.data.library.MugiMetadata.cached(manga.id)?.genres?.split(',').orEmpty()))
+            .map { it.trim() }.filter { it.isNotEmpty() && it.length <= 24 }
+            .map { g -> g.lowercase().split(' ', '-').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } }
+            .distinct()
     val showSmart = mutableStateOf(prefs()?.getBoolean("show_smart", true) ?: true)
     val hideEmpty = mutableStateOf(prefs()?.getBoolean("hide_empty", false) ?: false)
 
@@ -117,12 +140,24 @@ object MugiCollections {
 
     fun statusMatches(lm: tachiyomi.domain.library.model.LibraryManga): Boolean {
         val st = status.value ?: return true
-        val s = bookStatusOf(lm.readCount, lm.totalChapters, lm.manga.status)
-        return when (st) {
-            "Unread" -> s == BookReadingStatus.UNREAD
-            "Reading" -> s == BookReadingStatus.READING
-            "Completed" -> s == BookReadingStatus.COMPLETED
-            else -> true
+        return statusOf(lm) == st
+    }
+
+    /** Which smart collection a book is in right now. */
+    fun statusOf(lm: tachiyomi.domain.library.model.LibraryManga): String {
+        val total = lm.totalChapters
+        val read = lm.readCount
+        val caughtUp = total > 0 && read >= total
+        val ended = lm.manga.status == eu.kanade.tachiyomi.source.model.SManga.COMPLETED.toLong() ||
+            lm.manga.status == eu.kanade.tachiyomi.source.model.SManga.PUBLISHING_FINISHED.toLong() ||
+            lm.manga.status == eu.kanade.tachiyomi.source.model.SManga.CANCELLED.toLong()
+        val idle = lm.lastRead > 0 && System.currentTimeMillis() - lm.lastRead > pauseDays.value * 86_400_000L
+        return when {
+            read == 0L -> "Not started"
+            caughtUp && ended -> "Finished"
+            caughtUp -> "Caught up, waiting"
+            idle -> "On pause"
+            else -> "Reading now"
         }
     }
 
@@ -236,6 +271,9 @@ internal fun MugiCollectionsPanel(
                     MugiCollections.statuses.forEach { name ->
                         TreeRow(name, Icons.Outlined.Folder, st == name, 0, text, amber) { MugiCollections.pickStatus(name); onDismiss() }
                     }
+                    TreeRow(
+                        "On pause after ${MugiCollections.pauseDays.value} days (tap to change)", Icons.Outlined.Settings, false, 0, text, amber,
+                    ) { MugiCollections.nextPauseDays() }
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 1.dp).background(line))
                 }
                 Text("Custom collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

@@ -26,9 +26,9 @@ import java.util.concurrent.TimeUnit
  */
 object MugiQuietHours {
     private val store get() = Injekt.get<PreferenceStore>()
-    val enabled get() = store.getBoolean("mugi_quiet_hours", false)
-    val fromHour get() = store.getInt("mugi_quiet_from", 23)
-    val untilHour get() = store.getInt("mugi_quiet_until", 8)
+    val enabled by lazy { store.getBoolean("mugi_quiet_hours", false) }
+    val fromHour by lazy { store.getInt("mugi_quiet_from", 23) }
+    val untilHour by lazy { store.getInt("mugi_quiet_until", 8) }
 
     private const val TAG = "MugiQuietHoursRelease"
     private const val ID_HELD = -310

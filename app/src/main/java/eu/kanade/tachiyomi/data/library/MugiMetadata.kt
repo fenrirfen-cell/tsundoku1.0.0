@@ -340,6 +340,60 @@ object MugiMetadata {
         }
     } ?: emptyList()
 
+    // ---- other versions (the same story as a manga, webtoon or novel), from AniList -------------
+
+    data class Version(val title: String, val label: String, val names: List<String>)
+
+    /**
+     * The same story in other formats (AniList's adaptation / source / alternative links), for
+     * the book page. Only for books the sorter already matched on AniList; asked once in the
+     * background and kept, so opening a book never waits on it.
+     */
+    suspend fun otherVersions(manga: Manga): List<Version> {
+        val alId = cached(manga.id)?.anilistId ?: return emptyList()
+        val prefs = Injekt.get<android.app.Application>().getSharedPreferences("mugi_versions", android.content.Context.MODE_PRIVATE)
+        prefs.getString(alId.toString(), null)?.let { saved ->
+            return saved.lines().filter { it.isNotBlank() }.mapNotNull { line ->
+                val parts = line.split('\t')
+                if (parts.size < 2) null else Version(parts[0], parts[1], parts.drop(2))
+            }
+        }
+        val found = gate("anilist", 2_200).run {
+            val q = "query(\$id:Int){Media(id:\$id){relations{edges{relationType node{type format countryOfOrigin title{romaji english} synonyms}}}}}"
+            val body = buildJsonObject {
+                put("query", q)
+                put("variables", buildJsonObject { put("id", alId) })
+            }.toString().toRequestBody("application/json".toMediaType())
+            val text = Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use { it.body.string() }
+            val edges = (((json.parseToJsonElement(text) as JsonObject)["data"] as JsonObject)["Media"] as JsonObject)
+                .let { (it["relations"] as JsonObject)["edges"] as JsonArray }
+            edges.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val rel = o["relationType"]?.jsonPrimitive?.contentOrNull
+                if (rel !in setOf("ADAPTATION", "SOURCE", "ALTERNATIVE")) return@mapNotNull null
+                val n = o["node"] as? JsonObject ?: return@mapNotNull null
+                if (n["type"]?.jsonPrimitive?.contentOrNull != "MANGA") return@mapNotNull null
+                fun str(k: String, from: JsonObject) = from[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
+                val t = n["title"] as? JsonObject
+                val title = t?.let { str("english", it) ?: str("romaji", it) } ?: return@mapNotNull null
+                val country = str("countryOfOrigin", n).orEmpty()
+                val label = when (str("format", n)) {
+                    "NOVEL" -> "Novel"
+                    "ONE_SHOT" -> "One-shot"
+                    else -> when (country) { "KR" -> "Webtoon (Korean)"; "CN", "TW" -> "Webtoon (Chinese)"; else -> "Manga" }
+                }
+                val names = listOfNotNull(t.let { str("english", it) }, t.let { str("romaji", it) }) +
+                    ((n["synonyms"] as? JsonArray)?.mapNotNull { it.takeIf { x -> x !is JsonNull }?.jsonPrimitive?.contentOrNull } ?: emptyList())
+                Version(title, label, names.distinct())
+            }
+        } ?: return emptyList() // not saved: asked again next time
+        prefs.edit().putString(
+            alId.toString(),
+            found.joinToString("\n") { v -> (listOf(v.title, v.label) + v.names).joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') } }.ifEmpty { " " },
+        ).apply()
+        return found
+    }
+
     private fun alKind(h: AlHit) = when (h.format) {
         "NOVEL" -> kindOf("novel", h.country)
         "MANGA", "ONE_SHOT" -> kindOf("manga", h.country)

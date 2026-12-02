@@ -106,10 +106,12 @@ fun LibraryContent(
     }
     // new sorter answers only matter while a type filter is on: otherwise the page list is left alone
     val chips = MugiCollections.countryChip.toMap()
+    val novelChips = MugiCollections.novelChip.toMap()
+    val genreChips = MugiCollections.genreChip.toMap()
     val grouped = MugiCollections.groupByType.value
-    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty()
+    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty()
     val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
-        "|" + chips + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
+        "|" + chips + "|" + novelChips + "|" + genreChips + "|" + MugiCollections.pauseDays.value + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
     val baseItemsFor = getItemsForCategory
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) getItemsForCategory
@@ -118,6 +120,10 @@ fun LibraryContent(
             if (MugiCollections.active) list = list.filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) }
             // a country chip in this folder (Korean / Chinese / Japanese)
             chips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.country == want } }
+            // a novel chip in this folder (Light novel / Web novel)
+            novelChips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.label == want } }
+            // a genre picked in the sort sheet
+            genreChips[c.id]?.let { want -> list = list.filter { want in MugiCollections.genresOf(it.libraryManga.manga) } }
             // manhwa together, then manhua, then Japanese webtoons… keeping your sort inside each group
             if (grouped) list = list.sortedBy { MugiCollections.kindOf(it.libraryManga.manga)?.rank ?: Int.MAX_VALUE }
             list

@@ -33,6 +33,9 @@ class MugiUpdateCheckJob(context: Context, params: WorkerParameters) : Coroutine
 
     companion object {
         private const val TAG = "MugiUpdateCheck"
+
+        /** Read settings → Notifications: extension and novel plugin update alerts on/off. */
+        val enabled by lazy { Injekt.get<tachiyomi.core.common.preference.PreferenceStore>().getBoolean("mugi_ext_notify", true) }
         private const val ID_PLUGIN_UPDATES = -405
 
         /** Runs every 12 hours while there's internet. Safe to call often (keeps the existing one). */
@@ -45,6 +48,7 @@ class MugiUpdateCheckJob(context: Context, params: WorkerParameters) : Coroutine
 
         /** Novel plugins with a newer version in your plugin repositories: one notification. */
         suspend fun checkPlugins(context: Context) {
+            if (!enabled.get()) return
             val manager = Injekt.get<JsPluginManager>()
             // the installed list loads in the background when the app starts
             repeat(20) { if (manager.installedPlugins.value.isEmpty()) delay(250) }
