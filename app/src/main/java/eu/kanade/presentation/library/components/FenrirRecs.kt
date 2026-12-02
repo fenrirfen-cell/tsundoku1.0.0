@@ -514,13 +514,16 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
     }.collectAsState()
     val scope = rememberCoroutineScope()
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    // MugiVerse Modern: graphite card, amber sparkle (same behaviour)
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val accent = if (modern) Color(0xFFE9B65A) else RecRed
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF15151B))
-            .border(1.dp, Color(0xFF24242C), RoundedCornerShape(18.dp)),
+            .clip(RoundedCornerShape(if (modern) 16.dp else 18.dp))
+            .background(if (modern) Color(0xFF1D1F25) else Color(0xFF15151B))
+            .border(1.dp, if (modern) Color(0xFF303139) else Color(0xFF24242C), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
     ) {
         Row(
             Modifier
@@ -529,11 +532,11 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = RecRed, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(if (modern) 22.dp else 18.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("You may like", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Text("Similar books, sequels, same author", color = Color(0xFF9A9AA6), fontSize = 11.5.sp)
+                Text("You may like", color = if (modern) Color(0xFFF4F4F5) else Color.White, fontSize = if (modern) 16.sp else 14.5.sp, fontWeight = if (modern) FontWeight.SemiBold else FontWeight.Bold)
+                Text("Similar books, sequels, same author", color = if (modern) Color(0xFFA1A1AA) else Color(0xFF9A9AA6), fontSize = if (modern) 13.sp else 11.5.sp)
             }
             Icon(
                 if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
@@ -557,7 +560,7 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
                 }
                 when {
                     state.loading -> Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = RecRed)
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accent)
                     }
                     state.rows.isEmpty() -> Text(
                         "Couldn't find similar books for this one.",

@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -88,6 +89,8 @@ fun MangaChapterListItem(
         onSwipe = { onChapterSwipe(chapterSwipeEndAction) },
     )
 
+    // MugiVerse Modern: roomier rows, amber unread dot, thin divider under each chapter
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     SwipeableActionsBox(
         modifier = Modifier.clipToBounds(),
         startActions = listOfNotNull(start),
@@ -102,7 +105,22 @@ fun MangaChapterListItem(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
-                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+                .then(
+                    if (modern) {
+                        Modifier.drawBehind {
+                            drawLine(
+                                Color(0xFF303139),
+                                androidx.compose.ui.geometry.Offset(16.dp.toPx(), size.height - 0.5.dp.toPx()),
+                                androidx.compose.ui.geometry.Offset(size.width - 16.dp.toPx(), size.height - 0.5.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
+            verticalAlignment = if (modern) Alignment.CenterVertically else Alignment.Top,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -120,7 +138,7 @@ fun MangaChapterListItem(
                             modifier = Modifier
                                 .height(8.dp)
                                 .padding(end = 4.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (modern) Color(0xFFE9B65A) else MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (bookmark) {

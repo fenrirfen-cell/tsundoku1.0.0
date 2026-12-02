@@ -303,6 +303,20 @@ fun FenrirGlassIconButton(
     size: androidx.compose.ui.unit.Dp = 38.dp,
     content: @Composable () -> Unit,
 ) {
+    // MugiVerse Modern book page: plain icons, no circles (48dp touch target)
+    if (LocalFenrirPlainIcons.current) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides Color(0xFFF4F4F5),
+            ) {
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
+            }
+        }
+        return
+    }
     // MugiVerse: gold-outlined dark circles with gold icons, 44dp (48dp touch with the padding)
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     Box(
@@ -423,3 +437,6 @@ fun FenrirIslandSnackbarHost(hostState: androidx.compose.material3.SnackbarHostS
         )
     }
 }
+
+/** MugiVerse Modern: app-bar icon buttons draw as plain icons (no gold circles) where this is on. */
+val LocalFenrirPlainIcons = androidx.compose.runtime.staticCompositionLocalOf { false }
