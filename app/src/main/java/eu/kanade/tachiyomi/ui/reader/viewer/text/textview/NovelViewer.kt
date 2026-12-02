@@ -413,6 +413,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
     // ---- Two pages side by side (wide screens held sideways) ---------------------------------
     // The text takes the left half; the right half draws the same text again, one page further on,
     // so it reads like an open book. Pages then turn two at a time.
+    private val mugiReaderPrefs: ReaderPreferences by injectLazy()
     private var spreadOn = false
     private var spreadMirror: SpreadMirror? = null
 
@@ -424,7 +425,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         // Reader settings → Two pages (Auto also covers an unfolded Fold held normally)
         val d = activity.resources.displayMetrics.density
         val mode = runCatching {
-            uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences>().twoPages.get()
+            mugiReaderPrefs.twoPages.get()
         }.getOrDefault(0)
         return eu.kanade.tachiyomi.ui.reader.viewer.MugiTwoPages.wanted(mode, (w / d).toInt(), (h / d).toInt())
     }
