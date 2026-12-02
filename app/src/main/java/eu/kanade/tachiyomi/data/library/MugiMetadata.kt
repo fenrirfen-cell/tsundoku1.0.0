@@ -418,8 +418,33 @@ object MugiMetadata {
     private class IdBag { var anilist: Long? = null; var mal: Long? = null; var mu: Long? = null; var baka: Long? = null; val genres = LinkedHashSet<String>(); var year: Int? = null; var longStrip = false }
 
     /** A tracker's title search: only the single clearly-best match counts, and only if it is clearly the same title. */
-    private fun pick(title: String, hits: List<TrackSearch>, novel: Boolean): Pair<TrackSearch, Double>? {
-        val scored = hits.map { it to bestMatch(title, listOf(it.title) + it.synonyms) }.sortedByDescending { it.second }
+    /**
+     * The book's other names from its own page ("Associated Names: …", "Alternative Titles: …",
+     * "Alt: …"), so a title the databases list under another name (e.g. "Hello, Griffin the Fluffy
+     * Bird!" for "Hello, Little Griffin!") is still found. Read only; nothing extra is downloaded.
+     */
+    fun altTitles(manga: Manga): List<String> {
+        val d = manga.description.orEmpty()
+        if (d.isBlank()) return emptyList()
+        val label = Regex("""(?im)^\s*(?:associated names?|alternative(?: titles?| names?)?|alt(?:ernate)?(?: titles?| names?)?|other names?|also known as|aka)\s*[:：]\s*(.*)$""")
+        val out = LinkedHashSet<String>()
+        label.findAll(d).forEach { m ->
+            // names follow on the same line, or on the next few lines
+            val start = m.range.last + 1
+            val rest = (m.groupValues[1] + "\n" + d.substring(minOf(start, d.length)).lineSequence().drop(1).take(6).takeWhile { it.isNotBlank() && !it.contains(':') }.joinToString("\n"))
+            rest.split(';', '/', '\n', '|', '•').map { it.trim().trim('-', '*', ' ') }.filter { it.length in 2..120 }.forEach { seg ->
+                // a name may contain commas ("Hello, Griffin the Fluffy Bird!"): keep it whole, and its
+                // comma parts too when they're long enough to be names of their own
+                out += seg
+                if (seg.contains(',')) seg.split(',').map { it.trim() }.filter { it.length >= 8 }.forEach { out += it }
+            }
+        }
+        out.removeAll { it.equals(manga.title, true) }
+        return out.take(8)
+    }
+
+    private fun pick(ours: List<String>, hits: List<TrackSearch>, novel: Boolean): Pair<TrackSearch, Double>? {
+        val scored = hits.map { h -> h to ours.maxOf { bestMatch(it, listOf(h.title) + h.synonyms) } }.sortedByDescending { it.second }
         val top = scored.firstOrNull() ?: return null
         if (top.second < 0.8) return null
         // two equally good matches that disagree on type: don't guess
@@ -431,6 +456,8 @@ object MugiMetadata {
     private suspend fun searchEvidence(manga: Manga, v: Votes, ids: IdBag) {
         val novel = manga.isNovel
         val title = manga.title
+        val alts = altTitles(manga)
+        val ours = listOf(title) + alts
         val tm = Injekt.get<TrackerManager>()
         // 1) AniList (public)
         if (!v.settled() && ids.anilist == null) {
@@ -439,7 +466,7 @@ object MugiMetadata {
                 // very long titles often find nothing: try the first words
                 if (words.size > 8) anilist(words.take(7).joinToString(" "), null, novel) else emptyList()
             }
-            val scored = hits.map { it to bestMatch(title, it.names) }.sortedByDescending { it.second }
+            val scored = hits.map { h -> h to ours.maxOf { bestMatch(it, h.names) } }.sortedByDescending { it.second }
             val top = scored.firstOrNull()
             val rival = scored.getOrNull(1)
             if (top != null && top.second >= 0.8 && !(rival != null && rival.second >= top.second - 0.02 && alKind(rival.first) != alKind(top.first))) {
@@ -451,7 +478,7 @@ object MugiMetadata {
         // 2) MangaUpdates (public)
         if (!v.settled() && ids.mu == null) tm.get(7L)?.let { mu ->
             val hits = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(title) else mu.search(title) }.orEmpty()
-            pick(title, hits, novel)?.let { (r, m) ->
+            pick(ours, hits, novel)?.let { (r, m) ->
                 ids.mu = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates") }
             }
@@ -459,7 +486,7 @@ object MugiMetadata {
         // 3) MangaBaka (public)
         if (!v.settled() && ids.baka == null) tm.get(TrackerManager.MANGABAKA)?.let { mb ->
             val hits = gate("mangabaka", 2_200).run { if (novel) mb.searchNovels(title) else mb.search(title) }.orEmpty()
-            pick(title, hits, novel)?.let { (r, m) ->
+            pick(ours, hits, novel)?.let { (r, m) ->
                 ids.baka = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "MangaBaka") }
             }
@@ -467,7 +494,7 @@ object MugiMetadata {
         // 4) Signed-in trackers: only when you're signed in, never starting a sign-in
         if (!v.settled() && ids.mal == null) tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
             val hits = gate("mal", 1_000).run { if (novel) mal.searchNovels(title) else mal.search(title) }.orEmpty()
-            pick(title, hits, novel)?.let { (r, m) ->
+            pick(ours, hits, novel)?.let { (r, m) ->
                 ids.mal = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MyAnimeList") }
             }
@@ -479,9 +506,25 @@ object MugiMetadata {
         }
         if (!v.settled() && !novel) tm.get(TrackerManager.KITSU)?.takeIf { it.isLoggedIn }?.let { k ->
             val hits = gate("kitsu", 1_000).run { k.search(title) }.orEmpty()
-            pick(title, hits, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "Kitsu") } }
+            pick(ours, hits, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m * 0.9, "Kitsu") } }
         }
-        // 5) Novel-only databases, for the Light/Web split
+        // 5) nothing found under the main title: ask AniList and MangaUpdates with the book's other names
+        if (v.best() == null && alts.isNotEmpty()) {
+            for (alt in alts.take(2)) {
+                if (v.best() != null) break
+                val ah = anilist(alt, null, novel)
+                val top = ah.map { h -> h to ours.maxOf { bestMatch(it, h.names) } }.maxByOrNull { it.second }
+                if (top != null && top.second >= 0.85) {
+                    ids.anilist = top.first.id; ids.mal = ids.mal ?: top.first.malId; ids.longStrip = ids.longStrip || top.first.longStrip
+                    alKind(top.first).takeIf { fits(it, novel) }?.let { v.add(it, top.second, "AniList (other name)") }
+                }
+                tm.get(7L)?.let { mu ->
+                    val mh = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(alt) else mu.search(alt) }.orEmpty()
+                    pick(ours, mh, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates (other name)") } }
+                }
+            }
+        }
+        // 6) Novel-only databases, for the Light/Web split
         if (novel && !subtypeKnown(v)) tm.get(TrackerManager.RANOBEDB)?.let { rb ->
             val hits = gate("ranobedb", 1_500).run { rb.search(title) }.orEmpty()
             val m = hits.maxOfOrNull { bestMatch(title, listOf(it.title) + it.synonyms) } ?: 0.0
