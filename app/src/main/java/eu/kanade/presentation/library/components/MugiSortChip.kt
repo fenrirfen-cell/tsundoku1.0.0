@@ -271,8 +271,11 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
 @Composable
 private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.ui.library.LibraryItem>) {
     val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
-    val M = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
-    val kinds = listOf(M.LIGHT_NOVEL, M.WEB_NOVEL, M.TRADITIONAL)
+    val kinds = listOf(
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL,
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL,
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.TRADITIONAL,
+    )
     val counts = remember(books, version) {
         books.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.takeIf { k -> k in kinds }?.label }.groupingBy { it }.eachCount()
     }
@@ -345,9 +348,9 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val guess = info.kind
         val options = if (manga.isNovel) {
-            listOf(M.Kind.LIGHT_NOVEL, M.Kind.WEB_NOVEL, M.Kind.TRADITIONAL)
+            listOf(eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.TRADITIONAL)
         } else {
-            listOf(M.Kind.MANGA, M.Kind.MANHWA, M.Kind.MANHUA, M.Kind.WEBTOON, M.Kind.COMICS)
+            listOf(eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANGA, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHWA, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHUA, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEBTOON, eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.COMICS)
         }.sortedByDescending { it == guess }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { asking = false },
