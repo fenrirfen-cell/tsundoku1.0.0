@@ -283,10 +283,13 @@ fun ClearWaterReadBar(
                 // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
                 .pointerInput(Unit) {
                     val slop = 12.dp.toPx()
-                    val commitPx = 60.dp.toPx()
+                    // a clear, deliberate swipe: about a third of the bar (a drifting tap never counts)
+                    val commitPx = maxOf(110.dp.toPx(), size.width * 0.33f)
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
+                        // swiping turned off in Appearance & Motion: tap the lens to switch
+                        if (eu.kanade.tachiyomi.EmbeddedHost.swipeModes?.invoke() == false) return@awaitEachGesture
                         val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
                         var dx = 0f
                         var dy = 0f
@@ -302,7 +305,7 @@ fun ClearWaterReadBar(
                             dy += d.y
                             if (!dragging) {
                                 if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break
-                                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
+                                if (abs(dx) > slop && abs(dx) > abs(dy) * 2f) {
                                     dragging = true
                                     dir = if (dx < 0) 1 else -1
                                     // right goes back to Ani-Drama, left goes round to Watch
