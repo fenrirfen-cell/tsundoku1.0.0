@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollable
@@ -477,7 +478,12 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
     }
     if (voyageStrip) {
         // the existing walnut strip (lantern and scrolls stay on the right); buttons sit on its left
-        Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f)) {
+            // wide screens (unfolded Fold, tablets): the shelf grows, so the buttons sit inside its
+            // panel (past the left bracket, centred on the board) instead of floating at the edge
+            val wide = maxWidth >= 600.dp
+            val startPad = if (wide) maxWidth * 0.095f else 14.dp
+            val down = if (wide) maxHeight * 0.05f else 0.dp
             if (eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_top_shelf_lantern),
@@ -487,7 +493,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
                 )
             }
             androidx.compose.foundation.layout.Row(
-                Modifier.align(androidx.compose.ui.Alignment.CenterStart).padding(start = 14.dp, end = 120.dp),
+                Modifier.align(androidx.compose.ui.Alignment.CenterStart).then(androidx.compose.ui.Modifier.offset(y = down)).padding(start = startPad, end = 120.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {

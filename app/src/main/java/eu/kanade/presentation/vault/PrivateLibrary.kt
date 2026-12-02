@@ -1118,6 +1118,22 @@ fun CaptainsQuartersGate() {
                             busy = busy,
                         )
                     }
+                    // the hint sits on the floor in front of the door (it used to run over the door's bottom)
+                    if (!opening) {
+                        Text(
+                            "Use fingerprint or PIN",
+                            color = Color(0xFFF2D592),
+                            fontFamily = Serif,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xB3170D08))
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                        )
+                    }
                     if (!opening && !eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                         Text(
                             "‹  Back to Watch",
@@ -1268,7 +1284,8 @@ private fun CabinDoorScene(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    val fs = (u.value * 21f).coerceAtLeast(9f)
+                    // sized to the plaque (not the phone's font size) so "CAPTAIN'S QUARTERS" never gets cut
+                    val fs = (u.value * 16.5f).coerceAtLeast(8f) / androidx.compose.ui.platform.LocalDensity.current.fontScale
                     Text(
                         "CAPTAIN'S QUARTERS",
                         color = Color(0xFFF2D592),
@@ -1300,14 +1317,6 @@ private fun CabinDoorScene(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         GoldButton(if (busy) "Checking…" else "Unlock Read", null, filled = true) { onDoorButton() }
-                        Text(
-                            "Use fingerprint or PIN",
-                            color = Color(0xFFF2D592),
-                            fontFamily = Serif,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
                     }
                 }
             }
