@@ -174,7 +174,9 @@ class MugiOrganizeLibraryScreen : Screen() {
                                 chosen.forEach { r ->
                                     val target = SmartCategories.findCategory(cats, r.suggestion) ?: return@forEach
                                     before[r.id] = r.current
-                                    set.await(r.id, (r.current + target.id).distinct())
+                                    // out of the old type folder (MANGA, WEBTOON…), into the new one; your own categories stay
+                                    val keep = r.current.filterNot { id -> cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it.name) } == true }
+                                    set.await(r.id, (keep + target.id).distinct())
                                 }
                             }.isSuccess
                         }

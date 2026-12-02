@@ -210,6 +210,10 @@ internal fun FenrirCategoryBar(
                     Text(" · ", color = countGold, fontSize = if (mugi) 12.5.sp else 10.5.sp, maxLines = 1)
                     Text("$newCount new", color = if (mugi) Color(0xFFE67767) else Color(0xFFFF6B73), fontSize = if (mugi) 12.5.sp else 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
+                if (mugi) {
+                    Spacer(Modifier.width(10.dp))
+                    MugiSortChip(category, modern = false)
+                }
             }
         }
         if (cabinetInline) {
@@ -1510,12 +1514,15 @@ private fun FenrirPlainCategoryBar(
             MugiCollections.label?.let { Text(it, color = Color(0xFFB9BEC9), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
             val books = countFor(category)
             val unread = newCountFor(category)
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F5F6), fontSize = 14.sp, maxLines = 1)
                 if (unread > 0) {
                     Text("  ·  ", color = Color(0xFFB9BEC9), fontSize = 14.sp)
                     Text("$unread unread", color = amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
+                Spacer(Modifier.weight(1f))
+                // how this folder is sorted; tap to change
+                MugiSortChip(category, modern = true)
             }
         }
         return

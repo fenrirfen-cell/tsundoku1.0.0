@@ -738,9 +738,10 @@ object MugiMetadata {
                         continue
                     }
                     // still where the sorter put it: it may be re-sorted with a better answer (below)
-                } else if (sortedOnce && info?.manual != true) {
+                } else if (sortedOnce && info?.manual != true && typeFolders.size == 1) {
                     continue // you put it there yourself
                 }
+                // in two type folders at once (e.g. MANGA and WEBTOON): keep only the one for its type
             }
             val kind = info?.kind ?: continue
             if (!info.manual && info.confidence < 0.6 && kind != Kind.NOVEL) continue
