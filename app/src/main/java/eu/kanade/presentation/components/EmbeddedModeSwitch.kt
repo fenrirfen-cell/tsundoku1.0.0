@@ -722,7 +722,7 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
             // otherwise two rows with a gear on top. Decided by the window's width, and by
             // whether the one-row header really fits at this font size.
             val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val expanded = maxWidth >= 600.dp && maxWidth >= (176.dp + 4 * 64.dp + 48.dp) * fontScale.coerceAtLeast(1f)
+            val expanded = maxWidth >= 600.dp && maxWidth >= (176.dp + 64.dp * 4 + 48.dp) * fontScale.coerceAtLeast(1f)
             val compact = !expanded
             val settings = MugiReadMore.open?.takeIf { guard == null }
         Box(
@@ -954,7 +954,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
     ) {
         // wide window: one row with Settings beside Alerts; otherwise two rows with a gear on top
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val compact = !(maxWidth >= 600.dp && maxWidth >= (190.dp + 4 * 60.dp + 40.dp) * fontScale.coerceAtLeast(1f))
+        val compact = !(maxWidth >= 600.dp && maxWidth >= (190.dp + 60.dp * 4 + 40.dp) * fontScale.coerceAtLeast(1f))
         val settings = MugiReadMore.open?.takeIf { guard == null }
         val narrow = false
         Row(
