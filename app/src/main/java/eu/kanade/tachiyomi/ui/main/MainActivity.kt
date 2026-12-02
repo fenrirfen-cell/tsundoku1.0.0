@@ -362,6 +362,16 @@ class MainActivity : BaseActivity() {
                     eu.kanade.tachiyomi.data.library.LibraryUpdateJob.setupTask(context, 12)
                 }
             }
+            // MugiVerse: books you're a few chapters behind on are still checked for new chapters
+            // (only if you never changed these rules yourself)
+            runCatching {
+                val libPrefs: LibraryPreferences by injectLazy()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !libPrefs.autoUpdateMangaRestrictions.isSet()) {
+                    libPrefs.autoUpdateMangaRestrictions.set(
+                        libPrefs.autoUpdateMangaRestrictions.get() - LibraryPreferences.MANGA_HAS_UNREAD,
+                    )
+                }
+            }
         }
     }
 
