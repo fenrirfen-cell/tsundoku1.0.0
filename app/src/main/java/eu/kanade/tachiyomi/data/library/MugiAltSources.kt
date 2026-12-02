@@ -71,6 +71,7 @@ object MugiAltSources {
     fun remove(mangaId: Long, sourceId: Long) {
         runCatching { db.writableDatabase.delete("alt", "manga_id = ? AND source_id = ?", arrayOf(mangaId.toString(), sourceId.toString())) }
         cache.remove(mangaId)
+        if (readFrom(mangaId) == sourceId) setReadFrom(mangaId, null)
         saveToBackup(mangaId)
     }
 
@@ -225,13 +226,45 @@ object MugiAltSources {
 
     private val sessionLists = java.util.concurrent.ConcurrentHashMap<Long, List<SChapter>>()
 
-    /** The same chapter (by number) in a backup, as a backup link; null when no backup has it. */
-    suspend fun sameChapterInBackup(manga: Manga, chapter: SChapter): SChapter? {
+    /**
+     * The same chapter (by number) in a backup, as a backup link; null when no backup has it.
+     * With [sourceId], only that backup is asked (the book's "Read from" pick).
+     */
+    suspend fun sameChapterInBackup(manga: Manga, chapter: SChapter, sourceId: Long? = null): SChapter? {
         if (backups(manga.id).isEmpty() || isAlt(chapter.url)) return null
         val n = number(manga, chapter)
         if (n < 0) return null
-        val list = sessionLists[manga.id] ?: firstWorking(manga)?.also { sessionLists[manga.id] = it } ?: return null
+        val list = if (sourceId != null) {
+            val alt = backups(manga.id).firstOrNull { it.sourceId == sourceId } ?: return null
+            pickedLists["${manga.id}:$sourceId"] ?: backupChapters(manga, alt)?.takeIf { it.isNotEmpty() }
+                ?.also { pickedLists["${manga.id}:$sourceId"] = it } ?: return null
+        } else {
+            sessionLists[manga.id] ?: firstWorking(manga)?.also { sessionLists[manga.id] = it } ?: return null
+        }
         return list.firstOrNull { number(manga, it) == n }
+    }
+    private val pickedLists = java.util.concurrent.ConcurrentHashMap<String, List<SChapter>>()
+
+    // ---- "Read from": which source a book's chapters open from ---------------------------------
+
+    private fun readFromPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences("mugi_read_from", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    /** The source picked for this book (main or a backup); null = Auto (main, backup only on failure). */
+    fun readFrom(mangaId: Long): Long? =
+        readFromPrefs()?.getLong(mangaId.toString(), Long.MIN_VALUE)?.takeIf { it != Long.MIN_VALUE }
+
+    fun setReadFrom(mangaId: Long, sourceId: Long?) {
+        readFromPrefs()?.edit()?.apply { if (sourceId == null) remove(mangaId.toString()) else putLong(mangaId.toString(), sourceId) }?.apply()
+        pickedLists.keys.removeAll { it.startsWith("$mangaId:") }
+    }
+
+    /** The picked backup doesn't have this chapter: it opens from the main source instead. */
+    fun noteMissing(context: android.content.Context, chapterName: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { android.widget.Toast.makeText(context, "Backup doesn't have $chapterName, opening it from the main source", android.widget.Toast.LENGTH_SHORT).show() }
+        }
     }
 
     /** Which backup a chapter was last read from (for the "Read from Novel Archive" note). */

@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -123,6 +124,36 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 8.dp, vertical = 10.dp),
             )
         }
+        // "Read from": Auto (main, backup only when it fails), the main source only, or one backup
+        if (backups.isNotEmpty()) {
+            var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
+            Text("Read from", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+            val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) +
+                backups.map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                choices.forEach { (id, name) ->
+                    val on = picked == id
+                    Text(
+                        name, color = if (on) Color(0xFF1A1208) else text, fontSize = 13.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                        modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) accent else chip)
+                            .clickable { MugiAltSources.setReadFrom(manga.id, id); picked = id }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+            Text(
+                when (picked) {
+                    null -> "Auto: $mainSourceName, switching to a backup only if it fails."
+                    manga.source -> "Only $mainSourceName, no backup (good for testing it)."
+                    else -> "Chapters open from ${choices.firstOrNull { it.first == picked }?.second}. Your progress stays the same. Downloaded chapters still open offline."
+                },
+                color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+            )
+        }
         SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, MugiAltSources.status(manga.source), null, null)
         backups.forEach { b ->
             val name = remember(b.sourceId) { sm.get(b.sourceId)?.name ?: "Source not installed" }
@@ -132,14 +163,12 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 onRemove = { MugiAltSources.remove(manga.id, b.sourceId); version++ },
             )
         }
-        Text(
-            if (backups.isEmpty()) {
-                "Add a backup so this book keeps working when $mainSourceName is down."
-            } else {
-                "Backups are only used when $mainSourceName fails or is missing chapters."
-            },
-            color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
-        )
+        if (backups.isEmpty()) {
+            Text(
+                "Add a backup so this book keeps working when $mainSourceName is down.",
+                color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 
     promote?.let { b ->

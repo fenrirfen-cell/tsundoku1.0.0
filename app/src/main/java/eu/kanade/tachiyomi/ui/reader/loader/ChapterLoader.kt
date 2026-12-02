@@ -52,7 +52,21 @@ class ChapterLoader(
             logcat { "Loading pages for ${chapter.chapter.name}${if (forceFromSource) " (from source)" else ""}" }
             try {
                 val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
-                val hasBackups = !alts.isAlt(chapter.chapter.url) && alts.backups(manga.id).isNotEmpty()
+                val picked = alts.readFrom(manga.id)
+                // "Read from" the main source only: no backup fallback (to test the main source)
+                val mainOnly = picked == manga.source
+                val hasBackups = !mainOnly && !alts.isAlt(chapter.chapter.url) && alts.backups(manga.id).isNotEmpty()
+                // MugiVerse: "Read from" a backup: open this chapter from that backup (unless downloaded)
+                if (picked != null && !mainOnly && !alts.isAlt(chapter.chapter.url) && !isDownloaded(chapter)) {
+                    val fb = runCatching { fromBackup(chapter, picked) }.getOrNull()
+                    if (fb != null) {
+                        chapter.pageLoader = fb.first
+                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
+                        chapter.state = ReaderChapter.State.Loaded(fb.second)
+                        return@withIOContext
+                    }
+                    alts.noteMissing(context, chapter.chapter.name)
+                }
                 // MugiVerse: the main source is down or slow right now: read straight from the backup
                 if (hasBackups && alts.isDown(manga.source)) {
                     val fb = runCatching { fromBackup(chapter) }.getOrNull()
@@ -91,8 +105,9 @@ class ChapterLoader(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 // MugiVerse: the chapter won't open from the main source: read the same chapter from a backup
-                if (eu.kanade.tachiyomi.data.library.MugiAltSources.backups(manga.id).isNotEmpty()) eu.kanade.tachiyomi.data.library.MugiAltSources.markDown(manga.source)
-                val fallback = runCatching { fromBackup(chapter) }.getOrNull()
+                val mainOnly = eu.kanade.tachiyomi.data.library.MugiAltSources.readFrom(manga.id) == manga.source
+                if (!mainOnly && eu.kanade.tachiyomi.data.library.MugiAltSources.backups(manga.id).isNotEmpty()) eu.kanade.tachiyomi.data.library.MugiAltSources.markDown(manga.source)
+                val fallback = if (mainOnly) null else runCatching { fromBackup(chapter) }.getOrNull()
                 if (fallback != null) {
                     chapter.pageLoader = fallback.first
                     if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
@@ -116,8 +131,12 @@ class ChapterLoader(
      * Returns the page loader to use for this [chapter].
      */
     /** The same chapter number from a backup source: its page loader and pages, or null. */
-    private suspend fun fromBackup(chapter: ReaderChapter): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
-        val alt = eu.kanade.tachiyomi.data.library.MugiAltSources.sameChapterInBackup(manga, chapter.chapter) ?: return null
+    private fun isDownloaded(chapter: ReaderChapter): Boolean = runCatching {
+        downloadManager.isChapterDownloaded(chapter.chapter.name, chapter.chapter.scanlator, chapter.chapter.url, manga.title, manga.source, skipCache = true)
+    }.getOrDefault(false)
+
+    private suspend fun fromBackup(chapter: ReaderChapter, sourceId: Long? = null): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
+        val alt = eu.kanade.tachiyomi.data.library.MugiAltSources.sameChapterInBackup(manga, chapter.chapter, sourceId) ?: return null
         val src = eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(alt.url) ?: return null
         val domain = chapter.chapter.toDomainChapter() ?: return null
         val stand = ReaderChapter(domain.copy(url = alt.url).toDbChapter())
