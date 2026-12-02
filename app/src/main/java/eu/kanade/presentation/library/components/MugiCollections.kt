@@ -283,6 +283,8 @@ private fun OptionRow(label: String, on: Boolean, text: Color, amber: Color, onC
 private fun MugiCollectionsOrderList(categories: List<Category>, text: Color, muted: Color, amber: Color) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var mine by remember(categories) { mutableStateOf(categories.filterNot { it.isSystemCategory }) }
+    var typing by remember { mutableStateOf<Category?>(null) }
+    var typesVersion by remember { mutableStateOf(0) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val f = from.key as? String ?: return@rememberReorderableLazyListState
@@ -310,8 +312,9 @@ private fun MugiCollectionsOrderList(categories: List<Category>, text: Color, mu
             }
         }
     }
+    typing?.let { c -> FolderTypePicker(c, text, muted, amber, onPicked = { typesVersion++; typing = null }, onDismiss = { typing = null }) }
     androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 520.dp), state = listState) {
-        item(key = "tip") { Text("Drag ≡ to change the order.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        item(key = "tip") { Text("Drag ≡ to change the order. Tap a type to tell the sorter what a folder is for.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         item(key = "h-main") { Text("Main collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         items(MugiCollections.main, key = { "m-$it" }) { name ->
             ReorderableItem(reorder, key = "m-$name", enabled = name != MugiCollections.ALL) { dragging ->
@@ -325,11 +328,64 @@ private fun MugiCollectionsOrderList(categories: List<Category>, text: Color, mu
             item(key = "h-mine") { Text("Custom collections", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             items(mine, key = { "c-${it.id}" }) { c ->
                 ReorderableItem(reorder, key = "c-${c.id}") { dragging ->
-                    OrderRow(c.visualName, Icons.Outlined.BookmarkBorder, dragging, text, muted, amber, handle = Modifier.draggableHandle())
+                    // what the sorter thinks this folder is for; tap to change
+                    val setting = remember(c.id, typesVersion) { SmartCategories.folderTypeSetting(c) }
+                    val auto = remember(c.name) { SmartCategories.typeOfCategory(c.name) }
+                    val (chip, on) = when {
+                        setting == "NONE" -> "Not a type ▾" to false
+                        setting != null -> "$setting ▾" to true
+                        auto != null -> "$auto · auto" to false
+                        else -> "Not a type ▾" to false
+                    }
+                    OrderRow(
+                        c.visualName, Icons.Outlined.BookmarkBorder, dragging, text, muted, amber, handle = Modifier.draggableHandle(),
+                        typeChip = chip, typeChipOn = on, onTypeChip = { typing = c },
+                    )
                 }
             }
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FolderTypePicker(c: Category, text: Color, muted: Color, amber: Color, onPicked: () -> Unit, onDismiss: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val auto = SmartCategories.typeOfCategory(c.name)
+    val current = SmartCategories.folderTypeSetting(c)
+    fun pick(label: String?) {
+        SmartCategories.setFolderType(c, label)
+        // books of that type move in quietly in the background
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { eu.kanade.tachiyomi.data.library.MugiMetadata.sortIntoFolders() } }
+        onPicked()
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("\"${c.name}\" is for…") },
+        text = {
+            Column {
+                Text("The sorter puts books of this type here and keeps it tidy.", fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    val choices = SmartCategories.folderTypeLabels.map { it to it } + listOf("Not a type" to "NONE") +
+                        (if (auto != null) listOf("Automatic ($auto)" to "") else emptyList())
+                    choices.forEach { (label, value) ->
+                        val sel = (value == "" && current == null) || value == current || (current == null && auto == null && value == "NONE")
+                        Box(
+                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
+                                .background(if (sel) amber else Color(0x1FFFFFFF))
+                                .clickable { pick(value.ifEmpty { null }) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label, color = if (sel) Color(0xFF2A1C02) else Color.Unspecified, fontSize = 14.sp) }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }
 
 @Composable
@@ -341,6 +397,9 @@ private fun OrderRow(
     muted: Color,
     amber: Color,
     handle: Modifier?,
+    typeChip: String? = null,
+    typeChipOn: Boolean = false,
+    onTypeChip: () -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp))
@@ -352,6 +411,13 @@ private fun OrderRow(
         Icon(icon, null, tint = text, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, color = text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (typeChip != null) {
+            Text(
+                typeChip, color = if (typeChipOn) amber else muted, fontSize = 12.sp, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (typeChipOn) amber.copy(alpha = 0.15f) else Color(0x14FFFFFF))
+                    .clickable(onClickLabel = "Change what this folder is for", onClick = onTypeChip).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
         if (handle == null) {
             Text("stays first", color = muted, fontSize = 12.sp, modifier = Modifier.padding(end = 12.dp))
         } else {

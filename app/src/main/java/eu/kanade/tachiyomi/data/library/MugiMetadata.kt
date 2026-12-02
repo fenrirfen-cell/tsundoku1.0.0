@@ -596,7 +596,7 @@ object MugiMetadata {
         val target = SmartCategories.findCategory(getCats.await(), info.kind!!.toSuggestion()) ?: return
         if (target.id in current) return
         val all = getCats.await()
-        val typed = current.filter { id -> all.firstOrNull { it.id == id }?.let { c -> SmartCategories.isTypeCategory(c.name) } == true }
+        val typed = current.filter { id -> all.firstOrNull { it.id == id }?.let { c -> SmartCategories.isTypeCategory(c) } == true }
         Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, (current - typed.toSet() + target.id).distinct())
     }
 
@@ -705,8 +705,8 @@ object MugiMetadata {
         }
         var cats = getCats.await().filterNot { it.isSystemCategory }
         // only when you already have type folders (otherwise there's nothing of yours to sort into)
-        if (cats.none { SmartCategories.isTypeCategory(it.name) }) return 0
-        val upperStyle = cats.filter { SmartCategories.isTypeCategory(it.name) }.all { it.name == it.name.uppercase() }
+        if (cats.none { SmartCategories.isTypeCategory(it) }) return 0
+        val upperStyle = cats.filter { SmartCategories.isTypeCategory(it) }.all { it.name == it.name.uppercase() }
         val books = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await() }.getOrDefault(emptyList())
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
             .distinctBy { it.manga.id }
@@ -721,7 +721,7 @@ object MugiMetadata {
         val movedBefore = prefs?.getString("undo", null).orEmpty().split(';').mapNotNull { it.substringBefore(':').toLongOrNull() }.toSet()
         // after the first full sort, books you keep in one of your type folders are left alone
         val sortedOnce = prefs?.getBoolean("sorted_once", false) == true || movedBefore.isNotEmpty()
-        fun isType(id: Long) = cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it.name) } == true
+        fun isType(id: Long) = cats.firstOrNull { it.id == id }?.let { SmartCategories.isTypeCategory(it) } == true
         for (lm in books) {
             val id = lm.manga.id
             val current = lm.categories.filter { it != 0L }
@@ -732,7 +732,7 @@ object MugiMetadata {
                 if (placedId != null) {
                     if (typeFolders != listOf(placedId)) {
                         // you moved it: the folder you chose is its type from now on
-                        val k = typeFolders.singleOrNull()?.let { fid -> cats.firstOrNull { it.id == fid } }?.let { kindForFolder(it.name) }
+                        val k = typeFolders.singleOrNull()?.let { fid -> cats.firstOrNull { it.id == fid } }?.let { kindForFolder(it) }
                         if (k != null && info?.manual != true) mem[id]?.let { setManualById(id, it, k) } ?: setManual(lm.manga, k)
                         placed.remove(id)
                         continue
@@ -751,7 +751,7 @@ object MugiMetadata {
             if (target == null && kind == Kind.MANHUA) {
                 // you asked for a separate MANHUA folder
                 val name = if (upperStyle) "MANHUA" else "Manhua"
-                val sameType = cats.firstOrNull { SmartCategories.isTypeCategory(it.name) && fits(it) }?.contentType ?: tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
+                val sameType = cats.firstOrNull { SmartCategories.isTypeCategory(it) && fits(it) }?.contentType ?: tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
                 runCatching { Injekt.get<tachiyomi.domain.category.interactor.CreateCategoryWithName>().await(name, sameType) }
                 cats = getCats.await().filterNot { it.isSystemCategory }
                 target = SmartCategories.findCategory(cats.filter(::fits), kind.toSuggestion())
@@ -796,7 +796,7 @@ object MugiMetadata {
         val prefs = metaPrefs() ?: return null
         if (prefs.getBoolean("setup_done", false) || !SmartCategories.enabled) return null
         val cats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await().filterNot { it.isSystemCategory }
-        if (cats.any { SmartCategories.isTypeCategory(it.name) }) return null // they already have their own
+        if (cats.any { SmartCategories.isTypeCategory(it) }) return null // they already have their own
         loadAll()
         val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await()
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }.distinctBy { it.manga.id }
@@ -842,7 +842,7 @@ object MugiMetadata {
     }
 
     /** The type a folder of yours stands for (MANHWA / Webtoon → Manhwa, LIGHT NOVEL → Light Novels…). */
-    fun kindForFolder(name: String): Kind? = SmartCategories.typeOfCategory(name)?.let { label -> Kind.entries.firstOrNull { it.label == label } }
+    fun kindForFolder(c: tachiyomi.domain.category.model.Category): Kind? = SmartCategories.typeOfCategory(c)?.let { label -> Kind.entries.firstOrNull { it.label == label } }
 
     /** Puts the books from the last automatic sort back in the folders they were in. */
     suspend fun undoLastSort() {

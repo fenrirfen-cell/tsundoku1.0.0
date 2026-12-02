@@ -80,6 +80,42 @@ object SmartCategories {
         }
     }
 
+    // ---- "This folder is for…": your own folder names given a type (Korean → Manhwa) ------------
+
+    /** The type label each of your folders was given ("NONE" = not a type), by category id. */
+    private val folderTypes: MutableMap<Long, String> by lazy {
+        java.util.concurrent.ConcurrentHashMap<Long, String>().also { m ->
+            folderPrefs()?.getString("folder_types", null).orEmpty().split(';').forEach { e ->
+                val id = e.substringBefore('=').toLongOrNull(); val t = e.substringAfter('=', "")
+                if (id != null && t.isNotEmpty()) m[id] = t
+            }
+        }
+    }
+    private fun folderPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    /** The labels you can give a folder (null = automatic from its name). */
+    val folderTypeLabels = listOf("Manga", "Manhwa", "Webtoon", "Manhua", "Comics", "Light Novels", "Web Novels", "Novels")
+
+    /** What you set for a folder: a type label, "NONE" (not a type), or null (automatic from its name). */
+    fun folderTypeSetting(c: tachiyomi.domain.category.model.Category): String? = folderTypes[c.id]
+
+    /** Gives your folder a type ("Manhwa"), "NONE" for not a type, or null to go back to automatic. */
+    fun setFolderType(c: tachiyomi.domain.category.model.Category, label: String?) {
+        if (label == null) folderTypes.remove(c.id) else folderTypes[c.id] = label
+        folderPrefs()?.edit()?.putString("folder_types", folderTypes.entries.joinToString(";") { "${it.key}=${it.value}" })?.apply()
+    }
+
+    /** The type a folder of yours stands for: what you set, else what its name says; null for your themes. */
+    fun typeOfCategory(c: tachiyomi.domain.category.model.Category): String? {
+        if (c.isSystemCategory) return null
+        folderTypes[c.id]?.let { return if (it == "NONE") null else it }
+        return typeOfCategory(c.name)
+    }
+
+    fun isTypeCategory(c: tachiyomi.domain.category.model.Category): Boolean = typeOfCategory(c) != null
+
     /** Which type a category of yours names ("Manhwa", "Light Novels"…), or null for your own themes. */
     fun typeOfCategory(name: String): String? = name.trim().lowercase().let { n -> aliases.entries.firstOrNull { n in it.value }?.key }
 
@@ -101,7 +137,9 @@ object SmartCategories {
 
     /** Your existing category for a suggestion (Webtoon counts as Manhwa, Light Novel as Light Novels…). */
     fun findCategory(categories: List<tachiyomi.domain.category.model.Category>, s: Suggestion): tachiyomi.domain.category.model.Category? {
-        fun match(name: String) = aliases[name].orEmpty().let { a -> categories.firstOrNull { !it.isSystemCategory && it.name.trim().lowercase() in a } }
+        // a folder you gave this type wins; then one named after it (unless you said it's not a type)
+        fun match(name: String) = categories.firstOrNull { !it.isSystemCategory && folderTypes[it.id] == name }
+            ?: aliases[name].orEmpty().let { a -> categories.firstOrNull { !it.isSystemCategory && folderTypes[it.id] == null && it.name.trim().lowercase() in a } }
         // a Webtoon folder takes manhwa when you have no Manhwa folder, and the other way round
         fun matchOrPartner(name: String) = match(name) ?: when (name) {
             "Manhwa" -> match("Webtoon")
