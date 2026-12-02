@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.filled.Anchor
+import eu.kanade.presentation.manga.mugiWalnut
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -515,15 +517,17 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     // MugiVerse Modern: graphite card, amber sparkle (same behaviour)
-    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val accent = if (modern) Color(0xFFE9B65A) else RecRed
+    val modern = eu.kanade.presentation.manga.MugiBook.on
+    val voyage = eu.kanade.presentation.manga.MugiBook.voyage
+    val accent = if (modern) eu.kanade.presentation.manga.MugiBook.Amber else RecRed
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(if (modern) 16.dp else 18.dp))
-            .background(if (modern) Color(0xFF1D1F25) else Color(0xFF15151B))
-            .border(1.dp, if (modern) Color(0xFF303139) else Color(0xFF24242C), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
+            .background(if (voyage) eu.kanade.presentation.manga.MugiBook.Walnut else if (modern) eu.kanade.presentation.manga.MugiBook.Card else Color(0xFF15151B))
+            .mugiWalnut()
+            .border(if (voyage) 1.5.dp else 1.dp, if (voyage) eu.kanade.presentation.manga.MugiBook.Brass else if (modern) eu.kanade.presentation.manga.MugiBook.Border else Color(0xFF24242C), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
     ) {
         Row(
             Modifier
@@ -532,11 +536,11 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(if (modern) 22.dp else 18.dp))
+            Icon(if (voyage) Icons.Filled.Anchor else Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(if (modern) 22.dp else 18.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("You may like", color = if (modern) Color(0xFFF4F4F5) else Color.White, fontSize = if (modern) 16.sp else 14.5.sp, fontWeight = if (modern) FontWeight.SemiBold else FontWeight.Bold)
-                Text("Similar books, sequels, same author", color = if (modern) Color(0xFFA1A1AA) else Color(0xFF9A9AA6), fontSize = if (modern) 13.sp else 11.5.sp)
+                Text("You may like", color = if (modern) eu.kanade.presentation.manga.MugiBook.Text else Color.White, fontSize = if (voyage) 19.sp else if (modern) 16.sp else 14.5.sp, fontWeight = if (modern) FontWeight.SemiBold else FontWeight.Bold, fontFamily = if (modern) eu.kanade.presentation.manga.MugiBook.Heading else null)
+                Text("Similar books, sequels, same author", color = if (voyage) eu.kanade.presentation.manga.MugiBook.Text.copy(alpha = 0.85f) else if (modern) eu.kanade.presentation.manga.MugiBook.Muted else Color(0xFF9A9AA6), fontSize = if (modern) 13.sp else 11.5.sp)
             }
             Icon(
                 if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,

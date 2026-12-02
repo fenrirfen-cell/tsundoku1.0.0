@@ -77,7 +77,7 @@ fun MangaToolbar(
     val scrollPref by remember { Injekt.get<UiPreferences>().mangaScrollActionsInOverflow }
         .collectAsState()
     // MugiVerse Modern: only Download and ⋮ in the bar (the title gets the room); the rest move to ⋮
-    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val modern = eu.kanade.presentation.manga.MugiBook.on
     val scrollActionsInOverflow = scrollPref || modern
     androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalFenrirPlainIcons provides modern) {
     AppBar(

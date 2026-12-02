@@ -25,26 +25,58 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.datetime.daysUntil
 
 /**
- * MugiVerse Modern: the book page's colours (Modern only; Voyage and the old look keep theirs).
+ * MugiVerse book page tokens: the redesigned reading details screen in both MugiVerse styles.
+ * Modern is flat graphite + amber; Voyage is navy, walnut, brass and gold. Off MugiVerse, the old
+ * look stays (`on` is false).
  */
 internal object MugiBook {
+    /** The redesigned book page is used (any MugiVerse style). */
+    val on: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val modern: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Bg = Color(0xFF121316)
-    val Card = Color(0xFF1D1F25)
-    val Amber = Color(0xFFE9B65A)
-    val OnAmber = Color(0xFF1B1407)
-    val Text = Color(0xFFF4F4F5)
-    val Muted = Color(0xFFA1A1AA)
-    val Border = Color(0xFF303139)
+    val voyage: Boolean get() = on && !modern
+    val Bg: Color get() = if (voyage) Color(0xFF071521) else Color(0xFF121316)
+    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
+    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
+    /** The accent: amber (Modern) or gold (Voyage). */
+    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else Color(0xFFE9B65A)
+    val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else Color(0xFF1B1407)
+    val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else Color(0xFFF4F4F5)
+    val Muted: Color get() = if (voyage) Color(0xFFC9C0AE) else Color(0xFFA1A1AA)
+    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else Color(0xFF303139)
+    val Brass = Color(0xFFD9A64F)
+    val Walnut = Color(0xFF392217)
+    // status colours follow the real state, not the theme
     val Online = Color(0xFF69C5A4)
     val Warn = Color(0xFFE9B65A)
     val Down = Color(0xFFE5796F)
+    /** Headings: serif in Voyage, the app font in Modern. */
+    val Heading: androidx.compose.ui.text.font.FontFamily?
+        get() = if (voyage) eu.kanade.presentation.components.MugiPlayfair else null
+}
+
+/** Voyage: dark walnut behind a card (the app's own walnut panel, darkened so text stays readable). */
+internal fun androidx.compose.ui.Modifier.mugiWalnut(): androidx.compose.ui.Modifier = composed {
+    if (!MugiBook.voyage) return@composed this
+    val painter = androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_walnut_panel)
+    this.drawBehind {
+        with(painter) {
+            // crop: cover the card without stretching the grain
+            val scale = maxOf(size.width / intrinsicSize.width, size.height / intrinsicSize.height)
+            val w = intrinsicSize.width * scale
+            val h = intrinsicSize.height * scale
+            translate((size.width - w) / 2f, (size.height - h) / 2f) { draw(androidx.compose.ui.geometry.Size(w, h)) }
+        }
+        drawRect(Color(0x66000000))
+    }
 }
 
 /** Modern: Next update · Tracking · WebView in one evenly spaced row with thin dividers. */
@@ -116,7 +148,9 @@ private fun androidx.compose.foundation.layout.RowScope.ActionCell(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = androidx.compose.ui.Modifier.size(20.dp))
+        // Voyage: gold icons
+        val t = if (MugiBook.voyage && tint == MugiBook.Text) MugiBook.Amber else tint
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = t, modifier = androidx.compose.ui.Modifier.size(20.dp))
         androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
         androidx.compose.foundation.layout.Column {
             if (label != null) androidx.compose.material3.Text(label, color = MugiBook.Muted, fontSize = 12.sp, maxLines = 1)

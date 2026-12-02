@@ -121,8 +121,8 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     }
 
     var managing by remember { mutableStateOf(false) }
-    if (modern) {
-        // Modern: compact "Reading source" selector; managing backups lives in its own sheet
+    if (MugiBook.on) {
+        // MugiVerse: compact "Reading source" selector; managing backups lives in its own sheet
         MugiReadingSourceCard(
             manga = manga,
             mainSourceName = mainSourceName,
@@ -380,21 +380,25 @@ private fun MugiReadingSourceCard(
     val active = picked ?: manga.source
     val health = sourceHealth(active)
     val shape = RoundedCornerShape(16.dp)
+    val voyage = MugiBook.voyage
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
     Column(
         Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(MugiBook.Card)
-            .border(1.dp, MugiBook.Border, shape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(if (voyage) MugiBook.Walnut else MugiBook.Card)
+            .mugiWalnut()
+            .then(if (voyage) Modifier else Modifier.border(1.dp, MugiBook.Border, shape))
+            .padding(horizontal = if (voyage) 18.dp else 14.dp, vertical = if (voyage) 14.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Reading source", color = MugiBook.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            health?.let { (label, color) ->
-                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
-                Text("  $label", color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
+            Text(
+                "Reading source", color = MugiBook.Text, fontWeight = FontWeight.SemiBold,
+                fontSize = if (voyage) 21.sp else 17.sp, fontFamily = MugiBook.Heading, modifier = Modifier.weight(1f),
+            )
+            val (label, color) = health ?: ("Not checked yet" to MugiBook.Muted)
+            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+            Text("  $label", color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
         if (backups.isNotEmpty()) {
             val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) + backups
@@ -436,8 +440,18 @@ private fun MugiReadingSourceCard(
                 picked == null -> "Auto switches to a backup only if $mainSourceName fails. Progress and downloads stay saved."
                 else -> "Progress and downloads stay saved."
             },
-            color = MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
         )
+    }
+    // Voyage: the rope edge round the card (the app's own rope frame)
+    if (voyage) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_rope_frame),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     }
 }
 
@@ -451,7 +465,9 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val avail = constraints.maxWidth
         Box(
-            Modifier.fillMaxWidth().clip(shape).border(1.dp, MugiBook.Border, shape)
+            Modifier.fillMaxWidth().clip(shape)
+                .background(if (MugiBook.voyage) Color(0x80000000) else Color.Transparent)
+                .border(1.dp, if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.7f) else MugiBook.Border, shape)
                 .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
         ) {
             androidx.compose.ui.layout.Layout(
@@ -507,11 +523,12 @@ private fun MugiManageSourcesSheet(
 ) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF17181C),
+        containerColor = MugiBook.Sheet,
         contentColor = MugiBook.Text,
+        modifier = if (MugiBook.voyage) Modifier.border(1.5.dp, MugiBook.Brass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) else Modifier,
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-            Text("Manage sources", color = MugiBook.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Manage sources", color = MugiBook.Text, fontSize = if (MugiBook.voyage) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading)
             Text(
                 "Backups are the same book in your other installed sources.",
                 color = MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),

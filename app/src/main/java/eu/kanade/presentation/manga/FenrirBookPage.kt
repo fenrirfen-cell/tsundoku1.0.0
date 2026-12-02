@@ -104,13 +104,13 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 // MugiVerse Modern: amber and graphite instead of red and brown (see MugiBook)
-private val Red: Color get() = if (MugiBook.modern) MugiBook.Amber else Color(0xFFFF4D57)
-private val Muted: Color get() = if (MugiBook.modern) MugiBook.Muted else Color(0xFF9A9AA6)
-private val Card: Color get() = if (MugiBook.modern) MugiBook.Card else Color(0xFF17171D)
-private val Rim: Color get() = if (MugiBook.modern) MugiBook.Border else Color(0xFF2A2A34)
-private val Pink: Color get() = if (MugiBook.modern) MugiBook.Amber else Pink
+private val Red: Color get() = if (MugiBook.on) MugiBook.Amber else Color(0xFFFF4D57)
+private val Muted: Color get() = if (MugiBook.on) MugiBook.Muted else Color(0xFF9A9AA6)
+private val Card: Color get() = if (MugiBook.on) MugiBook.Card else Color(0xFF17171D)
+private val Rim: Color get() = if (MugiBook.on) MugiBook.Border else Color(0xFF2A2A34)
+private val Pink: Color get() = if (MugiBook.on) MugiBook.Amber else Pink
 /** Text on a Red (Modern: amber) fill. */
-private val OnRed: Color get() = if (MugiBook.modern) MugiBook.OnAmber else Color.White
+private val OnRed: Color get() = if (MugiBook.on) MugiBook.OnAmber else Color.White
 
 enum class FenrirBookTab { Chapters, Pages, Bookmarks, Reviews }
 
@@ -1065,7 +1065,7 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
 /** Chapters · Pages · Reviews. Sits under the reviews card and pins under the top bar when scrolled. */
 @Composable
 fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, modifier: Modifier = Modifier) {
-    val modern = MugiBook.modern
+    val modern = MugiBook.on
     Column(modifier.fillMaxWidth()) {
     Row(
         Modifier
@@ -1083,8 +1083,9 @@ fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, m
                 Text(
                     label,
                     color = if (on) (if (modern) MugiBook.Text else Color.White) else (if (modern) MugiBook.Muted else Color(0xFF8E8E99)),
-                    fontSize = if (modern) 15.sp else 14.sp,
+                    fontSize = if (modern) (if (MugiBook.voyage) 17.sp else 15.sp) else 14.sp,
                     fontWeight = if (modern) (if (on) FontWeight.SemiBold else FontWeight.Medium) else FontWeight.Bold,
+                    fontFamily = if (modern) MugiBook.Heading else null,
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(9.dp))
@@ -1106,7 +1107,7 @@ fun FenrirBookBar(
     menuOpen: Boolean,
     onMenu: () -> Unit,
 ) {
-    if (MugiBook.modern) {
+    if (MugiBook.on) {
         MugiReadingIsland(continueLabel, onContinue, bookmarksOpen, onBookmarks, menuOpen, onMenu)
         return
     }
@@ -1290,8 +1291,9 @@ private fun MugiReadingIsland(
             Modifier
                 .widthIn(max = 420.dp)
                 .clip(CircleShape)
-                .background(Color(0xF21B1D22))
-                .border(1.dp, MugiBook.Border, CircleShape)
+                .background(if (MugiBook.voyage) MugiBook.Walnut else Color(0xF21B1D22))
+                .mugiWalnut()
+                .border(if (MugiBook.voyage) 1.5.dp else 1.dp, if (MugiBook.voyage) MugiBook.Brass else MugiBook.Border, CircleShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1301,9 +1303,9 @@ private fun MugiReadingIsland(
                     .clickable(onClickLabel = "Bookmarks", onClick = onBookmarks),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmarks", tint = if (bookmarksOpen) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(22.dp))
+                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmarks", tint = if (bookmarksOpen || MugiBook.voyage) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(22.dp))
             }
-            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(MugiBook.Border))
+            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.6f) else MugiBook.Border))
             if (continueLabel != null) {
                 Row(
                     Modifier.weight(1f, fill = false).heightIn(min = 48.dp).clip(CircleShape).background(MugiBook.Amber)
@@ -1313,9 +1315,9 @@ private fun MugiReadingIsland(
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = MugiBook.OnAmber, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(continueLabel, color = MugiBook.OnAmber, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(continueLabel, color = MugiBook.OnAmber, fontSize = if (MugiBook.voyage) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(MugiBook.Border))
+                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.6f) else MugiBook.Border))
             }
             Box(
                 Modifier.size(48.dp).clip(CircleShape)
@@ -1323,7 +1325,7 @@ private fun MugiReadingIsland(
                     .clickable(onClickLabel = "Reading options", onClick = onMenu),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Reading options", tint = MugiBook.Text, modifier = Modifier.size(22.dp))
+                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Reading options", tint = if (MugiBook.voyage) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -1360,9 +1362,11 @@ fun MugiReadingOptionsSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF17181C),
+        containerColor = MugiBook.Sheet,
         contentColor = MugiBook.Text,
-        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = Color(0xFF55565E)) },
+        // Voyage: a thin brass outline round the sheet
+        modifier = if (MugiBook.voyage) Modifier.border(1.5.dp, MugiBook.Brass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) else Modifier,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = if (MugiBook.voyage) MugiBook.Brass else Color(0xFF55565E)) },
     ) {
         Column(
             Modifier
@@ -1371,11 +1375,19 @@ fun MugiReadingOptionsSheet(
                 .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Reading options", color = MugiBook.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Reading options", color = MugiBook.Text, fontSize = if (MugiBook.voyage) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, modifier = Modifier.weight(1f))
+                // Voyage: a small compass in the header
+                if (MugiBook.voyage) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_compass),
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp).padding(end = 4.dp),
+                    )
+                }
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Close") { close() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Close", tint = MugiBook.Text) }
+                ) { Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Close", tint = if (MugiBook.voyage) MugiBook.Amber else MugiBook.Text) }
             }
             Spacer(Modifier.height(8.dp))
             last?.let { (ch, at) ->
@@ -1400,7 +1412,7 @@ fun MugiReadingOptionsSheet(
             OptionRow(androidx.compose.material.icons.Icons.Filled.SkipPrevious, "Start from chapter 1") { close(onFromStart) }
             if (onDownloadNext5 != null) OptionRow(androidx.compose.material.icons.Icons.Outlined.Download, "Download next 5") { close(onDownloadNext5) }
             SheetDivider()
-            Text("Chapter order", color = MugiBook.Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp))
+            Text("Chapter order", color = if (MugiBook.voyage) MugiBook.Amber else MugiBook.Muted, fontSize = if (MugiBook.voyage) 16.sp else 14.sp, fontFamily = MugiBook.Heading, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp))
             OptionRow(
                 if (newestFirst) androidx.compose.material.icons.Icons.Filled.ArrowUpward else androidx.compose.material.icons.Icons.Filled.ArrowDownward,
                 if (newestFirst) "Oldest first" else "Newest first",
@@ -1442,13 +1454,13 @@ private fun OptionCard(icon: ImageVector, title: String, sub: String, highlighte
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clip(shape)
-            .background(if (highlighted) MugiBook.Amber.copy(alpha = 0.10f) else MugiBook.Card)
+            .background(if (highlighted) MugiBook.Amber.copy(alpha = if (MugiBook.voyage) 0.16f else 0.10f) else MugiBook.Card)
             .border(1.dp, if (highlighted) MugiBook.Amber.copy(alpha = 0.75f) else MugiBook.Border, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (highlighted) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = if (highlighted || MugiBook.voyage) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = MugiBook.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1469,7 +1481,7 @@ private fun OptionRow(icon: ImageVector, title: String, sub: String? = null, che
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MugiBook.Text, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = if (MugiBook.voyage) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = MugiBook.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)

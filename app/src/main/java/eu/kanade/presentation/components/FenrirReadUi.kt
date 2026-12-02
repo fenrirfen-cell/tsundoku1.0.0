@@ -310,7 +310,7 @@ fun FenrirGlassIconButton(
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalContentColor provides Color(0xFFF4F4F5),
+                androidx.compose.material3.LocalContentColor provides if (eu.kanade.presentation.manga.MugiBook.voyage) eu.kanade.presentation.manga.MugiBook.Amber else Color(0xFFF4F4F5),
             ) {
                 Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
             }

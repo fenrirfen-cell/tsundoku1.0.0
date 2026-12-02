@@ -90,7 +90,7 @@ fun MangaChapterListItem(
     )
 
     // MugiVerse Modern: roomier rows, amber unread dot, thin divider under each chapter
-    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val modern = eu.kanade.presentation.manga.MugiBook.on
     SwipeableActionsBox(
         modifier = Modifier.clipToBounds(),
         startActions = listOfNotNull(start),
@@ -109,7 +109,7 @@ fun MangaChapterListItem(
                     if (modern) {
                         Modifier.drawBehind {
                             drawLine(
-                                Color(0xFF303139),
+                                eu.kanade.presentation.manga.MugiBook.Border.copy(alpha = if (eu.kanade.presentation.manga.MugiBook.voyage) 0.35f else 1f),
                                 androidx.compose.ui.geometry.Offset(16.dp.toPx(), size.height - 0.5.dp.toPx()),
                                 androidx.compose.ui.geometry.Offset(size.width - 16.dp.toPx(), size.height - 0.5.dp.toPx()),
                                 strokeWidth = 1.dp.toPx(),
@@ -138,7 +138,7 @@ fun MangaChapterListItem(
                             modifier = Modifier
                                 .height(8.dp)
                                 .padding(end = 4.dp),
-                            tint = if (modern) Color(0xFFE9B65A) else MaterialTheme.colorScheme.primary,
+                            tint = if (modern) eu.kanade.presentation.manga.MugiBook.Amber else MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (bookmark) {
