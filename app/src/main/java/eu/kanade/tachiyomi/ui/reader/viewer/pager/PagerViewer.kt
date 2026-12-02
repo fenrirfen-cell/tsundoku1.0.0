@@ -137,7 +137,9 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
 
         // MugiVerse: two pages switched on/off (or cover / shadow changed): lay the pages out again
         config.twoPagesChangedListener = {
-            lastChapters?.let { chapters ->
+            // the settings report their current value when the reader opens too: only lay the
+            // pages out again when something actually changed (otherwise every page reloads)
+            lastChapters?.takeIf { laidOut != layoutKey() }?.let { chapters ->
                 val here = currentPage as? ReaderPage
                 setChaptersInternal(chapters)
                 here?.let(::moveToPage)
@@ -197,6 +199,10 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     private fun pageOf(item: Any?): Any? = (item as? ReaderSpread)?.later ?: item
 
     private var lastChapters: ViewerChapters? = null
+
+    /** How the pages were last laid out (two pages, cover alone, shadow). */
+    private var laidOut: Triple<Boolean, Boolean, Boolean>? = null
+    private fun layoutKey() = Triple(twoPagesOn(), config.coverAlone, config.bookShadow)
 
     /**
      * Called when a new page (either a [ReaderPage] or [ChapterTransition]) is marked as active
@@ -304,6 +310,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      */
     private fun setChaptersInternal(chapters: ViewerChapters) {
         lastChapters = chapters
+        laidOut = layoutKey()
         // Remove listener so the change in item doesn't trigger it
         pager.removeOnPageChangeListener(pagerListener)
 
