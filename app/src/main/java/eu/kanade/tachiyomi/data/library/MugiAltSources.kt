@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.manga.model.Manga
@@ -240,9 +241,10 @@ object MugiAltSources {
         val key = MugiMetadata.titleKey(manga.title)
         val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
         kotlinx.coroutines.coroutineScope {
+            val cs = this
             val lanes = kotlinx.coroutines.sync.Semaphore(4)
             sources.map { src ->
-                kotlinx.coroutines.async {
+                cs.async {
                     lanes.acquire()
                     try {
                         withTimeoutOrNull(15_000) { src.getSearchManga(1, manga.title, src.getFilterList()) }?.mangas
