@@ -20,6 +20,15 @@ class JavaScriptEngine(context: Context) {
      */
     suspend fun <T> evaluate(script: String): T = withIOContext {
         quickJs {
+            // same harmless timer stand-ins as app.cash.quickjs.QuickJs (setInterval is missing)
+            runCatching {
+                evaluate<Any?>(
+                    "(function(){var g=globalThis,s=1;" +
+                        "if(typeof g.setInterval==='undefined')g.setInterval=function(){return s++};" +
+                        "if(typeof g.clearInterval==='undefined')g.clearInterval=function(){};" +
+                        "if(typeof g.clearTimeout==='undefined')g.clearTimeout=function(){};})();",
+                )
+            }
             evaluate<Any?>(script) as T
         }
     }
