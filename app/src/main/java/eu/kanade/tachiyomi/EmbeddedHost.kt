@@ -109,6 +109,9 @@ object EmbeddedHost {
 
     /** MugiVerse: +1 when the island was swiped left to leave Read, -1 when swiped right (page slide direction). */
     @JvmStatic var lastSwitchDir: Int = -1
+
+    /** MugiVerse: when Read was left for another mode (0 = not left). Back within a minute keeps the tab. */
+    @JvmStatic var leftReadAt: Long = 0L
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
 
     /** MugiVerse in its Modern style. */

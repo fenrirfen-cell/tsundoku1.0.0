@@ -217,6 +217,7 @@ fun ClearWaterReadBar(
         onPopoverChange(false)
         roll = ReadRoll(to, dir, closed = false)
         eu.kanade.tachiyomi.EmbeddedHost.lastSwitchDir = dir
+        eu.kanade.tachiyomi.EmbeddedHost.leftReadAt = System.currentTimeMillis()
         scope.launch {
             val reduce = reduceMotion(context)
             launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing)) }

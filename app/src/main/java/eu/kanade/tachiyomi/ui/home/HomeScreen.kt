@@ -307,6 +307,24 @@ object HomeScreen : Screen() {
 
             val goToNovelsTab = { tabNavigator.current = NovelsTab }
 
+            // MugiVerse: coming back to Read after more than a minute in another mode opens its first tab
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            androidx.compose.runtime.DisposableEffect(lifecycle) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                        val left = eu.kanade.tachiyomi.EmbeddedHost.leftReadAt
+                        if (left > 0L) {
+                            eu.kanade.tachiyomi.EmbeddedHost.leftReadAt = 0L
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && System.currentTimeMillis() - left > 60_000L) {
+                                tabNavigator.current = NovelsTab
+                            }
+                        }
+                    }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
+
             BackHandler(enabled = tabNavigator.current != NovelsTab, onBack = goToNovelsTab)
 
             LaunchedEffect(Unit) {
