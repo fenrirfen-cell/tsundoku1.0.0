@@ -533,11 +533,10 @@ class Downloader(
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
-                // MugiVerse: chapters read from a backup source can't be downloaded yet (they come from another site)
-                if (eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(download.chapterUrl)) {
-                    throw Exception("This chapter comes from a backup source. Downloading it isn't supported yet.")
-                }
-                val pages = download.source.getPageList(download.toDomainChapter().toSChapter())
+                // MugiVerse: a chapter from a backup source is fetched from that backup (its real link)
+                val pages = download.fetchSource.getPageList(
+                    eu.kanade.tachiyomi.data.library.MugiAltSources.real(download.toDomainChapter().toSChapter()),
+                )
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -567,7 +566,7 @@ class Downloader(
                     if (!isNovel && page.imageUrl.isNullOrEmpty()) {
                         page.status = Page.State.LoadPage
                         try {
-                            val httpSource = download.source as? HttpSource
+                            val httpSource = download.fetchSource as? HttpSource
                             if (httpSource != null && page.url.isNotBlank()) {
                                 page.imageUrl = httpSource.getImageUrl(page)
                             }
@@ -690,7 +689,7 @@ class Downloader(
         if (page.text == null && download.source.isNovelSource()) {
             logcat { "  -> Fetching novel page text for page ${page.number}" }
             try {
-                page.text = download.source.fetchPageText(page)
+                page.text = download.fetchSource.fetchPageText(page)
                 logcat { "  -> Fetched text, length=${page.text?.length ?: 0}" }
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e) { "  -> Error fetching novel page text" }
@@ -714,8 +713,8 @@ class Downloader(
             val htmlContent = if (novelDownloadPreferences.downloadChapterImages().get()) {
                 logcat { "  -> Embedding images in chapter HTML" }
                 val baseUrl = page.url.takeIf { it.isNotBlank() }
-                    ?: (download.source as? HttpSource)?.baseUrl
-                    ?: (download.source as? JsSource)?.baseUrl
+                    ?: (download.fetchSource as? HttpSource)?.baseUrl
+                    ?: (download.fetchSource as? JsSource)?.baseUrl
                 val embedder = ChapterImageEmbedder()
                 embedder.processHtml(page.text!!, baseUrl, tmpDir)
             } else {
@@ -763,9 +762,9 @@ class Downloader(
                     page.imageUrl!!,
                 ) -> copyImageFromCache(chapterCache.getImageFile(page.imageUrl!!), tmpDir, filename)
                 else -> {
-                    val httpSource = download.source as? HttpSource
+                    val httpSource = download.fetchSource as? HttpSource
                         ?: throw IllegalStateException(
-                            "Image download requires HttpSource, got ${download.source::class.simpleName}",
+                            "Image download requires HttpSource, got ${download.fetchSource::class.simpleName}",
                         )
                     downloadImage(page, httpSource, tmpDir, filename)
                 }

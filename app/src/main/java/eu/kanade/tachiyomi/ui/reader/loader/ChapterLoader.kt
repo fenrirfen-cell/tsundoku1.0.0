@@ -134,15 +134,6 @@ class ChapterLoader(
 
     private suspend fun getPageLoader(chapter: ReaderChapter, forceFromSource: Boolean = false): PageLoader {
         val dbChapter = chapter.chapter
-        // MugiVerse: a chapter that came from a backup source is read from that source
-        eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(dbChapter.url)?.let { alt ->
-            eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, alt.name)
-            when {
-                alt is HttpSource -> return HttpPageLoader(chapter, alt)
-                alt.isNovelSource -> return LocalNovelPageLoader(chapter, alt)
-                else -> Unit
-            }
-        }
         val isDownloaded = !forceFromSource && downloadManager.isChapterDownloaded(
             dbChapter.name,
             dbChapter.scanlator,
@@ -151,6 +142,16 @@ class ChapterLoader(
             manga.source,
             skipCache = true,
         )
+        // MugiVerse: a chapter that came from a backup source is read from that source
+        // (unless it's downloaded, then it opens offline like any other)
+        if (!isDownloaded) eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(dbChapter.url)?.let { alt ->
+            eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, alt.name)
+            when {
+                alt is HttpSource -> return HttpPageLoader(chapter, alt)
+                alt.isNovelSource -> return LocalNovelPageLoader(chapter, alt)
+                else -> Unit
+            }
+        }
         return when {
             isDownloaded -> DownloadPageLoader(
                 chapter,
