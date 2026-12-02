@@ -204,7 +204,7 @@ fun LibraryContent(
         }
 
         // MugiVerse: the one-time "Sort your library by type?" card (only without type folders)
-        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiSetupInGrid.intValue == 0) {
             MugiSetupFoldersCard(
                 Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)

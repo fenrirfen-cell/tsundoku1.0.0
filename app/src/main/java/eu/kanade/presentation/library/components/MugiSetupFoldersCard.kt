@@ -45,6 +45,9 @@ import kotlinx.coroutines.withContext
  * Web Novels, Novels) and keep them sorted. "No thanks" hides it for good; the Smart Categories
  * filters still work either way. People who already have type folders never see it.
  */
+/** How many library grids are showing the card in their list right now (then no floating copy). */
+internal val MugiSetupInGrid = androidx.compose.runtime.mutableIntStateOf(0)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MugiSetupFoldersCard(modifier: Modifier = Modifier) {
