@@ -185,6 +185,15 @@ fun LibraryContent(
             )
         }
 
+        // MugiVerse: the one-time "Sort your library by type?" card (only without type folders)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            MugiSetupFoldersCard(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            )
+        }
+
         // MugiVerse: after books were sorted into your folders, a small bar with Undo (until closed)
         val lastSort by eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.collectAsState()
         lastSort?.let { ls ->

@@ -779,6 +779,57 @@ object MugiMetadata {
         return before.size
     }
 
+    // ---- one-time "Sort your library by type?" card (people without type folders) ---------------
+
+    private fun folderName(k: Kind) = when (k) {
+        Kind.MANGA -> "Manga"
+        Kind.MANHWA, Kind.WEBTOON -> "Webtoon"
+        Kind.MANHUA -> "Manhua"
+        Kind.COMICS -> "Comics"
+        Kind.LIGHT_NOVEL -> "Light Novels"
+        Kind.WEB_NOVEL -> "Web Novels"
+        Kind.TRADITIONAL, Kind.NOVEL -> "Novels"
+    }
+
+    /** The folders the card would make, with how many books go in each; null when it shouldn't show. */
+    suspend fun setupOffer(): List<Pair<String, Int>>? {
+        val prefs = metaPrefs() ?: return null
+        if (prefs.getBoolean("setup_done", false) || !SmartCategories.enabled) return null
+        val cats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await().filterNot { it.isSystemCategory }
+        if (cats.any { SmartCategories.isTypeCategory(it.name) }) return null // they already have their own
+        loadAll()
+        val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await()
+            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }.distinctBy { it.manga.id }
+        if (books.size < 5) return null
+        val counts = LinkedHashMap<String, Int>()
+        books.forEach { lm -> mem[lm.manga.id]?.kind?.let { counts.merge(folderName(it), 1, Int::plus) } }
+        if (counts.values.sum() < 3) return null // still working them out
+        val order = listOf("Manga", "Webtoon", "Manhua", "Comics", "Light Novels", "Web Novels", "Novels")
+        return order.mapNotNull { n -> counts[n]?.let { n to it } }
+    }
+
+    /** "Set up folders": makes only the folders needed, then sorts every book into them (Undo shows). */
+    suspend fun setUpFolders() {
+        val offer = setupOffer() ?: return
+        val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+        val create = Injekt.get<tachiyomi.domain.category.interactor.CreateCategoryWithName>()
+        val have = getCats.await().map { it.name.trim().lowercase() }.toSet()
+        offer.forEach { (name, _) ->
+            if (name.lowercase() !in have) {
+                val type = if (name.contains("Novel")) tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL else tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
+                runCatching { create.await(name, type) }
+            }
+        }
+        metaPrefs()?.edit()?.putBoolean("setup_done", true)?.apply()
+        sortIntoFolders(everything = true)
+    }
+
+    /** "No thanks": the card never shows again (the Smart Categories filters still work). */
+    fun declineSetup() {
+        metaPrefs()?.edit()?.putBoolean("setup_done", true)?.apply()
+        version.value = version.value + 1
+    }
+
     private fun setManualById(id: Long, old: Info, kind: Kind) {
         mem[id] = old.copy(kind = kind, confidence = 1.0, why = "Your folder", maybe = emptyList(), manual = true, checkedAt = now())
         runCatching {
