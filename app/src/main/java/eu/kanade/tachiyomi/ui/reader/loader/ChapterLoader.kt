@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import eu.kanade.domain.chapter.model.toDbChapter
+import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import android.content.Context
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
@@ -67,6 +69,15 @@ class ChapterLoader(
 
                 chapter.state = ReaderChapter.State.Loaded(pages)
             } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // MugiVerse: the chapter won't open from the main source: read the same chapter from a backup
+                val fallback = runCatching { fromBackup(chapter) }.getOrNull()
+                if (fallback != null) {
+                    chapter.pageLoader = fallback.first
+                    if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
+                    chapter.state = ReaderChapter.State.Loaded(fallback.second)
+                    return@withIOContext
+                }
                 chapter.state = ReaderChapter.State.Error(e)
                 throw e
             }
@@ -83,8 +94,34 @@ class ChapterLoader(
     /**
      * Returns the page loader to use for this [chapter].
      */
+    /** The same chapter number from a backup source: its page loader and pages, or null. */
+    private suspend fun fromBackup(chapter: ReaderChapter): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
+        val alt = eu.kanade.tachiyomi.data.library.MugiAltSources.sameChapterInBackup(manga, chapter.chapter) ?: return null
+        val src = eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(alt.url) ?: return null
+        val domain = chapter.chapter.toDomainChapter() ?: return null
+        val stand = ReaderChapter(domain.copy(url = alt.url).toDbChapter())
+        val loader: PageLoader = when {
+            src is HttpSource -> HttpPageLoader(stand, src)
+            src.isNovelSource -> LocalNovelPageLoader(stand, src)
+            else -> return null
+        }
+        val pages = loader.getPages().onEach { it.chapter = chapter }
+        if (pages.isEmpty()) return null
+        eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, src.name)
+        return loader to pages
+    }
+
     private suspend fun getPageLoader(chapter: ReaderChapter, forceFromSource: Boolean = false): PageLoader {
         val dbChapter = chapter.chapter
+        // MugiVerse: a chapter that came from a backup source is read from that source
+        eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(dbChapter.url)?.let { alt ->
+            eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, alt.name)
+            when {
+                alt is HttpSource -> return HttpPageLoader(chapter, alt)
+                alt.isNovelSource -> return LocalNovelPageLoader(chapter, alt)
+                else -> Unit
+            }
+        }
         val isDownloaded = !forceFromSource && downloadManager.isChapterDownloaded(
             dbChapter.name,
             dbChapter.scanlator,

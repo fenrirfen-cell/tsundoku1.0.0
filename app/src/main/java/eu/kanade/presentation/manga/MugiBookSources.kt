@@ -1,0 +1,145 @@
+package eu.kanade.presentation.manga
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.data.library.MugiAltSources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * MugiVerse: the book's sources. Its main source, plus backups (the same book in your other
+ * installed sources). A backup is only used when the main source fails or is missing chapters,
+ * so nothing loads slower. "+ Add backup" looks for the title in your installed sources.
+ */
+@Composable
+internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
+    if (!manga.favorite) return
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    val backups = remember(manga.id, version) { MugiAltSources.backups(manga.id) }
+    var adding by remember { mutableStateOf(false) }
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val card = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
+    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
+    val accent = Color(0xFFFFB62E)
+    val sm = remember { Injekt.get<SourceManager>() }
+
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Sources", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(
+                "+ Add backup", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, null)
+        backups.forEach { b ->
+            val name = remember(b.sourceId) { sm.get(b.sourceId)?.name ?: "Source not installed" }
+            SourceLine(name, "Backup", false, text, chip, accent, muted) {
+                MugiAltSources.remove(manga.id, b.sourceId); version++
+            }
+        }
+        Text(
+            if (backups.isEmpty()) {
+                "Add a backup so this book keeps working when $mainSourceName is down."
+            } else {
+                "Backups are only used when $mainSourceName fails or is missing chapters."
+            },
+            color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+
+    if (adding) {
+        var results by remember { mutableStateOf<List<MugiAltSources.Candidate>?>(null) }
+        LaunchedEffect(manga.id) {
+            results = withContext(Dispatchers.IO) { runCatching { MugiAltSources.findInOtherSources(manga) }.getOrDefault(emptyList()) }
+        }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add a backup source") },
+            text = {
+                val r = results
+                when {
+                    r == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("  Looking in your sources…", fontSize = 14.sp)
+                    }
+                    r.isEmpty() -> Text("Couldn't find this book in your other installed sources.", fontSize = 14.sp)
+                    else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(r, key = { it.source.id }) { c ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF))
+                                    .clickable {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { MugiAltSources.add(manga.id, c.source.id, c.manga.url, c.manga.title) }
+                                            version++; adding = false
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(c.source.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(c.manga.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { adding = false }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun SourceLine(name: String, tag: String, main: Boolean, text: Color, chip: Color, accent: Color, muted: Color, onRemove: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            tag, color = if (main) accent else muted, fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(chip).padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Row(Modifier.weight(1f)) {}
+        if (onRemove != null) {
+            Text(
+                "Remove", color = muted, fontSize = 12.sp,
+                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onRemove).padding(horizontal = 8.dp, vertical = 11.dp),
+            )
+        }
+    }
+}

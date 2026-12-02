@@ -533,6 +533,10 @@ class Downloader(
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
+                // MugiVerse: chapters read from a backup source can't be downloaded yet (they come from another site)
+                if (eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(download.chapterUrl)) {
+                    throw Exception("This chapter comes from a backup source. Downloading it isn't supported yet.")
+                }
                 val pages = download.source.getPageList(download.toDomainChapter().toSChapter())
 
                 if (pages.isEmpty()) {

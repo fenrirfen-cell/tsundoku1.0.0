@@ -533,6 +533,12 @@ private fun MangaScreenSmallImpl(
                             isNovel = state.isNovel,
                         )
                     }
+                    // MugiVerse: main + backup sources (only for books in your library)
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && state.manga.favorite) {
+                        item(key = "mugi-book-sources", contentType = "mugi-book-sources") {
+                            MugiBookSources(state.manga, state.source.name)
+                        }
+                    }
 
                     item(
                         key = MangaScreenItem.ACTION_ROW,
@@ -962,6 +968,7 @@ fun MangaScreenLargeImpl(
                             chapters = remember(state.chapters) { state.chapters.map { it.chapter } },
                             isNovel = state.isNovel,
                         )
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) MugiBookSources(state.manga, state.source.name)
                         MangaActionRow(
                             favorite = state.manga.favorite,
                             trackingCount = state.trackingCount,

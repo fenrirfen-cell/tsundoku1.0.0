@@ -1,0 +1,271 @@
+package eu.kanade.tachiyomi.data.library
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import tachiyomi.domain.chapter.service.ChapterRecognition
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * MugiVerse: one book, more than one source. A book keeps its main source and can have backup
+ * sources (the same title in another of *your installed* sources). Normally only the main source
+ * is used, so loading is exactly as fast as before. A backup is only asked when:
+ *  - the main source fails to load the chapter list (its chapters fill in, your old ones stay), or
+ *  - a chapter won't open from the main source (the same chapter number is read from the backup), or
+ *  - a background library update finds the main source behind (at most twice a day per book).
+ * Chapters that come from a backup carry the backup in their link ("mugi-alt:<source>:<link>"),
+ * so reading, progress and history all stay on the one book.
+ */
+object MugiAltSources {
+
+    private const val PREFIX = "mugi-alt:"
+
+    data class Alt(val mangaId: Long, val sourceId: Long, val url: String, val title: String)
+
+    // ---- storage (its own small database; nothing in the main tables changes) -------------------
+
+    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, "mugi_alt_sources.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE alt (manga_id INTEGER, source_id INTEGER, url TEXT, title TEXT, added_at INTEGER, checked_at INTEGER, PRIMARY KEY(manga_id, source_id))")
+        }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+
+    private val db by lazy { Db(Injekt.get<android.app.Application>()) }
+    private val cache = java.util.concurrent.ConcurrentHashMap<Long, List<Alt>>()
+
+    fun backups(mangaId: Long): List<Alt> = cache.getOrPut(mangaId) {
+        runCatching {
+            db.readableDatabase.rawQuery("SELECT manga_id, source_id, url, title FROM alt WHERE manga_id = ? ORDER BY added_at", arrayOf(mangaId.toString())).use { c ->
+                buildList { while (c.moveToNext()) add(Alt(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3).orEmpty())) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun add(mangaId: Long, sourceId: Long, url: String, title: String) {
+        runCatching {
+            db.writableDatabase.insertWithOnConflict(
+                "alt", null,
+                ContentValues().apply {
+                    put("manga_id", mangaId); put("source_id", sourceId); put("url", url); put("title", title)
+                    put("added_at", System.currentTimeMillis()); put("checked_at", 0L)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        cache.remove(mangaId)
+    }
+
+    fun remove(mangaId: Long, sourceId: Long) {
+        runCatching { db.writableDatabase.delete("alt", "manga_id = ? AND source_id = ?", arrayOf(mangaId.toString(), sourceId.toString())) }
+        cache.remove(mangaId)
+    }
+
+    private fun checkedAt(mangaId: Long): Long = runCatching {
+        db.readableDatabase.rawQuery("SELECT MAX(checked_at) FROM alt WHERE manga_id = ?", arrayOf(mangaId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+    }.getOrDefault(0L)
+
+    private fun markChecked(mangaId: Long) {
+        runCatching { db.writableDatabase.execSQL("UPDATE alt SET checked_at = ? WHERE manga_id = ?", arrayOf<Any>(System.currentTimeMillis(), mangaId)) }
+    }
+
+    // ---- chapter links from a backup ---------------------------------------------------------
+
+    fun isAlt(url: String?) = url?.startsWith(PREFIX) == true
+    private fun wrap(sourceId: Long, url: String) = "$PREFIX$sourceId:$url"
+
+    /** The backup source and its real link for a backup chapter link; null for a normal chapter. */
+    fun parse(url: String?): Pair<Long, String>? {
+        if (!isAlt(url)) return null
+        val rest = url!!.removePrefix(PREFIX)
+        val id = rest.substringBefore(':').toLongOrNull() ?: return null
+        return id to rest.substringAfter(':')
+    }
+
+    /** A copy of [chapter] with the real link, for asking the backup source. */
+    fun real(chapter: SChapter): SChapter {
+        val p = parse(chapter.url) ?: return chapter
+        return SChapter.create().also { it.copyFrom(chapter); it.url = p.second }
+    }
+
+    /** The source to read a backup chapter from (null for a normal chapter). */
+    fun sourceFor(url: String?): Source? = parse(url)?.first?.let { runCatching { Injekt.get<SourceManager>().get(it) }.getOrNull() }
+
+    /** The name of the backup a chapter was read from ("Novel Archive"), for the little note. */
+    fun sourceNameFor(url: String?): String? = sourceFor(url)?.name
+
+    // ---- fetching from a backup --------------------------------------------------------------
+
+    private suspend fun backupChapters(manga: Manga, alt: Alt): List<SChapter>? {
+        val src = runCatching { Injekt.get<SourceManager>().get(alt.sourceId) }.getOrNull() ?: return null
+        return try {
+            withTimeoutOrNull(30_000) {
+                val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { manga.title } }
+                src.getMangaUpdate(sm, emptyList(), fetchDetails = false, fetchChapters = true).chapters
+                    .map { c -> SChapter.create().also { it.copyFrom(c); it.url = wrap(alt.sourceId, c.url) } }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun number(manga: Manga, c: SChapter): Double =
+        ChapterRecognition.parseChapterNumber(manga.title, c.name, c.chapter_number.toDouble())
+
+    /** The first backup that answers, with its chapters. */
+    private suspend fun firstWorking(manga: Manga): List<SChapter>? {
+        for (alt in backups(manga.id)) backupChapters(manga, alt)?.takeIf { it.isNotEmpty() }?.let { return it }
+        return null
+    }
+
+    /**
+     * The chapter list to save for a book with backups. [main] is the main source's list (null when
+     * it failed), [existing] what's saved now. Your chapters from the main source always stay;
+     * backup chapters only add numbers the main source doesn't have. With no backups (or nothing to
+     * add) the main list is returned unchanged.
+     */
+    suspend fun chapterList(manga: Manga, main: List<SChapter>?, existing: List<SChapter>, background: Boolean): List<SChapter>? {
+        val alts = backups(manga.id)
+        if (alts.isEmpty()) return main
+        val mainList = main ?: existing.filterNot { isAlt(it.url) }
+        // backup chapters you already have stay, unless the main source now has that number
+        val mainNums = mainList.map { number(manga, it) }.filter { it >= 0 }.toHashSet()
+        val keep = existing.filter { isAlt(it.url) && number(manga, it) !in mainNums }
+        // ask a backup only when the main source failed, or in the background at most twice a day
+        val ask = main == null || (background && System.currentTimeMillis() - checkedAt(manga.id) > 12 * 3600_000L)
+        val fresh = if (ask) firstWorking(manga).also { markChecked(manga.id) } else null
+        if (main == null && fresh == null && keep.isEmpty()) return null // nothing works: report the main error
+        val have = (mainNums + keep.map { number(manga, it) }).toHashSet()
+        val add = fresh.orEmpty().filter { number(manga, it).let { n -> n >= 0 && n !in have } }
+        if (keep.isEmpty() && add.isEmpty()) return mainList
+        // newest first, like a source's own list
+        return (mainList + keep + add).sortedByDescending { number(manga, it) }
+    }
+
+    // ---- a chapter that won't open from the main source -------------------------------------
+
+    private val sessionLists = java.util.concurrent.ConcurrentHashMap<Long, List<SChapter>>()
+
+    /** The same chapter (by number) in a backup, as a backup link; null when no backup has it. */
+    suspend fun sameChapterInBackup(manga: Manga, chapter: SChapter): SChapter? {
+        if (backups(manga.id).isEmpty() || isAlt(chapter.url)) return null
+        val n = number(manga, chapter)
+        if (n < 0) return null
+        val list = sessionLists[manga.id] ?: firstWorking(manga)?.also { sessionLists[manga.id] = it } ?: return null
+        return list.firstOrNull { number(manga, it) == n }
+    }
+
+    /** Which backup a chapter was last read from (for the "Read from Novel Archive" note). */
+    private val noted = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Shows "Read from Novel Archive" once per backup source each time the app runs. */
+    fun noteReadFrom(context: android.content.Context, sourceName: String) {
+        if (!noted.add(sourceName)) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { android.widget.Toast.makeText(context, "Read from $sourceName (backup source)", android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    // ---- the same book saved twice (from two sources) ------------------------------------------
+
+    data class Pair2(val keep: Manga, val other: Manga, val keepRead: Double, val otherRead: Double)
+
+    /** Books in your library saved twice under the same title (same kind), the furthest-read one to keep. */
+    suspend fun duplicates(): List<Pair2> {
+        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull()
+        val notSame = prefs?.getStringSet("not_same", emptySet()).orEmpty()
+        val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().distinctBy { it.manga.id }
+            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+        val getCh = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+        suspend fun furthest(m: Manga) = getCh.await(m.id).filter { it.read }.maxOfOrNull { it.chapterNumber } ?: -1.0
+        return books.groupBy { MugiMetadata.titleKey(it.manga.title) + "|" + it.manga.isNovel }
+            .values.filter { it.size >= 2 && MugiMetadata.titleKey(it[0].manga.title).isNotBlank() }
+            .mapNotNull { group ->
+                val ranked = group.map { it.manga to furthest(it.manga) }.sortedByDescending { it.second }
+                val (keep, kr) = ranked[0]
+                val (other, oRead) = ranked[1]
+                if ("${minOf(keep.id, other.id)}-${maxOf(keep.id, other.id)}" in notSame) null else Pair2(keep, other, kr, oRead)
+            }
+    }
+
+    /** "Not the same": never ask about this pair again. */
+    fun notTheSame(p: Pair2) {
+        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull() ?: return
+        val set = prefs.getStringSet("not_same", emptySet()).orEmpty().toMutableSet()
+        set += "${minOf(p.keep.id, p.other.id)}-${maxOf(p.keep.id, p.other.id)}"
+        prefs.edit().putStringSet("not_same", set).apply()
+    }
+
+    /**
+     * "Merge": one book with both sources. The copy you read furthest stays; the other's source
+     * becomes its backup, its read chapters count on the kept copy, its folders are added, and the
+     * second copy leaves your library (nothing is deleted from your phone).
+     */
+    suspend fun merge(p: Pair2) {
+        add(p.keep.id, p.other.source, p.other.url, p.other.title)
+        val getCh = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+        if (p.otherRead > p.keepRead) {
+            val upd = getCh.await(p.keep.id).filter { !it.read && it.chapterNumber in 0.0..p.otherRead }
+                .map { tachiyomi.domain.chapter.model.ChapterUpdate(id = it.id, read = true) }
+            if (upd.isNotEmpty()) Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(upd)
+        }
+        val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+        val both = (getCats.await(p.keep.id) + getCats.await(p.other.id)).map { it.id }.filter { it != 0L }.distinct()
+        if (both.isNotEmpty()) Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(p.keep.id, both)
+        Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(p.other.id, false)
+    }
+
+    // ---- finding the same book in your other sources (+ Add backup) ----------------------------
+
+    data class Candidate(val source: eu.kanade.tachiyomi.source.CatalogueSource, val manga: SManga)
+
+    /** The same title in your other installed sources (same kind: manga or novels), best matches first. */
+    suspend fun findInOtherSources(manga: Manga, limit: Int = 12): List<Candidate> {
+        val sm = Injekt.get<SourceManager>()
+        val sources = sm.getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>()
+            .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in backups(manga.id).map { b -> b.sourceId } }
+            // your own source order (Discover / Library Sources) first
+            .let { list -> eu.kanade.presentation.library.components.MugiSourceOrder.sorted(list) { it.id } }
+            .take(limit)
+        val key = MugiMetadata.titleKey(manga.title)
+        val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
+        kotlinx.coroutines.coroutineScope {
+            val lanes = kotlinx.coroutines.sync.Semaphore(4)
+            sources.map { src ->
+                kotlinx.coroutines.async {
+                    lanes.acquire()
+                    try {
+                        withTimeoutOrNull(15_000) { src.getSearchManga(1, manga.title, src.getFilterList()) }?.mangas
+                            ?.map { it to similarity(key, MugiMetadata.titleKey(it.title)) }
+                            ?.filter { it.second >= 0.8 }
+                            ?.maxByOrNull { it.second }
+                            ?.let { (m, s) -> out += Candidate(src, m) to s }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                    } finally {
+                        lanes.release()
+                    }
+                }
+            }.forEach { it.await() }
+        }
+        return out.sortedByDescending { it.second }.map { it.first }
+    }
+
+    private fun similarity(a: String, b: String): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        if (a == b) return 1.0
+        val ta = a.split(' ').toSet(); val tb = b.split(' ').toSet()
+        return ta.intersect(tb).size.toDouble() / ta.union(tb).size
+    }
+}

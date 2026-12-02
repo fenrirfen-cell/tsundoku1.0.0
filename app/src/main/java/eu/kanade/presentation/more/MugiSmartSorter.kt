@@ -99,6 +99,11 @@ class MugiSmartSorterScreen : Screen() {
         var showAll by remember { mutableStateOf(false) }
         var resorting by remember { mutableStateOf(false) }
         var resortDone by remember { mutableStateOf<String?>(null) }
+        var dups by remember { mutableStateOf<List<eu.kanade.tachiyomi.data.library.MugiAltSources.Pair2>>(emptyList()) }
+        var merging by remember { mutableStateOf<eu.kanade.tachiyomi.data.library.MugiAltSources.Pair2?>(null) }
+        LaunchedEffect(refresh) {
+            dups = withContext(Dispatchers.IO) { runCatching { eu.kanade.tachiyomi.data.library.MugiAltSources.duplicates() }.getOrDefault(emptyList()) }
+        }
 
         LaunchedEffect(progress.done / 10, progress.running, progress.finishedAt, refresh) {
             report = withContext(Dispatchers.IO) { buildReport() }
@@ -180,6 +185,31 @@ class MugiSmartSorterScreen : Screen() {
                                     Text("${u.source} · ${u.question}", color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text("›", color = muted, fontSize = 20.sp)
+                            }
+                        }
+                    }
+                    if (dups.isNotEmpty()) {
+                        item(key = "dups-h") {
+                            Column(Modifier.padding(top = 4.dp)) {
+                                Text("Saved twice · ${dups.size}", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("Merge keeps one book with both sources: the other becomes its backup, and the furthest progress is kept.", color = muted, fontSize = 12.sp)
+                            }
+                        }
+                        items(dups, key = { "d" + it.keep.id + "-" + it.other.id }) { d ->
+                            val sm = remember { Injekt.get<SourceManager>() }
+                            fun ch(x: Double) = if (x < 0) "not started" else "Ch " + (if (x % 1.0 == 0.0) x.toInt().toString() else x.toString())
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(d.keep.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Text("${sm.get(d.keep.source)?.name ?: "?"} · ${ch(d.keepRead)} ✓ keep", color = good, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text("${sm.get(d.other.source)?.name ?: "?"} · ${ch(d.otherRead)}", color = muted, fontSize = 12.sp, maxLines = 1)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Pill("Merge", accent, Modifier.weight(1f)) { merging = d }
+                                    Pill("Not the same", muted, Modifier.weight(1f)) {
+                                        eu.kanade.tachiyomi.data.library.MugiAltSources.notTheSame(d); refresh++
+                                    }
+                                }
                             }
                         }
                     }
@@ -268,6 +298,27 @@ class MugiSmartSorterScreen : Screen() {
                 }
                 if ((r?.checked ?: 0) > 0) Pill("Review and apply", accent, Modifier.weight(1f)) { navigator.push(MugiOrganizeLibraryScreen()) }
             }
+        }
+
+        merging?.let { d ->
+            AlertDialog(
+                onDismissRequest = { merging = null },
+                title = { Text("Merge into one book?") },
+                text = {
+                    Text(
+                        "\"${d.keep.title}\" stays in your library with both sources. The second copy becomes its backup and leaves your library. Read chapters and folders are kept.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { eu.kanade.tachiyomi.data.library.MugiAltSources.merge(d) } }
+                            merging = null; refresh++
+                        }
+                    }) { Text("Merge") }
+                },
+                dismissButton = { TextButton(onClick = { merging = null }) { Text("Cancel") } },
+            )
         }
 
         picking?.let { u ->
