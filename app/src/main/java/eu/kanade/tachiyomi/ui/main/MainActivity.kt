@@ -356,7 +356,7 @@ class MainActivity : BaseActivity() {
             // never arrived (or notified) until a book was reloaded. If you never chose a setting,
             // check every 12 hours; your own choice (including "never") is kept.
             runCatching {
-                val libPrefs = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>()
+                val libPrefs: LibraryPreferences by injectLazy()
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !libPrefs.autoUpdateInterval.isSet()) {
                     libPrefs.autoUpdateInterval.set(12)
                     eu.kanade.tachiyomi.data.library.LibraryUpdateJob.setupTask(context, 12)
