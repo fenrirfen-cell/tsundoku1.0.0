@@ -149,6 +149,7 @@ private sealed interface CardState {
 
 @Composable
 private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var state by remember(manga.id) { mutableStateOf<CardState>(CardState.Hidden) }
     var folders by remember(manga.id) { mutableStateOf<List<Category>>(emptyList()) }
@@ -229,7 +230,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
         scope.launch {
             val ids = listOfNotNull(to?.id)
             withContext(Dispatchers.IO) { runCatching { Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, ids) } }
-            state = CardState.Added(to?.visualName, ids)
+            state = CardState.Added(to?.visualName(ctx), ids)
         }
     }
 
@@ -265,7 +266,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = folders.isNotEmpty(), onClickLabel = "Choose a library folder") {
-                        picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName) }
+                        picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName(ctx)) }
                     }
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -274,7 +275,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
                 Spacer(Modifier.width(14.dp))
                 Text(
                     when {
-                        auto -> "Auto-sort · ${s.target!!.visualName}"
+                        auto -> "Auto-sort · ${s.target!!.visualName(ctx)}"
                         folders.isEmpty() -> "Goes to your library"
                         else -> "Choose a library folder"
                     },
@@ -290,11 +291,11 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
                     .clickable(enabled = !busy) {
                         when {
                             // the sorter is sure and the folder exists: save there
-                            auto -> save(listOf(s.target!!.id), s.target.visualName)
+                            auto -> save(listOf(s.target!!.id), s.target.visualName(ctx))
                             // no folders of your own: the library itself
                             folders.isEmpty() -> save(emptyList(), null)
                             // otherwise you pick (nothing is chosen for you)
-                            else -> picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName) }
+                            else -> picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName(ctx)) }
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -343,6 +344,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick: (Category) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val voyage = MugiBook.voyage
     var chosen by remember { mutableStateOf<Category?>(null) }
     ModalBottomSheet(
@@ -370,7 +372,7 @@ private fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick:
                     ) {
                         Icon(Icons.Outlined.Folder, contentDescription = null, tint = if (on) MugiBook.Amber else MugiBook.Text, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(16.dp))
-                        Text(c.visualName, color = MugiBook.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text(c.visualName(ctx), color = MugiBook.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
                         if (on) Icon(Icons.Outlined.CheckCircle, contentDescription = "Selected", tint = MugiBook.Amber, modifier = Modifier.size(20.dp))
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
