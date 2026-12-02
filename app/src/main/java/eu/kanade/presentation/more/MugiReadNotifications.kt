@@ -141,6 +141,10 @@ class MugiReadNotificationsScreen : Screen() {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         Toggle("Extension and plugin updates", "Tells you when an extension or novel plugin has an update", extOn) { MugiUpdateCheckJob.enabled.set(it) }
                         Toggle("Hide book names", "Notifications only say how many chapters are new", hide) { sec.hideNotificationContent.set(it) }
+                        var suggest by remember { mutableStateOf(eu.kanade.presentation.reader.MugiChapterEndPrompt.enabled) }
+                        Toggle("Suggest adding books", "At the end of a chapter, offer to add a book you're reading", suggest) {
+                            eu.kanade.presentation.reader.MugiChapterEndPrompt.enabled = it; suggest = it
+                        }
                     }
                 }
                 item { Box(Modifier.heightIn(min = 24.dp)) }

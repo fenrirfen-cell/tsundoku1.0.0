@@ -1329,30 +1329,40 @@ private fun CabinDoorScene(
 @Composable
 private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     val amber = Color(0xFFFFB62E)
-    Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        Box(
-            Modifier.size(200.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF262A34), Color(0xFF1A1D24)))),
-            contentAlignment = Alignment.Center,
+    // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
+    // full size, and if it still doesn't fit the page scrolls instead of squashing the button
+    BoxWithConstraints(modifier) {
+        val short = maxHeight < 560.dp
+        val circle = (maxHeight * 0.30f).coerceIn(110.dp, 200.dp)
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, null, tint = amber, modifier = Modifier.size(96.dp).offset(y = 16.dp))
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(56.dp).offset(y = (-34).dp))
-        }
-        Spacer(Modifier.height(28.dp))
-        Text("Reading is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 30.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text("Unlock to access your library", color = Color(0xFFB9BEC9), fontSize = 17.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(28.dp))
-        Box(
-            Modifier.fillMaxWidth(0.8f).height(56.dp).clip(RoundedCornerShape(28.dp)).background(amber)
-                .clickable(enabled = !busy, onClickLabel = "Unlock Read", onClick = onUnlock),
-            contentAlignment = Alignment.Center,
-        ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-        Spacer(Modifier.height(16.dp))
-        Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
-        if (error != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center)
+            Box(
+                Modifier.size(circle).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF262A34), Color(0xFF1A1D24)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, null, tint = amber, modifier = Modifier.size(circle * 0.48f).offset(y = circle * 0.08f))
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(circle * 0.28f).offset(y = -circle * 0.17f))
+            }
+            Spacer(Modifier.height(if (short) 16.dp else 28.dp))
+            Text("Reading is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = if (short) 24.sp else 30.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text("Unlock to access your library", color = Color(0xFFB9BEC9), fontSize = if (short) 15.sp else 17.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(if (short) 18.dp else 28.dp))
+            Box(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(0.8f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(amber)
+                    .clickable(enabled = !busy, onClickLabel = "Unlock Read", onClick = onUnlock),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            Spacer(Modifier.height(14.dp))
+            Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
+            if (error != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
         }
     }
 }

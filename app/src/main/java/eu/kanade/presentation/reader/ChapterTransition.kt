@@ -1,5 +1,8 @@
 package eu.kanade.presentation.reader
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,9 +52,40 @@ fun ChapterTransition(
     transition: ChapterTransition,
     currChapterDownloaded: Boolean,
     goingToChapterDownloaded: Boolean,
+    manga: tachiyomi.domain.manga.model.Manga? = null,
+    onContinue: (() -> Unit)? = null,
 ) {
     val currChapter = transition.from.chapter.toDomainChapter()
     val goingToChapter = transition.to?.chapter?.toDomainChapter()
+
+    // MugiVerse: the chapter-end panel (Chapter N complete, Continue, and the add-to-library card)
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && transition is ChapterTransition.Next && currChapter != null) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .then(androidx.compose.ui.Modifier.clip(shape)),
+        ) {
+            androidx.compose.foundation.layout.Column(
+                Modifier
+                    .fillMaxWidth()
+                    .then(androidx.compose.ui.Modifier.background(eu.kanade.presentation.manga.MugiBook.Bg))
+                    .then(androidx.compose.ui.Modifier.border(1.dp, eu.kanade.presentation.manga.MugiBook.Border, shape))
+                    .padding(horizontal = 18.dp, vertical = 24.dp),
+            ) {
+                MugiChapterEnd(
+                    manga = manga,
+                    finished = currChapter,
+                    next = goingToChapter,
+                    gap = calculateChapterGap(goingToChapter, currChapter),
+                    onContinue = onContinue,
+                )
+            }
+            MugiRopeCorner(Modifier.align(Alignment.TopEnd))
+        }
+        return
+    }
 
     ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
         when (transition) {
