@@ -284,7 +284,9 @@ fun ClearWaterReadBar(
                 .pointerInput(Unit) {
                     val slop = 12.dp.toPx()
                     // a clear, deliberate swipe: about a third of the bar (a drifting tap never counts)
-                    val commitPx = maxOf(110.dp.toPx(), size.width * 0.33f)
+                    val commitPx = maxOf(80.dp.toPx(), size.width * 0.24f)
+                    // a quick flick counts sooner (still clearly sideways)
+                    val flickPx = 44.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
@@ -296,10 +298,12 @@ fun ClearWaterReadBar(
                         var dir = 0
                         var target: MugiReadMode? = null
                         var dragging = false
+                        var lastTime = down.uptimeMillis
                         var ticked = false
                         while (true) {
                             val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            lastTime = change.uptimeMillis
                             val d = change.positionChange()
                             dx += d.x
                             dy += d.y
@@ -333,7 +337,7 @@ fun ClearWaterReadBar(
                         }
                         if (dragging) {
                             val t = target
-                            if (t != null && (-dx * dir) >= commitPx) commit(t, dir) else cancel()
+                            if (t != null && ((-dx * dir) >= commitPx || ((-dx * dir) >= flickPx && lastTime - down.uptimeMillis < 220))) commit(t, dir) else cancel()
                         }
                     }
                 },
