@@ -250,6 +250,37 @@ object SettingsLibraryScreen : SearchableSettings {
                     preference = libraryPreferences.newShowUpdatesCount,
                     title = stringResource(MR.strings.pref_library_update_show_tab_badge),
                 ),
+            ) + mugiQuietHoursItems(),
+        )
+    }
+
+    /** MugiVerse: quiet hours for new-chapter alerts (Read side only). */
+    @Composable
+    private fun mugiQuietHoursItems(): List<Preference.PreferenceItem<out Any, out Any>> {
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return emptyList()
+        val q = eu.kanade.tachiyomi.data.notification.MugiQuietHours
+        val on by q.enabled.collectAsState()
+        val hours = (0..23).associateWith { h ->
+            val hr = if (h % 12 == 0) 12 else h % 12
+            "$hr:00 ${if (h < 12) "AM" else "PM"}"
+        }
+        return listOf(
+            Preference.PreferenceItem.SwitchPreference(
+                preference = q.enabled,
+                title = "Quiet hours",
+                subtitle = "New chapter alerts wait until morning",
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = q.fromHour,
+                entries = hours,
+                title = "Quiet from",
+                enabled = on,
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = q.untilHour,
+                entries = hours,
+                title = "Quiet until",
+                enabled = on,
             ),
         )
     }
