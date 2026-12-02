@@ -1311,6 +1311,9 @@ private fun LazyListScope.sharedChapterItems(
                             }
                         },
                     scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+                    backupSource = remember(item.chapter.url) {
+                        eu.kanade.tachiyomi.data.library.MugiAltSources.sourceNameFor(item.chapter.url)
+                    },
                     read = item.chapter.read,
                     bookmark = item.chapter.bookmark,
                     hasTranslation = item.hasTranslation,

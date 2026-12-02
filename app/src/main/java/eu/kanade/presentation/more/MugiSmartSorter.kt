@@ -235,6 +235,53 @@ class MugiSmartSorterScreen : Screen() {
                             )
                         }
                     }
+                    item(key = "bulk-backups") {
+                        val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+                        val progress by alts.bulkProgress.collectAsState()
+                        val foundBy by alts.bulkFound.collectAsState()
+                        var summaries by remember { mutableStateOf<List<eu.kanade.tachiyomi.data.library.MugiAltSources.SourceSummary>?>(null) }
+                        LaunchedEffect(progress == null) {
+                            summaries = withContext(Dispatchers.IO) { runCatching { alts.sourceSummaries() }.getOrDefault(emptyList()) }
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                            Text("Backups for a whole source", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                "Looks for every book from one source in your other installed sources, one at a time with pauses, so nothing slows down. Exact titles only.",
+                                color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                            )
+                            val list = summaries
+                            if (list == null) {
+                                Text("Counting your books…", color = muted, fontSize = 13.sp)
+                            } else {
+                                list.forEach { s ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(s.name, color = text, fontSize = 14.sp)
+                                            val running = progress?.takeIf { it.first == s.sourceId }
+                                            Text(
+                                                when {
+                                                    running != null -> "Searching ${running.second} of ${running.third}…"
+                                                    s.withoutBackup == 0 -> "${s.books} books · all have a backup"
+                                                    else -> "${s.books} books · ${s.withoutBackup} without a backup" +
+                                                        (foundBy[s.sourceId]?.let { " · found $it last time" } ?: "")
+                                                },
+                                                color = muted, fontSize = 12.sp,
+                                            )
+                                        }
+                                        if (s.withoutBackup == 0) {
+                                            Text("✓", color = accent, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                                        } else if (progress == null) {
+                                            Text(
+                                                "Find backups", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+                                                    .clickable { alts.findBackupsForSource(s.sourceId) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item(key = "resort") {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
                             Text("Sort everything again", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

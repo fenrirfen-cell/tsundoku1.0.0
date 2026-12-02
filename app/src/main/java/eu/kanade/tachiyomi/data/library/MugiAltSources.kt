@@ -352,6 +352,65 @@ object MugiAltSources {
         autoFound.value = autoFound.value + found
     }
 
+    // ---- books whose only source just failed (the "Add a backup?" banner) ---------------------
+
+    /** Books (this session) whose main source failed while they had no backup. */
+    val failedNoBackup = kotlinx.coroutines.flow.MutableStateFlow<Set<Long>>(emptySet())
+
+    fun noteFailed(mangaId: Long) {
+        if (backups(mangaId).isEmpty()) failedNoBackup.value = failedNoBackup.value + mangaId
+    }
+
+    fun clearFailed(mangaId: Long) {
+        failedNoBackup.value = failedNoBackup.value - mangaId
+    }
+
+    // ---- backups for every book from one source (Smart sorter) --------------------------------
+
+    data class SourceSummary(val sourceId: Long, val name: String, val books: Int, val withoutBackup: Int)
+
+    /** Your library grouped by main source: how many books, and how many have no backup yet. */
+    suspend fun sourceSummaries(): List<SourceSummary> {
+        val sm = Injekt.get<SourceManager>()
+        val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
+            .filter { !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) && it.source != 0L }
+        return books.groupBy { it.source }.map { (id, list) ->
+            SourceSummary(id, sm.get(id)?.name ?: "Source not installed", list.size, list.count { backups(it.id).isEmpty() })
+        }.sortedWith(compareByDescending<SourceSummary> { it.withoutBackup }.thenBy { it.name })
+    }
+
+    /** Which source's books are being searched right now, and how far along (done / total). */
+    val bulkProgress = kotlinx.coroutines.flow.MutableStateFlow<Triple<Long, Int, Int>?>(null)
+    private val bulkScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /**
+     * Looks for a backup for every book from [sourceId] that has none, one book at a time with a
+     * pause in between (so sources aren't hammered and nothing else slows down). Exact titles only.
+     */
+    fun findBackupsForSource(sourceId: Long) {
+        if (bulkProgress.value != null) return
+        bulkScope.launch {
+            try {
+                val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
+                    .filter { it.source == sourceId && backups(it.id).isEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+                bulkProgress.value = Triple(sourceId, 0, books.size)
+                var found = 0
+                books.forEachIndexed { i, m ->
+                    val exact = runCatching { findInOtherSources(m, limit = 8, exactOnly = true) }.getOrDefault(emptyList()).firstOrNull()
+                    if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
+                    bulkProgress.value = Triple(sourceId, i + 1, books.size)
+                    kotlinx.coroutines.delay(2_500)
+                }
+                bulkFound.value = bulkFound.value + (sourceId to found)
+            } finally {
+                bulkProgress.value = null
+            }
+        }
+    }
+
+    /** How many backups the last whole-source search found, per source (this session). */
+    val bulkFound = kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Int>>(emptyMap())
+
     // ---- finding the same book in your other sources (+ Add backup) ----------------------------
 
     data class Candidate(val source: eu.kanade.tachiyomi.source.CatalogueSource, val manga: SManga)

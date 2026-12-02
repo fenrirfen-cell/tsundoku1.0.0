@@ -416,6 +416,10 @@ class MangaViewModel(
                 showSourceUnavailable(e)
                 return
             }
+            // MugiVerse: a book with no backup whose source failed gets an "Add a backup?" offer
+            if (state.manga.favorite && !state.manga.isLocal()) {
+                runCatching { eu.kanade.tachiyomi.data.library.MugiAltSources.noteFailed(state.manga.id) }
+            }
             val message = if (e is NoChaptersException) {
                 context.stringResource(MR.strings.no_chapters_error)
             } else {

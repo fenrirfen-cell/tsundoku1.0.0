@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,56 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
     val accent = Color(0xFFFFB62E)
     val sm = remember { Injekt.get<SourceManager>() }
+
+    // "Add a backup?" offer: this book's only source just failed
+    val failed by MugiAltSources.failedNoBackup.collectAsState()
+    if (manga.id in failed && backups.isEmpty()) {
+        var offer by remember(manga.id) { mutableStateOf<MugiAltSources.Candidate?>(null) }
+        var looked by remember(manga.id) { mutableStateOf(false) }
+        LaunchedEffect(manga.id) {
+            offer = withContext(Dispatchers.IO) {
+                runCatching { MugiAltSources.findInOtherSources(manga, limit = 8, exactOnly = true).firstOrNull() }.getOrNull()
+            }
+            looked = true
+        }
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text("⚠", color = accent, fontSize = 18.sp, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("$mainSourceName isn't answering", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                val o = offer
+                Text(
+                    when {
+                        !looked -> "Looking for this book in your other sources…"
+                        o != null -> "Found this book on ${o.source.name}, one of your sources."
+                        else -> "Couldn't find it in your other sources. You can try + Add backup later."
+                    },
+                    color = muted, fontSize = 12.sp,
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (o != null) {
+                        Text(
+                            "Add as backup", color = Color(0xFF1A1208), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
+                                .clickable {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { MugiAltSources.add(manga.id, o.source.id, o.manga.url, o.manga.title) }
+                                        MugiAltSources.clearFailed(manga.id); version++
+                                    }
+                                }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                    Text(
+                        "Not now", color = text, fontSize = 13.sp,
+                        modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(chip)
+                            .clickable { MugiAltSources.clearFailed(manga.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+    }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
