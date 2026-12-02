@@ -51,10 +51,30 @@ class ChapterLoader(
         withIOContext {
             logcat { "Loading pages for ${chapter.chapter.name}${if (forceFromSource) " (from source)" else ""}" }
             try {
+                val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+                val hasBackups = !alts.isAlt(chapter.chapter.url) && alts.backups(manga.id).isNotEmpty()
+                // MugiVerse: the main source is down or slow right now: read straight from the backup
+                if (hasBackups && alts.isDown(manga.source)) {
+                    val fb = runCatching { fromBackup(chapter) }.getOrNull()
+                    if (fb != null) {
+                        chapter.pageLoader = fb.first
+                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
+                        chapter.state = ReaderChapter.State.Loaded(fb.second)
+                        return@withIOContext
+                    }
+                }
                 val loader = getPageLoader(chapter, forceFromSource)
                 chapter.pageLoader = loader
 
-                val pages = loader.getPages()
+                val pages = (
+                    if (hasBackups && (!loader.isLocal || (loader is LocalNovelPageLoader && source !is LocalNovelSource))) {
+                        // with a backup, a chapter that takes too long comes from the backup instead
+                        kotlinx.coroutines.withTimeoutOrNull(alts.SLOW_MS) { loader.getPages() }
+                            ?: run { alts.markDown(manga.source); throw Exception("${source.name} is too slow right now") }
+                    } else {
+                        loader.getPages()
+                    }
+                    )
                     .onEach { it.chapter = chapter }
 
                 if (pages.isEmpty()) {
@@ -71,6 +91,7 @@ class ChapterLoader(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 // MugiVerse: the chapter won't open from the main source: read the same chapter from a backup
+                if (eu.kanade.tachiyomi.data.library.MugiAltSources.backups(manga.id).isNotEmpty()) eu.kanade.tachiyomi.data.library.MugiAltSources.markDown(manga.source)
                 val fallback = runCatching { fromBackup(chapter) }.getOrNull()
                 if (fallback != null) {
                     chapter.pageLoader = fallback.first

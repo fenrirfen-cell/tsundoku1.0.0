@@ -204,6 +204,11 @@ object MugiMetadata {
         )
     }
 
+    /** Copies a type to another book without counting it as your pick (used by Make main). */
+    fun setManualQuiet(manga: Manga, kind: Kind) {
+        save(Info(manga.id, kind, 0.9, "Same book, another source", emptyList(), false, now()), titleKey(manga.title), manga.isNovel)
+    }
+
     /** Removes your pick so the book is checked again. */
     fun clearManual(manga: Manga) {
         rememberPick(manga, null)
@@ -703,6 +708,13 @@ object MugiMetadata {
      * when it opens; at most every 6 hours). Same polite pace as the test run; moves nothing.
      */
     fun backgroundFill() {
+        // backups: restore after a reinstall, then (every 6 hours) find backups for books without one
+        scope.launch {
+            runCatching {
+                MugiAltSources.restoreFromBackup(Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id })
+                MugiAltSources.autoFindBackups()
+            }
+        }
         if (runJob?.isActive == true) return
         // you signed in to (or out of) a tracker: ask again about the books it wasn't sure of
         val signedIn = runCatching {

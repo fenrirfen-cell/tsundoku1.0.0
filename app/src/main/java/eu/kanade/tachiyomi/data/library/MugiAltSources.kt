@@ -8,6 +8,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import mihon.domain.manga.model.toDomainManga
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.manga.model.Manga
@@ -63,12 +65,77 @@ object MugiAltSources {
             )
         }
         cache.remove(mangaId)
+        saveToBackup(mangaId)
     }
 
     fun remove(mangaId: Long, sourceId: Long) {
         runCatching { db.writableDatabase.delete("alt", "manga_id = ? AND source_id = ?", arrayOf(mangaId.toString(), sourceId.toString())) }
         cache.remove(mangaId)
+        saveToBackup(mangaId)
     }
+
+    // ---- in the app's backup (by source + link, since ids change after a restore) --------------
+
+    private fun backupPrefs() = runCatching {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+    }.getOrNull()
+
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    private fun saveToBackup(mangaId: Long) { bg.launch { runCatching { saveToBackupNow(mangaId) } } }
+
+    private suspend fun saveToBackupNow(mangaId: Long) {
+        val p = backupPrefs() ?: return
+        val m = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId) ?: return
+        val key = "${m.source}|${m.url}"
+        val lines = p.getString("mugi_alt_sources", null).orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$key\t") }.toMutableList()
+        backups(mangaId).forEach { b -> lines += listOf(key, b.sourceId.toString(), b.url, b.title.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") }
+        p.edit().putString("mugi_alt_sources", lines.joinToString("\n")).apply()
+    }
+
+    /** After a restore: the backups you had come back for the books in your library. */
+    fun restoreFromBackup(books: List<Manga>) {
+        val raw = backupPrefs()?.getString("mugi_alt_sources", null).orEmpty()
+        if (raw.isBlank()) return
+        val byKey = raw.split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size >= 4 } }.groupBy { it[0] }
+        books.forEach { m ->
+            if (backups(m.id).isNotEmpty()) return@forEach
+            byKey["${m.source}|${m.url}"]?.forEach { e ->
+                val sid = e[1].toLongOrNull() ?: return@forEach
+                runCatching {
+                    db.writableDatabase.insertWithOnConflict(
+                        "alt", null,
+                        ContentValues().apply {
+                            put("manga_id", m.id); put("source_id", sid); put("url", e[2]); put("title", e[3])
+                            put("added_at", System.currentTimeMillis()); put("checked_at", 0L)
+                        },
+                        SQLiteDatabase.CONFLICT_IGNORE,
+                    )
+                }
+            }
+            cache.remove(m.id)
+        }
+    }
+
+    // ---- a source that's down or slow is skipped for a while ------------------------------------
+
+    private val downUntil = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    private val lastOk = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /** True for 10 minutes after a source failed or was too slow: books with a backup skip it. */
+    fun isDown(sourceId: Long) = (downUntil[sourceId] ?: 0L) > System.currentTimeMillis()
+    fun markDown(sourceId: Long) { downUntil[sourceId] = System.currentTimeMillis() + 10 * 60_000L }
+    fun markOk(sourceId: Long) { downUntil.remove(sourceId); lastOk[sourceId] = System.currentTimeMillis() }
+
+    /** For the Sources card: "Not loading", "Working" or null when not known yet this session. */
+    fun status(sourceId: Long): String? = when {
+        isDown(sourceId) -> "Not loading"
+        lastOk.containsKey(sourceId) -> "Working"
+        else -> null
+    }
+
+    /** How long to wait for the main source before using a backup (only books with a backup). */
+    const val SLOW_MS = 12_000L
 
     private fun checkedAt(mangaId: Long): Long = runCatching {
         db.readableDatabase.rawQuery("SELECT MAX(checked_at) FROM alt WHERE manga_id = ?", arrayOf(mangaId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
@@ -112,10 +179,11 @@ object MugiAltSources {
                 val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { manga.title } }
                 src.getMangaUpdate(sm, emptyList(), fetchDetails = false, fetchChapters = true).chapters
                     .map { c -> SChapter.create().also { it.copyFrom(c); it.url = wrap(alt.sourceId, c.url) } }
-            }
+            }.also { if (it != null) markOk(alt.sourceId) else markDown(alt.sourceId) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
+            markDown(alt.sourceId)
             null
         }
     }
@@ -226,12 +294,70 @@ object MugiAltSources {
         Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(p.other.id, false)
     }
 
+    // ---- "Make main": a backup becomes the main source ------------------------------------------
+
+    /**
+     * Swaps a backup in as the main source, using the app's own migration (read chapters, folders and
+     * tracking move over; the old copy leaves your library). The old main source becomes a backup.
+     * Returns the book's new id, or null if it didn't work.
+     */
+    suspend fun makeMain(current: Manga, alt: Alt): Long? {
+        val src = Injekt.get<SourceManager>().get(alt.sourceId) as? eu.kanade.tachiyomi.source.CatalogueSource ?: return null
+        val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { current.title } }
+        val target = Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(sm.toDomainManga(src.id, current.isNovel))
+        Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
+        // backups move to the new book: the old main source becomes one
+        val others = backups(current.id).filter { it.sourceId != alt.sourceId }
+        add(target.id, current.source, current.url, current.title)
+        others.forEach { add(target.id, it.sourceId, it.url, it.title) }
+        backups(current.id).forEach { remove(current.id, it.sourceId) }
+        MugiMetadata.cached(current.id)?.kind?.let { k -> if (MugiMetadata.cached(target.id) == null) MugiMetadata.setManualQuiet(target, k) }
+        return target.id
+    }
+
+    // ---- the app finds backups for you (in the background) ---------------------------------------
+
+    private fun metaPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    val autoFind = kotlinx.coroutines.flow.MutableStateFlow(metaPrefs()?.getBoolean("auto_backups", true) != false)
+    fun setAutoFind(on: Boolean) { autoFind.value = on; metaPrefs()?.edit()?.putBoolean("auto_backups", on)?.apply() }
+    val autoFound = kotlinx.coroutines.flow.MutableStateFlow(metaPrefs()?.getInt("auto_found", 0) ?: 0)
+
+    /**
+     * Looks for backups for library books that have none: at most 15 books a run, every 6 hours,
+     * one book at a time with pauses, only in your installed sources, and only adds a backup when
+     * the title is exactly the same. Books whose source is down right now go first.
+     */
+    suspend fun autoFindBackups() {
+        if (!autoFind.value) return
+        val p = metaPrefs() ?: return
+        if (System.currentTimeMillis() - p.getLong("auto_backups_at", 0L) < 6 * 3600_000L) return
+        p.edit().putLong("auto_backups_at", System.currentTimeMillis()).apply()
+        val tried = p.getStringSet("auto_tried", emptySet()).orEmpty().toMutableSet()
+        val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
+            .filter { backups(it.id).isEmpty() && it.id.toString() !in tried && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+            .sortedByDescending { isDown(it.source) }
+            .take(15)
+        var found = 0
+        for (m in books) {
+            if (!autoFind.value) break
+            val exact = runCatching { findInOtherSources(m, limit = 6, exactOnly = true) }.getOrDefault(emptyList()).firstOrNull()
+            if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
+            tried += m.id.toString()
+            kotlinx.coroutines.delay(3_000)
+        }
+        p.edit().putStringSet("auto_tried", tried).putInt("auto_found", (autoFound.value + found)).apply()
+        autoFound.value = autoFound.value + found
+    }
+
     // ---- finding the same book in your other sources (+ Add backup) ----------------------------
 
     data class Candidate(val source: eu.kanade.tachiyomi.source.CatalogueSource, val manga: SManga)
 
     /** The same title in your other installed sources (same kind: manga or novels), best matches first. */
-    suspend fun findInOtherSources(manga: Manga, limit: Int = 12): List<Candidate> {
+    suspend fun findInOtherSources(manga: Manga, limit: Int = 12, exactOnly: Boolean = false): List<Candidate> {
         val sm = Injekt.get<SourceManager>()
         val sources = sm.getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>()
             .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in backups(manga.id).map { b -> b.sourceId } }
@@ -249,7 +375,7 @@ object MugiAltSources {
                     try {
                         withTimeoutOrNull(15_000) { src.getSearchManga(1, manga.title, src.getFilterList()) }?.mangas
                             ?.map { it to similarity(key, MugiMetadata.titleKey(it.title)) }
-                            ?.filter { it.second >= 0.8 }
+                            ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
                             ?.maxByOrNull { it.second }
                             ?.let { (m, s) -> out += Candidate(src, m) to s }
                     } catch (e: CancellationException) {

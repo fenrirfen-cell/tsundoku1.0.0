@@ -53,6 +53,9 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     var version by remember { mutableIntStateOf(0) }
     val backups = remember(manga.id, version) { MugiAltSources.backups(manga.id) }
     var adding by remember { mutableStateOf(false) }
+    var promote by remember { mutableStateOf<MugiAltSources.Alt?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val card = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
@@ -69,12 +72,14 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 8.dp, vertical = 10.dp),
             )
         }
-        SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, null)
+        SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, MugiAltSources.status(manga.source), null, null)
         backups.forEach { b ->
             val name = remember(b.sourceId) { sm.get(b.sourceId)?.name ?: "Source not installed" }
-            SourceLine(name, "Backup", false, text, chip, accent, muted) {
-                MugiAltSources.remove(manga.id, b.sourceId); version++
-            }
+            SourceLine(
+                name, "Backup", false, text, chip, accent, muted, MugiAltSources.status(b.sourceId),
+                onMakeMain = { promote = b },
+                onRemove = { MugiAltSources.remove(manga.id, b.sourceId); version++ },
+            )
         }
         Text(
             if (backups.isEmpty()) {
@@ -83,6 +88,27 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 "Backups are only used when $mainSourceName fails or is missing chapters."
             },
             color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+
+    promote?.let { b ->
+        val name = sm.get(b.sourceId)?.name ?: "this source"
+        AlertDialog(
+            onDismissRequest = { if (!busy) promote = null },
+            title = { Text("Make $name the main source?") },
+            text = { Text("Your read chapters, folders and tracking move over. $mainSourceName stays as a backup.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val newId = withContext(Dispatchers.IO) { runCatching { MugiAltSources.makeMain(manga, b) }.getOrNull() }
+                        busy = false; promote = null
+                        // open the book again, now on its new main source
+                        if (newId != null) navigator?.replace(eu.kanade.tachiyomi.ui.manga.MangaScreen(newId))
+                    }
+                }) { Text(if (busy) "Moving…" else "Make main") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { promote = null }) { Text("Cancel") } },
         )
     }
 
@@ -127,7 +153,18 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
 }
 
 @Composable
-private fun SourceLine(name: String, tag: String, main: Boolean, text: Color, chip: Color, accent: Color, muted: Color, onRemove: (() -> Unit)?) {
+private fun SourceLine(
+    name: String,
+    tag: String,
+    main: Boolean,
+    text: Color,
+    chip: Color,
+    accent: Color,
+    muted: Color,
+    status: String?,
+    onMakeMain: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Text(
@@ -135,6 +172,16 @@ private fun SourceLine(name: String, tag: String, main: Boolean, text: Color, ch
             modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(chip).padding(horizontal = 7.dp, vertical = 2.dp),
         )
         Row(Modifier.weight(1f)) {}
+        // working / not loading (known once the app has tried it this session)
+        status?.let {
+            Text("● $it", color = if (it == "Working") Color(0xFF5DCAA5) else Color(0xFFE24B4A), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+        }
+        if (onMakeMain != null) {
+            Text(
+                "Make main", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMakeMain).padding(horizontal = 8.dp, vertical = 11.dp),
+            )
+        }
         if (onRemove != null) {
             Text(
                 "Remove", color = muted, fontSize = 12.sp,

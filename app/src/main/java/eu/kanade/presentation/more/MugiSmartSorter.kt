@@ -213,6 +213,28 @@ class MugiSmartSorterScreen : Screen() {
                             }
                         }
                     }
+                    item(key = "auto-backups") {
+                        val on by eu.kanade.tachiyomi.data.library.MugiAltSources.autoFind.collectAsState()
+                        val found by eu.kanade.tachiyomi.data.library.MugiAltSources.autoFound.collectAsState()
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Find backup sources for me", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(
+                                    "In the background, looks for your books in your other installed sources and adds a backup when it's the exact same title." +
+                                        (if (found > 0) " Found $found so far." else ""),
+                                    color = muted, fontSize = 12.sp,
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = on,
+                                onCheckedChange = { eu.kanade.tachiyomi.data.library.MugiAltSources.setAutoFind(it) },
+                                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF2A1C02)),
+                            )
+                        }
+                    }
                     item(key = "resort") {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
                             Text("Sort everything again", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
