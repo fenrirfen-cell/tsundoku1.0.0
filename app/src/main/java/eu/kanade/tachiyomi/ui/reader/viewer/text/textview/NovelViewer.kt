@@ -421,7 +421,12 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         val w = container.width
         val h = container.height
         if (w <= 0 || h <= 0) return false
-        return w > h && w / activity.resources.displayMetrics.density >= 600f
+        // Reader settings → Two pages (Auto also covers an unfolded Fold held normally)
+        val d = activity.resources.displayMetrics.density
+        val mode = runCatching {
+            uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences>().twoPages.get()
+        }.getOrDefault(0)
+        return eu.kanade.tachiyomi.ui.reader.viewer.MugiTwoPages.wanted(mode, (w / d).toInt(), (h / d).toInt())
     }
 
     private fun applySpread() {

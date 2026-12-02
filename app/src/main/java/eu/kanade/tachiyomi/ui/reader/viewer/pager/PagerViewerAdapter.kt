@@ -46,13 +46,28 @@ class PagerViewerAdapter(private val viewer: PagerViewer) : ViewPagerAdapter() {
      */
     fun setChapters(chapters: ViewerChapters, forceTransition: Boolean) {
         val newItems = mutableListOf<Any>()
+        // MugiVerse: two pages at a time (an open book) on wide screens
+        val two = viewer.twoPagesOn()
+        fun spreads(pages: List<ReaderPage>): List<Any> {
+            val out = mutableListOf<Any>()
+            var i = 0
+            if (viewer.config.coverAlone && pages.firstOrNull()?.index == 0) {
+                out += ReaderSpread(pages[0], null)
+                i = 1
+            }
+            while (i < pages.size) {
+                out += ReaderSpread(pages[i], pages.getOrNull(i + 1))
+                i += 2
+            }
+            return out
+        }
 
         // Forces chapter transition if there is missing chapters
         val prevHasMissingChapters = calculateChapterGap(chapters.currChapter, chapters.prevChapter) > 0
         val nextHasMissingChapters = calculateChapterGap(chapters.nextChapter, chapters.currChapter) > 0
 
         // Add previous chapter pages and transition
-        chapters.prevChapter?.pages?.let(newItems::addAll)
+        chapters.prevChapter?.pages?.let { if (two) newItems.addAll(spreads(it)) else newItems.addAll(it) }
 
         // Skip transition page if the chapter is loaded & current page is not a transition page
         if (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded) {
@@ -63,7 +78,10 @@ class PagerViewerAdapter(private val viewer: PagerViewer) : ViewPagerAdapter() {
 
         // Add current chapter.
         val currPages = chapters.currChapter.pages
-        if (currPages != null) {
+        if (currPages != null && two) {
+            // split pages don't apply to spreads
+            newItems.addAll(spreads(currPages))
+        } else if (currPages != null) {
             val pages = currPages.toMutableList()
 
             val lastPage = pages.last()
@@ -94,7 +112,7 @@ class PagerViewerAdapter(private val viewer: PagerViewer) : ViewPagerAdapter() {
                 }
             }
 
-        chapters.nextChapter?.pages?.let(newItems::addAll)
+        chapters.nextChapter?.pages?.let { if (two) newItems.addAll(spreads(it)) else newItems.addAll(it) }
 
         // Resets double-page splits, else insert pages get misplaced
         items.filterIsInstance<InsertPage>().also { items.removeAll(it) }
@@ -126,6 +144,7 @@ class PagerViewerAdapter(private val viewer: PagerViewer) : ViewPagerAdapter() {
     override fun createView(container: ViewGroup, position: Int): View {
         return when (val item = items[position]) {
             is ReaderPage -> PagerPageHolder(readerThemedContext, viewer, item)
+            is ReaderSpread -> PagerSpreadHolder(readerThemedContext, viewer, item)
             is ChapterTransition -> PagerTransitionHolder(readerThemedContext, viewer, item)
             else -> throw NotImplementedError("Holder for ${item.javaClass} not implemented")
         }
@@ -147,6 +166,7 @@ class PagerViewerAdapter(private val viewer: PagerViewer) : ViewPagerAdapter() {
     }
 
     fun onPageSplit(currentPage: Any?, newPage: InsertPage) {
+        if (items.any { it is ReaderSpread }) return
         if (currentPage !is ReaderPage) return
 
         val currentIndex = items.indexOf(currentPage)

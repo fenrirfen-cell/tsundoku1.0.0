@@ -33,6 +33,15 @@ class PagerConfig(
 
     var dualPageSplitChangedListener: ((Boolean) -> Unit)? = null
 
+    /** MugiVerse two pages side by side: 0 Auto, 1 On, 2 Off (see MugiTwoPages). */
+    var twoPages = 0
+        private set
+    var coverAlone = true
+        private set
+    var bookShadow = true
+        private set
+    var twoPagesChangedListener: (() -> Unit)? = null
+
     var imageScaleType = 1
         private set
 
@@ -74,6 +83,13 @@ class PagerConfig(
         private set
 
     init {
+        readerPreferences.twoPages
+            .register({ twoPages = it }, { twoPagesChangedListener?.invoke() })
+        readerPreferences.twoPagesCoverAlone
+            .register({ coverAlone = it }, { twoPagesChangedListener?.invoke() })
+        readerPreferences.twoPagesShadow
+            .register({ bookShadow = it }, { twoPagesChangedListener?.invoke() })
+
         readerPreferences.readerTheme
             .register(
                 {
