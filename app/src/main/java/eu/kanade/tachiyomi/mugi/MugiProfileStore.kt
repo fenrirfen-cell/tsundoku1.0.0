@@ -134,7 +134,8 @@ object MugiProfileStore {
         if (prefs.getBoolean(KEY_WELCOMED, false) || prefs.contains(KEY_LIST)) return false
         @Suppress("DEPRECATION")
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() ?: return false
-        val fresh = info.firstInstallTime == info.lastUpdateTime && !context.getDatabasePath("tachiyomi.db").exists()
+        // never updated since it was installed (an update from an older version always changes lastUpdateTime)
+        val fresh = info.firstInstallTime == info.lastUpdateTime
         if (!fresh) prefs.edit().putBoolean(KEY_WELCOMED, true).apply()
         return fresh
     }
