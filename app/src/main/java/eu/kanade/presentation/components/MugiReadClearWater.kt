@@ -122,7 +122,7 @@ internal val MugiReadMode.clearWaterAccent: Color
     get() = if (modernStyle) when (this) {
         MugiReadMode.WATCH -> Color(0xFFE91D42)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9345DB)
-        MugiReadMode.READ -> Color(0xFFFFBE32)
+        MugiReadMode.READ -> Color(0xFF83C9F4)
     } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
@@ -477,7 +477,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFFFFBE32) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) Color(0xFF83C9F4) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -702,7 +702,7 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
                 drawCircle(Color(0xFF191D23), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
             }
             "READ" -> {
-                val amber = Color(0xFFFFBE32)
+                val amber = Color(0xFF83C9F4)
                 val left = androidx.compose.ui.graphics.Path().apply {
                     moveTo(c.x, w * 0.3f); cubicTo(w * 0.36f, w * 0.2f, w * 0.18f, w * 0.22f, w * 0.08f, w * 0.28f)
                     lineTo(w * 0.08f, w * 0.78f); cubicTo(w * 0.2f, w * 0.72f, w * 0.38f, w * 0.72f, c.x, w * 0.82f); close()

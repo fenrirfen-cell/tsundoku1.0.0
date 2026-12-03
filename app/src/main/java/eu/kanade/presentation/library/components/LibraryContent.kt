@@ -232,7 +232,7 @@ fun LibraryContent(
                     color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFFBE32), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF83C9F4), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
                 androidx.compose.material3.Text(
@@ -517,7 +517,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
 @Composable
 private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
-    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFFBE32)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFF83C9F4)
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)

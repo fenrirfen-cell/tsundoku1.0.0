@@ -58,7 +58,7 @@ object MugiScreenColors {
     // Voyage: gold, ivory and warm wood. Modern: graphite surfaces with Read's amber.
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
-    val BrightGold get() = if (m) Color(0xFFFFBE32) else Color(0xFFFFD478)
+    val BrightGold get() = if (m) Color(0xFF83C9F4) else Color(0xFFFFD478)
     val DarkGold get() = if (m) Color(0xFF2E323D) else Color(0xFFA87832)
     val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFBDAE98)
@@ -67,7 +67,7 @@ object MugiScreenColors {
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
     val DarkBrown get() = if (m) Color(0xFF191D23) else Color(0xFF2B1A0C)
-    val GoldGradient get() = if (m) Brush.verticalGradient(listOf(Color(0xFFFFBE32), Color(0xFFFFBE32))) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
+    val GoldGradient get() = if (m) Brush.verticalGradient(listOf(Color(0xFF83C9F4), Color(0xFF83C9F4))) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
 }
 
 /** Thin gold frame for covers and posters (not for the ornate 3D books). */
@@ -365,7 +365,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
             ) {
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.material3.Icon(
                     listOf(androidx.compose.material.icons.Icons.Outlined.MenuBook, androidx.compose.material.icons.Icons.Outlined.Download, androidx.compose.material.icons.Icons.Outlined.Lock, androidx.compose.material.icons.Icons.Outlined.Shield)[i.coerceAtMost(3)],
-                    contentDescription = null, tint = Color(0xFFFFBE32), modifier = Modifier.size(26.dp),
+                    contentDescription = null, tint = Color(0xFF83C9F4), modifier = Modifier.size(26.dp),
                 ) else MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

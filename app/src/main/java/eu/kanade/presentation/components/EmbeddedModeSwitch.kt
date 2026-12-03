@@ -940,7 +940,7 @@ private fun MugiReadHeaderTile(
 private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
     val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val amber = androidx.compose.ui.graphics.Color(0xFFFFBE32)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFBE32) // READ pill stays amber (mode colour)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -1028,7 +1028,7 @@ private fun MugiReadModernTile(
     compact: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFFBE32) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFF83C9F4) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     Box(
         Modifier
             .size(width = if (compact) 52.dp else if (narrow) 44.dp else 56.dp, height = if (compact) 48.dp else 56.dp)
@@ -1083,7 +1083,7 @@ internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
 internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () -> Unit) {
     val tint = when {
         voyage -> androidx.compose.ui.graphics.Color(0xFFE9BE5A)
-        selected -> androidx.compose.ui.graphics.Color(0xFFFFBE32)
+        selected -> androidx.compose.ui.graphics.Color(0xFF83C9F4)
         else -> androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     }
     Box(

@@ -110,7 +110,7 @@ internal object MugiReadSettingsColors {
     val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFC79B50)
     val Text get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val SwitchOn get() = if (m) Color(0xFFFFBE32) else Color(0xFFD9A441)
+    val SwitchOn get() = if (m) Color(0xFF83C9F4) else Color(0xFFD9A441)
     val SwitchOff get() = if (m) Color(0xFF2E323D) else Color(0xFF493721)
 }
 private val readSerif get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif
@@ -180,12 +180,12 @@ fun MugiReadSettingsHome(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ShortcutCard("Private Library", Modifier.weight(1f), onVault) {
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Lock, null, tint = Color(0xFFFFBE32), modifier = Modifier.size(28.dp))
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Lock, null, tint = Color(0xFF83C9F4), modifier = Modifier.size(28.dp))
                     else LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
                 }
                 if (onOffline != null) {
                     ShortcutCard("Offline Voyage", Modifier.weight(1f), onOffline) {
-                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Download, null, tint = Color(0xFFFFBE32), modifier = Modifier.size(28.dp))
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Download, null, tint = Color(0xFF83C9F4), modifier = Modifier.size(28.dp))
                         else Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
                     }
                 }
@@ -204,7 +204,7 @@ fun MugiReadSettingsHome(
                         listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
                             val on = modern == value
                             Box(
-                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFFFFBE32) else Color.Transparent)
+                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF83C9F4) else Color.Transparent)
                                     .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,

@@ -115,7 +115,7 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     }
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFFFFBE32) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE2BA72)
     val surface = if (modern) Color(0xFF191D23) else Color(0xCC2A1A0E)
     val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
     val search: (String) -> Unit = { q ->
