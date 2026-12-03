@@ -43,7 +43,8 @@ internal object ExtensionLoader {
     private val preferences: SourcePreferences by injectLazy()
     private val trustExtension: TrustExtension by injectLazy()
     private val loadNsfwSource by lazy {
-        preferences.showNsfwSource.get()
+        // MugiVerse Safe Browse: adult-only extensions load only when the owner allowed them for this profile
+        preferences.showNsfwSource.get() && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed
     }
 
     private const val EXTENSION_FEATURE = "tachiyomi.extension"
@@ -118,6 +119,8 @@ internal object ExtensionLoader {
      * @param context The application context.
      */
     fun loadExtensions(context: Context): List<LoadResult> {
+        // MugiVerse Kids profiles run no third-party extensions
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return emptyList()
         val pkgManager = context.packageManager
 
         val installedPkgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -63,6 +63,8 @@ class AndroidSourceManager(
                 customSourceManager.customSources,
                 jsPluginManager.jsSources,
             ) { extensions, customSources, jsSources ->
+                // MugiVerse Kids profiles: no sources at all (nothing to browse, search or open)
+                if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@combine ConcurrentHashMap<Long, Source>()
                 val mutableMap = ConcurrentHashMap<Long, Source>(
                     mapOf(
                         LocalSource.ID to LocalSource(
