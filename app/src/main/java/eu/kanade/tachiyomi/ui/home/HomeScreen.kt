@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -175,6 +177,8 @@ object HomeScreen : Screen() {
                             .padding(contentPadding)
                             .consumeWindowInsets(contentPadding)
                             .nestedScroll(barsScroll)
+                            // MugiVerse: the header scrolls away and only comes back at the very top
+                            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) Modifier.nestedScroll(followBar.connection) else Modifier)
                             // MugiVerse: scrolling here briefly stops the island taking swipes
                             .nestedScroll(eu.kanade.presentation.components.MugiReadScrollGuard.connection),
                     ) {
@@ -223,12 +227,17 @@ object HomeScreen : Screen() {
                             tabNavigator.saveableState(key = "currentTab", it) {
                                 // MugiVerse: pages end above the island while it shows and get the space back
                                 // smoothly as it slides away (same show state and timing as the island)
-                                val pad = if (mugi) {
+                                // Library, History and Updates leave room for the island themselves, so they
+                                // run right behind it (no dark band); other pages still end above it
+                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab)
+                                val pad = if (behindIsland) {
+                                    0.dp
+                                } else if (mugi) {
                                     val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
                                         .asPaddingValues().calculateBottomPadding()
-                                    val measuredHeight = eu.kanade.presentation.components.MugiReadBarSpace.height.value
-                                        .takeIf { h -> h > 0.dp } ?: (126.dp + navInset)
-                                    navInset + ((measuredHeight - navInset + 6.dp).coerceAtLeast(0.dp) * islandShown)
+                                    // the island's own size (lens row 76dp + its 6dp/8dp padding), not the whole bar
+                                    // area: that also counted space above the lens and cut pages off ~60dp too early
+                                    navInset + (90.dp * islandShown)
                                 } else {
                                     0.dp
                                 }
@@ -237,12 +246,38 @@ object HomeScreen : Screen() {
                                         Box(
                                             Modifier.fillMaxSize().background(
                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
+                                                    // Modern: the same graphite as the pages, so no band shows behind the island
+                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(androidx.compose.ui.graphics.Color(0xFF111318), androidx.compose.ui.graphics.Color(0xFF111318))
+                                                    else listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
                                                 ),
                                             ),
                                         )
                                     }
-                                    Box(Modifier.padding(bottom = pad).clipToBounds()) { it.Content() }
+                                    Box(
+                                        Modifier.padding(bottom = pad).clipToBounds().then(
+                                            if (mugi && !behindIsland) {
+                                                // a soft fade where the page meets the island, not a hard cut
+                                                Modifier
+                                                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                                    .drawWithContent {
+                                                        drawContent()
+                                                        val fade = 22.dp.toPx()
+                                                        drawRect(
+                                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                                listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black),
+                                                                startY = size.height - fade,
+                                                                endY = size.height,
+                                                            ),
+                                                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - fade),
+                                                            size = androidx.compose.ui.geometry.Size(size.width, fade),
+                                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                                        )
+                                                    }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                    ) { it.Content() }
                                 }
                             }
                         }
@@ -272,6 +307,24 @@ object HomeScreen : Screen() {
             }
 
             val goToNovelsTab = { tabNavigator.current = NovelsTab }
+
+            // MugiVerse: coming back to Read after more than a minute in another mode opens its first tab
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            androidx.compose.runtime.DisposableEffect(lifecycle) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                        val left = eu.kanade.tachiyomi.EmbeddedHost.leftReadAt
+                        if (left > 0L) {
+                            eu.kanade.tachiyomi.EmbeddedHost.leftReadAt = 0L
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && System.currentTimeMillis() - left > 60_000L) {
+                                tabNavigator.current = NovelsTab
+                            }
+                        }
+                    }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
 
             BackHandler(enabled = tabNavigator.current != NovelsTab, onBack = goToNovelsTab)
 
@@ -344,7 +397,7 @@ object HomeScreen : Screen() {
     // MugiVerse: Library · Updates · compass · History · Browse · More, gold rim, amber highlight.
     @Composable
     private fun MugiNavBar(tabs: List<eu.kanade.presentation.util.Tab>, menuOpen: Boolean, onCompass: () -> Unit) {
-        val amber = androidx.compose.ui.graphics.Color(0xFFE4BC77) // MugiVerse antique gold
+        val amber = androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFFFFB62E else 0xFFE4BC77) // Modern amber / Voyage antique gold
         // MugiVerse: More lives in the header (⋯ More next to the bell); the bar keeps four tabs
         val tabNavigator = LocalTabNavigator.current
         val onMore = tabNavigator.current == MoreTab
@@ -364,9 +417,9 @@ object HomeScreen : Screen() {
             onSwitch = { m ->
                 when (m) {
                     eu.kanade.presentation.components.MugiReadMode.WATCH ->
-                        activity?.let { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(it) }
+                        activity?.let { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(it) }
                     eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA ->
-                        activity?.let { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(it) }
+                        activity?.let { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(it) }
                     eu.kanade.presentation.components.MugiReadMode.READ -> Unit
                 }
             },
@@ -393,7 +446,7 @@ object HomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
-        val tint = if (selected) accent else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
+        val tint = if (selected) accent else if (plain && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFF5F5F6) else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
         androidx.compose.foundation.layout.Column(
             Modifier
                 .weight(1f)

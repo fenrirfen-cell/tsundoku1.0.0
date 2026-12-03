@@ -1,5 +1,9 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -51,17 +55,19 @@ import androidx.compose.ui.unit.sp
 
 /** MugiVerse History / Updates: shared colours from the approved design. */
 object MugiScreenColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
-    val DarkGold = Color(0xFFA87832)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDAE98)
-    val ReadBackground = Color(0xFF160D08)
-    val ReadSurface = Color(0xFF28190F)
+    // Voyage: gold, ivory and warm wood. Modern: graphite surfaces with Read's amber.
+    private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
+    val BrightGold get() = if (m) Color(0xFFFFB62E) else Color(0xFFFFD478)
+    val DarkGold get() = if (m) Color(0xFF2E323D) else Color(0xFFA87832)
+    val Ivory get() = if (m) Color(0xFFF5F5F6) else Color(0xFFF5E8D0)
+    val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFBDAE98)
+    val ReadBackground get() = if (m) Color(0xFF111318) else Color(0xFF160D08)
+    val ReadSurface get() = if (m) Color(0xFF1D2028) else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
-    val DarkBrown = Color(0xFF2B1A0C)
-    val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
+    val DarkBrown get() = if (m) Color(0xFF1D2028) else Color(0xFF2B1A0C)
+    val GoldGradient get() = if (m) Brush.verticalGradient(listOf(Color(0xFFFFB62E), Color(0xFFFFB62E))) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
 }
 
 /** Thin gold frame for covers and posters (not for the ornate 3D books). */
@@ -73,6 +79,10 @@ fun Modifier.mugiCoverBorder(color: Color = MugiScreenColors.Gold, radius: Dp = 
 /** "History" / "Updates": gold serif with a short gold underline. */
 @Composable
 fun MugiScreenTitle(title: String) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
+        return
+    }
     Column {
         Text(
             title,
@@ -98,6 +108,10 @@ fun Modifier.mugiReadScreenBackground(): Modifier = mugiBrowseBackground()
 /** Italic serif heading with a gold line that fades out. */
 @Composable
 fun MugiSectionTitle(title: String, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = modifier.fillMaxWidth())
+        return
+    }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
@@ -124,11 +138,11 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
             Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.background(Color(0x66140B05)))
+                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0x66140B05)))
                 .border(1.dp, MugiScreenColors.Gold, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = if (filled) MugiScreenColors.DarkBrown else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = if (filled) MugiScreenColors.DarkBrown else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F5F6) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -136,14 +150,14 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
 /** All | Manga | Novels chips: antique gold with dark brown letters when picked. */
 @Composable
 fun MugiReadChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 18.dp else 8.dp)
     val a by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "mugiReadChip")
     Box(
         Modifier
             .heightIn(min = 36.dp)
             .widthIn(min = 64.dp)
             .clip(shape)
-            .background(Color(0xFF231509))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0xFF231509))
             .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -186,7 +200,7 @@ fun MugiReadSegmented(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .height(48.dp)
             .clip(shape)
-            .background(Color(0xFF1E120A))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0xFF1E120A))
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = 0.85f), shape),
     ) {
         labels.forEachIndexed { i, label ->
@@ -216,6 +230,10 @@ fun MugiReadSegmented(
 /** NEW: bright gold on dark red with a gold edge. */
 @Composable
 fun MugiNewBadge(modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        Text("New", color = Color(0xFFB9BEC9), fontSize = 13.sp, modifier = modifier)
+        return
+    }
     val shape = RoundedCornerShape(5.dp)
     Text(
         "NEW",
@@ -233,6 +251,14 @@ fun MugiNewBadge(modifier: Modifier = Modifier) {
 /** A date written on the parchment strip, with a thin gold line to the edge. */
 @Composable
 fun MugiParchmentDate(text: String, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: a grey band with the day in bold (reference 06)
+        Box(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)).padding(horizontal = 14.dp, vertical = 8.dp),
+        ) { Text(text, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1) }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.height(32.dp).widthIn(min = 140.dp), contentAlignment = Alignment.Center) {
             Image(
@@ -323,7 +349,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF1D2028), Color(0xFF1D2028))) else Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
             .border(1.dp, MugiScreenColors.DarkGold, RoundedCornerShape(14.dp)),
     ) {
         listOfNotNull(
@@ -337,10 +363,13 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
                 Modifier.fillMaxWidth().clickable(onClick = click).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.material3.Icon(
+                    listOf(androidx.compose.material.icons.Icons.Outlined.MenuBook, androidx.compose.material.icons.Icons.Outlined.Download, androidx.compose.material.icons.Icons.Outlined.Lock, androidx.compose.material.icons.Icons.Outlined.Shield)[i.coerceAtMost(3)],
+                    contentDescription = null, tint = Color(0xFFFFB62E), modifier = Modifier.size(26.dp),
+                ) else MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(title, color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F5F6) else Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(sub, color = MugiScreenColors.Secondary, fontSize = 12.5.sp)
                 }
                 Text("›", color = MugiScreenColors.Gold, fontSize = 24.sp)

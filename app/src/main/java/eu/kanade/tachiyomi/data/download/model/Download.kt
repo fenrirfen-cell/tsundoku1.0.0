@@ -35,6 +35,14 @@ data class Download(
     var pages: List<Page>? = null
 
     /**
+     * MugiVerse: where the pages are fetched from. For a chapter that came from a backup source
+     * this is the backup; the download is still filed under the book's main source.
+     */
+    @Transient
+    val fetchSource: CatalogueSource =
+        (eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(chapterUrl) as? CatalogueSource) ?: source
+
+    /**
      * Whether this specific chapter's download should bypass rate limiting, e.g. the
      * immediate-next chapter during reader download-ahead, which is as "wanted now" as the
      * chapter currently being read. Not persisted; only ever set true by a (re-)queue that wants

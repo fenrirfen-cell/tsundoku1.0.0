@@ -23,8 +23,27 @@ class QuickJs private constructor(private val delegate: DokarQuickJs) : Closeabl
 
     override fun close() = delegate.close()
 
+    private fun addTimerShims() {
+        runCatching { evaluate(TIMER_SHIMS) }
+    }
+
     companion object {
         @JvmStatic
-        fun create(): QuickJs = QuickJs(DokarQuickJs.create(Dispatchers.Default))
+        fun create(): QuickJs = QuickJs(DokarQuickJs.create(Dispatchers.Default)).also { it.addTimerShims() }
+
+        /**
+         * Some extensions run a site's script that calls setInterval (often an anti-debugging
+         * loop), which this engine doesn't have ("setInterval is not defined"). It's provided as
+         * a harmless stand-in that never fires, so a script can't keep the engine busy forever.
+         */
+        private const val TIMER_SHIMS = """
+            (function () {
+                var g = typeof globalThis !== 'undefined' ? globalThis : this;
+                var seq = 1;
+                if (typeof g.setInterval === 'undefined') g.setInterval = function () { return seq++; };
+                if (typeof g.clearInterval === 'undefined') g.clearInterval = function () {};
+                if (typeof g.clearTimeout === 'undefined') g.clearTimeout = function () {};
+            })();
+        """
     }
 }

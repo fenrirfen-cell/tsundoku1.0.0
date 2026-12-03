@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -67,6 +69,8 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
+    /** MugiVerse: the backup source this chapter comes from (shown as a small gray tag). */
+    backupSource: String? = null,
 ) {
     val start = getSwipeAction(
         action = chapterSwipeStartAction,
@@ -85,6 +89,8 @@ fun MangaChapterListItem(
         onSwipe = { onChapterSwipe(chapterSwipeEndAction) },
     )
 
+    // MugiVerse Modern: roomier rows, amber unread dot, thin divider under each chapter
+    val modern = eu.kanade.presentation.manga.MugiBook.on
     SwipeableActionsBox(
         modifier = Modifier.clipToBounds(),
         startActions = listOfNotNull(start),
@@ -99,7 +105,22 @@ fun MangaChapterListItem(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
-                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+                .then(
+                    if (modern) {
+                        Modifier.drawBehind {
+                            drawLine(
+                                eu.kanade.presentation.manga.MugiBook.Border.copy(alpha = if (eu.kanade.presentation.manga.MugiBook.voyage) 0.35f else 1f),
+                                androidx.compose.ui.geometry.Offset(16.dp.toPx(), size.height - 0.5.dp.toPx()),
+                                androidx.compose.ui.geometry.Offset(size.width - 16.dp.toPx(), size.height - 0.5.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
+            verticalAlignment = if (modern) Alignment.CenterVertically else Alignment.Top,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -117,7 +138,7 @@ fun MangaChapterListItem(
                             modifier = Modifier
                                 .height(8.dp)
                                 .padding(end = 4.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (modern) eu.kanade.presentation.manga.MugiBook.Amber else MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (bookmark) {
@@ -145,7 +166,23 @@ fun MangaChapterListItem(
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
                         color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else 1f),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (backupSource != null) {
+                        Text(
+                            text = backupSource,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
                 }
 
                 Row {

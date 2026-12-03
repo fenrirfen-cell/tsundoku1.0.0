@@ -207,6 +207,8 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
         }
     }
 
+    MugiTwoPagesSettings(viewModel)
+
     val dualPageSplitPaged by viewModel.preferences.dualPageSplitPaged.collectAsState()
     CheckboxItem(
         label = stringResource(MR.strings.pref_dual_page_split),
@@ -304,6 +306,8 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
 
 @Composable
 private fun ColumnScope.NovelViewerSettings(viewModel: ReaderSettingsViewModel) {
+    MugiTwoPagesSettings(viewModel)
+
     HeadingItem(TDMR.strings.novel_viewer)
 
     val navigationModeNovel by viewModel.preferences.navigationModeNovel.collectAsState()
@@ -343,5 +347,32 @@ private fun ColumnScope.TapZonesItems(
                 )
             }
         }
+    }
+}
+
+/** MugiVerse: two pages side by side, like an open book (Auto = wide screens such as an unfolded Fold). */
+@Composable
+private fun ColumnScope.MugiTwoPagesSettings(viewModel: ReaderSettingsViewModel) {
+    val mode by viewModel.preferences.twoPages.collectAsState()
+    Text(
+        "Two pages",
+        style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp),
+    )
+    Row(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("Auto", "On", "Off").forEachIndexed { index, label ->
+            FilterChip(
+                selected = mode == index,
+                onClick = { viewModel.preferences.twoPages.set(index) },
+                label = { Text(label) },
+            )
+        }
+    }
+    if (mode != 2) {
+        CheckboxItem(label = "Cover on its own", pref = viewModel.preferences.twoPagesCoverAlone)
+        CheckboxItem(label = "Book shadow in the middle", pref = viewModel.preferences.twoPagesShadow)
     }
 }

@@ -184,7 +184,7 @@ class MangaUpdatesApi(
                 .awaitSuccess()
                 .parseAs<MUSearchResult>()
                 .results
-                .map { it.record }
+                .map { item -> item.record.also { it.hitTitle = item.hitTitle } }
         }
     }
 
@@ -213,7 +213,7 @@ class MangaUpdatesApi(
                 .awaitSuccess()
                 .parseAs<MUSearchResult>()
                 .results
-                .map { it.record }
+                .map { item -> item.record.also { it.hitTitle = item.hitTitle } }
         }
     }
 

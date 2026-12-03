@@ -178,6 +178,16 @@ class LibraryUpdateNotifier(
             allUpdates
         }
         if (updates.isEmpty()) return
+        // MugiVerse: during quiet hours the alert waits until morning (one combined notification)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
+            runCatching { eu.kanade.tachiyomi.data.notification.MugiQuietHours.isQuietNow() }.getOrDefault(false)
+        ) {
+            eu.kanade.tachiyomi.data.notification.MugiQuietHours.hold(
+                context,
+                updates.map { it.first.title.chop(NOTIF_TITLE_MAX_LEN) to it.second.size },
+            )
+            return
+        }
         // Fenrir Read: optionally say the new chapters out loud.
         eu.kanade.tachiyomi.data.notification.SpokenChapterAlerts.announce(
             context,
@@ -245,7 +255,14 @@ class LibraryUpdateNotifier(
         return context.notificationBuilder(Notifications.CHANNEL_NEW_CHAPTERS) {
             setContentTitle(manga.title)
 
-            val description = getNewChaptersDescription(chapters)
+            // MugiVerse: say when the new chapters came from a backup source (main one wasn't answering)
+            val description = getNewChaptersDescription(chapters) + run {
+                val alt = chapters.firstOrNull { eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(it.url) }
+                    ?: return@run ""
+                val backup = eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(alt.url)?.name ?: return@run ""
+                val main = runCatching { Injekt.get<SourceManager>().get(manga.source)?.name }.getOrNull()
+                "\nFrom backup: $backup" + (main?.let { "\n$it wasn't answering" } ?: "")
+            }
             setContentText(description)
             setStyle(NotificationCompat.BigTextStyle().bigText(description))
 

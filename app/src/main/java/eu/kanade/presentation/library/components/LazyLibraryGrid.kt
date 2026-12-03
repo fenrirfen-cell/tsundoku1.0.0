@@ -32,7 +32,7 @@ internal fun LazyLibraryGrid(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         // Fenrir: how many books fit on one shelf (same rule the grid uses below).
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
-        val mugiShelfCols = FenrirLibraryLook.current.value == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
+        val mugiShelfCols = FenrirLibraryLook.effective() == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
             eu.kanade.tachiyomi.vault.Vault.collectorBooks.collectAsState().value
         val perRow = if (columns > 0) {
             columns
@@ -81,7 +81,7 @@ internal fun LazyLibraryGrid(
         } else {
             1
         }
-        val look = FenrirLibraryLook.current.value
+        val look = FenrirLibraryLook.effective()
         val lux = look == FenrirLibraryLook.Look.Luxury
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
         val collectorShelves by eu.kanade.tachiyomi.vault.Vault.collectorBooks.collectAsState()

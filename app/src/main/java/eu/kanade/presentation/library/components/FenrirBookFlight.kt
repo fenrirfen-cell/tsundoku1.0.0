@@ -679,7 +679,7 @@ private fun FenrirBookTurnOverlay(flight: FenrirBookFlight.Flight) {
                     alpha = 1f - fade
                 },
         ) {
-            val luxury = FenrirLibraryLook.current.value == FenrirLibraryLook.Look.Luxury
+            val luxury = FenrirLibraryLook.effective() == FenrirLibraryLook.Look.Luxury
             if (luxury) {
                 if (angle < 90f) {
                     LuxBook(cover = flight.cover, modifier = Modifier.fillMaxSize())

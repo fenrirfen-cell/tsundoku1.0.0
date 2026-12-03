@@ -1,0 +1,375 @@
+package eu.kanade.presentation.library.components
+
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import eu.kanade.domain.source.interactor.GetEnabledNovelSources
+import eu.kanade.domain.source.interactor.GetEnabledSources
+import eu.kanade.domain.source.interactor.ToggleSourcePin
+import eu.kanade.domain.source.service.SourcePreferences
+import kotlinx.coroutines.launch
+import tachiyomi.domain.source.model.Pin
+import tachiyomi.domain.source.model.Source
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/** Sources opened from the quick picker or Browse, newest first (by stable source id). */
+object MugiRecentSources {
+    private const val PREFS = "mugi_sources"
+    private fun prefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    val recent = mutableStateOf(prefs()?.getString("recent", null).orEmpty().split(',').mapNotNull { it.toLongOrNull() })
+    /** Manga (false) or Novels (true): remembered between openings. */
+    val novels = mutableStateOf(prefs()?.getBoolean("novels", false) ?: false)
+
+    fun opened(id: Long) {
+        val next = (listOf(id) + recent.value.filter { it != id }).take(8)
+        recent.value = next
+        prefs()?.edit()?.putString("recent", next.joinToString(","))?.apply()
+    }
+
+    fun setNovels(on: Boolean) {
+        novels.value = on
+        prefs()?.edit()?.putBoolean("novels", on)?.apply()
+    }
+}
+
+/**
+ * Quick Sources: a small popup (never more than about half the screen) with Manga / Novels,
+ * search, pinned favourites and recently used sources, plus All sources and Manage extensions.
+ * The library behind it doesn't move.
+ */
+@Composable
+internal fun MugiQuickSources(onDismiss: () -> Unit) {
+    val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val scope = rememberCoroutineScope()
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val novels by MugiRecentSources.novels
+    val manga by remember { Injekt.get<GetEnabledSources>().subscribe() }.collectAsState(initial = emptyList())
+    val novel by remember { Injekt.get<GetEnabledNovelSources>().subscribe() }.collectAsState(initial = emptyList())
+    val lastUsed by remember { Injekt.get<SourcePreferences>().lastUsedSource.changes() }.collectAsState(initial = -1L)
+    var query by remember { mutableStateOf("") }
+    val all = (if (novels) novel else manga).filterNot { it.isUsedLast }.distinctBy { it.id }
+    val matching = all.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.lang.contains(query, ignoreCase = true) }
+    val recentIds = (listOf(lastUsed) + MugiRecentSources.recent.value).distinct()
+    // your own order (Browse → Discover → Edit order) everywhere
+    val order by MugiSourceOrder.order
+    val favorites = MugiSourceOrder.sorted(matching.filter { Pin.Actual in it.pin }.sortedBy { it.name.lowercase() }) { it.id }
+    // the same list and order as Browse → Discover: pinned, then everything else (no separate recent block)
+    val recent = emptyList<Source>()
+
+    val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
+    val accent = if (modern) Color(0xFFFFB62E) else Color(0xFFE2BA72)
+    val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
+
+    fun open(s: Source) {
+        MugiRecentSources.opened(s.id)
+        onDismiss()
+        // open on its Latest updates (Popular when the source has no Latest list)
+        nav?.push(
+            eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen(
+                s.id,
+                if (s.supportsLatest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else null,
+            ),
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).windowInsetsPadding(WindowInsets.ime),
+            contentAlignment = Alignment.Center,
+        ) {
+            // about 70% of the space actually available (keyboard and bars taken out), so the list
+            // always gets room for at least three sources; on short screens it takes almost all of it
+            val limit = if (maxHeight < 560.dp) maxHeight * 0.96f else maxHeight * 0.82f
+            Column(
+                Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(0.92f)
+                    .heightIn(max = limit)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bg)
+                    .border(1.dp, line, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Explore, contentDescription = null, tint = accent, modifier = Modifier.padding(start = 4.dp, end = 10.dp).size(26.dp))
+                    Text(
+                        "Sources", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1,
+                        fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Close", onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Close, contentDescription = "Close", tint = muted) }
+                }
+                // Manga | Novels
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).border(1.dp, line, RoundedCornerShape(50)),
+                ) {
+                    listOf(false to "Manga", true to "Novels").forEach { (isNovel, label) ->
+                        val on = novels == isNovel
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                                .background(if (on) accent else Color.Transparent)
+                                .clickable(role = Role.Tab, onClickLabel = label) { query = ""; MugiRecentSources.setNovels(isNovel) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label, color = if (on) Color.Black else text, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search installed sources", color = muted, fontSize = 15.sp)
+                        BasicTextField(
+                            value = query, onValueChange = { query = it }, singleLine = true,
+                            textStyle = TextStyle(color = text, fontSize = 15.sp), cursorBrush = SolidColor(accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                // only this part scrolls
+                val checking by MugiSourceHealth.checking
+                // the list takes all the room left between the search and the footer (never squeezed to nothing)
+                LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var firstHeader = true
+                    fun section(title: String) {
+                        val withCheck = firstHeader
+                        firstHeader = false
+                        item(key = "h-$title") {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, color = text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                // Check sources sits beside the first heading (picture 04)
+                                if (withCheck) Row(
+                                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                                        .clickable(enabled = !checking, role = Role.Button, onClickLabel = "Check sources") {
+                                            scope.launch { MugiSourceHealth.check(all.map { it.id }) }
+                                        }.padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.Sync, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (checking) "Checking…" else "Check sources", color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    if (query.isNotBlank()) {
+                        if (matching.isEmpty()) item { Text("No matching sources", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp)) }
+                        items(matching, key = { "m-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
+                    } else {
+                        if (favorites.isNotEmpty()) section("Pinned")
+                        items(favorites, key = { "f-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
+                        if (recent.isNotEmpty()) section("Recently used")
+                        items(recent, key = { "r-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
+                        // then every other installed source of this type
+                        val shownIds = (favorites + recent).map { it.id }.toSet()
+                        val others = MugiSourceOrder.sorted(all.filter { it.id !in shownIds }.sortedBy { it.name.lowercase() }) { it.id }
+                        if (others.isNotEmpty()) section("Installed")
+                        items(others, key = { "o-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
+                        if (all.isEmpty()) item {
+                            Text("No installed sources for this type. Add some in Manage extensions.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                    }
+                }
+                // when the last check was (or that there wasn't one), small
+                val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
+                Text(
+                    when {
+                        checking -> "Checking sources…"
+                        lastAt == null -> "Not checked yet"
+                        else -> "Last checked " + ago(lastAt)
+                    },
+                    color = muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                // compact actions side by side
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickAction("All sources →", accent, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch {
+                            eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                            eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                        }
+                    }
+                    QuickAction("Manage extensions", muted, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
+                    }
+                }
+                if (false) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickAction("All sources ›", accent, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch {
+                            eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                            eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                        }
+                    }
+                    QuickAction("Manage extensions", muted, Modifier.weight(1f)) {
+                        onDismiss()
+                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOpen: () -> Unit, onPin: () -> Unit) {
+    val pinned = Pin.Actual in s.pin
+    val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0x66C9954D)
+    val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
+    val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen)
+            .padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the extension's own icon (its first letter when it has none)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)), contentAlignment = Alignment.Center) {
+            if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize())
+            else Text(s.name.take(1).uppercase(), color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.name, color = text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.lang.uppercase(), color = muted, fontSize = 13.sp, maxLines = 1)
+        }
+        // status: text and dot (never colour alone); tap it for the detail
+        HealthPill(health, text, muted)
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (pinned) "Unpin" else "Pin", onClick = onPin),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (pinned) "Unpin" else "Pin", tint = if (pinned) accent else muted, modifier = Modifier.size(22.dp))
+        }
+        Box(Modifier.width(1.dp).height(28.dp).background(line))
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open ${s.name}", tint = text, modifier = Modifier.size(26.dp)) }
+    }
+}
+
+@Composable
+private fun HealthPill(health: MugiSourceHealth.Result?, text: Color, muted: Color) {
+    var detail by remember { mutableStateOf(false) }
+    val status = health?.status ?: MugiSourceHealth.Status.NOT_CHECKED
+    val dot = when (status) {
+        MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
+        MugiSourceHealth.Status.SLOW -> Color(0xFFFFB62E)
+        MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
+        else -> Color(0xFF8A8F99)
+    }
+    Box {
+        Row(
+            Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(Color(0x33FFFFFF))
+                .clickable(enabled = health != null, onClickLabel = "Source status") { detail = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(6.dp))
+            Text(status.label, color = text, fontSize = 13.sp, maxLines = 1)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = detail, onDismissRequest = { detail = false }) {
+            health?.let { h ->
+                Text(
+                    buildString {
+                        append(h.status.label)
+                        h.error?.let { append(" · ").append(it) }
+                        append("\nTook ${h.ms / 100 / 10.0}s · ").append(ago(h.at))
+                        append("\nShows the last check only, not every title.")
+                    },
+                    color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "just now", "5 min ago", "2 h ago" or the date. */
+private fun ago(at: Long): String {
+    val d = (System.currentTimeMillis() - at) / 1000
+    return when {
+        d < 60 -> "just now"
+        d < 3600 -> "${d / 60} min ago"
+        d < 86_400 -> "${d / 3600} h ago"
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+}

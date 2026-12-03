@@ -111,6 +111,19 @@ class ReaderPreferences(
 
     // endregion
 
+    // region MugiVerse two pages side by side (an open book on wide screens)
+
+    /** 0 = Auto (wide screens like an unfolded Fold), 1 = On, 2 = Off. */
+    val twoPages: Preference<Int> = preferenceStore.getInt("mugi_two_pages", 0)
+
+    /** The first page (the cover) shows on its own, so the pages after it pair up like a printed book. */
+    val twoPagesCoverAlone: Preference<Boolean> = preferenceStore.getBoolean("mugi_two_pages_cover", true)
+
+    /** A soft shadow down the middle where the pages meet. */
+    val twoPagesShadow: Preference<Boolean> = preferenceStore.getBoolean("mugi_two_pages_shadow", true)
+
+    // endregion
+
     // region Split two-page spread
 
     val dualPageSplitPaged: Preference<Boolean> = preferenceStore.getBoolean("pref_dual_page_split", false)

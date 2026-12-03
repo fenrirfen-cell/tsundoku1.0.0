@@ -122,6 +122,12 @@ class MainActivity : BaseActivity() {
         registerSecureActivity(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // back in Read after a trip to Watch / Ani-Drama: lock if the timer ran out
+        eu.kanade.tachiyomi.vault.Vault.onReadEntered()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val isLaunch = savedInstanceState == null
 
@@ -342,6 +348,29 @@ class MainActivity : BaseActivity() {
                 ExtensionApi().checkForUpdates(context)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
+            }
+            // MugiVerse: novel plugin updates now notify too, and both are checked in the background
+            runCatching { eu.kanade.tachiyomi.data.notification.MugiUpdateCheckJob.setup(context) }
+            runCatching { eu.kanade.tachiyomi.data.notification.MugiUpdateCheckJob.checkPlugins(context) }
+            // MugiVerse: automatic library updates were off unless you turned them on, so new chapters
+            // never arrived (or notified) until a book was reloaded. If you never chose a setting,
+            // check every 12 hours; your own choice (including "never") is kept.
+            runCatching {
+                val libPrefs: LibraryPreferences by injectLazy()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !libPrefs.autoUpdateInterval.isSet()) {
+                    libPrefs.autoUpdateInterval.set(12)
+                    eu.kanade.tachiyomi.data.library.LibraryUpdateJob.setupTask(context, 12)
+                }
+            }
+            // MugiVerse: books you're a few chapters behind on are still checked for new chapters
+            // (only if you never changed these rules yourself)
+            runCatching {
+                val libPrefs: LibraryPreferences by injectLazy()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !libPrefs.autoUpdateMangaRestrictions.isSet()) {
+                    libPrefs.autoUpdateMangaRestrictions.set(
+                        libPrefs.autoUpdateMangaRestrictions.get() - LibraryPreferences.MANGA_HAS_UNREAD,
+                    )
+                }
             }
         }
     }

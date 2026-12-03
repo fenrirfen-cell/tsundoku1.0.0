@@ -246,6 +246,9 @@ class MangaScreen(
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
+                    // Smart Categories: only when saving a new book (your existing choices always win)
+                    suggestion = if (!dialog.manga.favorite) eu.kanade.tachiyomi.data.library.SmartCategories.suggest(dialog.manga) else null,
+                    addingManga = if (!dialog.manga.favorite) dialog.manga else null,
                     onEditCategories = { navigator.push(CategoryScreen()) },
                     onConfirm = { addCategories, removeCategories ->
                         val currentSelected = dialog.initialSelection

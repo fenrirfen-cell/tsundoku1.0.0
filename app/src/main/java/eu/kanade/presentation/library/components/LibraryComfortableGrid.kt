@@ -2,6 +2,9 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -35,6 +38,60 @@ internal fun LibraryComfortableGrid(
         titleMaxLines = titleMaxLines,
     ) {
         globalSearchItem(searchQuery, onGlobalSearchClicked)
+
+        val look = FenrirLibraryLook.effective()
+        // MugiVerse: the one-time "Sort your library by type?" card sits above the books and
+        // scrolls away with them (plain grid looks; the shelf looks keep it floating)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && searchQuery.isNullOrEmpty() &&
+            look != FenrirLibraryLook.Look.Luxury && look != FenrirLibraryLook.Look.Bookshelf
+        ) {
+            item(
+                key = "mugi-setup-card",
+                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
+                contentType = "mugi_setup_card",
+            ) {
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    MugiSetupInGrid.intValue = MugiSetupInGrid.intValue + 1
+                    onDispose { MugiSetupInGrid.intValue = MugiSetupInGrid.intValue - 1 }
+                }
+                MugiSetupFoldersCard(Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            }
+        }
+        // MugiVerse: with "Group by type" on, a small title over each group (Manhwa, Manhua…).
+        // Only in the plain grid looks (shelf looks place books in fixed spots).
+        val sections = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiCollections.groupByType.value &&
+            searchQuery.isNullOrEmpty() && look != FenrirLibraryLook.Look.Luxury && look != FenrirLibraryLook.Look.Bookshelf
+        ) {
+            mugiTypeSections(items)
+        } else {
+            null
+        }
+        if (sections != null) {
+            var start = 0
+            sections.forEach { (title, sub, group) ->
+                item(
+                    key = "mugi-section-$title",
+                    span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
+                    contentType = "mugi_section_title",
+                ) { MugiSectionTitle(title, sub) }
+                val offset = start
+                itemsIndexed(items = group, contentType = { _, _ -> "library_comfortable_grid_item" }) { i, libraryItem ->
+                    val manga = libraryItem.libraryManga.manga
+                    FenrirLibraryGridItem(
+                        item = libraryItem,
+                        isSelected = manga.id in selection,
+                        onClick = { onClick(libraryItem.libraryManga) },
+                        onLongClick = { onLongClick(libraryItem.libraryManga) },
+                        titleMaxLines = titleMaxLines,
+                        flyOnClick = selection.isEmpty(),
+                        index = offset + i,
+                    )
+                }
+                start += group.size
+            }
+            loadMoreSentinel(loadMoreKey, onLoadMore)
+            return@LazyLibraryGrid
+        }
 
         itemsIndexed(
             items = items,
@@ -85,5 +142,44 @@ internal fun LibraryComfortableGrid(
 
         loadMoreSentinel(loadMoreKey, onLoadMore)
     }
+    }
+}
+
+/** MugiVerse: the groups for "Group by type" (in the order they're already sorted), or null when only one. */
+internal fun mugiTypeSections(items: List<LibraryItem>): List<Triple<String, String, List<LibraryItem>>>? {
+    val groups = items.groupBy { MugiCollections.kindOf(it.libraryManga.manga) }
+    if (groups.size < 2) return null
+    return groups.entries
+        .sortedBy { it.key?.rank ?: Int.MAX_VALUE }
+        .map { (kind, list) ->
+            val title = when (kind) {
+                null -> "Other"
+                eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL -> "Light novels"
+                eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL -> "Web novels"
+                eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.TRADITIONAL -> "Traditional novels"
+                else -> kind.label
+            }
+            val sub = listOfNotNull(kind?.country, "${list.size}").joinToString(" · ")
+            Triple(title, sub, list)
+        }
+}
+
+@Composable
+internal fun MugiSectionTitle(title: String, sub: String) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    androidx.compose.foundation.layout.Row(
+        Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+    ) {
+        androidx.compose.material3.Text(
+            title,
+            color = if (modern) androidx.compose.ui.graphics.Color(0xFFF5F5F6) else androidx.compose.ui.graphics.Color(0xFFF5D99A),
+            fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        )
+        androidx.compose.material3.Text(
+            "  $sub",
+            color = if (modern) androidx.compose.ui.graphics.Color(0xFFB9BEC9) else androidx.compose.ui.graphics.Color(0xFFC8BAA5),
+            fontSize = 12.sp,
+        )
     }
 }

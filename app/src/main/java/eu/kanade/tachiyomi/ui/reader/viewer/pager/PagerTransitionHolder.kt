@@ -55,14 +55,15 @@ class PagerTransitionHolder(
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
-        val sidePadding = 64.dpToPx
+        // MugiVerse: the chapter-end panel needs the width (its own card has the margins)
+        val sidePadding = (if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) 16 else 64).dpToPx
         setPadding(sidePadding, 0, sidePadding, 0)
 
         val transitionView = ReaderTransitionView(context)
         addView(transitionView)
         addView(pagesContainer)
 
-        transitionView.bind(transition, viewer.downloadManager, viewer.activity.viewModel.manga)
+        transitionView.bind(transition, viewer.downloadManager, viewer.activity.viewModel.manga) { viewer.activity.loadNextChapter() }
 
         transition.to?.let(::observeStatus)
     }

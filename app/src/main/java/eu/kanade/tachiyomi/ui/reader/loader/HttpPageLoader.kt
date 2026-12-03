@@ -71,7 +71,7 @@ internal class HttpPageLoader(
         val pages = if (source.isNovelSource()) {
             // Novel page text is @Transient, so the page-list cache always returns pages
             // with text=null. Always fetch fresh so internalLoadPage sees the text.
-            source.getPageList(chapter.chapter)
+            source.getPageList(eu.kanade.tachiyomi.data.library.MugiAltSources.real(chapter.chapter))
         } else {
             try {
                 chapterCache.getPageListFromCache(chapter.chapter.toDomainChapter()!!)
@@ -79,7 +79,7 @@ internal class HttpPageLoader(
                 if (e is CancellationException) {
                     throw e
                 }
-                source.getPageList(chapter.chapter)
+                source.getPageList(eu.kanade.tachiyomi.data.library.MugiAltSources.real(chapter.chapter))
             }
         }
         return pages.mapIndexed { index, page ->

@@ -89,6 +89,17 @@ object EmbeddedHost {
     /** MugiVerse look on (compass bar on the Read side too). Set by the host app. */
     var mugi: (() -> Boolean)? = null
 
+    /** MugiVerse App Style is Modern (clean, flat) rather than Voyage (pirate artwork). Set by the host. */
+    var mugiModern: (() -> Boolean)? = null
+    /** Sets the app-wide App Style (true = Modern, false = Voyage); the same setting as Watch's. */
+    var setMugiModern: ((Boolean) -> Unit)? = null
+
+    /** The one-time "swipe the bar" tip: seen already? / mark it seen (shared with Watch and Ani-Drama). */
+    var swipeHintSeen: (() -> Boolean)? = null
+    /** Counts one visible showing of the swipe tip (at most once per app run). */
+    var countSwipeHint: (() -> Unit)? = null
+    var markSwipeHintSeen: (() -> Unit)? = null
+
     /** MugiVerse Appearance & Motion (set by the host): skip motion / leave out decorations. */
     var reduceMotion: (() -> Boolean)? = null
     var showDecorations: (() -> Boolean)? = null
@@ -98,13 +109,26 @@ object EmbeddedHost {
 
     /** MugiVerse: +1 when the island was swiped left to leave Read, -1 when swiped right (page slide direction). */
     @JvmStatic var lastSwitchDir: Int = -1
+
+    /** MugiVerse Appearance & Motion → "Swipe to switch modes" (tapping the lens always works). */
+    var swipeModes: (() -> Boolean)? = null
+
+    /** MugiVerse: when Read was left for another mode (0 = not left). Back within a minute keeps the tab. */
+    @JvmStatic var leftReadAt: Long = 0L
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
+
+    /** MugiVerse in its Modern style. */
+    val isMugiModern: Boolean get() = isMugi && mugiModern?.invoke() == true
+
+    /** MugiVerse in its Voyage (pirate artwork) style. */
+    val isMugiVoyage: Boolean get() = isMugi && mugiModern?.invoke() != true
 
     /** MugiVerse: the host's style choice (true = Modern: smooth gold hat, matte compass; false = Voyage). */
     @Volatile
     var modernLookProvider: (() -> Boolean)? = null
 
-    val modernLook: Boolean get() = modernLookProvider?.invoke() == true
+    /** Same as [isMugiModern] (kept for the compass and logo). */
+    val modernLook: Boolean get() = isMugiModern
 
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
 

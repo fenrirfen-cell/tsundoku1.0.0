@@ -10,4 +10,6 @@ data class MUSearchResult(
 @Serializable
 data class MUSearchResultItem(
     val record: MURecord,
+    @kotlinx.serialization.SerialName("hit_title")
+    val hitTitle: String? = null,
 )

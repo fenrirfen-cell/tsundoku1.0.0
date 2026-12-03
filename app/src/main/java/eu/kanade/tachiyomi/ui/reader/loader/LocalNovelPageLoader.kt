@@ -26,12 +26,14 @@ class LocalNovelPageLoader(
 
         // For HttpSource novels, the "page list" is just a single stub page.
         // Calling source.getPageList() would trigger an unnecessary HTTP request.
+        // MugiVerse: a chapter from a backup source is asked with its real link
+        val sc = eu.kanade.tachiyomi.data.library.MugiAltSources.real(chapter.chapter)
         val pages = when {
             source is HttpSource && source.isNovelSource -> {
-                listOf(Page(0, chapter.chapter.url))
+                listOf(Page(0, sc.url))
             }
-            else -> (source as? CatalogueSource)?.getPageList(chapter.chapter)
-                ?: listOf(Page(0, chapter.chapter.url))
+            else -> (source as? CatalogueSource)?.getPageList(sc)
+                ?: listOf(Page(0, sc.url))
         }
 
         return pages.mapIndexed { index, page ->

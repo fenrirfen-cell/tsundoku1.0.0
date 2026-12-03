@@ -245,13 +245,26 @@ class HistoryViewModel(
             val categories = getCategories()
             val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
             val defaultCategory = categories.find { it.id == defaultCategoryId }
+            val meta = eu.kanade.tachiyomi.data.library.MugiMetadata
+            // Smart Categories: when the book clearly belongs in one of your categories, put it there
+            val smart = eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
+                ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
 
             when {
+                smart != null -> {
+                    val result = updateManga.awaitUpdateFavorite(manga.id, true)
+                    if (!result) return@launchIO
+                    val ids = listOfNotNull(smart, defaultCategory).map { it.id }.distinct()
+                    moveMangaToCategory(manga.id, ids)
+                    meta.enqueue(manga, ids)
+                }
+
                 // Default category set
                 defaultCategory != null -> {
                     val result = updateManga.awaitUpdateFavorite(manga.id, true)
                     if (!result) return@launchIO
                     moveMangaToCategory(manga.id, defaultCategory)
+                    meta.enqueue(manga, listOf(defaultCategory.id))
                 }
 
                 // Automatic 'Default' or no categories
@@ -259,10 +272,14 @@ class HistoryViewModel(
                     val result = updateManga.awaitUpdateFavorite(manga.id, true)
                     if (!result) return@launchIO
                     moveMangaToCategory(manga.id, null)
+                    meta.enqueue(manga, emptyList())
                 }
 
-                // Choose a category
-                else -> showChangeCategoryDialog(manga)
+                // Choose a category: you pick, so the background check only fills the cache
+                else -> {
+                    showChangeCategoryDialog(manga)
+                    meta.enqueue(manga, null)
+                }
             }
 
             // Sync with tracking services if applicable

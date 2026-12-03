@@ -151,11 +151,14 @@ class BackupCreator(
                         val page = mangaRepository.getFavoritesEntryPaged(afterId, mangaPageSize)
                         if (page.isEmpty()) break
                         afterId = page.last().id
-                        page.chunked(mangaBatchSize).forEach { processBatch(it) }
+                        // Private Library books never go into an ordinary (plain) backup
+                        page.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+                            .chunked(mangaBatchSize).forEach { processBatch(it) }
                     }
                 }
                 if (options.readEntries) {
                     mangaRepository.getReadMangaNotInLibrary()
+                        .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
                         .chunked(mangaBatchSize)
                         .forEach { processBatch(it) }
                 }

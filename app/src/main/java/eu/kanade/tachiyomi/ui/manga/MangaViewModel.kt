@@ -326,6 +326,29 @@ class MangaViewModel(
 
             // Initial loading finished
             updateSuccessState { it.copy(isRefreshingData = false) }
+
+            // MugiVerse: new chapters used to show only after you pulled to refresh. The first time a
+            // book is opened each session (and at most every 30 minutes), its chapter list is checked
+            // quietly after your saved chapters are already on screen, so opening isn't slower.
+            if (!needRefreshChapter && eu.kanade.tachiyomi.EmbeddedHost.isMugi && viewModelScope.isActive &&
+                System.currentTimeMillis() - (quietChecked[manga.id] ?: 0L) > 30 * 60_000L
+            ) {
+                quietChecked[manga.id] = System.currentTimeMillis()
+                // silent: a source that's down doesn't pop up anything here
+                runCatching {
+                    withIOContext {
+                        val st = successState ?: return@withIOContext
+                        updateMangaFromRemote(
+                            source = st.source,
+                            manga = st.manga,
+                            fetchDetails = false,
+                            fetchChapters = true,
+                            manualFetch = false,
+                        )
+                        updateLibraryChapterCounts()
+                    }
+                }
+            }
         }
     }
 
@@ -392,6 +415,10 @@ class MangaViewModel(
                 logcat(LogPriority.WARN, e)
                 showSourceUnavailable(e)
                 return
+            }
+            // MugiVerse: a book with no backup whose source failed gets an "Add a backup?" offer
+            if (state.manga.favorite && !state.manga.isLocal()) {
+                runCatching { eu.kanade.tachiyomi.data.library.MugiAltSources.noteFailed(state.manga.id) }
             }
             val message = if (e is NoChaptersException) {
                 context.stringResource(MR.strings.no_chapters_error)
@@ -501,12 +528,24 @@ class MangaViewModel(
 
                 val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
                 val defaultCategory = categories.find { it.id == defaultCategoryId }
+                // Smart Categories: when the book clearly belongs in one of your categories, put it there
+                val smart = eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
+                    ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
+                if (smart != null) {
+                    val result = updateManga.awaitUpdateFavorite(manga.id, true)
+                    if (!result) return@launchIO
+                    moveMangaToCategories(listOfNotNull(smart, defaultCategory).distinctBy { it.id })
+                    addTracks.bindEnhancedTrackers(manga, state.source)
+                    eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, listOfNotNull(smart, defaultCategory).map { it.id })
+                    return@launchIO
+                }
                 when {
                     // Default category set
                     defaultCategory != null -> {
                         val result = updateManga.awaitUpdateFavorite(manga.id, true)
                         if (!result) return@launchIO
                         moveMangaToCategory(defaultCategory)
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, listOf(defaultCategory.id))
                     }
 
                     // Automatic 'Default' or no categories
@@ -514,10 +553,14 @@ class MangaViewModel(
                         val result = updateManga.awaitUpdateFavorite(manga.id, true)
                         if (!result) return@launchIO
                         moveMangaToCategory(null)
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, emptyList())
                     }
 
-                    // Choose a category
-                    else -> showChangeCategoryDialog()
+                    // Choose a category: you pick, so the background check only fills the cache
+                    else -> {
+                        showChangeCategoryDialog()
+                        eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, null)
+                    }
                 }
 
                 // Finally match with enhanced tracking when available
@@ -1989,3 +2032,6 @@ sealed class ChapterList {
         val isDownloaded = downloadState == Download.State.DOWNLOADED
     }
 }
+
+/** MugiVerse: when each book's chapters were last checked quietly on opening (this session). */
+private val quietChecked = java.util.concurrent.ConcurrentHashMap<Long, Long>()

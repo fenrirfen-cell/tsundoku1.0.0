@@ -1,7 +1,18 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -25,6 +36,7 @@ import eu.kanade.presentation.components.mugiCabin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.imageResource
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +88,48 @@ fun LibraryContent(
     // Fenrir: the top part (Continue reading case + category rail) slides away over the books as
     // you scroll down and slides back as soon as you scroll up. It moves on top of the list instead
     // of resizing it, so scrolling stays smooth and never jumps.
+    // MugiVerse Smart Categories: the chosen collection narrows every category page (counts, unread,
+    // Continue Reading and the grid all use the same filtered list)
+    // the Smart sorter quietly works out books it doesn't know yet; the filters refresh as it learns
+    val metaVersion by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
+    LaunchedEffect(Unit) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            // load the sorter's saved answers off the screen thread, then let it work in the background
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { eu.kanade.tachiyomi.data.library.MugiMetadata.cached(-1L) }
+            eu.kanade.tachiyomi.data.library.MugiMetadata.backgroundFill()
+        }
+    }
+    // a type filter left on from before (e.g. "Manhua" on every page) is cleared when you have a folder for it
+    LaunchedEffect(categories) {
+        val p = MugiCollections.primary.value
+        val sub = MugiCollections.subtype.value
+        if (MugiCollections.folderFor(sub ?: p, categories) != null) MugiCollections.pick(MugiCollections.ALL)
+    }
+    // new sorter answers only matter while a type filter is on: otherwise the page list is left alone
+    val chips = MugiCollections.countryChip.toMap()
+    val novelChips = MugiCollections.novelChip.toMap()
+    val genreChips = MugiCollections.genreChip.toMap()
+    val grouped = MugiCollections.groupByType.value
+    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty()
+    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
+        "|" + chips + "|" + novelChips + "|" + genreChips + "|" + MugiCollections.pauseDays.value + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
+    val baseItemsFor = getItemsForCategory
+    val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) getItemsForCategory
+        else { c ->
+            var list = getItemsForCategory(c)
+            if (MugiCollections.active) list = list.filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) }
+            // a country chip in this folder (Korean / Chinese / Japanese)
+            chips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.country == want } }
+            // a novel chip in this folder (Light novel / Web novel)
+            novelChips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.label == want } }
+            // a genre picked in the sort sheet
+            genreChips[c.id]?.let { want -> list = list.filter { want in MugiCollections.genresOf(it.libraryManga.manga) } }
+            // manhwa together, then manhua, then Japanese webtoons… keeping your sort inside each group
+            if (grouped) list = list.sortedBy { MugiCollections.kindOf(it.libraryManga.manga)?.rank ?: Int.MAX_VALUE }
+            list
+        }
+    }
     val scrollHeader = remember { FenrirScrollingHeader() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -93,7 +147,7 @@ fun LibraryContent(
             )
             .clipToBounds(),
     ) {
-      val look = FenrirLibraryLook.current.value
+      val look = FenrirLibraryLook.effective()
       // MugiVerse: the captain's cabin (Bookshelf look): gold frame, parchment category, cabin behind
       val mugiRead = eu.kanade.tachiyomi.EmbeddedHost.isMugi && look == FenrirLibraryLook.Look.Bookshelf
       androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -150,16 +204,62 @@ fun LibraryContent(
             )
         }
 
+        // MugiVerse: the one-time "Sort your library by type?" card (only without type folders)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiSetupInGrid.intValue == 0) {
+            MugiSetupFoldersCard(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            )
+        }
+
+        // MugiVerse: after books were sorted into your folders, a small bar with Undo (until closed)
+        val lastSort by eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.collectAsState()
+        lastSort?.let { ls ->
+            val modernBar = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    .background(if (modernBar) androidx.compose.ui.graphics.Color(0xF21D2028) else androidx.compose.ui.graphics.Color(0xF22A1A0E))
+                    .padding(start = 14.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Text(
+                    "Sorted ${ls.moved} book" + (if (ls.moved == 1) "" else "s") + " into your folders",
+                    color = androidx.compose.ui.graphics.Color(0xFFF5F5F6), fontSize = 14.sp, modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.Text(
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFFB62E), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+                androidx.compose.material3.Text(
+                    "✕", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 16.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.value = null }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
+        }
+
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.
+        // dragging up / down anywhere on the top part (shortcuts, Continue Reading, category) scrolls
+        // the books too, so the page scrolls from everywhere, not only from the covers
+        val headerScroll = androidx.compose.foundation.gestures.rememberScrollableState { delta ->
+            scrollHeader.grids[pagerState.currentPage]?.dispatchRawDelta(delta) ?: 0f
+        }
         Column(
             Modifier
                 .fillMaxWidth()
                 .onSizeChanged { scrollHeader.heightPx = it.height }
                 .graphicsLayer { translationY = scrollHeader.offsetFor(pagerState.currentPage) }
+                .androidx_scrollable(headerScroll)
                 .then(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
-                        FenrirLibraryLook.Look.Regular -> Modifier.background(
+                        FenrirLibraryLook.Look.Regular -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                            Modifier.background(androidx.compose.ui.graphics.Color(0xFF111318))
+                        } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),
                             ),
@@ -184,7 +284,16 @@ fun LibraryContent(
             }
             // MugiVerse: no second READ title (the header ribbon says it); the lantern-and-scrolls
             // shelf trim sits above Continue Reading instead.
-            if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
+            // MugiVerse: Private Library and Sources. Voyage: on the walnut strip with the lantern;
+            // Modern: a compact pair of buttons.
+            val mugiAny = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+            var quickSources by remember { mutableStateOf(false) }
+            if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+                MugiLibraryShortcuts(
+                    voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
+                    onSources = { quickSources = true },
+                )
+            } else if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_top_shelf_lantern),
                     contentDescription = null,
@@ -192,6 +301,7 @@ fun LibraryContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f),
                 )
             }
+            if (quickSources) MugiQuickSources(onDismiss = { quickSources = false })
             // Fenrir: "Continue reading" glass display case for the most recently read book.
             if (searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 val shownBooks = categories.asSequence()
@@ -203,7 +313,35 @@ fun LibraryContent(
                 // Fenrir: from reading history (fresh), not only the books the list shows right now
                 val kinds = shownBooks.map { it.manga.isNovel }.toSet().takeIf { it.isNotEmpty() }
                 val lastRead = rememberFenrirContinueBook(listPick, kinds)
-                if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
+                // MugiVerse: from reading history, saved and unsaved books, one full card at a time
+                // Continue Reading follows the selected category: its saved books first, then unsaved
+                // titles of the same type (not for custom categories, whose membership isn't guessed)
+                val currentCat = categories.getOrNull(pagerState.currentPage)
+                val catBooks = currentCat?.let { c -> getItemsForCategory(c).map { it.libraryManga } }
+                val catIds = catBooks?.map { it.manga.id }?.toSet()
+                val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
+                val systemCat = currentCat == null || currentCat.isSystemCategory || categories.size <= 1
+                val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    rememberContinueReading(catKinds, savedIn = if (systemCat) null else catIds, allowUnsaved = systemCat)
+                } else emptyList()
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id) {
+                    if (mugiContinue.isEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
+                        androidx.compose.material3.Text(
+                            "Nothing to continue in this category",
+                            color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                            fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    MugiContinueReadingPager(
+                        entries = mugiContinue,
+                        savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
+                        onResumeSaved = { book ->
+                            val resume = onResumeBook ?: onContinueReadingClicked
+                            if (resume != null) resume(book) else onClickManga(book.manga.id)
+                        },
+                    )
+                } else if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
                     val open = {
                         val resume = onResumeBook ?: onContinueReadingClicked
                         if (resume != null) resume(lastRead) else onClickManga(lastRead.manga.id)
@@ -257,6 +395,11 @@ fun LibraryContent(
                     onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
                     countFor = { category -> getItemsForCategory(category).size },
                 )
+                // MugiVerse: Korean / Chinese / Japanese chips when this folder holds more than one
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    val cat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
+                    MugiCountryChips(cat, baseItemsFor(cat))
+                }
             }
             // Fenrir (Luxury): the case's top cap and ceiling lights, joining the band to the shelves
             if (look == FenrirLibraryLook.Look.Luxury) LuxCaseTop(geom)
@@ -317,3 +460,91 @@ private fun Modifier.mugiCabinBack(): Modifier {
         drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f))
     }
 }
+
+
+/** MugiVerse: Private Library and Sources side by side. */
+@Composable
+fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
+    val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
+    // Modern: a compact unlock popup over the Library first (the Voyage cabinet keeps its own flow)
+    var askUnlock by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val openPrivate = {
+        nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+        Unit
+    }
+    if (askUnlock) {
+        eu.kanade.presentation.vault.ModernPrivateUnlockDialog(
+            onDismiss = { askUnlock = false },
+            onUnlocked = { askUnlock = false; nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
+        )
+    }
+    if (voyageStrip) {
+        // the existing walnut strip (lantern and scrolls stay on the right); buttons sit on its left
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(1100f / 163f)) {
+            // wide screens (unfolded Fold, tablets): the shelf grows, so the buttons sit inside its
+            // panel (past the left bracket, centred on the board) instead of floating at the edge
+            val wide = maxWidth >= 600.dp
+            val startPad = if (wide) maxWidth * 0.095f else 14.dp
+            val down = if (wide) maxHeight * 0.05f else 0.dp
+            if (eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.library_top_shelf_lantern),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            androidx.compose.foundation.layout.Row(
+                Modifier.align(androidx.compose.ui.Alignment.CenterStart).then(androidx.compose.ui.Modifier.offset(y = down)).padding(start = startPad, end = 120.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                MugiStripButton("Private Library", lock = true, voyage = true, onClick = openPrivate)
+                MugiStripButton("Sources", lock = false, voyage = true, onClick = onSources)
+            }
+        }
+    } else {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            MugiStripButton("Private Library", lock = true, voyage = false, modifier = Modifier.weight(1f), onClick = openPrivate)
+            MugiStripButton("Sources", lock = false, voyage = false, modifier = Modifier.weight(1f), onClick = onSources)
+        }
+    }
+}
+
+@Composable
+private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (voyage) androidx.compose.ui.graphics.Color(0xE61C110A) else androidx.compose.ui.graphics.Color(0xFF1D2028))
+            .border(1.dp, if (voyage) androidx.compose.ui.graphics.Color(0xFFC9954D) else androidx.compose.ui.graphics.Color(0xFF2E323D), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            if (lock) androidx.compose.material.icons.Icons.Outlined.Lock else androidx.compose.material.icons.Icons.Outlined.Explore,
+            contentDescription = null, tint = tint, modifier = Modifier.size(18.dp),
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Text(
+            "$label ›",
+            color = if (voyage) androidx.compose.ui.graphics.Color(0xFFF4E5C7) else androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+            fontFamily = if (voyage) eu.kanade.presentation.components.MugiPlayfair else null,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            fontSize = if (voyage) 13.sp else 15.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+
+private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gestures.ScrollableState): Modifier =
+    this.scrollable(state, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true)
