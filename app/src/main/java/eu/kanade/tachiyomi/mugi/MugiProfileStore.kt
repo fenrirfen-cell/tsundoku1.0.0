@@ -42,6 +42,8 @@ object MugiProfileStore {
     private const val KEY_FAILS = "pin_fails"
     private const val KEY_LOCK_UNTIL = "pin_lock_until"
     private const val KEY_WELCOMED = "welcomed"
+    private const val KEY_RECOVERY = "owner_recovery"
+    private const val KEY_RECOVERY_SALT = "owner_recovery_salt"
     private const val KEYSTORE_ALIAS = "mugi_profile_pins"
     private const val V2 = "k2:"
 
@@ -238,10 +240,52 @@ object MugiProfileStore {
             // PINs saved by the first version move to the Keystore-backed hash on the next right try
             if (p.pinHash?.startsWith(V2) == false && keystoreHash(pin, p.pinSalt.orEmpty()) != null) setPin(context, id, pin)
         } else {
-            val fails = prefs.getInt(KEY_FAILS, 0) + 1
-            val lock = if (fails >= 5) (30_000L shl (fails - 5).coerceAtMost(5)).coerceAtMost(15 * 60_000L) else 0L
-            prefs.edit().putInt(KEY_FAILS, fails).putLong(KEY_LOCK_UNTIL, if (lock > 0) System.currentTimeMillis() + lock else 0L).apply()
+            registerFailure(context)
         }
         return ok
+    }
+
+    private fun registerFailure(context: Context) {
+        val prefs = prefs(context)
+        val fails = prefs.getInt(KEY_FAILS, 0) + 1
+        val lock = if (fails >= 5) (30_000L shl (fails - 5).coerceAtMost(5)).coerceAtMost(15 * 60_000L) else 0L
+        prefs.edit().putInt(KEY_FAILS, fails).putLong(KEY_LOCK_UNTIL, if (lock > 0) System.currentTimeMillis() + lock else 0L).apply()
+    }
+
+    /**
+     * Owner PIN recovery. A one-time code is shown once when the owner PIN is set (the owner writes
+     * it down); only its Keystore-backed hash is kept. Kids can't use it without the code, and wrong
+     * codes count toward the same lockout as wrong PINs.
+     */
+    fun createRecoveryCode(context: Context): String {
+        val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+        val rnd = SecureRandom()
+        val raw = buildString { repeat(12) { append(alphabet[rnd.nextInt(alphabet.length)]) } }
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        prefs(context).edit()
+            .putString(KEY_RECOVERY, pinHash(raw, salt))
+            .putString(KEY_RECOVERY_SALT, salt)
+            .commit()
+        return raw.chunked(4).joinToString("-")
+    }
+
+    fun hasRecoveryCode(context: Context): Boolean = prefs(context).contains(KEY_RECOVERY)
+
+    /** Sets a new owner PIN with the recovery code. The code is used up (a new one is made after). */
+    fun recoverOwner(context: Context, code: String, newPin: String): Boolean {
+        if (lockedForSeconds(context) > 0) return false
+        val prefs = prefs(context)
+        val stored = prefs.getString(KEY_RECOVERY, null) ?: return false
+        val salt = prefs.getString(KEY_RECOVERY_SALT, null).orEmpty()
+        val norm = code.uppercase().filter { it.isLetterOrDigit() }
+        val ok = if (stored.startsWith(V2)) keystoreHash(norm, salt) == stored else hash(norm, salt) == stored
+        if (!ok) {
+            registerFailure(context)
+            return false
+        }
+        setPin(context, OWNER_ID, newPin)
+        prefs.edit().remove(KEY_RECOVERY).remove(KEY_RECOVERY_SALT)
+            .putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0L).commit()
+        return true
     }
 }

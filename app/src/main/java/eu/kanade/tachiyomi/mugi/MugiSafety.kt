@@ -17,7 +17,7 @@ import uy.kohesive.injekt.api.get
  */
 object MugiSafety {
 
-    private data class State(val kids: Boolean, val adult: Boolean)
+    private data class State(val kids: Boolean, val adult: Boolean, val owner: Boolean = false)
 
     @Volatile
     private var state: State? = null
@@ -25,7 +25,7 @@ object MugiSafety {
     fun init(context: android.content.Context) {
         val p = MugiProfileStore.active(context)
         val kids = p.kind == MugiProfileStore.Kind.KIDS
-        state = State(kids = kids, adult = !kids && p.adultContent)
+        state = State(kids = kids, adult = !kids && p.adultContent, owner = p.id == MugiProfileStore.OWNER_ID)
     }
 
     private fun current(): State = state ?: runCatching {
@@ -35,6 +35,9 @@ object MugiSafety {
 
     /** The app is running as a Kids profile. */
     val isKids: Boolean get() = current().kids
+
+    /** The app is running as the owner profile. */
+    val isOwner: Boolean get() = current().owner
 
     /** Third-party sources and plugins may run (not in Kids profiles). */
     val pluginsAllowed: Boolean get() = !current().kids

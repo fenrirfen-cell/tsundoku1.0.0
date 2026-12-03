@@ -14,6 +14,7 @@ class GetExtensionsByType(
 
     fun subscribe(): Flow<Extensions> {
         val showNsfwSources = preferences.showNsfwSource.get() && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed
+        val ownerProfile = eu.kanade.tachiyomi.mugi.MugiSafety.isOwner
         if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) {
             // Kids: no extension names, icons or counts at all
             return kotlinx.coroutines.flow.flowOf(Extensions(emptyList(), emptyList(), emptyList(), emptyList()))
@@ -33,7 +34,10 @@ class GetExtensionsByType(
                 )
                 .partition { it.hasUpdate }
 
-            val untrusted = _untrusted
+            // MugiVerse: extension files are shared, but trust belongs to each profile. Another profile
+            // never sees the names of extensions it hasn't trusted itself (only the owner can trust
+            // a sideloaded one by hand).
+            val untrusted = if (!ownerProfile) emptyList() else _untrusted
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
             val available = _available

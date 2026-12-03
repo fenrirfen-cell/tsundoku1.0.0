@@ -69,7 +69,8 @@ class JsPluginManager(
             ?: run {
                 // SAF/base storage may be unavailable on some devices/configurations.
                 // Fall back to app-private storage so plugin install/import still works.
-                val fallbackDir = File(context.filesDir, "lnreader_plugins").apply { mkdirs() }
+                val folder = tachiyomi.domain.storage.service.StorageManager.profileFolder
+                val fallbackDir = File(context.filesDir, if (folder == null) "lnreader_plugins" else "lnreader_plugins_$folder").apply { mkdirs() }
                 UniFile.fromFile(fallbackDir)
             }
 
