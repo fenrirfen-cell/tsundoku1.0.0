@@ -94,7 +94,10 @@ class StorageManager(
     }
 
     fun getLNReaderPluginsDirectory(): UniFile? {
-        return getOrCreateDirectory(baseDir, LNREADER_PLUGINS_PATH)
+        // MugiVerse profiles: each profile other than the owner has its own novel plugin list
+        val folder = profileFolder ?: return getOrCreateDirectory(baseDir, LNREADER_PLUGINS_PATH)
+        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), LNREADER_PLUGINS_PATH)
     }
 
     fun getFontsDirectory(): UniFile? {
