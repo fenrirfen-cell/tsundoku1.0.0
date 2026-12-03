@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -162,6 +164,7 @@ fun MugiReadSettingsHome(
     onVault: () -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize().background(C.Background).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier else Modifier.mugiMapBackground()),
         contentPadding = contentPadding,
@@ -262,6 +265,13 @@ fun MugiReadSettingsHome(
             }
         }
         item(key = "footer") { MugiReadFooter() }
+    }
+    // a solid strip behind the clock so the list never shows under it while scrolling
+    androidx.compose.foundation.layout.Spacer(
+        Modifier.fillMaxWidth()
+            .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
+            .background(C.Background),
+    )
     }
 }
 
