@@ -13,7 +13,11 @@ class GetExtensionsByType(
 ) {
 
     fun subscribe(): Flow<Extensions> {
-        val showNsfwSources = preferences.showNsfwSource.get()
+        val showNsfwSources = preferences.showNsfwSource.get() && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) {
+            // Kids: no extension names, icons or counts at all
+            return kotlinx.coroutines.flow.flowOf(Extensions(emptyList(), emptyList(), emptyList(), emptyList()))
+        }
 
         return combine(
             preferences.enabledLanguages.changes(),

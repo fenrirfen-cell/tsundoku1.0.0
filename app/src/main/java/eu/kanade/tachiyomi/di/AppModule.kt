@@ -73,6 +73,8 @@ class AppModule(val app: Application) : InjektModule {
 
     override fun InjektRegistrar.registerInjectables() {
         addSingleton(app)
+        // MugiVerse Safe Browse: decided once per start from the active profile
+        eu.kanade.tachiyomi.mugi.MugiSafety.init(app)
         addSingleton<Context>(app)
 
         addSingletonFactory<SqlDriver> {
@@ -176,7 +178,12 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { LocalNovelSourceFileSystem(get()) }
         addSingletonFactory { LocalCoverManager(app, get()) }
         addSingletonFactory { LocalNovelCoverManager(app, get()) }
-        addSingletonFactory { StorageManager(app, get()) }
+        addSingletonFactory {
+            eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app).let { id ->
+                StorageManager.profileFolder = if (id == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) null else "p-$id"
+            }
+            StorageManager(app, get())
+        }
 
         // Font management
         addSingletonFactory { eu.kanade.tachiyomi.data.font.FontManager(app, get(), get()) }

@@ -90,7 +90,7 @@ object SettingsMainScreen : Screen() {
         val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.surface
         val topBarState = rememberTopAppBarState()
         val visibleItems = remember(hideMangaUi) {
-            items.filterNot { hideMangaUi && it.isMangaOnly }
+            items.filterNot { (hideMangaUi && it.isMangaOnly) || (it.screen == SettingsBrowseScreen && !eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) }
         }
 
         Scaffold(

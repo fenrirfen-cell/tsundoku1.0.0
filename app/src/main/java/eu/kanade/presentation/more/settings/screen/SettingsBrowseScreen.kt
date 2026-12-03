@@ -95,7 +95,14 @@ object SettingsBrowseScreen : SearchableSettings {
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_category_nsfw_content),
-                preferenceItems = listOf(
+                preferenceItems = if (!eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed) {
+                    // MugiVerse Safe Browse: the owner decides per profile (Profile → Privacy & Safety)
+                    listOf(
+                        Preference.PreferenceItem.InfoPreference(
+                            "Adult-only sources are hidden for this profile. The owner can turn them on in Profile → Privacy & Safety.",
+                        ),
+                    )
+                } else listOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.showNsfwSource,
                         title = stringResource(MR.strings.pref_show_nsfw_source),

@@ -20,6 +20,12 @@ class StorageManager(
     storagePreferences: StoragePreferences,
 ) {
 
+    companion object {
+        /** Folder name of the running MugiVerse profile (null for the owner, who keeps "downloads"). */
+        @Volatile
+        var profileFolder: String? = null
+    }
+
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private var baseDir: UniFile? = getBaseDir(storagePreferences.baseStorageDirectory.get())
@@ -71,7 +77,12 @@ class StorageManager(
     }
 
     fun getDownloadsDirectory(): UniFile? {
-        return getOrCreateDirectory(baseDir, DOWNLOADS_PATH)
+        // MugiVerse profiles: each profile other than the owner keeps its downloads in its own folder
+        val folder = profileFolder ?: return getOrCreateDirectory(baseDir, DOWNLOADS_PATH)
+        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), DOWNLOADS_PATH)?.also {
+            DiskUtil.createNoMediaFile(it, context)
+        }
     }
 
     fun getLocalSourceDirectory(): UniFile? {
@@ -105,6 +116,7 @@ class StorageManager(
 
 private const val AUTOMATIC_BACKUPS_PATH = "autobackup"
 private const val DOWNLOADS_PATH = "downloads"
+private const val PROFILES_PATH = "profiles"
 private const val LOCAL_SOURCE_PATH = "local"
 private const val LOCAL_NOVEL_SOURCE_PATH = "localnovels"
 private const val LNREADER_PLUGINS_PATH = "lnreader_plugins"

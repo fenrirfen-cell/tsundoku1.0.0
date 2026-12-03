@@ -149,7 +149,7 @@ object AniyomiExtensions {
     fun init(application: Application) {
         if (isInitialized) return
         app = application
-        _state.update { it.copy(repos = repos(), showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)) }
+        _state.update { it.copy(repos = repos(), showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed)) }
         scope.launch {
             reload()
             refreshAvailable()
@@ -165,6 +165,7 @@ object AniyomiExtensions {
     // ------------------------------------------------------------------ repositories
 
     fun addRepo(url: String) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return
         val clean = normalizeRepo(url) ?: run {
             _state.update { it.copy(message = "That doesn't look like a repository link.") }
             return
@@ -180,6 +181,10 @@ object AniyomiExtensions {
     }
 
     fun setShowNsfw(show: Boolean) {
+        if (show && !eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed) {
+            _state.update { it.copy(message = "Adult content is off for this profile. The owner can turn it on in Profile → Privacy & Safety.") }
+            return
+        }
         prefs().edit().putBoolean(KEY_SHOW_NSFW, show).apply()
         _state.update { it.copy(showNsfw = show) }
         scope.launch { reload(); refreshAvailable() }
@@ -203,7 +208,7 @@ object AniyomiExtensions {
             return
         }
         _state.update { it.copy(busy = true) }
-        val showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)
+        val showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed)
         val failed = mutableListOf<String>()
         val all = coroutineScope {
             repos.map { repo ->
@@ -251,6 +256,7 @@ object AniyomiExtensions {
     // ------------------------------------------------------------------ install / remove / trust
 
     fun install(pkg: String) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return
         val item = _state.value.available.firstOrNull { it.pkg == pkg } ?: return
         scope.launch {
             _state.update { it.copy(busy = true, message = "Installing ${item.name}…") }
@@ -314,8 +320,9 @@ object AniyomiExtensions {
     // ------------------------------------------------------------------ loading
 
     private suspend fun reload() = loadMutex.withLock {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@withLock
         val pm = app.packageManager
-        val showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)
+        val showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && eu.kanade.tachiyomi.mugi.MugiSafety.adultAllowed)
         val trusted = trusted()
         val privatePkgs = privateDir().listFiles().orEmpty()
             .filter { it.isFile && it.extension == "ext" }

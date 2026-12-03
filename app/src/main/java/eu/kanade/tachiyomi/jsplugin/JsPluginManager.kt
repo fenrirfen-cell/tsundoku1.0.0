@@ -240,6 +240,7 @@ class JsPluginManager(
      * Install a plugin by downloading and caching its code
      */
     suspend fun installPlugin(plugin: JsPlugin, repositoryUrl: String): Boolean = withContext(Dispatchers.IO) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@withContext false
         try {
             _isLoading.value = true
 
@@ -339,6 +340,7 @@ class JsPluginManager(
      * Only installs if the plugin is not already installed or if the provided version is newer.
      */
     suspend fun installPluginFromCode(pluginId: String, code: String): Boolean = withContext(Dispatchers.IO) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@withContext false
         try {
             val dir = pluginsDir ?: throw Exception("Plugin directory not available")
 
@@ -398,6 +400,7 @@ class JsPluginManager(
 
     /** Installs (or replaces) an extension written in the app. Unlike backups, always overwrites. */
     suspend fun installCustomPlugin(code: String): Result<JsPlugin> = withContext(Dispatchers.IO) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@withContext Result.failure(IllegalStateException(eu.kanade.tachiyomi.mugi.MugiSafety.KIDS_BLOCKED))
         runCatching {
             val dir = pluginsDir ?: error("The plugins folder isn't available.")
             val plugin = extractPluginInfo(code, "my-extension").copy(repositoryUrl = CUSTOM_REPO)
@@ -432,6 +435,7 @@ class JsPluginManager(
      * Add a new repository
      */
     fun addRepository(name: String, url: String) {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return
         logcat(LogPriority.INFO) { "JsPluginManager: addRepository called — name='$name', url='$url'" }
         _repositories.update { current ->
             if (current.any { it.url == url }) {

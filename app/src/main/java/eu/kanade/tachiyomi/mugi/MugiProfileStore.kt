@@ -30,6 +30,8 @@ object MugiProfileStore {
         /** Salted SHA-256 of the PIN, or null when the profile has no PIN. */
         val pinHash: String? = null,
         val pinSalt: String? = null,
+        /** Adult-only sources shown for this profile (owner PIN to turn on; never for Kids). */
+        val adultContent: Boolean = false,
     ) {
         val hasPin: Boolean get() = pinHash != null
     }
@@ -39,6 +41,9 @@ object MugiProfileStore {
     private const val KEY_ACTIVE = "active_id"
     private const val KEY_FAILS = "pin_fails"
     private const val KEY_LOCK_UNTIL = "pin_lock_until"
+    private const val KEY_WELCOMED = "welcomed"
+    private const val KEYSTORE_ALIAS = "mugi_profile_pins"
+    private const val V2 = "k2:"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -57,11 +62,13 @@ object MugiProfileStore {
                     kind = runCatching { Kind.valueOf(o.optString("kind", "ADULT")) }.getOrDefault(Kind.ADULT),
                     pinHash = o.optString("pin", "").ifBlank { null },
                     pinSalt = o.optString("salt", "").ifBlank { null },
+                    adultContent = o.optBoolean("adult", false),
                 )
             }
         }.getOrDefault(emptyList())
         val owner = list.firstOrNull { it.id == OWNER_ID } ?: Profile(OWNER_ID, "You", "#6FB24A", Kind.OWNER)
         return listOf(owner.copy(kind = Kind.OWNER)) + list.filter { it.id != OWNER_ID }
+            .map { if (it.kind == Kind.KIDS) it.copy(adultContent = false) else it }
     }
 
     private fun save(context: Context, list: List<Profile>) {
@@ -74,7 +81,8 @@ object MugiProfileStore {
                     .put("color", p.colorHex)
                     .put("kind", p.kind.name)
                     .put("pin", p.pinHash ?: "")
-                    .put("salt", p.pinSalt ?: ""),
+                    .put("salt", p.pinSalt ?: "")
+                    .put("adult", p.adultContent && p.kind != Kind.KIDS),
             )
         }
         // commit (not apply): the restart that follows a switch must see this
@@ -108,6 +116,35 @@ object MugiProfileStore {
         save(context, profiles(context).map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(24), colorHex = colorHex) else it })
     }
 
+    /** Adult-only sources for one profile. Kids profiles can never have them. */
+    fun setAdultContent(context: Context, id: String, on: Boolean) {
+        save(context, profiles(context).map { if (it.id == id) it.copy(adultContent = on && it.kind != Kind.KIDS) else it })
+    }
+
+    val Profile.isKids: Boolean get() = kind == Kind.KIDS
+
+    fun hasKids(context: Context): Boolean = profiles(context).any { it.kind == Kind.KIDS }
+
+    /**
+     * True on a fresh install that hasn't been set up yet (welcome screen). People updating from an
+     * older version already have data, so they skip it.
+     */
+    fun needsWelcome(context: Context): Boolean {
+        val prefs = prefs(context)
+        if (prefs.getBoolean(KEY_WELCOMED, false) || prefs.contains(KEY_LIST)) return false
+        @Suppress("DEPRECATION")
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() ?: return false
+        // never updated since it was installed (an update from an older version always changes lastUpdateTime)
+        val fresh = info.firstInstallTime == info.lastUpdateTime
+        if (!fresh) prefs.edit().putBoolean(KEY_WELCOMED, true).apply()
+        return fresh
+    }
+
+    fun finishWelcome(context: Context, ownerName: String, colorHex: String) {
+        save(context, listOf(profiles(context).first().copy(name = ownerName.trim().ifBlank { "You" }.take(24), colorHex = colorHex)) + profiles(context).drop(1))
+        prefs(context).edit().putBoolean(KEY_WELCOMED, true).commit()
+    }
+
     /** Removes a profile and its Read library and settings. The owner can't be removed. */
     fun delete(context: Context, id: String) {
         require(id != OWNER_ID) { "The owner profile can't be removed" }
@@ -123,6 +160,38 @@ object MugiProfileStore {
     private fun hash(pin: String, salt: String): String =
         MessageDigest.getInstance("SHA-256").digest((salt + ":" + pin).toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /**
+     * PINs are hashed with a key that lives in the Android Keystore (it never leaves the phone's
+     * secure hardware where available), so a copied settings file can't be used to guess them.
+     * Falls back to the plain salted hash only if the Keystore isn't usable on this phone.
+     */
+    private fun keystoreHash(pin: String, salt: String): String? = runCatching {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = (ks.getKey(KEYSTORE_ALIAS, null) as? javax.crypto.SecretKey) ?: run {
+            val gen = javax.crypto.KeyGenerator.getInstance(
+                android.security.keystore.KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
+                "AndroidKeyStore",
+            )
+            gen.init(
+                android.security.keystore.KeyGenParameterSpec.Builder(
+                    KEYSTORE_ALIAS,
+                    android.security.keystore.KeyProperties.PURPOSE_SIGN,
+                ).build(),
+            )
+            gen.generateKey()
+        }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(key) }
+        V2 + mac.doFinal((salt + ":" + pin).toByteArray()).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    private fun pinHash(pin: String, salt: String): String = keystoreHash(pin, salt) ?: hash(pin, salt)
+
+    private fun pinMatches(p: Profile, pin: String): Boolean {
+        val stored = p.pinHash ?: return true
+        val salt = p.pinSalt.orEmpty()
+        return if (stored.startsWith(V2)) keystoreHash(pin, salt) == stored else hash(pin, salt) == stored
+    }
+
     fun setPin(context: Context, id: String, pin: String?) {
         save(
             context,
@@ -133,7 +202,7 @@ object MugiProfileStore {
                     p.copy(pinHash = null, pinSalt = null)
                 } else {
                     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-                    p.copy(pinHash = hash(pin, salt), pinSalt = salt)
+                    p.copy(pinHash = pinHash(pin, salt), pinSalt = salt)
                 }
             },
         )
@@ -148,10 +217,12 @@ object MugiProfileStore {
         val p = profiles(context).firstOrNull { it.id == id } ?: return false
         if (!p.hasPin) return true
         if (lockedForSeconds(context) > 0) return false
-        val ok = hash(pin, p.pinSalt.orEmpty()) == p.pinHash
+        val ok = pinMatches(p, pin)
         val prefs = prefs(context)
         if (ok) {
             prefs.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0L).apply()
+            // PINs saved by the first version move to the Keystore-backed hash on the next right try
+            if (p.pinHash?.startsWith(V2) == false && keystoreHash(pin, p.pinSalt.orEmpty()) != null) setPin(context, id, pin)
         } else {
             val fails = prefs.getInt(KEY_FAILS, 0) + 1
             val lock = if (fails >= 5) (30_000L shl (fails - 5).coerceAtMost(5)).coerceAtMost(15 * 60_000L) else 0L

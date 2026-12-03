@@ -50,6 +50,13 @@ class WebViewActivity : BaseActivity() {
         }
         super.onCreate(savedInstanceState)
 
+        // MugiVerse Kids profiles don't open web pages
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) {
+            toast(eu.kanade.tachiyomi.mugi.MugiSafety.KIDS_BLOCKED, Toast.LENGTH_SHORT)
+            finish()
+            return
+        }
+
         if (!WebViewUtil.supportsWebView(this)) {
             toast(MR.strings.information_webview_required, Toast.LENGTH_LONG)
             finish()

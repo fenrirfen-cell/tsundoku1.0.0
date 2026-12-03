@@ -245,6 +245,7 @@ class ExtensionManager(
      * @param extension The extension to be installed.
      */
     fun installExtension(extension: Extension.Available): Flow<InstallStep> {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return kotlinx.coroutines.flow.flowOf(InstallStep.Error)
         return installer.downloadAndInstall(extension.apkUrl, extension)
     }
 

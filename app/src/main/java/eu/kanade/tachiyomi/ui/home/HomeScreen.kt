@@ -288,7 +288,9 @@ object HomeScreen : Screen() {
                             is Tab.Library -> if (isJoined || hideMangaUi) NovelsTab else LibraryTab
                             Tab.Updates -> UpdatesTab
                             Tab.History -> HistoryTab
-                            is Tab.Browse -> {
+                            is Tab.Browse -> if (eu.kanade.tachiyomi.mugi.MugiSafety.isKids) {
+                                if (isJoined || hideMangaUi) NovelsTab else LibraryTab
+                            } else {
                                 if (it.toExtensions) {
                                     BrowseTab.showExtension()
                                 }
@@ -352,7 +354,8 @@ object HomeScreen : Screen() {
         }
         // MugiVerse Read island: Library · Updates | compass | Browse · Profile. History moved to the
         // Continue Reading "History" link; Profile (person) is the old More, which holds the settings.
-        val shown = tabs.filter { it != MoreTab && it != HistoryTab } + MoreTab
+        // Kids profiles have no sources, so no Browse tab
+        val shown = tabs.filter { it != MoreTab && it != HistoryTab && !(it == BrowseTab && eu.kanade.tachiyomi.mugi.MugiSafety.isKids) } + MoreTab
         // Clear Water island + Eternal Lens: swipe the lens to roll to Watch / Ani-Drama, tap it for the popover
         val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
         eu.kanade.presentation.components.ClearWaterReadBar(
