@@ -314,7 +314,7 @@ fun FenrirGlassIconButton(
                     Modifier
                         .clip(CircleShape)
                         .background(Color(0xCC1E150E))
-                        .border(1.dp, Color(0xFFD9AE62), CircleShape)
+                        .border(1.dp, eu.kanade.presentation.components.mugiGold(Color(0xFFD9AE62)), CircleShape)
                 } else {
                     Modifier.fenrirReadGlass(CircleShape)
                 },
@@ -323,7 +323,7 @@ fun FenrirGlassIconButton(
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides if (mugi) Color(0xFFD9AE62) else Color(0xFFE4E4EA),
+            androidx.compose.material3.LocalContentColor provides if (mugi) eu.kanade.presentation.components.mugiGold(Color(0xFFD9AE62)) else Color(0xFFE4E4EA),
         ) {
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { content() }
         }

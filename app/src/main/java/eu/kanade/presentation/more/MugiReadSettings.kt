@@ -101,13 +101,13 @@ import tachiyomi.presentation.core.i18n.stringResource
  */
 
 internal object MugiReadSettingsColors {
-    val Background: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF101114) else Color(0xFF140E09)
+    val Background: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF0D0F12) else Color(0xFF140E09)
     val Glass: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF1B1C20) else Color(0xFF302116)
     val LightGlass: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF24262B) else Color(0xFF48321D)
-    val Gold = Color(0xFFC79B50)
+    val Gold: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFC79B50))
     val Text: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val Secondary: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFB4BCC8) else Color(0xFFC8BAA5)
-    val SwitchOn = Color(0xFFD9A441)
+    val SwitchOn: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFD9A441))
     val SwitchOff: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF3A3D44) else Color(0xFF493721)
 }
 

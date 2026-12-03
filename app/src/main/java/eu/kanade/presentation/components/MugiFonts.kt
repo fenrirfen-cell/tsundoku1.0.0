@@ -25,3 +25,14 @@ val MugiCinzel: FontFamily get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLo
 
 /** Playfair labels in the Pirate (Voyage) look; plain sans in Modern. */
 val MugiPlayfair: FontFamily get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) FontFamily.Default else PlayfairFamily
+
+/**
+ * Read's gold in the Pirate look; the light-blue accent (or the colour the person picked) in Modern,
+ * as the approved Modern palette asks (no yellow in Modern).
+ */
+fun mugiGold(pirate: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+    if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) eu.kanade.tachiyomi.EmbeddedHost.modernAccent else pirate
+
+/** Light gold text in Pirate; plain white text in Modern. */
+fun mugiGoldLight(pirate: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+    if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else pirate

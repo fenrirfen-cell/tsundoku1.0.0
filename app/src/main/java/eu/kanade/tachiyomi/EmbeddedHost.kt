@@ -106,6 +106,11 @@ object EmbeddedHost {
 
     val modernLook: Boolean get() = modernLookProvider?.invoke() == true
 
+    /** Modern accent (light blue by default, or the person's pick in Appearance & Layout), as ARGB. */
+    var modernAccentProvider: (() -> Int)? = null
+    val modernAccent: androidx.compose.ui.graphics.Color
+        get() = modernAccentProvider?.invoke()?.let { androidx.compose.ui.graphics.Color(it) } ?: androidx.compose.ui.graphics.Color(0xFF83C9F4)
+
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
 
     /** Installed manga extensions (for the host's Settings → Sources). */
