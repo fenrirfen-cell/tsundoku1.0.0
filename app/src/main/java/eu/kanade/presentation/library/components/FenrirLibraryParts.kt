@@ -543,6 +543,14 @@ class FenrirFollowBar {
             offsetPx = (offsetPx + available.y).coerceIn(-hideablePx.toFloat(), 0f)
             return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
         }
+
+        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            // a flick up that reached the very top: bring the header back
+            if (available.y > 0f && offsetPx < 0f) {
+                androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
+            }
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
     }
 
     /** Colour of the kept status-bar strip drawn over the tucked-away header. */
