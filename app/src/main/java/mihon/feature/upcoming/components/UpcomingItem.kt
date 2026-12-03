@@ -82,7 +82,7 @@ private fun MugiUpcomingItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gold = androidx.compose.ui.graphics.eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
+    val gold = eu.kanade.presentation.components.mugiGold(androidx.compose.ui.graphics.Color(0xFFD4AF65))
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { mihon.feature.upcoming.UpcomingReminders.load(context) }
     val reminders by mihon.feature.upcoming.UpcomingReminders.ids.collectAsState()
