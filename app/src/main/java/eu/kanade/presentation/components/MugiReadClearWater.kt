@@ -1,5 +1,7 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -197,6 +199,9 @@ fun ClearWaterReadBar(
     canEnter: (MugiReadMode) -> Boolean,
     left: @Composable RowScope.() -> Unit,
     right: @Composable RowScope.() -> Unit,
+    /** Silent Reveal: hold the compass ~1 s (Read library only). */
+    holdReveal: Boolean = false,
+    onHold: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -433,7 +438,21 @@ fun ClearWaterReadBar(
                 onTap = { if (!busy) onPopoverChange(!popoverOpen) },
                 onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
+                holdReveal = holdReveal && !busy && !popoverOpen,
+                onHold = onHold,
             )
+            // Silent Reveal: the small projected capsule while the phone's prompt checks, and one
+            // short ripple after a verified reveal (static with reduced motion)
+            val revealReduce = remember { reduceMotion(context) }
+            MugiRevealRipple(modern, revealReduce, Modifier.align(Alignment.TopCenter).size(lensSize))
+            if (holdReveal && MugiReveal.asking.value) {
+                androidx.compose.ui.window.Popup(
+                    alignment = Alignment.BottomCenter,
+                    offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { (-(lensSize + 8.dp)).roundToPx() }),
+                ) {
+                    MugiRevealCapsule(modern = modern, reduce = revealReduce)
+                }
+            }
             var chipRoll by remember { mutableStateOf<ReadRoll?>(null) }
             if (r != null) chipRoll = r
             androidx.compose.animation.AnimatedVisibility(
@@ -556,22 +575,70 @@ private fun ReadEternalLens(
     onTap: () -> Unit,
     onSwipe: (Int) -> Unit,
     modifier: Modifier,
+    holdReveal: Boolean = false,
+    onHold: () -> Unit = {},
 ) {
     val tap by rememberUpdatedState(onTap)
     val swipe by rememberUpdatedState(onSwipe)
+    val hold by rememberUpdatedState(onHold)
+    val holdOn by rememberUpdatedState(holdReveal)
+    val holdHaptic = LocalHapticFeedback.current
+    val holdScope = rememberCoroutineScope()
+    val holdProgress = remember { Animatable(0f) }
+    val revealedNow by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val threshold = with(LocalDensity.current) { 22.dp.toPx() }
     val slop = with(LocalDensity.current) { 10.dp.toPx() }
     Box(
         modifier
             .clip(CircleShape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
+            .pointerInput(Unit) {
+                // tap: choose a mode (as before). Silent Reveal (Read library only): hold ~1 s.
+                // A drag past the touch slop, an early release or a cancel never counts as a hold,
+                // and a hold never also taps; the island's sideways swipe wins once it starts.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!holdOn) {
+                        if (waitForUpOrCancellation() != null) tap()
+                        return@awaitEachGesture
+                    }
+                    holdScope.launch { holdProgress.snapTo(0f); holdProgress.animateTo(1f, tween(1000, easing = LinearEasing)) }
+                    val outcome = withTimeoutOrNull(1000L) {
+                        var r = "cancel"
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            if (c == null) { r = "cancel"; break }
+                            if (!c.pressed) { r = if (c.isConsumed) "cancel" else "up"; break }
+                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) { r = "move"; break }
+                        }
+                        r
+                    }
+                    holdScope.launch { holdProgress.snapTo(0f) }
+                    when (outcome) {
+                        "up" -> tap()
+                        null -> {
+                            // held for the full second: reveal or conceal, and swallow the release
+                            runCatching { holdHaptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                            hold()
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                ev.changes.forEach { it.consume() }
+                                if (ev.changes.none { it.pressed }) break
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
             .semantics {
                 role = Role.Button
                 contentDescription = "Mode compass, Read. Tap to choose a mode"
                 onClick(label = "Choose mode") { tap(); true }
-                customActions = listOf(
+                customActions = listOfNotNull(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },
+                    // the named action for the hold (neutral words, like the capsule)
+                    if (holdOn) CustomAccessibilityAction(if (revealedNow) "Lock" else "Verify identity") { hold(); true } else null,
                 )
             },
         contentAlignment = Alignment.Center,
@@ -583,6 +650,7 @@ private fun ReadEternalLens(
         fun rimFor(m: MugiReadMode) = if (modernLocked && m == MugiReadMode.READ) Color(0xFF83C9F4) else m.compassRim
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             drawMugiReadCompass(modern = eu.kanade.tachiyomi.EmbeddedHost.modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress)
+            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF83C9F4) else Color(0xFFE4BC77))
         }
     }
 }

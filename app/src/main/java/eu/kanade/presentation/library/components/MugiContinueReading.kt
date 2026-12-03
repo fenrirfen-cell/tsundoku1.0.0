@@ -162,7 +162,9 @@ internal fun rememberContinueReading(
             }
         }.getOrDefault(emptyList())
     }
-    return entries
+    // Silent Reveal: a conceal drops private cards the same frame (the list itself refreshes after)
+    if (privateOnly || vaultHidden.isEmpty()) return entries
+    return entries.filter { it.mangaId !in vaultHidden }
 }
 
 /** Opens the chapter you were on (the reader keeps the exact page), or the next one if it was done. */

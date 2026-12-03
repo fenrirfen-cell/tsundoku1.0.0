@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -314,6 +315,9 @@ fun LibraryBottomActionMenu(
     onUpdateClicked: (() -> Unit)? = null,
     onTranslateClicked: (() -> Unit)? = null,
     onExportEpubClicked: (() -> Unit)? = null,
+    /** MugiVerse Silent Reveal: "Make Private" / "Make Public" for the selection. */
+    privacyLabel: String? = null,
+    onPrivacyClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -400,6 +404,15 @@ fun LibraryBottomActionMenu(
                         onLongClick = { onLongClickItem(5) },
                         onClick = onDeleteClicked,
                     )
+                    if (privacyLabel != null && onPrivacyClicked != null) {
+                        Button(
+                            title = privacyLabel,
+                            icon = Icons.Outlined.Lock,
+                            toConfirm = false,
+                            onLongClick = {},
+                            onClick = onPrivacyClicked,
+                        )
+                    }
                 } else {
                     var overflowMenuOpen by remember { mutableStateOf(false) }
                     Button(
@@ -414,6 +427,15 @@ fun LibraryBottomActionMenu(
                             onDismissRequest = { overflowMenuOpen = false },
                             offset = BottomBarMenuDpOffset,
                         ) {
+                            if (privacyLabel != null && onPrivacyClicked != null) {
+                                DropdownMenuItem(
+                                    text = { Text(privacyLabel) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        onPrivacyClicked()
+                                    },
+                                )
+                            }
                             if (onUpdateClicked != null) {
                                 DropdownMenuItem(
                                     text = { Text("Update selected") },

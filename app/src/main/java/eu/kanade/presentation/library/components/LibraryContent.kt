@@ -468,8 +468,13 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
     // Modern: a compact unlock popup over the Library first (the Voyage cabinet keeps its own flow)
     var askUnlock by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val stripActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    // Silent Reveal: the button reveals private books in this same library (or hides them again);
+    // with "Vault doors" chosen, the original vault / cabinet plays first and comes back here
     val openPrivate = {
-        nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+        eu.kanade.presentation.components.MugiReveal.toggle(stripActivity) {
+            nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+        }
         Unit
     }
     if (askUnlock) {
