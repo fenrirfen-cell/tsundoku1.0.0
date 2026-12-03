@@ -778,7 +778,7 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 modifier = Modifier
                     .width(if (narrow) 54.dp else 64.dp)
-                    .border(1.dp, eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(4.dp))
                     .onGloballyPositioned { bookRect = it.boundsInRoot() }
                     .alpha(if (flying) 0f else 1f),
                 data = cover,

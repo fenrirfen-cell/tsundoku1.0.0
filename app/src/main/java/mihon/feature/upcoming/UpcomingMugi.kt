@@ -35,10 +35,10 @@ import eu.kanade.presentation.components.MugiPlayfair
 import eu.kanade.tachiyomi.EmbeddedHost
 
 internal object MugiUpcoming {
-    val Gold: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
-    val BrightGold: Color get() = eu.kanade.presentation.components.mugiGoldLight(Color(0xFFF2D592))
+    val Gold = Color(0xFFD4AF65)
+    val BrightGold = Color(0xFFF2D592)
     val Ivory: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Walnut: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF0D0F12) else Color(0xFF1A100A)
+    val Walnut: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF101114) else Color(0xFF1A100A)
     val Muted: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFB4BCC8) else Color(0xFFBFA77F)
     val Ink = Color(0xFF3A2410)
 }

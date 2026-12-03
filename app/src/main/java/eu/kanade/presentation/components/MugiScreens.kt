@@ -51,17 +51,17 @@ import androidx.compose.ui.unit.sp
 
 /** MugiVerse History / Updates: shared colours from the approved design. */
 object MugiScreenColors {
-    val Gold: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
-    val BrightGold: Color get() = eu.kanade.presentation.components.mugiGoldLight(Color(0xFFFFD478))
+    val Gold = Color(0xFFD4AF65)
+    val BrightGold = Color(0xFFFFD478)
     val DarkGold = Color(0xFFA87832)
     val Ivory: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val Secondary: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFB4BCC8) else Color(0xFFBDAE98)
-    val ReadBackground: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF0D0F12) else Color(0xFF160D08)
+    val ReadBackground: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF101114) else Color(0xFF160D08)
     val ReadSurface: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF1B1C20) else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
     val DarkBrown: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF1B1C20) else Color(0xFF2B1A0C)
-    val GoldGradient: Brush get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Brush.verticalGradient(listOf(eu.kanade.tachiyomi.EmbeddedHost.modernAccent, eu.kanade.tachiyomi.EmbeddedHost.modernAccent)) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), Color(0xFFA87832)))
+    val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
 }
 
 /** Thin gold frame for covers and posters (not for the ornate 3D books). */
