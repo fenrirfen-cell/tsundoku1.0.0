@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -249,11 +250,15 @@ data object LibraryTab : Tab {
                         eu.kanade.presentation.library.components.MugiLibraryShortcuts(voyageStrip = false) {
                             emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
                         }
+                        // History stays reachable even with nothing read yet
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(end = androidx.compose.ui.unit.Dp(12f)), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) {
+                            eu.kanade.presentation.library.components.MugiHistoryLink(androidx.compose.ui.graphics.Color(0xFF83C9F4))
+                        }
                     }
                     eu.kanade.presentation.components.MugiReadEmpty(
                         title = "Your library awaits",
                         message = "Find manga and novels in Browse and add them to your shelves.",
-                        modifier = Modifier.padding(contentPadding).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.padding(top = androidx.compose.ui.unit.Dp(56f)) else Modifier),
+                        modifier = Modifier.padding(contentPadding).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.padding(top = androidx.compose.ui.unit.Dp(104f)) else Modifier),
                         actionLabel = "Add a book",
                         showBookTile = true,
                         onAction = { emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) } },
