@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.R
 
-private val Gold = Color(0xFFD4AF65)
+private val Gold: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
 private val Ivory = Color(0xFFF2E6CC)
 
 /** Thin gold lines with the ship's wheel in the middle. */
@@ -105,7 +105,7 @@ fun MugiReadEmpty(
                     .widthIn(min = 200.dp)
                     .heightIn(min = 46.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832))))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFF6D88E), eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), Color(0xFFA87832))))
                     .border(1.dp, Gold, RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 22.dp, vertical = 10.dp),

@@ -163,7 +163,7 @@ private fun GoldButton(text: String, icon: androidx.compose.ui.graphics.vector.I
         modifier
             .heightIn(min = 44.dp)
             .clip(shape)
-            .background(if (filled) Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832))) else SolidColor(Color(0x66140B05)))
+            .background(if (filled) Brush.verticalGradient(listOf(Color(0xFFF6D88E), eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), Color(0xFFA87832))) else SolidColor(Color(0x66140B05)))
             .border(1.dp, VaultColors.Gold, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),

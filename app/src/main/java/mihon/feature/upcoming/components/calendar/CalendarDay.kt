@@ -38,7 +38,7 @@ fun CalendarDay(
     mugi: Boolean = false,
 ) {
     val today = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
-    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
+    val gold = androidx.compose.ui.graphics.eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
     val ivory = androidx.compose.ui.graphics.Color(0xFFF5E8D0)
 
     Box(
