@@ -38,10 +38,10 @@ import tachiyomi.domain.manga.model.MangaCover as CoverData
 
 /** MugiVerse Captain's Vault palette. */
 object VaultColors {
-    val Background = Color(0xFF170D08)
-    val Walnut = Color(0xFF392012)
+    val Background: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF101114) else Color(0xFF170D08)
+    val Walnut: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF1B1C20) else Color(0xFF392012)
     val Gold = Color(0xFFD4AF65)
-    val Ivory = Color(0xFFF5E8D0)
+    val Ivory: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val BookmarkUnread = Color(0xFF397BC4)
     val BookmarkReading = Color(0xFFB82C38)
     val BookmarkCompleted = Color(0xFFE5B94F)

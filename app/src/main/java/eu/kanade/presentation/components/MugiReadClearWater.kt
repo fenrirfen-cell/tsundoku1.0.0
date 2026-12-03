@@ -261,6 +261,13 @@ fun ClearWaterReadBar(
                     .height(64.dp)
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .drawBehind {
+                        if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) {
+                            // Modern look: a plain dark bar with a hairline edge
+                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                            drawRoundRect(Color(0xFF1B1C20), cornerRadius = radius)
+                            drawRoundRect(Color(0x26FFFFFF), cornerRadius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                            return@drawBehind
+                        }
                         drawPillSlices(readArt)
                         if (to != null && p > 0f && r != null) {
                             // the new colour flows in from the side you're swiping toward, soft edge
