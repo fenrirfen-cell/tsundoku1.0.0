@@ -61,11 +61,11 @@ class MugiReadNotificationsScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF111318) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1D2028) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
+        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFFFFB62E)
+        val accent = Color(0xFFFFBE32)
 
         val lib = remember { Injekt.get<LibraryPreferences>() }
         val sec = remember { Injekt.get<SecurityPreferences>() }

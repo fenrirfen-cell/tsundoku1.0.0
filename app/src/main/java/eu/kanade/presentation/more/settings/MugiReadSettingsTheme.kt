@@ -13,11 +13,11 @@ object MugiReadSettingsColors {
     // Voyage: walnut and gold; Modern: graphite with Read's amber
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
-    val BrightGold get() = if (m) Color(0xFFF5F5F6) else Color(0xFFF2D592)
-    val ReadGold get() = if (m) Color(0xFFFFB62E) else Color(0xFFEAB84D)
-    val Ivory get() = if (m) Color(0xFFF5F5F6) else Color(0xFFF5E8D0)
-    val Walnut get() = if (m) Color(0xFF111318) else Color(0xFF140C07)
-    val Panel get() = if (m) Color(0xFF1D2028) else Color(0xFF21140C)
+    val BrightGold get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF2D592)
+    val ReadGold get() = if (m) Color(0xFFFFBE32) else Color(0xFFEAB84D)
+    val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
+    val Walnut get() = if (m) Color(0xFF0D0F12) else Color(0xFF140C07)
+    val Panel get() = if (m) Color(0xFF191D23) else Color(0xFF21140C)
     val PanelRaised get() = if (m) Color(0xFF262A34) else Color(0xFF2C1B10)
     val Muted get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC4B08C)
 }

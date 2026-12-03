@@ -115,10 +115,10 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
     // the same list and order as Browse → Discover: pinned, then everything else (no separate recent block)
     val recent = emptyList<Source>()
 
-    val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
-    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
+    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFFFFB62E) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFFFFBE32) else Color(0xFFE2BA72)
     val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
 
     fun open(s: Source) {
@@ -323,7 +323,7 @@ private fun HealthPill(health: MugiSourceHealth.Result?, text: Color, muted: Col
     val status = health?.status ?: MugiSourceHealth.Status.NOT_CHECKED
     val dot = when (status) {
         MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
-        MugiSourceHealth.Status.SLOW -> Color(0xFFFFB62E)
+        MugiSourceHealth.Status.SLOW -> Color(0xFFFFBE32)
         MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
         else -> Color(0xFF8A8F99)
     }

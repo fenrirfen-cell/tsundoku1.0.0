@@ -270,7 +270,7 @@ fun UpdateScreen(
                                 ) {
                                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                                         eu.kanade.presentation.components.MugiReadEmpty(
-                                            title = "Calm seas",
+                                            title = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "All caught up" else "Calm seas",
                                             message = "No new chapters yet. Pull down to check your library for updates.",
                                             scrollable = false,
                                         )

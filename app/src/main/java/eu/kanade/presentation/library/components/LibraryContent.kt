@@ -229,10 +229,10 @@ fun LibraryContent(
             ) {
                 androidx.compose.material3.Text(
                     "Sorted ${ls.moved} book" + (if (ls.moved == 1) "" else "s") + " into your folders",
-                    color = androidx.compose.ui.graphics.Color(0xFFF5F5F6), fontSize = 14.sp, modifier = Modifier.weight(1f),
+                    color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFFB62E), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFFBE32), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
                 androidx.compose.material3.Text(
@@ -258,7 +258,7 @@ fun LibraryContent(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
                         FenrirLibraryLook.Look.Regular -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                            Modifier.background(androidx.compose.ui.graphics.Color(0xFF111318))
+                            Modifier.background(androidx.compose.ui.graphics.Color(0xFF0D0F12))
                         } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),
@@ -517,12 +517,12 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
 @Composable
 private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
-    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFFBE32)
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (voyage) androidx.compose.ui.graphics.Color(0xE61C110A) else androidx.compose.ui.graphics.Color(0xFF1D2028))
+            .background(if (voyage) androidx.compose.ui.graphics.Color(0xE61C110A) else androidx.compose.ui.graphics.Color(0xFF191D23))
             .border(1.dp, if (voyage) androidx.compose.ui.graphics.Color(0xFFC9954D) else androidx.compose.ui.graphics.Color(0xFF2E323D), shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = 12.dp),
@@ -536,7 +536,7 @@ private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modif
         androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
         androidx.compose.material3.Text(
             "$label ›",
-            color = if (voyage) androidx.compose.ui.graphics.Color(0xFFF4E5C7) else androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+            color = if (voyage) androidx.compose.ui.graphics.Color(0xFFF4E5C7) else androidx.compose.ui.graphics.Color(0xFFF5F7FA),
             fontFamily = if (voyage) eu.kanade.presentation.components.MugiPlayfair else null,
             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             fontSize = if (voyage) 13.sp else 15.sp,

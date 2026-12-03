@@ -108,11 +108,11 @@ private val Cycle = listOf(MugiReadMode.WATCH, MugiReadMode.ANI_DRAMA, MugiReadM
 
 /** Modern (clean) style colours, shared with the rest of the app. */
 internal object MugiModernRead {
-    val Background = Color(0xFF111318)
-    val Surface = Color(0xFF1D2028)
+    val Background = Color(0xFF0D0F12)
+    val Surface = Color(0xFF191D23)
     val SurfaceHigh = Color(0xFF262A34)
     val Border = Color(0xFF2E323D)
-    val Text = Color(0xFFF5F5F6)
+    val Text = Color(0xFFF5F7FA)
     val Muted = Color(0xFFB9BEC9)
 }
 
@@ -120,9 +120,9 @@ private val modernStyle: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugi
 
 internal val MugiReadMode.clearWaterAccent: Color
     get() = if (modernStyle) when (this) {
-        MugiReadMode.WATCH -> Color(0xFFE62441)
-        MugiReadMode.ANI_DRAMA -> Color(0xFFA53BE8)
-        MugiReadMode.READ -> Color(0xFFFFB62E)
+        MugiReadMode.WATCH -> Color(0xFFE91D42)
+        MugiReadMode.ANI_DRAMA -> Color(0xFF9345DB)
+        MugiReadMode.READ -> Color(0xFFFFBE32)
     } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
@@ -257,6 +257,7 @@ fun ClearWaterReadBar(
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
     val lensSize = 72.dp
     val barDensity = LocalDensity.current
+    val navBottomPx = WindowInsets.navigationBars.getBottom(barDensity).toFloat()
     val modern = modernStyle
     var hintSeen by remember { mutableStateOf(eu.kanade.tachiyomi.EmbeddedHost.swipeHintSeen?.invoke() ?: true) }
     androidx.compose.foundation.layout.Column(
@@ -264,6 +265,24 @@ fun ClearWaterReadBar(
             .fillMaxWidth()
             // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiReadBarSpace.height.value = with(barDensity) { it.height.toDp() } }
+            // With the phone's own buttons or taskbar at the bottom, the page shouldn't show through
+            // under them: a solid strip behind the system bar, fading up to the middle of the island.
+            .drawBehind {
+                val nav = navBottomPx
+                if (nav > 0f) {
+                    val bg = if (modern) MugiModernRead.Background else Color(0xFF140C07)
+                    val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, 1f to bg,
+                            startY = fadeTop, endY = size.height - nav,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, fadeTop),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height - nav - fadeTop),
+                    )
+                    drawRect(bg, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - nav), size = androidx.compose.ui.geometry.Size(size.width, nav))
+                }
+            }
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -458,7 +477,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFFFFB62E) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) Color(0xFFFFBE32) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -659,7 +678,7 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
         when (kind) {
             "WATCH" -> {
-                val red = Color(0xFFE62441)
+                val red = Color(0xFFE91D42)
                 drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFFFF5A6E), red, Color(0xFF8E1022)), center = c, radius = w * 0.42f), radius = w * 0.42f, center = c)
                 // aperture blades
                 for (i in 0 until 6) {
@@ -675,15 +694,15 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
                 drawPath(tri, Color.White)
             }
             "ANI_DRAMA" -> {
-                val violet = Color(0xFFA53BE8)
+                val violet = Color(0xFF9345DB)
                 drawRoundRect(violet, topLeft = androidx.compose.ui.geometry.Offset(w * 0.1f, w * 0.18f), size = androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.52f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
                 drawLine(violet, androidx.compose.ui.geometry.Offset(w * 0.38f, w * 0.82f), androidx.compose.ui.geometry.Offset(w * 0.62f, w * 0.82f), strokeWidth = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 // crescent
                 drawCircle(Color(0xFFE9D5FF), radius = w * 0.13f, center = androidx.compose.ui.geometry.Offset(w * 0.52f, w * 0.44f))
-                drawCircle(Color(0xFF1D2028), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
+                drawCircle(Color(0xFF191D23), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
             }
             "READ" -> {
-                val amber = Color(0xFFFFB62E)
+                val amber = Color(0xFFFFBE32)
                 val left = androidx.compose.ui.graphics.Path().apply {
                     moveTo(c.x, w * 0.3f); cubicTo(w * 0.36f, w * 0.2f, w * 0.18f, w * 0.22f, w * 0.08f, w * 0.28f)
                     lineTo(w * 0.08f, w * 0.78f); cubicTo(w * 0.2f, w * 0.72f, w * 0.38f, w * 0.72f, c.x, w * 0.82f); close()

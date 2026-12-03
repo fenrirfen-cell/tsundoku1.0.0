@@ -87,7 +87,7 @@ private fun firstIsAscending(t: LibrarySort.Type) = t == LibrarySort.Type.Alphab
 internal fun MugiSortChip(category: Category, modern: Boolean) {
     var open by remember { mutableStateOf(false) }
     val sort = category.sort
-    val accent = Color(0xFFFFB62E)
+    val accent = Color(0xFFFFBE32)
     val arrow = if (sort.type == LibrarySort.Type.Random) "" else if (sort.isAscending) " ↑" else " ↓"
     Row(
         Modifier
@@ -113,11 +113,11 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
     var type by remember { mutableStateOf(category.sort.type) }
     var ascending by remember { mutableStateOf(category.sort.isAscending) }
     var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
-    val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
+    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = Color(0xFFFFB62E)
+    val accent = Color(0xFFFFBE32)
 
     fun apply() {
         val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
@@ -244,8 +244,8 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     if (counts.size < 2 && picked == null) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
-    val accent = Color(0xFFFFB62E)
+    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
+    val accent = Color(0xFFFFBE32)
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,8 +283,8 @@ private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.u
     if (counts.size < 2 && picked == null) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
-    val accent = Color(0xFFFFB62E)
+    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
+    val accent = Color(0xFFFFBE32)
     val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -342,7 +342,7 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
             .clickable(onClickLabel = "Is this right?") { asking = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFFB62E)).border(1.5.dp, Color(0xE6141419), CircleShape))
+        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFFBE32)).border(1.5.dp, Color(0xE6141419), CircleShape))
     }
     if (asking) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()

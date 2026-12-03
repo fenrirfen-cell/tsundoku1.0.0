@@ -938,16 +938,16 @@ private fun MugiReadHeaderTile(
  */
 @Composable
 private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
-    val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val amber = androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFBE32)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ctx = LocalContext.current
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Color(0xFF111318))
+            .background(androidx.compose.ui.graphics.Color(0xFF0D0F12))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
     ) {
@@ -1000,7 +1000,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                     onDismissRequest = { bell = false },
                     modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
                     shape = RoundedCornerShape(18.dp),
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D2028),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF191D23),
                     border = androidx.compose.foundation.BorderStroke(1.dp, border),
                 ) {
                     val u = appUpdate
@@ -1028,7 +1028,7 @@ private fun MugiReadModernTile(
     compact: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFFB62E) else androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFFBE32) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     Box(
         Modifier
             .size(width = if (compact) 52.dp else if (narrow) 44.dp else 56.dp, height = if (compact) 48.dp else 56.dp)
@@ -1044,7 +1044,7 @@ private fun MugiReadModernTile(
         if (badge) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFFE62441)),
+                    .clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFFE91D42)),
             )
         }
     }
@@ -1083,8 +1083,8 @@ internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
 internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () -> Unit) {
     val tint = when {
         voyage -> androidx.compose.ui.graphics.Color(0xFFE9BE5A)
-        selected -> androidx.compose.ui.graphics.Color(0xFFFFB62E)
-        else -> androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+        selected -> androidx.compose.ui.graphics.Color(0xFFFFBE32)
+        else -> androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     }
     Box(
         Modifier

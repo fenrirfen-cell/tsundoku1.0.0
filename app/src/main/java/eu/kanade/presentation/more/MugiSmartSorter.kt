@@ -84,12 +84,12 @@ class MugiSmartSorterScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF111318) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1D2028) else Color(0xFF302116)
+        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
         val track = if (modern) Color(0xFF2A2E38) else Color(0xFF3E2C1D)
-        val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF5D99A)
+        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFFFFB62E)
+        val accent = Color(0xFFFFBE32)
         val good = Color(0xFF5DCAA5)
 
         val progress by MugiMetadata.progress.collectAsState()

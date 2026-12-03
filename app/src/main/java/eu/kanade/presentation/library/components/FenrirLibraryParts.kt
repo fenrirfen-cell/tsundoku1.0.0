@@ -1486,11 +1486,11 @@ private fun FenrirPlainCategoryBar(
     }
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
-        val amber = Color(0xFFFFB62E)
+        val amber = Color(0xFFFFBE32)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(14.dp)),
+                    .background(Color(0xFF191D23)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(14.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1515,7 +1515,7 @@ private fun FenrirPlainCategoryBar(
             val books = countFor(category)
             val unread = newCountFor(category)
             Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F5F6), fontSize = 14.sp, maxLines = 1)
+                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F7FA), fontSize = 14.sp, maxLines = 1)
                 if (unread > 0) {
                     Text("  ·  ", color = Color(0xFFB9BEC9), fontSize = 14.sp)
                     Text("$unread unread", color = amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
