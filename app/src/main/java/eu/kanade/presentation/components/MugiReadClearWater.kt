@@ -257,6 +257,7 @@ fun ClearWaterReadBar(
     val toArt = ImageBitmap.imageResource(islandRes(to ?: MugiReadMode.READ))
     val lensSize = 72.dp
     val barDensity = LocalDensity.current
+    val navBottomPx = WindowInsets.navigationBars.getBottom(barDensity).toFloat()
     val modern = modernStyle
     var hintSeen by remember { mutableStateOf(eu.kanade.tachiyomi.EmbeddedHost.swipeHintSeen?.invoke() ?: true) }
     androidx.compose.foundation.layout.Column(
@@ -264,6 +265,24 @@ fun ClearWaterReadBar(
             .fillMaxWidth()
             // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiReadBarSpace.height.value = with(barDensity) { it.height.toDp() } }
+            // With the phone's own buttons or taskbar at the bottom, the page shouldn't show through
+            // under them: a solid strip behind the system bar, fading up to the middle of the island.
+            .drawBehind {
+                val nav = navBottomPx
+                if (nav > 0f) {
+                    val bg = if (modern) MugiModernRead.Background else Color(0xFF140C07)
+                    val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, 1f to bg,
+                            startY = fadeTop, endY = size.height - nav,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, fadeTop),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height - nav - fadeTop),
+                    )
+                    drawRect(bg, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - nav), size = androidx.compose.ui.geometry.Size(size.width, nav))
+                }
+            }
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
