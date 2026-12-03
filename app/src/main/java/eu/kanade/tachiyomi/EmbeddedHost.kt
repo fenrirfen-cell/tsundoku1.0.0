@@ -100,6 +100,10 @@ object EmbeddedHost {
     @JvmStatic var lastSwitchDir: Int = -1
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
 
+    /** MugiVerse: true for the Modern look (matte compass), false for Voyage (antique brass). Set by the host. */
+    @Volatile
+    var modernLook: Boolean = false
+
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
 
     /** Installed manga extensions (for the host's Settings → Sources). */

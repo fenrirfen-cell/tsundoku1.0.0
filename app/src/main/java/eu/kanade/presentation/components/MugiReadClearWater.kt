@@ -202,7 +202,7 @@ fun ClearWaterReadBar(
         eu.kanade.tachiyomi.EmbeddedHost.lastSwitchDir = dir
         scope.launch {
             val reduce = reduceMotion(context)
-            launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing)) }
+            launch { needle.animateTo(240f + 120f * dir, if (reduce) tween(0) else tween(400, easing = FastOutSlowInEasing)) }
             progress.animateTo(1f, if (reduce) tween(0) else tween(200, easing = FastOutSlowInEasing))
             tick()
             switch(to)
@@ -422,7 +422,7 @@ private fun ReadEternalLens(
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = "Eternal Lens, Read. Swipe the island right for Ani-Drama"
+                contentDescription = "Mode compass, Read. Tap to choose a mode"
                 onClick(label = "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
@@ -431,15 +431,10 @@ private fun ReadEternalLens(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(lensRes(from)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (to != null && progress > 0f) {
-            Image(painterResource(lensRes(to)), null, Modifier.fillMaxSize().graphicsLayer { alpha = progress }, contentScale = ContentScale.Fit)
+        // Approved premium compass, drawn as vectors (Voyage antique brass, like the Watch side)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawMugiReadCompass(modern = eu.kanade.tachiyomi.EmbeddedHost.modernLook, rim = from.compassRim, needleDegrees = needleAngle, toRim = to?.compassRim, rimBlend = progress)
         }
-        Image(
-            painterResource(R.drawable.mugi_lens_needle), null,
-            Modifier.fillMaxSize(NEEDLE_SCALE).graphicsLayer { rotationZ = needleAngle },
-            contentScale = ContentScale.Fit,
-        )
     }
 }
 
