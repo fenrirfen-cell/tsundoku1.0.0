@@ -24,7 +24,8 @@ object MugiSafety {
 
     fun init(context: android.content.Context) {
         val p = MugiProfileStore.active(context)
-        val kids = p.kind == MugiProfileStore.Kind.KIDS
+        // Safety features are off for now: no Kids limits, no adult filter (owner's decision)
+        val kids = false
         val owner = p.id == MugiProfileStore.OWNER_ID
         // Safe Browse adult filtering is off: every non-Kids profile sees all of its sources
         state = State(kids = kids, adult = !kids, owner = owner)
