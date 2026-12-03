@@ -1063,7 +1063,7 @@ fun CaptainsQuartersGate() {
                     .weight(1f)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = 1f - enter.value }
-                    .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF111318) else Color(0xFF19120E))
+                    .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF0D0F12) else Color(0xFF19120E))
                     .clipToBounds(),
             ) {
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
@@ -1349,7 +1349,7 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(circle * 0.28f).offset(y = -circle * 0.17f))
             }
             Spacer(Modifier.height(if (short) 16.dp else 28.dp))
-            Text("Reading is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = if (short) 24.sp else 30.sp, textAlign = TextAlign.Center)
+            Text("Reading is locked", color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = if (short) 24.sp else 30.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text("Unlock to access your library", color = Color(0xFFB9BEC9), fontSize = if (short) 15.sp else 17.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(if (short) 18.dp else 28.dp))
@@ -1357,7 +1357,7 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
                 Modifier.widthIn(max = 420.dp).fillMaxWidth(0.8f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(amber)
                     .clickable(enabled = !busy, onClickLabel = "Unlock Read", onClick = onUnlock),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
             Spacer(Modifier.height(14.dp))
             Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
             if (error != null) {
@@ -1397,24 +1397,24 @@ fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
         val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
         Box(
             Modifier.fillMaxWidth(0.82f).heightIn(max = maxOf(maxH, 260.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(20.dp)).padding(18.dp),
+                .background(Color(0xFF191D23)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(20.dp)).padding(18.dp),
         ) {
             Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
-                Text("✕", color = Color(0xFFF5F5F6), fontSize = 18.sp)
+                Text("✕", color = Color(0xFFF5F7FA), fontSize = 18.sp)
             }
             Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(6.dp))
-                Text("Private Library", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Private Library", color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 Text("Unlock to continue", color = Color(0xFFB9BEC9), fontSize = 15.sp)
                 Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(amber).clickable(enabled = !busy, onClickLabel = "Unlock", onClick = tryUnlock),
                     contentAlignment = Alignment.Center,
-                ) { Text(if (busy) "Unlocking…" else "Unlock", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                ) { Text(if (busy) "Unlocking…" else "Unlock", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                 Text(
                     "Use PIN or password",
-                    color = Color(0xFFF5F5F6), fontSize = 14.sp,
+                    color = Color(0xFFF5F7FA), fontSize = 14.sp,
                     textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                     // the system prompt offers the phone's PIN, pattern or password as well as biometrics
                     modifier = Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clickable(enabled = !busy, onClickLabel = "Use PIN or password", onClick = tryUnlock).padding(10.dp),
@@ -1444,13 +1444,13 @@ private fun ModernUnlockedLibrary(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
-    val amber = Color(0xFFFFB62E)
-    val text = Color(0xFFF5F5F6)
+    val amber = Color(0xFFFFBE32)
+    val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
     val border = Color(0xFF2E323D)
     val kinds = when (kind) { 1 -> setOf(false); 2 -> setOf(true); else -> null }
     val continueEntries = eu.kanade.presentation.library.components.rememberContinueReading(kinds, privateOnly = true)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF111318))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
         val columns = (maxWidth.value / 120f).toInt().coerceIn(3, 8)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item(key = "title") {
@@ -1479,7 +1479,7 @@ private fun ModernUnlockedLibrary(
             item(key = "search") {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, border, RoundedCornerShape(24.dp)).background(Color(0xFF1D2028)).padding(horizontal = 14.dp),
+                        .border(1.dp, border, RoundedCornerShape(24.dp)).background(Color(0xFF191D23)).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
@@ -1499,7 +1499,7 @@ private fun ModernUnlockedLibrary(
                                 .border(1.dp, if (on) amber else border, RoundedCornerShape(20.dp)).clickable(onClickLabel = l) { onKind(i) }
                                 .padding(horizontal = 22.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text(l, color = if (on) Color(0xFF111318) else text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp) }
+                        ) { Text(l, color = if (on) Color(0xFF0D0F12) else text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp) }
                     }
                 }
             }
@@ -1543,8 +1543,8 @@ private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: ()
         coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (unread > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFB62E)).padding(horizontal = 7.dp, vertical = 2.dp),
-            ) { Text(unread.toString(), color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFBE32)).padding(horizontal = 7.dp, vertical = 2.dp),
+            ) { Text(unread.toString(), color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }
 }
@@ -1610,11 +1610,11 @@ private fun ModernVaultLocked(
         ) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Box(Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFFF5F5F6))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFFF5F7FA))
                 }
-                Text("Private Library", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
+                Text("Private Library", color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
                 Box(Modifier.align(Alignment.CenterEnd).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Read privacy settings", onClick = onSettings), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Read privacy settings", tint = Color(0xFFF5F5F6))
+                    Icon(Icons.Filled.Settings, contentDescription = "Read privacy settings", tint = Color(0xFFF5F7FA))
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
@@ -1642,7 +1642,7 @@ private fun ModernVaultLocked(
                     if (emblem.value > 0f) at(emblemArt, 319f, 386f, 660f, 440f, emblem.value * 0.85f, IceBlueEmblem)
                 }
             }
-            Text("Private Library is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp))
+            Text("Private Library is locked", color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp))
             Text("Unlock to access your private collection", color = Color(0xFFB9BEC9), fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp))
             Box(
                 Modifier.padding(top = 24.dp).fillMaxWidth(0.82f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
@@ -1657,7 +1657,7 @@ private fun ModernVaultLocked(
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text(if (busy) "Unlocking…" else "Unlock Vault", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            ) { Text(if (busy) "Unlocking…" else "Unlock Vault", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
             Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
             error?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)) }
             Spacer(Modifier.height(24.dp))

@@ -67,7 +67,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFFFFB62E)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFFBE32)
     val sm = remember { Injekt.get<SourceManager>() }
 
     // "Add a backup?" offer: this book's only source just failed
@@ -327,7 +327,7 @@ internal fun MugiOtherVersions(manga: Manga) {
     val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFFFFB62E)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFFBE32)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
         Text("Other versions", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         versions.forEach { (v, inLibrary) ->

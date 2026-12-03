@@ -58,25 +58,25 @@ import kotlin.math.sin
 
 /** MugiVerse Read / Browse: walnut and antique-gold tokens from the approved design. */
 object MugiBrowse {
-    val Background get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF111318) else Color(0xFF160E08)
-    val Surface get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF1D2028) else Color(0xFF241A12)
+    val Background get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF0D0F12) else Color(0xFF160E08)
+    val Surface get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF191D23) else Color(0xFF241A12)
     val SurfaceElevated get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF262A34) else Color(0xFF302217)
-    val Gold get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFFB62E) else Color(0xFFD9AE62)
-    val GoldLight get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFFB62E) else Color(0xFFF5D891)
+    val Gold get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFFBE32) else Color(0xFFD9AE62)
+    val GoldLight get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFFBE32) else Color(0xFFF5D891)
     val GoldDark get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFF8C602B)
-    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F5F6) else Color(0xFFF5E8CE)
+    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else Color(0xFFF5E8CE)
     val Secondary get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFAAA49A)
     val MutedBorder get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFF796343)
-    val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFFFFB62E), Color(0xFFFFB62E))) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
-    val WarmGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF262A34), Color(0xFF1D2028))) else Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
-    val CardGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF1D2028), Color(0xFF1D2028))) else Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
+    val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFFFFBE32), Color(0xFFFFBE32))) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
+    val WarmGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF262A34), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
+    val CardGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF191D23), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
     val Serif get() = MugiPlayfair
 }
 
 /** Dark walnut with warm light at the top and faint sea-chart lines from two corners. */
 fun Modifier.mugiBrowseBackground(): Modifier = drawBehind {
     // Modern: plain graphite
-    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) { drawRect(Color(0xFF111318)); return@drawBehind }
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) { drawRect(Color(0xFF0D0F12)); return@drawBehind }
     drawRect(Brush.verticalGradient(listOf(Color(0xFF241509), MugiBrowse.Background, Color(0xFF0E0905))))
     drawRect(
         Brush.radialGradient(

@@ -213,10 +213,10 @@ internal fun MugiCollectionsPanel(
     countFor: (Category) -> Int = { 1 },
 ) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val bg = if (modern) Color(0xFF1D2028) else Color(0xFF2A1A0E)
-    val text = if (modern) Color(0xFFF5F5F6) else Color(0xFFF4E5C7)
+    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val amber = if (modern) Color(0xFFFFB62E) else Color(0xFFE2BA72)
+    val amber = if (modern) Color(0xFFFFBE32) else Color(0xFFE2BA72)
     val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
     val p = MugiCollections.primary.value
     val sub = MugiCollections.subtype.value
@@ -327,7 +327,7 @@ private fun OptionRow(label: String, on: Boolean, text: Color, amber: Color, onC
         Text(label, color = text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(
             checked = on, onCheckedChange = onChange,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = amber, checkedThumbColor = Color(0xFF111318)),
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = amber, checkedThumbColor = Color(0xFF0D0F12)),
         )
     }
 }

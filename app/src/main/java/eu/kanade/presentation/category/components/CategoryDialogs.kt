@@ -421,8 +421,8 @@ private fun ModernAddToLibraryDialog(
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
-    val amber = androidx.compose.ui.graphics.Color(0xFFFFB62E)
-    val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFBE32)
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val muted = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
     val line = androidx.compose.ui.graphics.Color(0xFF2E323D)
     var ticked by remember {
@@ -433,7 +433,7 @@ private fun ModernAddToLibraryDialog(
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0xFF1D2028))
+            Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0xFF191D23))
                 .border(1.dp, line, shape).padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -462,8 +462,8 @@ private fun ModernAddToLibraryDialog(
                             Modifier.padding(top = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(amber).padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(suggestion.label, color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp)
-                            Text("  ✦", color = androidx.compose.ui.graphics.Color(0xFF111318), fontSize = 13.sp)
+                            Text(suggestion.label, color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp)
+                            Text("  ✦", color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontSize = 13.sp)
                         }
                     }
                 }
@@ -504,7 +504,7 @@ private fun ModernAddToLibraryDialog(
                         onConfirm((ticked - initial).toList(), (initial - ticked).toList())
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text("Save", color = androidx.compose.ui.graphics.Color(0xFF111318), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 19.sp) }
+            ) { Text("Save", color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 19.sp) }
         }
     }
 }

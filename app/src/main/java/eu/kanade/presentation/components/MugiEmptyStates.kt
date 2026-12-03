@@ -75,15 +75,15 @@ fun MugiReadEmpty(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Outlined.AutoStories, contentDescription = null, tint = Color(0xFFFFB62E), modifier = Modifier.size(52.dp))
-            Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+            Icon(Icons.Outlined.AutoStories, contentDescription = null, tint = Color(0xFFFFBE32), modifier = Modifier.size(52.dp))
+            Text(title, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
             Text(message, color = Color(0xFFB9BEC9), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 20.sp)
             if (actionLabel != null && onAction != null) {
                 Box(
                     Modifier.padding(top = 6.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp))
-                        .background(Color(0xFFFFB62E)).clickable(onClick = onAction).padding(horizontal = 24.dp, vertical = 10.dp),
+                        .background(Color(0xFFFFBE32)).clickable(onClick = onAction).padding(horizontal = 24.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(actionLabel, color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                ) { Text(actionLabel, color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             }
         }
         return
