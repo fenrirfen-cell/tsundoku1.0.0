@@ -199,15 +199,16 @@ fun MugiBrowseTabs(
                         fontSize = 15.sp,
                         maxLines = 1,
                     )
-                    val n = badges.getOrNull(i)
-                    if (n != null && n > 0) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(MugiBrowse.Gold).padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(n.toString(), color = Color(0xFF2A1A08), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
+                }
+                // the count sits in the tab's corner (inline it was squeezed off and left a sliver)
+                val n = badges.getOrNull(i)
+                if (n != null && n > 0) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 4.dp)
+                            .heightIn(min = 15.dp).widthIn(min = 15.dp).clip(CircleShape).background(MugiBrowse.Gold).padding(horizontal = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (n > 99) "99+" else n.toString(), color = Color(0xFF0D0F12), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -295,7 +296,7 @@ fun MugiLatestPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .height(28.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF4A3218), Color(0xFF2E1F0F))))
+                .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF191D23), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF4A3218), Color(0xFF2E1F0F))))
                 .border(1.dp, MugiBrowse.Gold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 5.dp),
         )
