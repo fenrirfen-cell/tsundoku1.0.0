@@ -767,27 +767,9 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                                 }
                             }
                             if (guard == null) FenrirReadWordmarkMenu(label = readLogo) else readLogo()
-                            // More: the three dots beside the ribbon
-                            if (more != null && guard == null) {
-                                val tint = if (MugiReadMore.selected) gold else androidx.compose.ui.graphics.Color(0xFFF0E4CC)
-                                Box(
-                                    Modifier
-                                        .align(Alignment.BottomStart)
-                                        .offset(x = 118.dp, y = (-2).dp)
-                                        .size(width = 36.dp, height = 26.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(androidx.compose.ui.graphics.Color(0xFF1C110A).copy(alpha = 0.85f))
-                                        .border(1.dp, androidx.compose.ui.graphics.Color(0xFFC9954D), RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button, onClickLabel = "More") { more() },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = tint, modifier = Modifier.size(18.dp))
-                                }
-                            }
                         }
                     }
                 }
-                Box(Modifier.width(1.dp).height(40.dp).background(gold.copy(alpha = 0.45f)))
                 val voyageCtx = LocalContext.current
                 if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
                     MugiReadHeaderTile("Log", narrow, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "LOG") }; if (guard != null) guard(go) else go() }) {

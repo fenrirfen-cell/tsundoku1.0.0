@@ -221,6 +221,8 @@ fun LibraryContent(
                             if (resume != null) resume(lastRead) else onClickManga(lastRead.manga.id)
                         },
                     )
+                } else if (lastRead == null && mugiRead) {
+                    MugiEmptyContinueRow()
                 } else if (lastRead != null) {
                     FenrirContinueReadingCase(
                         manga = lastRead,
