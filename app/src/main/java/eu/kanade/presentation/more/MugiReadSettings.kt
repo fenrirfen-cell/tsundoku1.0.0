@@ -297,7 +297,7 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
                 Triple("App lock & security", Icons.Outlined.Lock) { navigator.push(SettingsScreen(SettingsScreen.Destination.Security)) },
             )
             MugiReadSettingsGroup.SourcesTracking -> listOf(
-                Triple("Manga & novel sources", Icons.Outlined.Extension) { openSourcesTab() },
+                Triple("Manga & novel sources", Icons.Outlined.Extension) { navigator.popUntilRoot(); openSourcesTab() },
                 Triple("Browse & extensions", Icons.Outlined.Explore) { navigator.push(SettingsScreen(SettingsScreen.Destination.Browse)) },
                 Triple("Tracking", Icons.Outlined.Sync) { navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking)) },
                 Triple("Translation and more", Icons.Outlined.Translate) { navigator.push(SettingsScreen()) },
