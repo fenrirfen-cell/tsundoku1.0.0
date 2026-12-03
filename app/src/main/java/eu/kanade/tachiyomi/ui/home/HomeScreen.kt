@@ -349,7 +349,9 @@ object HomeScreen : Screen() {
             eu.kanade.presentation.components.MugiReadMore.open = { tabNavigator.current = MoreTab }
             eu.kanade.presentation.components.MugiReadMore.selected = onMore
         }
-        val shown = tabs.filter { it != MoreTab }
+        // MugiVerse Read island: Library · Updates | compass | Browse · Profile. History moved to the
+        // Continue Reading "History" link; Profile (person) is the old More, which holds the settings.
+        val shown = tabs.filter { it != MoreTab && it != HistoryTab } + MoreTab
         // Clear Water island + Eternal Lens: swipe the lens to roll to Watch / Ani-Drama, tap it for the popover
         val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
         eu.kanade.presentation.components.ClearWaterReadBar(
@@ -429,10 +431,14 @@ object HomeScreen : Screen() {
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tint) {
-                NavigationIconItem(tab)
+                if (plain && tab == MoreTab) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Person, contentDescription = null)
+                } else {
+                    NavigationIconItem(tab)
+                }
             }
             Text(
-                text = tab.options.title,
+                text = if (plain && tab == MoreTab) "Profile" else tab.options.title,
                 color = tint,
                 fontSize = 10.5.sp,
                 fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,

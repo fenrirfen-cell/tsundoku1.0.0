@@ -793,23 +793,8 @@ internal fun MugiContinueReadingFrame(manga: LibraryManga, onOpen: () -> Unit) {
                         fontSize = if (narrow) 16.sp else 19.sp, maxLines = 1, softWrap = false,
                     )
                     Spacer(Modifier.weight(1f))
-                    // MugiVerse Continue: everything unfinished from Watch, Ani-Drama and Read
-                    if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        Text(
-                            "See all ›",
-                            color = Color(0xFF7A2A16),
-                            fontFamily = serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "CONTINUE") }
-                                .padding(start = 6.dp, top = 8.dp, bottom = 8.dp),
-                        )
-                    }
+                    // MugiVerse: History (full reading history and progress)
+                    MugiHistoryLink(Color(0xFF7A2A16))
                 }
                 // book details, with Resume beside them
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -852,5 +837,52 @@ private fun MugiResumeButton(onClick: () -> Unit, compact: Boolean = false) {
         Text("▶", color = Color(0xFFF4E5C7), fontSize = if (compact) 11.sp else 13.sp)
         Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
         Text("Resume", color = Color(0xFFF4E5C7), fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else 15.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+
+/** MugiVerse: "🕘 History ›", opening the full reading history (also shown when nothing is in progress). */
+@Composable
+internal fun MugiHistoryLink(color: Color, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "History") { scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) } }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.History, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            "History ›",
+            color = color,
+            fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/** MugiVerse: with nothing in progress, the Continue Reading heading still offers History. */
+@Composable
+internal fun MugiEmptyContinueRow() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Continue Reading",
+            color = Color(0xFFF0E4CC),
+            fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        MugiHistoryLink(Color(0xFFE4BC77))
     }
 }

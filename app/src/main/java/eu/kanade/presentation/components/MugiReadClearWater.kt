@@ -250,60 +250,8 @@ fun ClearWaterReadBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
-                // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
-                .pointerInput(Unit) {
-                    val slop = 12.dp.toPx()
-                    val commitPx = 60.dp.toPx()
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
-                        val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
-                        var dx = 0f
-                        var dy = 0f
-                        var dir = 0
-                        var target: MugiReadMode? = null
-                        var dragging = false
-                        var ticked = false
-                        while (true) {
-                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val d = change.positionChange()
-                            dx += d.x
-                            dy += d.y
-                            if (!dragging) {
-                                if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break
-                                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
-                                    dragging = true
-                                    dir = if (dx < 0) 1 else -1
-                                    // right goes back to Ani-Drama, left goes round to Watch
-                                    val next = if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
-                                    target = next.takeIf { enter(it) }
-                                    roll = ReadRoll(next, dir, closed = target == null)
-                                    onPopoverChange(false)
-                                }
-                            }
-                            // a swipe that turns mostly vertical (or diagonal) is cancelled
-                            if (dragging && abs(dy) > abs(dx) * 0.9f) target = null
-                            if (dragging) {
-                                event.changes.forEach { it.consume() }
-                                val along = (-dx * dir).coerceAtLeast(0f)
-                                val pp = if (target == null) (along / full * 0.5f).coerceAtMost(0.5f) else (along / full).coerceIn(0f, 1f)
-                                scope.launch { progress.snapTo(pp) }
-                                if (target != null) {
-                                    scope.launch { needle.snapTo(240f + 120f * dir * pp) }
-                                    val over = along >= commitPx
-                                    if (over && !ticked) { ticked = true; tick() }
-                                    if (!over) ticked = false
-                                }
-                            }
-                            if (!change.pressed) break
-                        }
-                        if (dragging) {
-                            val t = target
-                            if (t != null && (-dx * dir) >= commitPx) commit(t, dir) else cancel()
-                        }
-                    }
-                },
+                // No swipe-to-switch on the island (approved brief): tap the compass to change mode.
+                .then(Modifier),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val travel = with(LocalDensity.current) { 120.dp.toPx() }
