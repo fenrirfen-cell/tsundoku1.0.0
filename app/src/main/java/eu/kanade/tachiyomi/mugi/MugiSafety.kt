@@ -25,7 +25,8 @@ object MugiSafety {
     fun init(context: android.content.Context) {
         val p = MugiProfileStore.active(context)
         val kids = p.kind == MugiProfileStore.Kind.KIDS
-        state = State(kids = kids, adult = !kids && p.adultContent, owner = p.id == MugiProfileStore.OWNER_ID)
+        val owner = p.id == MugiProfileStore.OWNER_ID
+        state = State(kids = kids, adult = owner || (!kids && p.adultContent), owner = owner)
     }
 
     private fun current(): State = state ?: runCatching {

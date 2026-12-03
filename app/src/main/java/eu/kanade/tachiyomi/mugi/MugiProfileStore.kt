@@ -69,7 +69,8 @@ object MugiProfileStore {
             }
         }.getOrDefault(emptyList())
         val owner = list.firstOrNull { it.id == OWNER_ID } ?: Profile(OWNER_ID, "You", "#6FB24A", Kind.OWNER)
-        return listOf(owner.copy(kind = Kind.OWNER)) + list.filter { it.id != OWNER_ID }
+        // the owner is never limited by Safe Browse (it is for Kids and the other profiles)
+        return listOf(owner.copy(kind = Kind.OWNER, adultContent = true)) + list.filter { it.id != OWNER_ID }
             .map { if (it.kind == Kind.KIDS) it.copy(adultContent = false) else it }
     }
 
