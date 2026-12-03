@@ -100,9 +100,11 @@ object EmbeddedHost {
     @JvmStatic var lastSwitchDir: Int = -1
     val isMugi: Boolean get() = openWatch != null && mugi?.invoke() == true
 
-    /** MugiVerse: true for the Modern look (matte compass), false for Voyage (antique brass). Set by the host. */
+    /** MugiVerse: the host's style choice (true = Modern: smooth gold hat, matte compass; false = Voyage). */
     @Volatile
-    var modernLook: Boolean = false
+    var modernLookProvider: (() -> Boolean)? = null
+
+    val modernLook: Boolean get() = modernLookProvider?.invoke() == true
 
     val isFenrirStyle: Boolean get() = openWatch != null && fenrirStyle?.invoke() == true
 

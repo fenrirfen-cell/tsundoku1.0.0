@@ -744,7 +744,7 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                             val readLogo: @Composable () -> Unit = {
                                 Box(Modifier.width(176.dp).height(70.dp)) {
                                     androidx.compose.foundation.Image(
-                                        androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo),
+                                        androidx.compose.ui.res.painterResource(if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) eu.kanade.tachiyomi.R.drawable.mugi_logo_modern else eu.kanade.tachiyomi.R.drawable.mugi_logo),
                                         contentDescription = "MugiVerse",
                                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                         modifier = Modifier.width(168.dp).height(46.dp),
