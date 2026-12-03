@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.blur
@@ -513,6 +514,10 @@ class FenrirFollowBar {
     private var heightPx by androidx.compose.runtime.mutableIntStateOf(0)
     private var offsetPx by androidx.compose.runtime.mutableFloatStateOf(0f)
 
+    /** Pixels at the top that never tuck away (the status-bar strip, so the page never shows under the clock). */
+    var keepPx by androidx.compose.runtime.mutableIntStateOf(0)
+    private val hideablePx get() = (heightPx - keepPx).coerceAtLeast(0)
+
     fun show() { offsetPx = 0f }
 
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
@@ -522,9 +527,9 @@ class FenrirFollowBar {
         ): androidx.compose.ui.geometry.Offset {
             // going down: the header goes first. Going up: the list scrolls back to its top first
             // (onPostScroll), so the header only returns once you're at the very top.
-            if (heightPx == 0 || available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+            if (hideablePx == 0 || available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
             val old = offsetPx
-            offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
+            offsetPx = (offsetPx + available.y).coerceIn(-hideablePx.toFloat(), 0f)
             return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
         }
 
@@ -533,21 +538,30 @@ class FenrirFollowBar {
             available: androidx.compose.ui.geometry.Offset,
             source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
         ): androidx.compose.ui.geometry.Offset {
-            if (heightPx == 0 || available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+            if (hideablePx == 0 || available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
             val old = offsetPx
-            offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
+            offsetPx = (offsetPx + available.y).coerceIn(-hideablePx.toFloat(), 0f)
             return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
         }
     }
 
+    /** Colour of the kept status-bar strip drawn over the tucked-away header. */
+    var stripColor by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFF0D0F12))
+
     val modifier: Modifier = Modifier
         .clipToBounds()
+        .drawWithContent {
+            drawContent()
+            if (keepPx > 0 && offsetPx < 0f) {
+                drawRect(stripColor, size = androidx.compose.ui.geometry.Size(size.width, keepPx.toFloat()))
+            }
+        }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
             heightPx = placeable.height
-            val visible = (placeable.height + offsetPx.toInt()).coerceIn(0, placeable.height)
+            val visible = (placeable.height + offsetPx.toInt()).coerceIn(keepPx.coerceAtMost(placeable.height), placeable.height)
             layout(placeable.width, visible) {
-                placeable.place(0, offsetPx.toInt().coerceAtLeast(-placeable.height))
+                placeable.place(0, (visible - placeable.height).coerceAtMost(0))
             }
         }
 }
@@ -637,14 +651,23 @@ internal class FenrirCollapsingHeader {
         }
     }
 
+    /** Colour of the kept status-bar strip drawn over the tucked-away header. */
+    var stripColor by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFF0D0F12))
+
     val modifier: Modifier = Modifier
         .clipToBounds()
+        .drawWithContent {
+            drawContent()
+            if (keepPx > 0 && offsetPx < 0f) {
+                drawRect(stripColor, size = androidx.compose.ui.geometry.Size(size.width, keepPx.toFloat()))
+            }
+        }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
             heightPx = placeable.height
-            val visible = (placeable.height + offsetPx.toInt()).coerceIn(0, placeable.height)
+            val visible = (placeable.height + offsetPx.toInt()).coerceIn(keepPx.coerceAtMost(placeable.height), placeable.height)
             layout(placeable.width, visible) {
-                placeable.place(0, offsetPx.toInt().coerceAtLeast(-placeable.height))
+                placeable.place(0, (visible - placeable.height).coerceAtMost(0))
             }
         }
 }

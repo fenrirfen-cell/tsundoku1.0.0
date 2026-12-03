@@ -141,6 +141,10 @@ object HomeScreen : Screen() {
                 // the island only flips after a clear swipe in one direction, so it doesn't flicker.
                 val followBar = remember { eu.kanade.presentation.library.components.FenrirFollowBar() }
                 LaunchedEffect(tabNavigator.current) { followBar.show() }
+                // keep a solid strip behind the clock when the header tucks away
+                val statusTopPx = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
+                followBar.keepPx = statusTopPx
+                followBar.stripColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFF0D0F12) else MaterialTheme.colorScheme.background
                 val barsScroll = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         var run = 0f
