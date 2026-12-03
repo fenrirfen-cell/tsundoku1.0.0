@@ -1,0 +1,75 @@
+package eu.kanade.presentation.library.components
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.category.model.Category
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * MugiVerse Add to Library, shared by the Continue Reading chip and the chapter-end card: the app's
+ * own save, folders, sorter answer and tracking. Saving never touches reading history (so queues
+ * keep their order) and both entry points see the result at once through [version].
+ */
+object MugiAddToLibrary {
+    /** Bumped after every successful save or folder change (both entry points refresh from it). */
+    val version = MutableStateFlow(0)
+
+    private val lock = Mutex()
+    private val inFlight = HashSet<Long>()
+
+    /** The folders a book may go in (its content type or "all"), uncategorized left out. */
+    suspend fun folders(mangaId: Long): List<Category> = withContext(Dispatchers.IO) {
+        runCatching {
+            val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId) ?: return@runCatching emptyList()
+            val type = if (manga.isNovel) Category.CONTENT_TYPE_NOVEL else Category.CONTENT_TYPE_MANGA
+            Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await()
+                .filter { it.id != Category.UNCATEGORIZED_ID && (it.contentType == type || it.contentType == Category.CONTENT_TYPE_ALL) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Auto-sort on and sure: the existing sorter's folder (only when it really exists); else null. */
+    suspend fun autoTarget(mangaId: Long, folders: List<Category>): Category? = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!eu.kanade.tachiyomi.data.library.SmartCategories.enabled) return@runCatching null
+            val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId) ?: return@runCatching null
+            eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
+                ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(folders, it) }
+        }.getOrNull()
+    }
+
+    /** Saves the book into [categoryIds]; true when it's in the library afterwards. Repeated taps are ignored. */
+    suspend fun save(mangaId: Long, categoryIds: List<Long>): Boolean {
+        lock.withLock { if (!inFlight.add(mangaId)) return false }
+        try {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId) ?: return@runCatching false
+                    if (fresh.favorite) return@runCatching true
+                    if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(mangaId, true)) return@runCatching false
+                    Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, categoryIds)
+                    eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(fresh, categoryIds)
+                    Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(fresh.source)?.let { src ->
+                        runCatching { Injekt.get<eu.kanade.domain.track.interactor.AddTracks>().bindEnhancedTrackers(fresh, src) }
+                    }
+                    true
+                }.getOrDefault(false)
+            }
+            if (ok) version.value += 1
+            return ok
+        } finally {
+            lock.withLock { inFlight.remove(mangaId) }
+        }
+    }
+
+    /** Moves a saved book to another folder (Change folder). */
+    suspend fun move(mangaId: Long, categoryIds: List<Long>) {
+        withContext(Dispatchers.IO) {
+            runCatching { Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, categoryIds) }
+        }
+        version.value += 1
+    }
+}

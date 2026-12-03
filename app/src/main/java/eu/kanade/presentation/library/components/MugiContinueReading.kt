@@ -81,6 +81,20 @@ data class ContinueEntry(
     val readAt: Long,
 )
 
+/** Each Continue Reading queue (every category and All) holds at most this many titles. */
+const val CONTINUE_CAP = 10
+
+/**
+ * Whether a book belongs in a category's queue: saved books only in their own category (any
+ * category for All, where [inCategory] is null); unsaved ones only where [allowUnsaved] (All).
+ */
+fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean): Boolean =
+    if (saved) inCategory != false else allowUnsaved
+
+/** Queue order: newest actual reading first; equal times by ID, so the order never jumps. */
+fun <T> continueOrder(items: List<T>, readAt: (T) -> Long, id: (T) -> Long, cap: Int = CONTINUE_CAP): List<T> =
+    items.sortedWith(compareByDescending(readAt).thenBy(id)).distinctBy(id).take(cap)
+
 /** Titles you removed from Continue Reading (kept until you read them again). */
 object MugiContinueHidden {
     private const val PREFS = "mugi_continue"
@@ -113,11 +127,12 @@ internal fun rememberContinueReading(
     /** Unsaved titles are offered (not for custom categories, where membership can't be guessed). */
     allowUnsaved: Boolean = true,
 ): List<ContinueEntry> {
-    val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 80) }
+    val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 400) }
     val recent by history.collectAsState(initial = null)
     val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
     val removed = MugiContinueHidden.state.value
-    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved) {
+    val savedVersion by MugiAddToLibrary.version.collectAsState()
+    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion) {
         val list = recent ?: return@produceState
         value = runCatching {
             withContext(Dispatchers.IO) {
@@ -125,8 +140,8 @@ internal fun rememberContinueReading(
                 val getManga = Injekt.get<GetManga>()
                 val seen = HashSet<Long>()
                 val out = ArrayList<ContinueEntry>()
-                val scoped = HashSet<Long>()
-                for (h in list.sortedByDescending { it.readAt?.time ?: 0L }) {
+                // per-category queue: newest actual reading first (saved and unsaved equal), at most 10
+                for (h in list.sortedWith(compareByDescending<tachiyomi.domain.history.model.HistoryWithRelations> { it.readAt?.time ?: 0L }.thenBy { it.mangaId })) {
                     if (!seen.add(h.mangaId)) continue
                     // Private Library stays private: only shown inside it (privateOnly), never outside
                     if ((h.mangaId in vaultHidden) != privateOnly) continue
@@ -134,15 +149,14 @@ internal fun rememberContinueReading(
                     val readAt = h.readAt?.time ?: 0L
                     val hiddenAt = removed[h.mangaId]
                     if (hiddenAt != null && readAt <= hiddenAt) continue
-                    if (out.size >= 30) break
+                    if (out.size >= CONTINUE_CAP) break
+                    val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
+                    // a category's queue only holds its own books; unsaved titles only in All / system views
+                    if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), allowUnsaved)) continue
                     val chapters = runCatching { getChapters.await(h.mangaId, applyScanlatorFilter = true) }.getOrNull() ?: continue
                     val total = chapters.size
                     val read = chapters.count { it.read }
-                    if (total > 0 && read >= total) continue // finished
-                    val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
-                    // the first card comes from your library (the category you're on); the rest follow
-                    // History, wherever the book is, so nothing you read recently goes missing
-                    if (manga.favorite && (savedIn == null || h.mangaId in savedIn)) scoped.add(h.mangaId)
+                    if (total > 0 && read >= total) continue // finished (comes back when new chapters arrive)
                     out += ContinueEntry(
                         mangaId = h.mangaId,
                         title = h.title,
@@ -155,10 +169,7 @@ internal fun rememberContinueReading(
                         readAt = readAt,
                     )
                 }
-                // first: the library book you read most recently; then everything by History (newest first)
-                val byTime = out.sortedByDescending { it.readAt }
-                val first = byTime.firstOrNull { it.mangaId in scoped }
-                if (first == null) byTime else listOf(first) + byTime.filter { it.mangaId != first.mangaId }
+                out
             }
         }.getOrDefault(emptyList())
     }
@@ -250,16 +261,7 @@ internal fun MugiContinueReadingPager(
                         softWrap = false,
                     )
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        "See all ›",
-                        color = if (modern) Color(0xFF83C9F4) else Color(0xFF7A2A16),
-                        fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "See all to continue") { seeAll = true }
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                    )
+                    MugiHistoryLink(if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16))
                 }
                 // one full card at a time: no peek of the next one, swipe for more
                 HorizontalPager(
@@ -281,7 +283,7 @@ internal fun MugiContinueReadingPager(
                             val on = k + start == pager.currentPage
                             Box(
                                 Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape)
-                                    .background(if (on) (if (modern) Color(0xFF83C9F4) else Color(0xFF9E2A20)) else Color(0x80808080)),
+                                    .background(if (on) (if (modern) Color(0xFF7DD3FC) else Color(0xFF9E2A20)) else Color(0x80808080)),
                             )
                         }
                     }
@@ -310,21 +312,17 @@ private fun ContinueCard(e: ContinueEntry, modern: Boolean, onResume: () -> Unit
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    SavedBadge(e.saved, modern)
-                }
+                Text(
+                    e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 Text(chapterLine, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                // Resume, and + Library for a book you haven't saved (same height either way)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ContinueButton("▶  Resume", primary = true, modern = modern, modifier = Modifier.weight(1f), onClick = onResume)
-                    if (!e.saved) ContinueButton("+ Library", primary = false, modern = modern, onClick = onAdd)
+                // library status in one fixed slot: "✓ In library", or the "+ Add to library" chip
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                    if (e.saved) SavedBadge(true, modern) else ContinueAddChip(e, modern)
                 }
+                // Resume, full width
+                ContinueButton("▶  Resume", primary = true, modern = modern, modifier = Modifier.fillMaxWidth(), onClick = onResume)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -333,7 +331,7 @@ private fun ContinueCard(e: ContinueEntry, modern: Boolean, onResume: () -> Unit
                     ) {
                         Box(
                             Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight()
-                                .background(if (modern) Color(0xFF83C9F4) else Color(0xFFB02A30)),
+                                .background(if (modern) Color(0xFF7DD3FC) else Color(0xFFB02A30)),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -344,9 +342,78 @@ private fun ContinueCard(e: ContinueEntry, modern: Boolean, onResume: () -> Unit
     }
 }
 
+/** "+ Add to library" for a book you're reading but haven't saved: auto-sort when sure, otherwise you pick. */
+@Composable
+private fun ContinueAddChip(e: ContinueEntry, modern: Boolean) {
+    val scope = rememberCoroutineScope()
+    var busy by remember(e.mangaId) { mutableStateOf(false) }
+    var failed by remember(e.mangaId) { mutableStateOf(false) }
+    var folders by remember(e.mangaId) { mutableStateOf<List<tachiyomi.domain.category.model.Category>>(emptyList()) }
+    var picking by remember(e.mangaId) { mutableStateOf(false) }
+    var addedTo by remember(e.mangaId) { mutableStateOf<tachiyomi.domain.category.model.Category?>(null) }
+    var changing by remember(e.mangaId) { mutableStateOf(false) }
+    fun saveInto(target: tachiyomi.domain.category.model.Category?, confirm: Boolean) {
+        busy = true; failed = false
+        scope.launch {
+            val ok = MugiAddToLibrary.save(e.mangaId, listOfNotNull(target?.id))
+            busy = false
+            if (!ok) failed = true else if (confirm && target != null) addedTo = target
+        }
+    }
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16)
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
+            .clickable(enabled = !busy, role = Role.Button, onClickLabel = "Add to library") {
+                if (busy) return@clickable
+                busy = true; failed = false
+                scope.launch {
+                    val list = MugiAddToLibrary.folders(e.mangaId)
+                    folders = list
+                    val auto = MugiAddToLibrary.autoTarget(e.mangaId, list)
+                    busy = false
+                    when {
+                        auto != null -> saveInto(auto, confirm = true)
+                        list.isEmpty() -> saveInto(null, confirm = false)
+                        else -> picking = true
+                    }
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            when {
+                busy -> "Adding…"
+                failed -> "Couldn't add · Retry"
+                else -> "+ Add to library"
+            },
+            color = if (modern) Color(0xFF0D0F12) else Color(0xFFF4E5C7),
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (failed) Color(0xFFE57373) else accent).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+    if (picking) {
+        eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { picking = false }) { picked -> picking = false; saveInto(picked, confirm = false) }
+    }
+    addedTo?.let { folder ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { addedTo = null },
+            title = { Text("Added to ${folder.name}") },
+            text = { Text("Auto-sort chose this folder. Your progress is kept.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { addedTo = null }) { Text("OK") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { addedTo = null; changing = true }) { Text("Change folder") } },
+        )
+    }
+    if (changing) {
+        eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { changing = false }) { picked ->
+            changing = false
+            scope.launch { MugiAddToLibrary.move(e.mangaId, listOf(picked.id)) }
+        }
+    }
+}
+
 @Composable
 private fun SavedBadge(saved: Boolean, modern: Boolean) {
-    val label = if (saved) "In library" else "Not saved"
+    val label = if (saved) "✓ In library" else "Not saved"
     val (bg, fg) = when {
         modern && saved -> Color(0x3327A85A) to Color(0xFF7BD89C)
         modern -> Color(0xFF2E323D) to Color(0xFFB9BEC9)
@@ -369,7 +436,7 @@ private fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mod
             .clip(shape)
             .then(
                 when {
-                    modern && primary -> Modifier.background(Color(0xFF83C9F4))
+                    modern && primary -> Modifier.background(Color(0xFF7DD3FC))
                     modern -> Modifier.border(1.dp, Color(0xFF5A5F6B), shape)
                     primary -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
                         .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
@@ -411,7 +478,7 @@ private fun ContinueSeeAll(
     val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72)
     val shown = entries.filter {
         when (filter) {
             1 -> it.saved

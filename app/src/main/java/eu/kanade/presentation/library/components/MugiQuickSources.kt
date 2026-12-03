@@ -118,7 +118,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
     val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72)
     val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
 
     fun open(s: Source) {

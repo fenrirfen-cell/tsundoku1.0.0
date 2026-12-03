@@ -1370,7 +1370,7 @@ private fun CabinDoorScene(
 @Composable
 private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFF83C9F4)
+    val amber = Color(0xFF7DD3FC)
     // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
     // full size, and if it still doesn't fit the page scrolls instead of squashing the button
     BoxWithConstraints(modifier) {
@@ -1421,7 +1421,7 @@ fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFF83C9F4)
+    val amber = Color(0xFF7DD3FC)
     val tryUnlock = {
         val activity = context.findFragmentActivity()
         if (activity != null && !busy) {
@@ -1485,7 +1485,7 @@ private fun ModernUnlockedLibrary(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
-    val amber = Color(0xFF83C9F4)
+    val amber = Color(0xFF7DD3FC)
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
     val border = Color(0xFF2E323D)
@@ -1584,7 +1584,7 @@ private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: ()
         coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (unread > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF83C9F4)).padding(horizontal = 7.dp, vertical = 2.dp),
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF7DD3FC)).padding(horizontal = 7.dp, vertical = 2.dp),
             ) { Text(unread.toString(), color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }
@@ -1629,7 +1629,7 @@ private fun ModernVaultLocked(
         }
     }
     // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFF83C9F4)
+    val amber = Color(0xFF7DD3FC)
     val closed = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_closed_door_assembly)
     val frame = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_frame)
     val left = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_door_left)
@@ -1707,7 +1707,7 @@ private fun ModernVaultLocked(
 }
 
 
-/** Recolours the amber vault emblem to the approved ice blue (#83C9F4), keeping its light and alpha. */
+/** Recolours the amber vault emblem to the approved ice blue (#7DD3FC), keeping its light and alpha. */
 private val IceBlueEmblem: androidx.compose.ui.graphics.ColorFilter = run {
     val k = 1.35f
     val r = 0x83 / 255f * k

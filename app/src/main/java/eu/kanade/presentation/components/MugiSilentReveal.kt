@@ -56,6 +56,9 @@ import kotlinx.coroutines.launch
  * pattern); the capsule over the compass is only context, never a fake scanner. Concealing needs
  * no check and happens at once.
  */
+/** Silent Reveal hold threshold (brief: 450–500 ms). */
+const val MugiRevealHoldMs = 480L
+
 object MugiReveal {
     /** The small "Verify identity" capsule is up (the phone's prompt is open). */
     val asking = mutableStateOf(false)
@@ -100,7 +103,7 @@ object MugiReveal {
  */
 @Composable
 fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Modifier) {
-    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE4BC77)
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
     val surface = if (modern) Color(0xF2191D23) else Color(0xF20E1B26)
     val rise = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) rise.animateTo(1f, tween(180)) }
@@ -171,11 +174,11 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRevealHold(progress: Fl
 fun MugiRevealRipple(modern: Boolean, reduce: Boolean, modifier: Modifier = Modifier) {
     val at = MugiReveal.revealedAt.longValue
     if (at == 0L || reduce) return
-    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE4BC77)
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
     val t = remember(at) { Animatable(0f) }
     LaunchedEffect(at) {
         t.snapTo(0f)
-        t.animateTo(1f, tween(260))
+        t.animateTo(1f, tween(190))
     }
     if (t.value >= 1f) return
     Canvas(modifier) {

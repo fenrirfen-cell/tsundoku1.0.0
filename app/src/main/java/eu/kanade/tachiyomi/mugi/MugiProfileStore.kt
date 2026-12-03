@@ -60,7 +60,7 @@ object MugiProfileStore {
                 Profile(
                     id = o.getString("id"),
                     name = o.optString("name", "Profile"),
-                    colorHex = o.optString("color", "#83C9F4"),
+                    colorHex = o.optString("color", "#7DD3FC"),
                     kind = runCatching { Kind.valueOf(o.optString("kind", "ADULT")) }.getOrDefault(Kind.ADULT),
                     pinHash = o.optString("pin", "").ifBlank { null },
                     pinSalt = o.optString("salt", "").ifBlank { null },

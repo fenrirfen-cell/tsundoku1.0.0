@@ -421,7 +421,7 @@ private fun ModernAddToLibraryDialog(
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
-    val amber = androidx.compose.ui.graphics.Color(0xFF83C9F4)
+    val amber = androidx.compose.ui.graphics.Color(0xFF7DD3FC)
     val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val muted = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
     val line = androidx.compose.ui.graphics.Color(0xFF2E323D)
