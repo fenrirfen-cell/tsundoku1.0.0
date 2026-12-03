@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
@@ -74,10 +76,10 @@ fun LibraryPager(
             return@HorizontalPager
         }
         // Fenrir: revolving bookcase. Each category is one side of a box that turns as you switch.
-        val look = FenrirLibraryLook.current.value
+        val look = FenrirLibraryLook.effective()
         val pageBack = when (look) {
             FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(LocalLuxGeom.current)
-            FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(0xFF0B0B0F))
+            FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFF111318 else 0xFF0B0B0F))
             else -> Modifier.fenrirBookcaseBack()
         }
         Box(Modifier.fillMaxSize().fenrirBookcaseTurn(state, page).then(pageBack)) {
@@ -240,6 +242,37 @@ private fun LibraryPagerEmptyScreen(
             val openBrowse: () -> Unit = {
                 scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
             }
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                // Modern: a plain amber book icon, readable text and a button (no Voyage artwork)
+                val filtered = MugiCollections.active
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(top = 32.dp, start = 24.dp, end = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.AutoStories, null,
+                        tint = androidx.compose.ui.graphics.Color(0xFFFFB62E), modifier = Modifier.width(52.dp).aspectRatio(1f),
+                    )
+                    androidx.compose.material3.Text(
+                        if (filtered) "No ${MugiCollections.label} books here" else "No books in this category yet",
+                        color = androidx.compose.ui.graphics.Color(0xFFF5F5F6), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
+                    )
+                    androidx.compose.material3.Text(
+                        if (filtered) "Books only show under a collection when their source tags them clearly. The rest are in Uncategorized."
+                        else "Find something in Browse and add it here.",
+                        color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+                    )
+                    androidx.compose.material3.Button(
+                        onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else openBrowse() },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFB62E), contentColor = androidx.compose.ui.graphics.Color(0xFF111318)),
+                        modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
+                    ) {
+                        androidx.compose.material3.Text(if (filtered) "Show all books" else "Browse", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)
+                    }
+                }
+            } else
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

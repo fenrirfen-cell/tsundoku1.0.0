@@ -65,6 +65,10 @@ object Vault {
     /** Also lock when you briefly leave while a chapter is open (off: a quick app switch while reading doesn't ask again). */
     val lockWhileReading = MutableStateFlow(false)
 
+    /** Switching to Watch or Ani-Drama waits for the same timer (off: switching locks Read at once). */
+    val switchWaits = MutableStateFlow(false)
+    private var switchedAt = 0L
+
     /** Set by the reader while a chapter is open. */
     @Volatile var readerActive = false
     private var backgroundAt = 0L
@@ -85,6 +89,7 @@ object Vault {
             // older installs only had "lock when leaving app" on / off
             lockTimeout.value = if (prefs.contains("lock_timeout")) prefs.getInt("lock_timeout", 120) else if (lockOnBackground.value) 120 else -1
             lockWhileReading.value = prefs.getBoolean("lock_while_reading", false)
+            switchWaits.value = prefs.getBoolean("switch_waits", false)
             collectorBooks.value = prefs.getBoolean("collector_books", true)
             // Before the two levels existed the vault always asked: keep that for anyone with private books.
             protectPrivateLibrary.value = if (prefs.contains("protect_private_library")) {
@@ -167,6 +172,7 @@ object Vault {
         lockOnBackground.value = seconds != -1
         prefs.edit().putInt("lock_timeout", seconds).putBoolean("lock_on_background", seconds != -1).apply()
     }
+    fun setSwitchWaits(on: Boolean) { switchWaits.value = on; prefs.edit().putBoolean("switch_waits", on).apply() }
     fun setLockWhileReading(on: Boolean) { lockWhileReading.value = on; prefs.edit().putBoolean("lock_while_reading", on).apply() }
     fun setLockOnBackground(on: Boolean) { lockOnBackground.value = on; prefs.edit().putBoolean("lock_on_background", on).apply() }
     fun setHideNotifications(on: Boolean) { hideNotifications.value = on; prefs.edit().putBoolean("hide_notifications", on).apply() }
@@ -184,6 +190,32 @@ object Vault {
         _quartersGrant.value = false
         _vaultGrant.value = false
         refresh()
+    }
+
+    /**
+     * Leaving Read for Watch or Ani-Drama. With "Switching waits" on (and a timer set), Read stays
+     * open until the timer runs out; the Private Library always locks right away.
+     */
+    fun leaveRead() {
+        ensureLoaded()
+        val t = lockTimeout.value
+        if (switchWaits.value && t != 0) {
+            switchedAt = android.os.SystemClock.elapsedRealtime()
+            lock()
+        } else {
+            lockRead()
+        }
+    }
+
+    /** Coming back to Read after a switch: locks if you were away longer than the timer. */
+    fun onReadEntered() {
+        ensureLoaded()
+        val at = switchedAt
+        switchedAt = 0L
+        if (at == 0L) return
+        val t = lockTimeout.value
+        if (t < 0) return
+        if (android.os.SystemClock.elapsedRealtime() - at >= t * 1000L) lockRead()
     }
 
     /** Called when the whole app goes to the background. */

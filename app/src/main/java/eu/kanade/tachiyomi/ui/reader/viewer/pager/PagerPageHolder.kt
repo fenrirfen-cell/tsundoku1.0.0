@@ -159,6 +159,8 @@ class PagerPageHolder(
             val (source, isAnimated, background) = withIOContext {
                 val source = streamFn().use { process(item, Buffer().readFrom(it)) }
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
+                // MugiVerse: the page's shape tells manga pages from webtoon strips (size only, first pages only)
+                viewer.activity.viewModel.manga?.id?.let { id -> eu.kanade.tachiyomi.data.library.MugiMetadata.notePageShape(id) { source.peek().inputStream() } }
                 val background = if (!isAnimated && viewer.config.automaticBackground) {
                     ImageUtil.chooseBackground(context, source.peek().inputStream())
                 } else {

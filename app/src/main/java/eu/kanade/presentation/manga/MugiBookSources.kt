@@ -1,0 +1,582 @@
+package eu.kanade.presentation.manga
+
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.data.library.MugiAltSources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * MugiVerse: the book's sources. Its main source, plus backups (the same book in your other
+ * installed sources). A backup is only used when the main source fails or is missing chapters,
+ * so nothing loads slower. "+ Add backup" looks for the title in your installed sources.
+ */
+@Composable
+internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
+    if (!manga.favorite) return
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    val backups = remember(manga.id, version) { MugiAltSources.backups(manga.id) }
+    var adding by remember { mutableStateOf(false) }
+    var promote by remember { mutableStateOf<MugiAltSources.Alt?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
+    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
+    val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
+    val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFFB62E)
+    val sm = remember { Injekt.get<SourceManager>() }
+
+    // "Add a backup?" offer: this book's only source just failed
+    val failed by MugiAltSources.failedNoBackup.collectAsState()
+    if (manga.id in failed && backups.isEmpty()) {
+        var offer by remember(manga.id) { mutableStateOf<MugiAltSources.Candidate?>(null) }
+        var looked by remember(manga.id) { mutableStateOf(false) }
+        LaunchedEffect(manga.id) {
+            offer = withContext(Dispatchers.IO) {
+                runCatching { MugiAltSources.findInOtherSources(manga, limit = 8, exactOnly = true).firstOrNull() }.getOrNull()
+            }
+            looked = true
+        }
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text("⚠", color = accent, fontSize = 18.sp, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("$mainSourceName isn't answering", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                val o = offer
+                Text(
+                    when {
+                        !looked -> "Looking for this book in your other sources…"
+                        o != null -> "Found this book on ${o.source.name}, one of your sources."
+                        else -> "Couldn't find it in your other sources. You can try + Add backup later."
+                    },
+                    color = muted, fontSize = 12.sp,
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (o != null) {
+                        Text(
+                            "Add as backup", color = Color(0xFF1A1208), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
+                                .clickable {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { MugiAltSources.add(manga.id, o.source.id, o.manga.url, o.manga.title) }
+                                        MugiAltSources.clearFailed(manga.id); version++
+                                    }
+                                }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                    Text(
+                        "Not now", color = text, fontSize = 13.sp,
+                        modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(chip)
+                            .clickable { MugiAltSources.clearFailed(manga.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    var managing by remember { mutableStateOf(false) }
+    if (MugiBook.on) {
+        // MugiVerse: compact "Reading source" selector; managing backups lives in its own sheet
+        MugiReadingSourceCard(
+            manga = manga,
+            mainSourceName = mainSourceName,
+            backups = backups.map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") },
+            version = version,
+            onManage = { managing = true },
+            onAdd = { adding = true },
+        )
+        if (managing) {
+            MugiManageSourcesSheet(
+                manga = manga,
+                mainSourceName = mainSourceName,
+                backups = backups.map { b -> b to (sm.get(b.sourceId)?.name ?: "Source not installed") },
+                onMakeMain = { promote = it },
+                onRemove = { b -> MugiAltSources.remove(manga.id, b.sourceId); version++ },
+                onAdd = { managing = false; adding = true },
+                onDismiss = { managing = false },
+            )
+        }
+    } else {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sources", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "+ Add backup", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 8.dp, vertical = 10.dp),
+                )
+            }
+            // "Read from": Auto (main, backup only when it fails), the main source only, or one backup
+            if (backups.isNotEmpty()) {
+                var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
+                Text("Read from", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) +
+                    backups.map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    choices.forEach { (id, name) ->
+                        val on = picked == id
+                        Text(
+                            name, color = if (on) Color(0xFF1A1208) else text, fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) accent else chip)
+                                .clickable { MugiAltSources.setReadFrom(manga.id, id); picked = id }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                Text(
+                    when (picked) {
+                        null -> "Auto: $mainSourceName, switching to a backup only if it fails."
+                        manga.source -> "Only $mainSourceName, no backup (good for testing it)."
+                        else -> "Chapters open from ${choices.firstOrNull { it.first == picked }?.second}. Your progress stays the same. Downloaded chapters still open offline."
+                    },
+                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+                )
+            }
+            SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, MugiAltSources.status(manga.source), null, null)
+            backups.forEach { b ->
+                val name = remember(b.sourceId) { sm.get(b.sourceId)?.name ?: "Source not installed" }
+                SourceLine(
+                    name, "Backup", false, text, chip, accent, muted, MugiAltSources.status(b.sourceId),
+                    onMakeMain = { promote = b },
+                    onRemove = { MugiAltSources.remove(manga.id, b.sourceId); version++ },
+                )
+            }
+            if (backups.isEmpty()) {
+                Text(
+                    "Add a backup so this book keeps working when $mainSourceName is down.",
+                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+
+    }
+
+    promote?.let { b ->
+        val name = sm.get(b.sourceId)?.name ?: "this source"
+        AlertDialog(
+            onDismissRequest = { if (!busy) promote = null },
+            title = { Text("Make $name the main source?") },
+            text = { Text("Your read chapters, folders and tracking move over. $mainSourceName stays as a backup.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val newId = withContext(Dispatchers.IO) { runCatching { MugiAltSources.makeMain(manga, b) }.getOrNull() }
+                        busy = false; promote = null
+                        // open the book again, now on its new main source
+                        if (newId != null) navigator?.replace(eu.kanade.tachiyomi.ui.manga.MangaScreen(newId))
+                    }
+                }) { Text(if (busy) "Moving…" else "Make main") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { promote = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (adding) {
+        var results by remember { mutableStateOf<List<MugiAltSources.Candidate>?>(null) }
+        LaunchedEffect(manga.id) {
+            results = withContext(Dispatchers.IO) { runCatching { MugiAltSources.findInOtherSources(manga) }.getOrDefault(emptyList()) }
+        }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add a backup source") },
+            text = {
+                val r = results
+                when {
+                    r == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("  Looking in your sources…", fontSize = 14.sp)
+                    }
+                    r.isEmpty() -> Text("Couldn't find this book in your other installed sources.", fontSize = 14.sp)
+                    else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(r, key = { it.source.id }) { c ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF))
+                                    .clickable {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { MugiAltSources.add(manga.id, c.source.id, c.manga.url, c.manga.title) }
+                                            version++; adding = false
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(c.source.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(c.manga.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { adding = false }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun SourceLine(
+    name: String,
+    tag: String,
+    main: Boolean,
+    text: Color,
+    chip: Color,
+    accent: Color,
+    muted: Color,
+    status: String?,
+    onMakeMain: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            tag, color = if (main) accent else muted, fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(chip).padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Row(Modifier.weight(1f)) {}
+        // working / not loading (known once the app has tried it this session)
+        status?.let {
+            Text("● $it", color = if (it == "Working") Color(0xFF5DCAA5) else Color(0xFFE24B4A), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+        }
+        if (onMakeMain != null) {
+            Text(
+                "Make main", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMakeMain).padding(horizontal = 8.dp, vertical = 11.dp),
+            )
+        }
+        if (onRemove != null) {
+            Text(
+                "Remove", color = muted, fontSize = 12.sp,
+                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onRemove).padding(horizontal = 8.dp, vertical = 11.dp),
+            )
+        }
+    }
+}
+
+/**
+ * MugiVerse "Other versions": the same story as a manga, webtoon or novel (from AniList, asked once
+ * in the background and saved). One already in your library opens it; otherwise it searches your
+ * installed sources. Hidden when there's nothing to show.
+ */
+@Composable
+internal fun MugiOtherVersions(manga: Manga) {
+    var versions by remember(manga.id) { mutableStateOf<List<Pair<eu.kanade.tachiyomi.data.library.MugiMetadata.Version, Long?>>>(emptyList()) }
+    LaunchedEffect(manga.id) {
+        versions = withContext(Dispatchers.IO) {
+            runCatching {
+                val list = eu.kanade.tachiyomi.data.library.MugiMetadata.otherVersions(manga)
+                if (list.isEmpty()) return@runCatching emptyList()
+                val M = eu.kanade.tachiyomi.data.library.MugiMetadata
+                val library = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }
+                    .distinctBy { it.id }.filter { it.id != manga.id }
+                val byKey = library.associateBy { M.titleKey(it.title) }
+                list.map { v -> v to v.names.firstNotNullOfOrNull { n -> byKey[M.titleKey(n)]?.id } }
+            }.getOrDefault(emptyList())
+        }
+    }
+    if (versions.isEmpty()) return
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
+    val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
+    val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFFB62E)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
+        Text("Other versions", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        versions.forEach { (v, inLibrary) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (inLibrary != null) {
+                            navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(inLibrary))
+                        } else {
+                            navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(v.title))
+                        }
+                    }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${v.title} · ${v.label}", color = text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(if (inLibrary != null) "In your library" else "Search sources", color = if (inLibrary != null) muted else accent, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+// ---- MugiVerse Modern: compact reading source selector + Manage sources sheet ---------------------
+
+/** Plain-words health for a source: from this session's backup checks, else the source health check. */
+@Composable
+private fun sourceHealth(sourceId: Long): Pair<String, Color>? {
+    val status by eu.kanade.presentation.browse.FenrirReadHealth.status.collectAsState()
+    val off by eu.kanade.presentation.browse.FenrirReadHealth.turnedOff.collectAsState()
+    return when {
+        MugiAltSources.status(sourceId) == "Not loading" || off.any { it.id == sourceId } -> "Not loading" to MugiBook.Down
+        status[sourceId] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Slow -> "Slow" to MugiBook.Warn
+        MugiAltSources.status(sourceId) == "Working" ||
+            status[sourceId] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Working -> "Online" to MugiBook.Online
+        else -> null
+    }
+}
+
+@Composable
+private fun MugiReadingSourceCard(
+    manga: Manga,
+    mainSourceName: String,
+    backups: List<Pair<Long, String>>,
+    version: Int,
+    onManage: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
+    // the source chapters actually come from right now
+    val active = picked ?: manga.source
+    val health = sourceHealth(active)
+    val shape = RoundedCornerShape(16.dp)
+    val voyage = MugiBook.voyage
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (voyage) MugiBook.Walnut else MugiBook.Card)
+            .mugiWalnut()
+            .then(if (voyage) Modifier else Modifier.border(1.dp, MugiBook.Border, shape))
+            .padding(horizontal = if (voyage) 18.dp else 14.dp, vertical = if (voyage) 14.dp else 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Reading source", color = MugiBook.Text, fontWeight = FontWeight.SemiBold,
+                fontSize = if (voyage) 21.sp else 17.sp, fontFamily = MugiBook.Heading, modifier = Modifier.weight(1f),
+            )
+            val (label, color) = health ?: ("Not checked yet" to MugiBook.Muted)
+            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+            Text("  $label", color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+        if (backups.isNotEmpty()) {
+            val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) + backups
+            MugiSegments(
+                labels = choices.map { it.second },
+                selected = choices.indexOfFirst { it.first == picked }.coerceAtLeast(0),
+                onSelect = { i ->
+                    val id = choices[i].first
+                    MugiAltSources.setReadFrom(manga.id, id)
+                    picked = id
+                },
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(mainSourceName, color = MugiBook.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(" · Preferred", color = MugiBook.Muted, fontSize = 13.sp, maxLines = 1)
+            }
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = if (backups.isEmpty()) onAdd else onManage).padding(start = 8.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (backups.isEmpty()) "Add backup" else "Manage sources", color = MugiBook.Text, fontSize = 14.sp)
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null, tint = MugiBook.Muted, modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
+        Text(
+            when {
+                backups.isEmpty() -> "Add a backup so this book keeps working when $mainSourceName is down."
+                picked == null -> "Auto switches to a backup only if $mainSourceName fails. Progress and downloads stay saved."
+                else -> "Progress and downloads stay saved."
+            },
+            color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    // Voyage: the rope edge round the card (the app's own rope frame)
+    if (voyage) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_rope_frame),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+    }
+}
+
+/**
+ * Segmented choices that share the width when they fit and scroll sideways when they don't, so a
+ * source name is never cut short.
+ */
+@Composable
+private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val avail = constraints.maxWidth
+        Box(
+            Modifier.fillMaxWidth().clip(shape)
+                .background(if (MugiBook.voyage) Color(0x80000000) else Color.Transparent)
+                .border(1.dp, if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.7f) else MugiBook.Border, shape)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        ) {
+            androidx.compose.ui.layout.Layout(
+                content = {
+                    labels.forEachIndexed { i, label ->
+                        val on = i == selected
+                        Box(
+                            Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(shape)
+                                .background(if (on) MugiBook.Amber else Color.Transparent)
+                                .clickable(onClickLabel = "Read from $label") { onSelect(i) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label, maxLines = 1, softWrap = false,
+                                color = if (on) MugiBook.OnAmber else MugiBook.Text,
+                                fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                },
+            ) { measurables, c ->
+                val natural = measurables.map { it.maxIntrinsicWidth(c.maxHeight) }
+                val total = natural.sum()
+                val extra = if (total < avail && natural.isNotEmpty()) (avail - total) / natural.size else 0
+                val placeables = measurables.mapIndexed { i, m ->
+                    val w = natural[i] + extra
+                    m.measure(androidx.compose.ui.unit.Constraints.fixedWidth(w).copy(minHeight = 0, maxHeight = c.maxHeight))
+                }
+                val h = placeables.maxOfOrNull { it.height } ?: 0
+                val width = maxOf(placeables.sumOf { it.width }, minOf(avail, c.maxWidth))
+                layout(width, h) {
+                    var x = 0
+                    placeables.forEach { p -> p.place(x, (h - p.height) / 2); x += p.width }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MugiManageSourcesSheet(
+    manga: Manga,
+    mainSourceName: String,
+    backups: List<Pair<MugiAltSources.Alt, String>>,
+    onMakeMain: (MugiAltSources.Alt) -> Unit,
+    onRemove: (MugiAltSources.Alt) -> Unit,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MugiBook.Sheet,
+        contentColor = MugiBook.Text,
+        modifier = if (MugiBook.voyage) Modifier.border(1.5.dp, MugiBook.Brass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) else Modifier,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Text("Manage sources", color = MugiBook.Text, fontSize = if (MugiBook.voyage) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading)
+            Text(
+                "Backups are the same book in your other installed sources.",
+                color = MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+            )
+            ManageRow(mainSourceName, "Preferred", sourceHealth(manga.source), null, null)
+            backups.forEach { (b, name) ->
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
+                ManageRow(name, "Backup", sourceHealth(b.sourceId), { onMakeMain(b) }, { onRemove(b) })
+            }
+            Row(
+                Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, MugiBook.Border, RoundedCornerShape(12.dp)).clickable(onClick = onAdd),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text("+ Add backup", color = MugiBook.Amber, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageRow(name: String, tag: String, health: Pair<String, Color>?, onMakeMain: (() -> Unit)?, onRemove: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, color = MugiBook.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+            Text("  $tag", color = MugiBook.Muted, fontSize = 13.sp)
+            Row(Modifier.weight(1f)) {}
+            health?.let { (label, color) ->
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                Text("  $label", color = color, fontSize = 13.sp)
+            }
+        }
+        if (onMakeMain != null || onRemove != null) {
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onMakeMain?.let {
+                    Text(
+                        "Make main", color = MugiBook.Amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = it).padding(horizontal = 4.dp, vertical = 12.dp),
+                    )
+                }
+                onRemove?.let {
+                    Text(
+                        "Remove", color = MugiBook.Muted, fontSize = 14.sp,
+                        modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = it).padding(horizontal = 8.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+}

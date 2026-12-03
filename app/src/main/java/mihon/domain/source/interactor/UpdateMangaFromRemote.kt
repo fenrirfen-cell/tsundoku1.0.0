@@ -64,13 +64,48 @@ class UpdateMangaFromRemote(
             } else {
                 chapterRepository.getChapterByMangaId(manga.id).sortedBy { it.sourceOrder }
             }
+            val existing = chapters.map(Chapter::toSChapter)
+            val hasBackups = fetchChapters && eu.kanade.tachiyomi.data.library.MugiAltSources.backups(manga.id).isNotEmpty()
             val update = withIOContext {
-                source.getMangaUpdate(
-                    manga = manga.toSManga(),
-                    chapters = chapters.map(Chapter::toSChapter),
-                    fetchDetails = fetchDetails,
-                    fetchChapters = fetchChapters,
-                )
+                val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+                try {
+                    // a source that just failed or was too slow is skipped for a while (books with a backup)
+                    if (hasBackups && alts.isDown(source.id)) throw Exception("${source.name} isn't loading right now")
+                    val call: suspend () -> eu.kanade.tachiyomi.source.model.SMangaUpdate = {
+                        source.getMangaUpdate(
+                            manga = manga.toSManga(),
+                            // the main source only ever sees its own chapters
+                            chapters = existing.filterNot { alts.isAlt(it.url) },
+                            fetchDetails = fetchDetails,
+                            fetchChapters = fetchChapters,
+                        )
+                    }
+                    // with a backup, don't wait forever for a slow main source
+                    val u = if (hasBackups) {
+                        kotlinx.coroutines.withTimeoutOrNull(alts.SLOW_MS) { call() } ?: run {
+                            alts.markDown(source.id)
+                            throw Exception("${source.name} is too slow right now")
+                        }
+                    } else {
+                        call()
+                    }
+                    alts.markOk(source.id)
+                    u
+                } catch (e: Exception) {
+                    if (e is CancellationException || !hasBackups) throw e
+                    alts.markDown(source.id)
+                    // MugiVerse: the main source failed: keep your chapters and fill in from a backup source
+                    val list = eu.kanade.tachiyomi.data.library.MugiAltSources.chapterList(manga, null, existing, background = !manualFetch) ?: throw e
+                    eu.kanade.tachiyomi.source.model.SMangaUpdate(manga.toSManga(), list)
+                }
+            }.let { u ->
+                // MugiVerse: a book with backup sources keeps their chapters (and, in the background,
+                // picks up chapters the main source doesn't have yet). No backups: unchanged.
+                if (!hasBackups || u.chapters.any { eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(it.url) }) u
+                else {
+                    val list = withIOContext { eu.kanade.tachiyomi.data.library.MugiAltSources.chapterList(manga, u.chapters, existing, background = !manualFetch) }
+                    if (list == null || list === u.chapters) u else eu.kanade.tachiyomi.source.model.SMangaUpdate(u.manga, list)
+                }
             }
             if (fetchDetails) {
                 updateManga.awaitUpdateFromSource(

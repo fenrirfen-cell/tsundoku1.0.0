@@ -21,7 +21,11 @@ data class MURecord(
     val ratingVotes: Int? = null,
     @SerialName("latest_chapter")
     val latestChapter: Int? = null,
-)
+) {
+    /** The name the search matched (often the English one): helps recognise long or translated titles. */
+    @kotlinx.serialization.Transient
+    var hitTitle: String? = null
+}
 
 fun MURecord.toTrackSearch(id: Long): TrackSearch {
     return TrackSearch.create(id).apply {
@@ -34,5 +38,6 @@ fun MURecord.toTrackSearch(id: Long): TrackSearch {
         publishing_status = ""
         publishing_type = this@toTrackSearch.type.toString()
         start_date = this@toTrackSearch.year.toString()
+        synonyms = listOfNotNull(this@toTrackSearch.hitTitle?.htmlDecode()?.takeIf { it.isNotBlank() })
     }
 }

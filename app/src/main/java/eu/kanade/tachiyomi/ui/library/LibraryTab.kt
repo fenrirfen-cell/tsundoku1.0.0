@@ -216,10 +216,16 @@ data object LibraryTab : Tab {
                 state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty && eu.kanade.tachiyomi.EmbeddedHost.isMugi -> {
                     // MugiVerse: the themed empty shelf, with a way to find books
                     val emptyScope = androidx.compose.runtime.rememberCoroutineScope()
+                    // Modern: Private Library and Sources stay at the top even with no books (reference 05)
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.foundation.layout.Column(Modifier.padding(top = contentPadding.calculateTopPadding())) {
+                        eu.kanade.presentation.library.components.MugiLibraryShortcuts(voyageStrip = false) {
+                            emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
+                        }
+                    }
                     eu.kanade.presentation.components.MugiReadEmpty(
                         title = "Your library awaits",
                         message = "Find manga and novels in Browse and add them to your shelves.",
-                        modifier = Modifier.padding(contentPadding),
+                        modifier = Modifier.padding(contentPadding).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.padding(top = androidx.compose.ui.unit.Dp(56f)) else Modifier),
                         actionLabel = "Add a book",
                         showBookTile = true,
                         onAction = { emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) } },

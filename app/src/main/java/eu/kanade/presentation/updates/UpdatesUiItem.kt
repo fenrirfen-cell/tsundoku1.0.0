@@ -2,6 +2,7 @@
 
 package eu.kanade.presentation.updates
 
+import uy.kohesive.injekt.api.get
 import eu.kanade.presentation.components.mugiCoverBorder
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -65,8 +66,31 @@ internal fun LazyListScope.updatesLastUpdatedItem(
 ) {
     if (mugi) {
         item(key = "updates-lastUpdated") {
+            // MugiVerse: also say when the next automatic check is, so you can tell it's working
+            val interval = androidx.compose.runtime.remember {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>().autoUpdateInterval.get()
+                }.getOrDefault(0)
+            }
+            val next = when {
+                interval <= 0 -> " · automatic checks are off"
+                lastUpdated <= 0L -> ""
+                else -> {
+                    val left = lastUpdated + interval * 3_600_000L - System.currentTimeMillis()
+                    val h = (left + 1_800_000L) / 3_600_000L
+                    when {
+                        left <= 0 -> " · next check soon"
+                        h < 1 -> " · next in under an hour"
+                        else -> " · next in about ${h}h"
+                    }
+                }
+            }
             Text(
-                text = stringResource(MR.strings.updates_last_update_info, relativeTimeSpanString(lastUpdated)),
+                text = if (lastUpdated <= 0L) {
+                    "Not checked yet$next"
+                } else {
+                    stringResource(MR.strings.updates_last_update_info, relativeTimeSpanString(lastUpdated)) + next
+                },
                 fontStyle = FontStyle.Italic,
                 fontFamily = eu.kanade.presentation.components.MugiPlayfair,
                 fontSize = 15.sp,

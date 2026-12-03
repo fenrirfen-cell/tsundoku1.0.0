@@ -51,6 +51,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -106,7 +107,7 @@ internal fun FenrirCategoryBar(
     val current = pagerState.currentPage.coerceIn(0, categories.lastIndex)
     val category = categories[current]
     val newCount = newCountFor(category)
-    val look = FenrirLibraryLook.current.value
+    val look = FenrirLibraryLook.effective()
     if (look != FenrirLibraryLook.Look.Bookshelf) {
         FenrirPlainCategoryBar(categories, current, newCountFor, onGoTo, countFor, luxury = look == FenrirLibraryLook.Look.Luxury)
         return
@@ -116,7 +117,8 @@ internal fun FenrirCategoryBar(
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     // MugiVerse: the Private Library cabinet sits beside the category; on narrow screens on its own row below
-    val cabinetInline = mugi && maxWidth >= 400.dp
+    // the Private Library now sits on the strip above Continue Reading (with Sources)
+    val cabinetInline = false
     Column {
     Row(
         modifier = Modifier
@@ -132,8 +134,10 @@ internal fun FenrirCategoryBar(
         var jump by remember { mutableStateOf(false) }
         var manage by remember { mutableStateOf(false) }
         var startNew by remember { mutableStateOf(false) }
+        var tree by remember { mutableStateOf(false) }
+        if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false }, countFor = countFor)
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { fenrirCategoryHintSeen(ctx); jump = true }, onLongClick = { fenrirCategoryHintSeen(ctx); jump = true }),
+            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { fenrirCategoryHintSeen(ctx); if (mugi) tree = true else jump = true }, onLongClick = { fenrirCategoryHintSeen(ctx); jump = true }),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (jump) {
@@ -178,6 +182,8 @@ internal fun FenrirCategoryBar(
                     newCountFor = newCountFor,
                 )
             }
+            // Voyage: the chosen collection in small text under the plaque
+            if (mugi) MugiCollections.label?.let { Text(it, color = Color(0xFFF4E5C7), fontSize = 13.sp, maxLines = 1) }
             Spacer(Modifier.height(if (mugi) 2.dp else 5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (categories.size <= 8) {
@@ -204,6 +210,10 @@ internal fun FenrirCategoryBar(
                     Text(" · ", color = countGold, fontSize = if (mugi) 12.5.sp else 10.5.sp, maxLines = 1)
                     Text("$newCount new", color = if (mugi) Color(0xFFE67767) else Color(0xFFFF6B73), fontSize = if (mugi) 12.5.sp else 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
+                if (mugi) {
+                    Spacer(Modifier.width(10.dp))
+                    MugiSortChip(category, modern = false)
+                }
             }
         }
         if (cabinetInline) {
@@ -212,9 +222,7 @@ internal fun FenrirCategoryBar(
         }
         FenrirBrassKnob(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next category", enabled = current < categories.lastIndex) { onGoTo(current + 1) }
     }
-    if (mugi && !cabinetInline) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) { MugiPrivateCabinetShortcut() }
-    }
+
     }
     }
 }
@@ -512,7 +520,20 @@ class FenrirFollowBar {
             available: androidx.compose.ui.geometry.Offset,
             source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
         ): androidx.compose.ui.geometry.Offset {
-            if (heightPx == 0 || available.y == 0f) return androidx.compose.ui.geometry.Offset.Zero
+            // going down: the header goes first. Going up: the list scrolls back to its top first
+            // (onPostScroll), so the header only returns once you're at the very top.
+            if (heightPx == 0 || available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+            val old = offsetPx
+            offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
+            return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
+        }
+
+        override fun onPostScroll(
+            consumed: androidx.compose.ui.geometry.Offset,
+            available: androidx.compose.ui.geometry.Offset,
+            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+        ): androidx.compose.ui.geometry.Offset {
+            if (heightPx == 0 || available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
             val old = offsetPx
             offsetPx = (offsetPx + available.y).coerceIn(-heightPx.toFloat(), 0f)
             return androidx.compose.ui.geometry.Offset(0f, offsetPx - old)
@@ -643,7 +664,7 @@ internal fun FenrirLibraryGridItem(
     flyOnClick: Boolean = false,
     index: Int = -1,
 ) {
-    when (FenrirLibraryLook.current.value) {
+    when (FenrirLibraryLook.effective()) {
         FenrirLibraryLook.Look.Luxury -> {
             LuxGridItem(item, index, isSelected, onClick, onLongClick, flyOnClick)
             return
@@ -1448,6 +1469,8 @@ private fun FenrirPlainCategoryBar(
         )
     }
     if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false }, startNew = startNew)
+    var tree by remember { mutableStateOf(false) }
+    if (tree) MugiCollectionsPanel(categories, current, onPickCategory = onGoTo, onManage = { startNew = false; manage = true }, onDismiss = { tree = false }, countFor = countFor)
     val name: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -1460,6 +1483,49 @@ private fun FenrirPlainCategoryBar(
             Text(category.visualName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
+    }
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
+        val amber = Color(0xFFFFB62E)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(14.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(52.dp).clickable(enabled = current > 0, onClickLabel = "Previous category") { onGoTo(current - 1) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous category", tint = if (current > 0) Color.White else Color(0xFF5A5F6B)) }
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Collections and categories") { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) tree = true else jump = true },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(category.visualName.uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                Box(
+                    Modifier.size(52.dp).clickable(enabled = current < categories.lastIndex, onClickLabel = "Next category") { onGoTo(current + 1) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next category", tint = if (current < categories.lastIndex) Color.White else Color(0xFF5A5F6B)) }
+            }
+            // the chosen collection (e.g. "Light Novels") in small text under the bar
+            MugiCollections.label?.let { Text(it, color = Color(0xFFB9BEC9), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
+            val books = countFor(category)
+            val unread = newCountFor(category)
+            Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F5F6), fontSize = 14.sp, maxLines = 1)
+                if (unread > 0) {
+                    Text("  ·  ", color = Color(0xFFB9BEC9), fontSize = 14.sp)
+                    Text("$unread unread", color = amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                // how this folder is sorted; tap to change
+                MugiSortChip(category, modern = true)
+            }
+        }
+        return
     }
     if (luxury) {
         LuxCategoryBand(
@@ -1561,12 +1627,18 @@ private fun FenrirRegularGridItem(
             )
             // darker bottom so the progress line reads on any cover
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+            // MugiVerse: the real type (MANHWA, MANHUA, WEBTOON…) once the sorter is sure
+            val (badgeText, badgeColor) = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) mugiTypeBadge(manga) else (if (manga.isNovel) "NOVEL" else "MANGA") to Color(0xFFE4E4EA)
             Text(
-                if (manga.isNovel) "NOVEL" else "MANGA",
-                color = Color(0xFFE4E4EA), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                badgeText,
+                color = badgeColor, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(7.dp)
                     .clip(RoundedCornerShape(7.dp)).background(Color(0xE6141419)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
+            // MugiVerse: "Is this right?" dot when the sorter isn't sure about this book
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !isSelected) {
+                MugiUnsureDot(manga, Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 12.dp))
+            }
             val unread = item.badges.unreadCount
             if (unread > 0) {
                 Text(

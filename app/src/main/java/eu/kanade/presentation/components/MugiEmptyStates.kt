@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.R
 
-private val Gold: Color get() = eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65))
+private val Gold = Color(0xFFD4AF65)
 private val Ivory = Color(0xFFF2E6CC)
 
 /** Thin gold lines with the ship's wheel in the middle. */
@@ -67,6 +67,27 @@ fun MugiReadEmpty(
     scrollable: Boolean = true,
     onAction: (() -> Unit)? = null,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: a simple book icon, plain title and message, and an amber button
+        Column(
+            (if (scrollable) modifier.fillMaxSize().verticalScroll(rememberScrollState()) else modifier.fillMaxWidth())
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.AutoStories, contentDescription = null, tint = Color(0xFFFFB62E), modifier = Modifier.size(52.dp))
+            Text(title, color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+            Text(message, color = Color(0xFFB9BEC9), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 20.sp)
+            if (actionLabel != null && onAction != null) {
+                Box(
+                    Modifier.padding(top = 6.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp))
+                        .background(Color(0xFFFFB62E)).clickable(onClick = onAction).padding(horizontal = 24.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(actionLabel, color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            }
+        }
+        return
+    }
     Column(
         (if (scrollable) modifier.fillMaxSize().verticalScroll(rememberScrollState()) else modifier.fillMaxWidth())
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -105,7 +126,7 @@ fun MugiReadEmpty(
                     .widthIn(min = 200.dp)
                     .heightIn(min = 46.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFF6D88E), eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), Color(0xFFA87832))))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832))))
                     .border(1.dp, Gold, RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 22.dp, vertical = 10.dp),

@@ -1,8 +1,14 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.FilterList
@@ -188,7 +194,7 @@ private fun FenrirReadHeader(modifier: Modifier, openWatch: (Activity) -> Unit) 
         MugiReadHeader(modifier)
         return
     }
-    val topLook = eu.kanade.presentation.library.components.FenrirLibraryLook.current.value
+    val topLook = eu.kanade.presentation.library.components.FenrirLibraryLook.effective()
     val context = LocalContext.current
     val accent = eu.kanade.presentation.reader.FenrirAccent
     val white = androidx.compose.ui.graphics.Color.White
@@ -659,6 +665,10 @@ fun MugiReadLockedHeader(guard: (() -> Unit) -> Unit, modifier: Modifier = Modif
 
 @Composable
 private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = null) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiReadModernHeader(modifier, guard)
+        return
+    }
     val gold = androidx.compose.ui.graphics.Color(0xFFD9B26A)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -705,11 +715,23 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                .fillMaxWidth(),
+        ) {
+            // wide window (unfolded, tablet, landscape): one row with Settings beside Alerts;
+            // otherwise two rows with a gear on top. Decided by the window's width, and by
+            // whether the one-row header really fits at this font size.
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val expanded = maxWidth >= 600.dp && maxWidth >= (176.dp + 64.dp * 4 + 48.dp) * fontScale.coerceAtLeast(1f)
+            val compact = !expanded
+            val settings = MugiReadMore.open?.takeIf { guard == null }
+        Box(
+            Modifier
                 .fillMaxWidth()
-                .height(84.dp)
+                .height(if (compact) 106.dp else 84.dp)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
-            val narrow = maxWidth < 370.dp
+            val narrow = false
             val panel = RoundedCornerShape(14.dp)
             // the same walnut panel with a thin brass edge as Watch and Ani-Drama
             Box(
@@ -771,8 +793,17 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                     }
                 }
                 val voyageCtx = LocalContext.current
+                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+                // compact: the gear on its own above the buttons
+                if (compact && settings != null) {
+                    MugiSettingsGear(voyage = true, selected = MugiReadMore.selected, onClick = settings)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+                ) {
                 if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
-                    MugiReadHeaderTile("Log", narrow, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "LOG") }; if (guard != null) guard(go) else go() }) {
+                    MugiReadHeaderTile("Log", narrow, compact = compact, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "LOG") }; if (guard != null) guard(go) else go() }) {
                         androidx.compose.foundation.Image(
                             androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_log_ship),
                             contentDescription = null,
@@ -780,12 +811,12 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                             modifier = Modifier.size(width = 38.dp, height = 30.dp),
                         )
                     }
-                    MugiReadHeaderTile("Surprise", narrow, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "SURPRISE") }; if (guard != null) guard(go) else go() }) {
+                    MugiReadHeaderTile("Surprise", narrow, compact = compact, onClick = { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(voyageCtx, "SURPRISE") }; if (guard != null) guard(go) else go() }) {
                         MugiChestIcon(Modifier.size(width = 38.dp, height = 30.dp))
                     }
                 }
                 Box {
-                    MugiReadHeaderTile("Alerts", narrow, onClick = { bell = true }, badge = appUpdate != null) {
+                    MugiReadHeaderTile("Alerts", narrow, compact = compact, onClick = { bell = true }, badge = appUpdate != null) {
                         Icon(Icons.Outlined.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(30.dp))
                     }
                     androidx.compose.material3.DropdownMenu(
@@ -809,7 +840,16 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                         }
                     }
                 }
+                // wide: Settings as one more button, label under the gear
+                if (!compact && settings != null) {
+                    MugiReadHeaderTile("Settings", narrow, onClick = settings) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(28.dp))
+                    }
+                }
+                }
+                }
             }
+        }
         }
         if (guard == null) MugiLogoTip(Modifier.align(Alignment.BottomStart).offset(x = 14.dp, y = 30.dp))
     }
@@ -862,12 +902,13 @@ private fun MugiReadHeaderTile(
     narrow: Boolean,
     onClick: () -> Unit,
     badge: Boolean = false,
+    compact: Boolean = false,
     icon: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
     Box(
         Modifier
-            .size(width = if (narrow) 48.dp else 60.dp, height = if (narrow) 56.dp else 64.dp)
+            .size(width = if (compact) 54.dp else if (narrow) 48.dp else 60.dp, height = if (compact) 48.dp else if (narrow) 56.dp else 64.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF3A2414), androidx.compose.ui.graphics.Color(0xFF1C110A))))
             .border(1.dp, Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFF1CF7E), androidx.compose.ui.graphics.Color(0xFF7A5520))), shape)
@@ -876,9 +917,9 @@ private fun MugiReadHeaderTile(
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            icon()
+            if (compact) Box(Modifier.size(width = 30.dp, height = 22.dp), contentAlignment = Alignment.Center) { icon() } else icon()
             if (!narrow) {
-                Text(label, color = androidx.compose.ui.graphics.Color(0xFFF0E4CC), fontFamily = MugiPlayfair, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 12.sp, maxLines = 1, lineHeight = 13.sp)
+                Text(label, color = androidx.compose.ui.graphics.Color(0xFFF0E4CC), fontFamily = MugiPlayfair, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 11.sp else 13.sp)
             }
         }
         if (badge) {
@@ -887,5 +928,172 @@ private fun MugiReadHeaderTile(
                     .clip(androidx.compose.foundation.shape.CircleShape).background(eu.kanade.presentation.reader.FenrirAccent),
             )
         }
+    }
+}
+
+
+/**
+ * Modern Read header: brand mark + MugiVerse with the READ pill (opens the library menu), then
+ * Log · Surprise · Alerts · More as plain icons with labels. Stays put while the page scrolls.
+ */
+@Composable
+private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFFB62E)
+    val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
+    var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ctx = LocalContext.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Color(0xFF111318))
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
+    ) {
+        // wide window: one row with Settings beside Alerts; otherwise two rows with a gear on top
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val compact = !(maxWidth >= 600.dp && maxWidth >= (190.dp + 60.dp * 4 + 40.dp) * fontScale.coerceAtLeast(1f))
+        val settings = MugiReadMore.open?.takeIf { guard == null }
+        val narrow = false
+        Row(
+            Modifier.fillMaxWidth().height(if (compact) 104.dp else 76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val brand: @Composable () -> Unit = {
+                    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+                        // the final straw-hat logo (never the planet mark)
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo_modern),
+                            contentDescription = "MugiVerse",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
+                        )
+                        Text(
+                            "READ ▾",
+                            color = androidx.compose.ui.graphics.Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).background(amber).padding(horizontal = 14.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
+            }
+            Box(Modifier.width(1.dp).height(36.dp).background(border))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+            if (compact && settings != null) MugiSettingsGear(voyage = false, selected = MugiReadMore.selected, onClick = settings)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
+                MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go() }
+                MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow, compact = compact) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go() }
+            }
+            Box {
+                MugiReadModernTile("Alerts", Icons.Outlined.Notifications, narrow, badge = appUpdate != null, compact = compact) { bell = true }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = bell,
+                    onDismissRequest = { bell = false },
+                    modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D2028),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, border),
+                ) {
+                    val u = appUpdate
+                    if (u != null) FenrirUpdateMenuItem(u) { bell = false }
+                    else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                }
+            }
+            // wide: Settings as one more button (label under the gear)
+            if (!compact && settings != null) {
+                MugiReadModernTile("Settings", Icons.Outlined.Settings, narrow, selected = MugiReadMore.selected) { settings() }
+            }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MugiReadModernTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    narrow: Boolean,
+    badge: Boolean = false,
+    selected: Boolean = false,
+    compact: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFFB62E) else androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    Box(
+        Modifier
+            .size(width = if (compact) 52.dp else if (narrow) 44.dp else 56.dp, height = if (compact) 48.dp else 56.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 20.dp else 24.dp))
+            if (!narrow) Text(label, color = tint, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
+        }
+        if (badge) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFFE62441)),
+            )
+        }
+    }
+}
+
+/** The small ringed-planet brand mark (drawn, crisp at any size). */
+@Composable
+internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension * 0.30f
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        drawCircle(
+            Brush.linearGradient(
+                listOf(androidx.compose.ui.graphics.Color(0xFFFFC24A), androidx.compose.ui.graphics.Color(0xFFE8562A)),
+                start = androidx.compose.ui.geometry.Offset(c.x - r, c.y - r),
+                end = androidx.compose.ui.geometry.Offset(c.x + r, c.y + r),
+            ),
+            r, c,
+        )
+        withTransform({ rotate(-18f, c) }) {
+            drawOval(
+                androidx.compose.ui.graphics.Color(0xFFFFD27A),
+                topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 1.65f, c.y - r * 0.42f),
+                size = androidx.compose.ui.geometry.Size(r * 3.3f, r * 0.84f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.06f),
+            )
+        }
+    }
+}
+
+/**
+ * MugiVerse header Settings gear (compact header: on its own, top right). Modern: a clean gear;
+ * Voyage: antique brass. 48dp to tap.
+ */
+@Composable
+internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val tint = when {
+        voyage -> androidx.compose.ui.graphics.Color(0xFFE9BE5A)
+        selected -> androidx.compose.ui.graphics.Color(0xFFFFB62E)
+        else -> androidx.compose.ui.graphics.Color(0xFFF5F5F6)
+    }
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Settings", onClick = onClick)
+            .semantics { contentDescription = "Settings" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(if (voyage) 26.dp else 24.dp))
     }
 }

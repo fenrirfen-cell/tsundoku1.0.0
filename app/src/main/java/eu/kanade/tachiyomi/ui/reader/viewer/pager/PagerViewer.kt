@@ -126,13 +126,24 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         }
         pager.longTapListener = f@{
             if (activity.viewModel.state.value.menuVisible || config.longTapEnabled) {
-                val item = adapter.items.getOrNull(pager.currentItem)
+                val item = pageOf(adapter.items.getOrNull(pager.currentItem))
                 if (item is ReaderPage) {
                     activity.onPageLongTap(item)
                     return@f true
                 }
             }
             false
+        }
+
+        // MugiVerse: two pages switched on/off (or cover / shadow changed): lay the pages out again
+        config.twoPagesChangedListener = {
+            // the settings report their current value when the reader opens too: only lay the
+            // pages out again when something actually changed (otherwise every page reloads)
+            lastChapters?.takeIf { laidOut != layoutKey() }?.let { chapters ->
+                val here = currentPage as? ReaderPage
+                setChaptersInternal(chapters)
+                here?.let(::moveToPage)
+            }
         }
 
         config.dualPageSplitChangedListener = { enabled ->
@@ -175,14 +186,29 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      */
     private fun getPageHolder(page: ReaderPage): PagerPageHolder? =
         pager.children
+            .flatMap { if (it is PagerSpreadHolder) it.holders.asSequence() else sequenceOf(it) }
             .filterIsInstance(PagerPageHolder::class.java)
             .firstOrNull { it.item == page }
+
+    /** MugiVerse: whether pages show two at a time (left/right paged modes on a wide screen). */
+    fun twoPagesOn(): Boolean =
+        this !is VerticalPagerViewer &&
+            eu.kanade.tachiyomi.ui.reader.viewer.MugiTwoPages.wanted(config.twoPages, activity.resources.configuration)
+
+    /** A spread stands for its later page (your place); anything else is itself. */
+    private fun pageOf(item: Any?): Any? = (item as? ReaderSpread)?.later ?: item
+
+    private var lastChapters: ViewerChapters? = null
+
+    /** How the pages were last laid out (two pages, cover alone, shadow). */
+    private var laidOut: Triple<Boolean, Boolean, Boolean>? = null
+    private fun layoutKey() = Triple(twoPagesOn(), config.coverAlone, config.bookShadow)
 
     /**
      * Called when a new page (either a [ReaderPage] or [ChapterTransition]) is marked as active
      */
     private fun onPageChange(position: Int) {
-        val page = adapter.items.getOrNull(position)
+        val page = pageOf(adapter.items.getOrNull(position))
         if (page != null && currentPage != page) {
             val allowPreload = checkAllowPreload(page as? ReaderPage)
             val forward = when {
@@ -283,6 +309,8 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      * Sets the active [chapters] on this pager.
      */
     private fun setChaptersInternal(chapters: ViewerChapters) {
+        lastChapters = chapters
+        laidOut = layoutKey()
         // Remove listener so the change in item doesn't trigger it
         pager.removeOnPageChangeListener(pagerListener)
 
@@ -307,7 +335,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      * Tells this viewer to move to the given [page].
      */
     override fun moveToPage(page: ReaderPage) {
-        val position = adapter.items.indexOf(page)
+        val position = adapter.items.indexOfFirst { it == page || (it is ReaderSpread && it.has(page)) }
         if (position != -1) {
             val currentPosition = pager.currentItem
             pager.setCurrentItem(position, true)
@@ -456,7 +484,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         val item = adapter.items.getOrNull(target)
         if (item is ChapterTransition) {
             val beyond = adapter.items.getOrNull(target + step)
-            if (beyond is ReaderPage) return target + step
+            if (beyond is ReaderPage || beyond is ReaderSpread) return target + step
         }
         return target
     }

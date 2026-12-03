@@ -1,5 +1,10 @@
 package eu.kanade.presentation.vault
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.imageResource
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NewReleases
@@ -112,7 +117,7 @@ import tachiyomi.domain.manga.model.MangaCover
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-private val Serif = eu.kanade.presentation.components.MugiPlayfair
+private val Serif get() = eu.kanade.presentation.components.MugiPlayfair
 
 private fun android.content.Context.findFragmentActivity(): FragmentActivity? =
     generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<FragmentActivity>().firstOrNull()
@@ -163,7 +168,7 @@ private fun GoldButton(text: String, icon: androidx.compose.ui.graphics.vector.I
         modifier
             .heightIn(min = 44.dp)
             .clip(shape)
-            .background(if (filled) Brush.verticalGradient(listOf(Color(0xFFF6D88E), eu.kanade.presentation.components.mugiGold(Color(0xFFD4AF65)), Color(0xFFA87832))) else SolidColor(Color(0x66140B05)))
+            .background(if (filled) Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832))) else SolidColor(Color(0x66140B05)))
             .border(1.dp, VaultColors.Gold, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -397,6 +402,20 @@ class PrivateLibraryScreen : Screen() {
         if (unlocked) SecureWindow()
         val reduce = remember { reduceMotion(context) }
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // Modern: the graphite vault (doors slide open only after a real unlock)
+        var revealing by remember { mutableStateOf(false) }
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!unlocked || revealing)) {
+            ModernVaultLocked(
+                unlocked = unlocked,
+                revealing = revealing,
+                reduce = reduce,
+                onBack = { navigator.pop() },
+                onSettings = { navigator.push(ReadPrivacySettingsScreen()) },
+                onVerified = { revealing = true },
+                onRevealDone = { revealing = false },
+            )
+            return
+        }
         Box(Modifier.fillMaxSize().walnut().padding(top = top)) {
             if (!unlocked) {
                 Column(Modifier.fillMaxSize()) {
@@ -452,6 +471,15 @@ private fun UnlockedLibrary(reduce: Boolean, onBack: () -> Unit) {
             }
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        ModernUnlockedLibrary(
+            books = books, loading = library == null, emptyVault = privateIds.isEmpty(),
+            query = query, onQuery = { query = it }, kind = kind, onKind = { kind = it },
+            bottom = bottom, onBack = onBack,
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         TitleBar("Private Library", onBack = onBack) {
@@ -736,7 +764,7 @@ class ReadPrivacySettingsScreen : Screen() {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Lock after leaving", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Switching to Watch or Ani-Drama, locking the phone or restarting always locks", color = Color(0xFFCBB892), fontSize = 13.sp)
+                            Text(if (Vault.switchWaits.value) "Locking the phone or restarting always locks" else "Switching to Watch or Ani-Drama, locking the phone or restarting always locks", color = Color(0xFFCBB892), fontSize = 13.sp)
                         }
                         Text(
                             Vault.timeoutChoices.firstOrNull { it.first == timeout }?.second ?: "After 2 minutes",
@@ -757,6 +785,14 @@ class ReadPrivacySettingsScreen : Screen() {
                         }
                     }
                 }
+                Divider()
+                // switching worlds can wait for the timer too (so a quick trip to Watch doesn't lock Read)
+                val switchWaits by Vault.switchWaits.collectAsState()
+                SettingRow(
+                    "Switching worlds uses the timer",
+                    "Going to Watch or Ani-Drama keeps Read open until the time above runs out (Private Library still locks)",
+                    switchWaits,
+                ) { on -> guarded(on) { Vault.setSwitchWaits(on) } }
                 Divider()
                 SettingRow("Lock while reading", "Also lock when you briefly leave during a chapter (off: a quick app switch while reading won't ask again)", lockReading) { on -> guarded(!on) { Vault.setLockWhileReading(on) } }
                 Divider()
@@ -1027,9 +1063,21 @@ fun CaptainsQuartersGate() {
                     .weight(1f)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = 1f - enter.value }
-                    .background(Color(0xFF19120E))
+                    .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF111318) else Color(0xFF19120E))
                     .clipToBounds(),
             ) {
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    // Modern (Phase 2, picture 1 left): book-and-lock icon, heading, amber Unlock Read button.
+                    // Opening is a short fade (the Voyage door scene below is unchanged).
+                    val navBottomM = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    ModernReadLock(
+                        busy = busy,
+                        error = error,
+                        onUnlock = { if (!opening) unlock {} },
+                        modifier = Modifier.fillMaxSize().padding(bottom = 116.dp + navBottomM),
+                    )
+                    return@BoxWithConstraints
+                }
                 // the door stands at the top; the cabin floor runs from its threshold to the bottom of
                 // the screen, behind the island bar (room is kept for the bar and a strip of floor)
                 val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1068,6 +1116,22 @@ fun CaptainsQuartersGate() {
                             unlocked = opening && !locked,
                             onDoorButton = if (opening) null else ({ unlock {} }),
                             busy = busy,
+                        )
+                    }
+                    // the hint sits on the floor in front of the door (it used to run over the door's bottom)
+                    if (!opening) {
+                        Text(
+                            "Use fingerprint or PIN",
+                            color = Color(0xFFF2D592),
+                            fontFamily = Serif,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xB3170D08))
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
                         )
                     }
                     if (!opening && !eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
@@ -1112,8 +1176,8 @@ fun CaptainsQuartersGate() {
                     onSwitch = { m ->
                         val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
                         when (m) {
-                            eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
-                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.lockRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
+                            eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
+                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
                             eu.kanade.presentation.components.MugiReadMode.READ -> Unit
                         }
                     },
@@ -1220,7 +1284,8 @@ private fun CabinDoorScene(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    val fs = (u.value * 21f).coerceAtLeast(9f)
+                    // sized to the plaque (not the phone's font size) so "CAPTAIN'S QUARTERS" never gets cut
+                    val fs = (u.value * 16.5f).coerceAtLeast(8f) / androidx.compose.ui.platform.LocalDensity.current.fontScale
                     Text(
                         "CAPTAIN'S QUARTERS",
                         color = Color(0xFFF2D592),
@@ -1252,17 +1317,369 @@ private fun CabinDoorScene(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         GoldButton(if (busy) "Checking…" else "Unlock Read", null, filled = true) { onDoorButton() }
-                        Text(
-                            "Use fingerprint or PIN",
-                            color = Color(0xFFF2D592),
-                            fontFamily = Serif,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
                     }
                 }
             }
         }
     }
+}
+
+
+/** Modern Read lock: centred amber book-and-lock icon, "Reading is locked", Unlock Read. */
+@Composable
+private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    // approved ice blue for the Read lock and the vault (reference 05)
+    val amber = Color(0xFF83C9F4)
+    // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
+    // full size, and if it still doesn't fit the page scrolls instead of squashing the button
+    BoxWithConstraints(modifier) {
+        val short = maxHeight < 560.dp
+        val circle = (maxHeight * 0.30f).coerceIn(110.dp, 200.dp)
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
+            Box(
+                Modifier.size(circle).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF262A34), Color(0xFF1A1D24)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, null, tint = amber, modifier = Modifier.size(circle * 0.48f).offset(y = circle * 0.08f))
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(circle * 0.28f).offset(y = -circle * 0.17f))
+            }
+            Spacer(Modifier.height(if (short) 16.dp else 28.dp))
+            Text("Reading is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = if (short) 24.sp else 30.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text("Unlock to access your library", color = Color(0xFFB9BEC9), fontSize = if (short) 15.sp else 17.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(if (short) 18.dp else 28.dp))
+            Box(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(0.8f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(amber)
+                    .clickable(enabled = !busy, onClickLabel = "Unlock Read", onClick = onUnlock),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            Spacer(Modifier.height(14.dp))
+            Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
+            if (error != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+
+/**
+ * Modern Private Library unlock (Phase 2 picture 3): a small card over the Library (at most ~40% of
+ * the screen) with the amber lock, Unlock and the alternative method. Unlocking Read never unlocks it.
+ */
+@Composable
+fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // approved ice blue for the Read lock and the vault (reference 05)
+    val amber = Color(0xFF83C9F4)
+    val tryUnlock = {
+        val activity = context.findFragmentActivity()
+        if (activity != null && !busy) {
+            busy = true; error = null
+            scope.launch {
+                val err = Vault.unlock(activity)
+                busy = false
+                if (err == null && Vault.unlocked.value) onUnlocked() else error = err
+            }
+        }
+        Unit
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
+        Box(
+            Modifier.fillMaxWidth(0.82f).heightIn(max = maxOf(maxH, 260.dp)).clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(20.dp)).padding(18.dp),
+        ) {
+            Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
+                Text("✕", color = Color(0xFFF5F5F6), fontSize = 18.sp)
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(6.dp))
+                Text("Private Library", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Unlock to continue", color = Color(0xFFB9BEC9), fontSize = 15.sp)
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(amber).clickable(enabled = !busy, onClickLabel = "Unlock", onClick = tryUnlock),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (busy) "Unlocking…" else "Unlock", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                Text(
+                    "Use PIN or password",
+                    color = Color(0xFFF5F5F6), fontSize = 14.sp,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    // the system prompt offers the phone's PIN, pattern or password as well as biometrics
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clickable(enabled = !busy, onClickLabel = "Use PIN or password", onClick = tryUnlock).padding(10.dp),
+                )
+                error?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+}
+
+
+/**
+ * Modern Private Library after unlocking (Phase 2 picture 3, right): back, title, manual lock,
+ * Private badge, search, All / Manga / Novels, the private Continue Reading card (same component as
+ * the normal Library, private history only) and the cover grid with unread counts.
+ */
+@Composable
+private fun ModernUnlockedLibrary(
+    books: List<LibraryManga>,
+    loading: Boolean,
+    emptyVault: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    kind: Int,
+    onKind: (Int) -> Unit,
+    bottom: androidx.compose.ui.unit.Dp,
+    onBack: () -> Unit,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val amber = Color(0xFFFFB62E)
+    val text = Color(0xFFF5F5F6)
+    val muted = Color(0xFFB9BEC9)
+    val border = Color(0xFF2E323D)
+    val kinds = when (kind) { 1 -> setOf(false); 2 -> setOf(true); else -> null }
+    val continueEntries = eu.kanade.presentation.library.components.rememberContinueReading(kinds, privateOnly = true)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF111318))) {
+        val columns = (maxWidth.value / 120f).toInt().coerceIn(3, 8)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = text)
+                    }
+                    Text("Private Library", color = text, fontWeight = FontWeight.Bold, fontSize = 28.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, amber, CircleShape).clickable(onClickLabel = "Lock Private Library") { Vault.lock() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Lock, contentDescription = "Lock", tint = amber) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Add books") { navigator.push(VaultAddBooksScreen()) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add books", tint = text)
+                    }
+                }
+                Row(
+                    Modifier.padding(start = 56.dp, bottom = 6.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, amber, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = amber, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Private", color = amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+            item(key = "search") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, border, RoundedCornerShape(24.dp)).background(Color(0xFF1D2028)).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search private library", color = muted, fontSize = 15.sp)
+                        BasicTextField(query, onQuery, singleLine = true, textStyle = TextStyle(color = text, fontSize = 15.sp), cursorBrush = SolidColor(amber), modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            item(key = "kinds") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("All", "Manga", "Novels").forEachIndexed { i, l ->
+                        val on = i == kind
+                        Box(
+                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) amber else Color.Transparent)
+                                .border(1.dp, if (on) amber else border, RoundedCornerShape(20.dp)).clickable(onClickLabel = l) { onKind(i) }
+                                .padding(horizontal = 22.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(l, color = if (on) Color(0xFF111318) else text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp) }
+                    }
+                }
+            }
+            if (continueEntries.isNotEmpty()) item(key = "continue") {
+                eu.kanade.presentation.library.components.MugiContinueReadingPager(
+                    entries = continueEntries,
+                    savedBook = { id -> books.firstOrNull { it.manga.id == id } },
+                    onResumeSaved = { lm -> navigator.push(MangaScreen(lm.manga.id)) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            when {
+                loading -> item(key = "loading") { Text("Opening…", color = muted, modifier = Modifier.padding(24.dp)) }
+                books.isEmpty() -> item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (emptyVault) "Nothing here yet" else "No books match", color = text, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Text(
+                            if (emptyVault) "Tap + to move books here. They keep their progress and downloads." else "Try another search or filter.",
+                            color = muted, fontSize = 14.sp, textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                else -> items(books.chunked(columns), key = { row -> "p-" + row.joinToString("|") { it.manga.id.toString() } }) { row ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { lm -> ModernPrivateCover(lm, Modifier.weight(1f)) { navigator.push(MangaScreen(lm.manga.id)) } }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A portrait cover with its unread-chapter count in an amber badge. */
+@Composable
+private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: () -> Unit) {
+    val m = lm.manga
+    val cover = remember(m.id, m.coverLastModified, m.thumbnailUrl) { MangaCover(m.id, m.source, m.favorite, m.thumbnailUrl, m.coverLastModified) }
+    val unread = (lm.totalChapters - lm.readCount).coerceAtLeast(0L)
+    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(12.dp)).clickable(onClickLabel = m.title, onClick = onClick)) {
+        coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (unread > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFB62E)).padding(horizontal = 7.dp, vertical = 2.dp),
+            ) { Text(unread.toString(), color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+        }
+    }
+}
+
+
+/**
+ * Modern locked Private Library (approved vault reference): graphite page, the vault artwork, the
+ * lock text and Unlock Vault. The existing Private Library unlock is used; the doors only open after
+ * it succeeds (emblem fades ~140ms, doors slide ~450ms), never on cancel or failure. While opening,
+ * the gap shows a neutral dark surface, never covers. Reduced motion skips the animation.
+ */
+@Composable
+private fun ModernVaultLocked(
+    unlocked: Boolean,
+    revealing: Boolean,
+    reduce: Boolean,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    onVerified: () -> Unit,
+    onRevealDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val emblem = remember { androidx.compose.animation.core.Animatable(1f) }
+    val doors = remember { androidx.compose.animation.core.Animatable(0f) }
+    // opening runs only for a verified unlock; locking again mid-way snaps back to closed
+    LaunchedEffect(revealing, unlocked) {
+        if (revealing && unlocked) {
+            if (reduce) {
+                emblem.snapTo(0f); doors.snapTo(1f)
+            } else {
+                emblem.animateTo(0f, tween(140))
+                doors.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+            }
+            onRevealDone()
+        } else {
+            emblem.snapTo(1f); doors.snapTo(0f)
+            if (revealing && !unlocked) onRevealDone()
+        }
+    }
+    // approved ice blue for the Read lock and the vault (reference 05)
+    val amber = Color(0xFF83C9F4)
+    val closed = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_closed_door_assembly)
+    val frame = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_frame)
+    val left = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_door_left)
+    val right = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_door_right)
+    val emblemArt = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_lock_emblem)
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF141416)).drawBehind {
+            // a quiet amber glow and two orbit lines (static)
+            val w = size.width; val h = size.height
+            drawCircle(Brush.radialGradient(listOf(amber.copy(alpha = 0.16f), Color.Transparent), center = Offset(w / 2, h * 0.32f), radius = w * 0.75f), radius = w * 0.75f, center = Offset(w / 2, h * 0.32f))
+            drawOval(amber.copy(alpha = 0.28f), topLeft = Offset(-w * 0.05f, h * 0.08f), size = androidx.compose.ui.geometry.Size(w * 1.05f, h * 0.38f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+            drawCircle(amber, radius = 5f, center = Offset(w * 0.82f, h * 0.12f))
+            drawCircle(amber, radius = 4f, center = Offset(w * 0.07f, h * 0.41f))
+        },
+    ) {
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Box(Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFFF5F5F6))
+                }
+                Text("Private Library", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
+                Box(Modifier.align(Alignment.CenterEnd).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Read privacy settings", onClick = onSettings), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Read privacy settings", tint = Color(0xFFF5F5F6))
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                val artW = minOf(maxWidth * 0.8f, 400.dp)
+                androidx.compose.foundation.Canvas(Modifier.width(artW).aspectRatio(1298f / 1212f).semantics { contentDescription = "Locked vault" }) {
+                    val sx = size.width / 1298f
+                    val sy = size.height / 1212f
+                    fun at(b: androidx.compose.ui.graphics.ImageBitmap, px: Float, py: Float, w: Float, h: Float, a: Float = 1f, cf: androidx.compose.ui.graphics.ColorFilter? = null) {
+                        drawImage(b, dstOffset = androidx.compose.ui.unit.IntOffset((px * sx).toInt(), (py * sy).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize((w * sx).toInt().coerceAtLeast(1), (h * sy).toInt().coerceAtLeast(1)), alpha = a, colorFilter = cf)
+                    }
+                    val p = doors.value
+                    if (p == 0f) {
+                        at(closed, 0f, 0f, 1298f, 1212f)
+                    } else {
+                        clipRect(174f * sx, 120f * sy, 1126f * sx, 1092f * sy) {
+                            // a neutral dark gap only, never private covers
+                            drawRect(Brush.radialGradient(listOf(Color(0xFF1E2630), Color(0xFF101012)), center = Offset(size.width / 2f, size.height / 2f)))
+                            at(left, 174f - 476f * p, 120f, 476f, 972f)
+                            at(right, 650f + 476f * p, 120f, 476f, 972f)
+                        }
+                        at(frame, 0f, 0f, 1298f, 1212f)
+                    }
+                    // the original emblem, recoloured to the approved ice blue at render time (reference 05)
+                    if (emblem.value > 0f) at(emblemArt, 319f, 386f, 660f, 440f, emblem.value * 0.85f, IceBlueEmblem)
+                }
+            }
+            Text("Private Library is locked", color = Color(0xFFF5F5F6), fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp))
+            Text("Unlock to access your private collection", color = Color(0xFFB9BEC9), fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp))
+            Box(
+                Modifier.padding(top = 24.dp).fillMaxWidth(0.82f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFA9DBF8), amber)))
+                    .clickable(enabled = !busy && !revealing, onClickLabel = "Unlock Vault") {
+                        val activity = context.findFragmentActivity() ?: return@clickable
+                        busy = true; error = null
+                        scope.launch {
+                            val err = Vault.unlock(activity)
+                            busy = false
+                            if (err == null && Vault.unlocked.value) onVerified() else error = err
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (busy) "Unlocking…" else "Unlock Vault", color = Color(0xFF111318), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+            error?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)) }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+
+/** Recolours the amber vault emblem to the approved ice blue (#83C9F4), keeping its light and alpha. */
+private val IceBlueEmblem: androidx.compose.ui.graphics.ColorFilter = run {
+    val k = 1.35f
+    val r = 0x83 / 255f * k
+    val g = 0xC9 / 255f * k
+    val b = 0xF4 / 255f * k
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                0.299f * r, 0.587f * r, 0.114f * r, 0f, 0f,
+                0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+                0.299f * b, 0.587f * b, 0.114f * b, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
 }

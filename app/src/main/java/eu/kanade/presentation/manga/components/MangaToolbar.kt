@@ -74,8 +74,12 @@ fun MangaToolbar(
     val vaultContext = androidx.compose.ui.platform.LocalContext.current
     val vaultScope = androidx.compose.runtime.rememberCoroutineScope()
     val isActionMode = actionModeCounter > 0
-    val scrollActionsInOverflow by remember { Injekt.get<UiPreferences>().mangaScrollActionsInOverflow }
+    val scrollPref by remember { Injekt.get<UiPreferences>().mangaScrollActionsInOverflow }
         .collectAsState()
+    // MugiVerse Modern: only Download and ⋮ in the bar (the title gets the room); the rest move to ⋮
+    val modern = eu.kanade.presentation.manga.MugiBook.on
+    val scrollActionsInOverflow = scrollPref || modern
+    androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalFenrirPlainIcons provides modern) {
     AppBar(
         titleContent = {
             if (isActionMode) {
@@ -160,14 +164,23 @@ fun MangaToolbar(
                         }
                     }
 
-                    add(
-                        AppBar.Action(
-                            title = stringResource(MR.strings.action_filter),
-                            icon = Icons.Outlined.FilterList,
-                            iconTint = filterTint,
-                            onClick = onClickFilter,
-                        ),
-                    )
+                    if (modern) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_filter) + if (hasFilters) " (on)" else "",
+                                onClick = onClickFilter,
+                            ),
+                        )
+                    } else {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(MR.strings.action_filter),
+                                icon = Icons.Outlined.FilterList,
+                                iconTint = filterTint,
+                                onClick = onClickFilter,
+                            ),
+                        )
+                    }
                     add(
                         AppBar.OverflowAction(
                             title = stringResource(MR.strings.action_webview_refresh),
@@ -331,4 +344,5 @@ fun MangaToolbar(
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
     )
+    }
 }

@@ -62,7 +62,7 @@ fun CalenderHeader(
             )
         }
         Row {
-            val tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) eu.kanade.presentation.components.mugiGold(androidx.compose.ui.graphics.Color(0xFFD4AF65)) else androidx.compose.material3.LocalContentColor.current
+            val tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.ui.graphics.Color(0xFFD4AF65) else androidx.compose.material3.LocalContentColor.current
             IconButton(onClick = onPreviousClick) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(MR.strings.upcoming_calendar_prev), tint = tint)
             }

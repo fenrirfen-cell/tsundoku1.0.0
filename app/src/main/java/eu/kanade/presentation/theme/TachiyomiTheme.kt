@@ -59,10 +59,12 @@ private fun BaseTachiyomiTheme(
     val isDark = isSystemInDarkTheme()
     // Fenrir Read: match the Watch side's near-black and coral red look.
     if (eu.kanade.tachiyomi.EmbeddedHost.isFenrirStyle) {
-        MaterialExpressiveTheme(colorScheme = FenrirReadColorScheme) {
+        // MugiVerse Modern: graphite surfaces with Read's amber; otherwise the warm brown
+        val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+        MaterialExpressiveTheme(colorScheme = if (modern) MugiModernReadColorScheme else FenrirReadColorScheme) {
             // gold section headings ("Today", "Yesterday"...) to match the gold titles
             androidx.compose.runtime.CompositionLocalProvider(
-                tachiyomi.presentation.core.components.LocalListGroupHeaderColor provides androidx.compose.ui.graphics.Color(0xFFE8B95A),
+                tachiyomi.presentation.core.components.LocalListGroupHeaderColor provides androidx.compose.ui.graphics.Color(if (modern) 0xFFF5F5F6 else 0xFFE8B95A),
                 content = content,
             )
         }
@@ -145,4 +147,32 @@ private val FenrirReadColorScheme = androidx.compose.material3.darkColorScheme(
     surfaceContainerHighest = androidx.compose.ui.graphics.Color(0xFF2E2219),
     outline = androidx.compose.ui.graphics.Color(0xFF8A6A34),
     outlineVariant = androidx.compose.ui.graphics.Color(0xFF3E2E1C),
+)
+
+
+/** MugiVerse Modern Read: #111318 background, #1D2028 cards, #FFB62E accent, white text. */
+private val MugiModernReadColorScheme = androidx.compose.material3.darkColorScheme(
+    primary = androidx.compose.ui.graphics.Color(0xFFFFB62E),
+    onPrimary = androidx.compose.ui.graphics.Color(0xFF111318),
+    primaryContainer = androidx.compose.ui.graphics.Color(0xFF262A34),
+    onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFFFB62E),
+    secondary = androidx.compose.ui.graphics.Color(0xFFFFB62E),
+    onSecondary = androidx.compose.ui.graphics.Color(0xFF111318),
+    secondaryContainer = androidx.compose.ui.graphics.Color(0xFF262A34),
+    onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+    tertiary = androidx.compose.ui.graphics.Color(0xFFFFB62E),
+    background = androidx.compose.ui.graphics.Color(0xFF111318),
+    onBackground = androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+    surface = androidx.compose.ui.graphics.Color(0xFF111318),
+    onSurface = androidx.compose.ui.graphics.Color(0xFFF5F5F6),
+    surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1D2028),
+    onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+    surfaceTint = androidx.compose.ui.graphics.Color(0xFFFFB62E),
+    surfaceContainerLowest = androidx.compose.ui.graphics.Color(0xFF111318),
+    surfaceContainerLow = androidx.compose.ui.graphics.Color(0xFF1D2028),
+    surfaceContainer = androidx.compose.ui.graphics.Color(0xFF1D2028),
+    surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF262A34),
+    surfaceContainerHighest = androidx.compose.ui.graphics.Color(0xFF262A34),
+    outline = androidx.compose.ui.graphics.Color(0xFF2E323D),
+    outlineVariant = androidx.compose.ui.graphics.Color(0xFF2E323D),
 )
