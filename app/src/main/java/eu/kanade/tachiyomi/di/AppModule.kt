@@ -81,7 +81,11 @@ class AppModule(val app: Application) : InjektModule {
 
                 AndroidxSqliteDriver(
                     driver = BundledSQLiteDriver(),
-                    databaseType = AndroidxSqliteDatabaseType.FileProvider(app, "tachiyomi.db"),
+                    // MugiVerse profiles: the owner keeps tachiyomi.db; other profiles have their own file
+                    databaseType = AndroidxSqliteDatabaseType.FileProvider(
+                        app,
+                        eu.kanade.tachiyomi.mugi.MugiProfileStore.databaseName(eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app)),
+                    ),
                     schema = Database.Schema,
                     configuration = AndroidxSqliteConfiguration(
                         isForeignKeyConstraintsEnabled = true,

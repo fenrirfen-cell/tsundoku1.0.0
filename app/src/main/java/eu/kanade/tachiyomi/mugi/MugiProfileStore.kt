@@ -1,0 +1,162 @@
+package eu.kanade.tachiyomi.mugi
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/**
+ * MugiVerse local profiles, kept on this phone (no account needed, works offline).
+ *
+ * The owner profile is the person who already uses the app: its Read library is the existing
+ * `tachiyomi.db` and its Read settings the existing default preferences, so nothing is moved or
+ * copied when profiles start. Every other profile gets its own database file and its own settings
+ * file. The choice of database is made when the app process starts; switching profile restarts
+ * the app (agreed for the first version), so one process never mixes two profiles' data.
+ */
+object MugiProfileStore {
+
+    const val OWNER_ID = "owner"
+
+    enum class Kind { OWNER, ADULT, KIDS }
+
+    data class Profile(
+        val id: String,
+        val name: String,
+        val colorHex: String,
+        val kind: Kind,
+        /** Salted SHA-256 of the PIN, or null when the profile has no PIN. */
+        val pinHash: String? = null,
+        val pinSalt: String? = null,
+    ) {
+        val hasPin: Boolean get() = pinHash != null
+    }
+
+    private const val FILE = "mugi_profiles"
+    private const val KEY_LIST = "profiles"
+    private const val KEY_ACTIVE = "active_id"
+    private const val KEY_FAILS = "pin_fails"
+    private const val KEY_LOCK_UNTIL = "pin_lock_until"
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** All profiles; the owner is always first (created on first use, named "You"). */
+    fun profiles(context: Context): List<Profile> {
+        val raw = prefs(context).getString(KEY_LIST, null)
+        val list = runCatching {
+            val arr = JSONArray(raw ?: "[]")
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Profile(
+                    id = o.getString("id"),
+                    name = o.optString("name", "Profile"),
+                    colorHex = o.optString("color", "#83C9F4"),
+                    kind = runCatching { Kind.valueOf(o.optString("kind", "ADULT")) }.getOrDefault(Kind.ADULT),
+                    pinHash = o.optString("pin", "").ifBlank { null },
+                    pinSalt = o.optString("salt", "").ifBlank { null },
+                )
+            }
+        }.getOrDefault(emptyList())
+        val owner = list.firstOrNull { it.id == OWNER_ID } ?: Profile(OWNER_ID, "You", "#6FB24A", Kind.OWNER)
+        return listOf(owner.copy(kind = Kind.OWNER)) + list.filter { it.id != OWNER_ID }
+    }
+
+    private fun save(context: Context, list: List<Profile>) {
+        val arr = JSONArray()
+        list.forEach { p ->
+            arr.put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("name", p.name)
+                    .put("color", p.colorHex)
+                    .put("kind", p.kind.name)
+                    .put("pin", p.pinHash ?: "")
+                    .put("salt", p.pinSalt ?: ""),
+            )
+        }
+        // commit (not apply): the restart that follows a switch must see this
+        prefs(context).edit().putString(KEY_LIST, arr.toString()).commit()
+    }
+
+    /** The profile this app process runs as (decided at start). */
+    fun activeId(context: Context): String = prefs(context).getString(KEY_ACTIVE, OWNER_ID) ?: OWNER_ID
+
+    fun setActive(context: Context, id: String) {
+        prefs(context).edit().putString(KEY_ACTIVE, id).commit()
+    }
+
+    fun active(context: Context): Profile = profiles(context).let { all -> all.firstOrNull { it.id == activeId(context) } ?: all.first() }
+
+    /** Read library file for a profile: the owner keeps the existing file. */
+    fun databaseName(id: String): String = if (id == OWNER_ID) "tachiyomi.db" else "tachiyomi-p-$id.db"
+
+    /** Read settings file for a profile, or null for the owner (the existing default settings). */
+    fun preferencesName(id: String): String? = if (id == OWNER_ID) null else "profile-${id}_preferences"
+
+    fun create(context: Context, name: String, colorHex: String, kind: Kind): Profile {
+        require(kind != Kind.OWNER) { "There is only one owner" }
+        val id = buildString { repeat(10) { append("abcdefghijkmnpqrstuvwxyz23456789"[SecureRandom().nextInt(32)]) } }
+        val profile = Profile(id, name.trim().ifBlank { "Profile" }.take(24), colorHex, kind)
+        save(context, profiles(context) + profile)
+        return profile
+    }
+
+    fun rename(context: Context, id: String, name: String, colorHex: String) {
+        save(context, profiles(context).map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(24), colorHex = colorHex) else it })
+    }
+
+    /** Removes a profile and its Read library and settings. The owner can't be removed. */
+    fun delete(context: Context, id: String) {
+        require(id != OWNER_ID) { "The owner profile can't be removed" }
+        save(context, profiles(context).filter { it.id != id })
+        if (activeId(context) == id) setActive(context, OWNER_ID)
+        val app = context.applicationContext
+        app.deleteDatabase(databaseName(id))
+        preferencesName(id)?.let { app.deleteSharedPreferences(it) }
+    }
+
+    /* ------------------------------------------------------------------ PINs */
+
+    private fun hash(pin: String, salt: String): String =
+        MessageDigest.getInstance("SHA-256").digest((salt + ":" + pin).toByteArray()).joinToString("") { "%02x".format(it) }
+
+    fun setPin(context: Context, id: String, pin: String?) {
+        save(
+            context,
+            profiles(context).map { p ->
+                if (p.id != id) {
+                    p
+                } else if (pin.isNullOrBlank()) {
+                    p.copy(pinHash = null, pinSalt = null)
+                } else {
+                    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+                    p.copy(pinHash = hash(pin, salt), pinSalt = salt)
+                }
+            },
+        )
+    }
+
+    /** Seconds to wait before another try (after 5 wrong PINs: 30 s, doubling up to 15 min). */
+    fun lockedForSeconds(context: Context): Long =
+        ((prefs(context).getLong(KEY_LOCK_UNTIL, 0L) - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+
+    /** Checks a PIN with rate limiting. True when the profile has no PIN or the PIN is right. */
+    fun checkPin(context: Context, id: String, pin: String): Boolean {
+        val p = profiles(context).firstOrNull { it.id == id } ?: return false
+        if (!p.hasPin) return true
+        if (lockedForSeconds(context) > 0) return false
+        val ok = hash(pin, p.pinSalt.orEmpty()) == p.pinHash
+        val prefs = prefs(context)
+        if (ok) {
+            prefs.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0L).apply()
+        } else {
+            val fails = prefs.getInt(KEY_FAILS, 0) + 1
+            val lock = if (fails >= 5) (30_000L shl (fails - 5).coerceAtMost(5)).coerceAtMost(15 * 60_000L) else 0L
+            prefs.edit().putInt(KEY_FAILS, fails).putLong(KEY_LOCK_UNTIL, if (lock > 0) System.currentTimeMillis() + lock else 0L).apply()
+        }
+        return ok
+    }
+}

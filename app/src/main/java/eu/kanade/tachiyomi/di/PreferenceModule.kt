@@ -30,7 +30,9 @@ class PreferenceModule(val app: Application) : InjektModule {
 
     override fun InjektRegistrar.registerInjectables() {
         addSingletonFactory<PreferenceStore> {
-            AndroidPreferenceStore(app)
+            // MugiVerse profiles: the owner keeps the existing settings; other profiles have their own
+            val name = eu.kanade.tachiyomi.mugi.MugiProfileStore.preferencesName(eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app))
+            if (name == null) AndroidPreferenceStore(app) else AndroidPreferenceStore(app, app.getSharedPreferences(name, android.content.Context.MODE_PRIVATE))
         }
         addSingletonFactory {
             NetworkPreferences(
