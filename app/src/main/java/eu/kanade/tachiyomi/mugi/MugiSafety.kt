@@ -26,7 +26,8 @@ object MugiSafety {
         val p = MugiProfileStore.active(context)
         val kids = p.kind == MugiProfileStore.Kind.KIDS
         val owner = p.id == MugiProfileStore.OWNER_ID
-        state = State(kids = kids, adult = owner || (!kids && p.adultContent), owner = owner)
+        // Safe Browse adult filtering is off: every non-Kids profile sees all of its sources
+        state = State(kids = kids, adult = !kids, owner = owner)
     }
 
     private fun current(): State = state ?: runCatching {
