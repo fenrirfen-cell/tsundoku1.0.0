@@ -69,6 +69,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.channels.Channel
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.ui.draw.drawBehind
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.collectLatest
