@@ -156,7 +156,21 @@ object AniyomiExtensions {
         }
     }
 
-    private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // MugiVerse: repositories, trust and the adult switch belong to the profile; the files are shared
+    private fun prefs() = app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, PREFS), Context.MODE_PRIVATE)
+    private val isOwnerProfile: Boolean
+        get() = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app) == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID
+
+    /** True when another profile on this phone still uses the extension file [pkg]. */
+    private fun usedByAnotherProfile(pkg: String): Boolean {
+        val mine = eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, PREFS)
+        return eu.kanade.tachiyomi.mugi.MugiProfileStore.allScopedPrefsNames(app, PREFS)
+            .filter { it != mine }
+            .any { name ->
+                app.getSharedPreferences(name, Context.MODE_PRIVATE).getStringSet(KEY_TRUSTED, emptySet()).orEmpty()
+                    .any { it.startsWith("$pkg:") }
+            }
+    }
     private fun repos(): List<String> = prefs().getStringSet(KEY_REPOS, emptySet()).orEmpty().sorted()
     private fun trusted(): Set<String> = prefs().getStringSet(KEY_TRUSTED, emptySet()).orEmpty()
     private fun privateDir() = File(app.filesDir, "anime_exts").apply { mkdirs() }
@@ -295,8 +309,12 @@ object AniyomiExtensions {
     fun uninstall(pkg: String) {
         val file = File(privateDir(), "$pkg.ext")
         if (file.exists()) {
-            file.setWritable(true)
-            file.delete()
+            // Removing it for this profile; the shared file stays while another profile uses it
+            prefs().edit().putStringSet(KEY_TRUSTED, trusted().filterNot { it.startsWith("$pkg:") }.toSet()).apply()
+            if (!usedByAnotherProfile(pkg)) {
+                file.setWritable(true)
+                file.delete()
+            }
             scope.launch { reload() }
         } else {
             val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
@@ -332,6 +350,8 @@ object AniyomiExtensions {
                 }
             }
             .filter(::isExtension)
+            // other profiles only see the shared files they installed (trusted) themselves
+            .filter { info -> isOwnerProfile || trusted.any { it.startsWith("${info.packageName}:") } }
         @Suppress("DEPRECATION")
         val sharedPkgs = runCatching { pm.getInstalledPackages(PACKAGE_FLAGS) }.getOrDefault(emptyList())
             .filter(::isExtension)
