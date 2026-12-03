@@ -651,23 +651,14 @@ internal class FenrirCollapsingHeader {
         }
     }
 
-    /** Colour of the kept status-bar strip drawn over the tucked-away header. */
-    var stripColor by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFF0D0F12))
-
     val modifier: Modifier = Modifier
         .clipToBounds()
-        .drawWithContent {
-            drawContent()
-            if (keepPx > 0 && offsetPx < 0f) {
-                drawRect(stripColor, size = androidx.compose.ui.geometry.Size(size.width, keepPx.toFloat()))
-            }
-        }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
             heightPx = placeable.height
-            val visible = (placeable.height + offsetPx.toInt()).coerceIn(keepPx.coerceAtMost(placeable.height), placeable.height)
+            val visible = (placeable.height + offsetPx.toInt()).coerceIn(0, placeable.height)
             layout(placeable.width, visible) {
-                placeable.place(0, (visible - placeable.height).coerceAtMost(0))
+                placeable.place(0, offsetPx.toInt().coerceAtLeast(-placeable.height))
             }
         }
 }
