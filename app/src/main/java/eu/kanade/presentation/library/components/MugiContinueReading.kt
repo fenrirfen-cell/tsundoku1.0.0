@@ -250,7 +250,7 @@ internal fun MugiContinueReadingPager(
                     Spacer(Modifier.weight(1f))
                     Text(
                         "See all ›",
-                        color = if (modern) Color(0xFFFFBE32) else Color(0xFF7A2A16),
+                        color = if (modern) Color(0xFF83C9F4) else Color(0xFF7A2A16),
                         fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -279,7 +279,7 @@ internal fun MugiContinueReadingPager(
                             val on = k + start == pager.currentPage
                             Box(
                                 Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape)
-                                    .background(if (on) (if (modern) Color(0xFFFFBE32) else Color(0xFF9E2A20)) else Color(0x80808080)),
+                                    .background(if (on) (if (modern) Color(0xFF83C9F4) else Color(0xFF9E2A20)) else Color(0x80808080)),
                             )
                         }
                     }
@@ -331,7 +331,7 @@ private fun ContinueCard(e: ContinueEntry, modern: Boolean, onResume: () -> Unit
                     ) {
                         Box(
                             Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight()
-                                .background(if (modern) Color(0xFFFFBE32) else Color(0xFFB02A30)),
+                                .background(if (modern) Color(0xFF83C9F4) else Color(0xFFB02A30)),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -367,7 +367,7 @@ private fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mod
             .clip(shape)
             .then(
                 when {
-                    modern && primary -> Modifier.background(Color(0xFFFFBE32))
+                    modern && primary -> Modifier.background(Color(0xFF83C9F4))
                     modern -> Modifier.border(1.dp, Color(0xFF5A5F6B), shape)
                     primary -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
                         .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
@@ -409,7 +409,7 @@ private fun ContinueSeeAll(
     val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFFFFBE32) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFF83C9F4) else Color(0xFFE2BA72)
     val shown = entries.filter {
         when (filter) {
             1 -> it.saved

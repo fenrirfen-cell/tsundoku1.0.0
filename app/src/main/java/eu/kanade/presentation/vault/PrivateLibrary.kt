@@ -1444,7 +1444,7 @@ private fun ModernUnlockedLibrary(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
-    val amber = Color(0xFFFFBE32)
+    val amber = Color(0xFF83C9F4)
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
     val border = Color(0xFF2E323D)
@@ -1543,7 +1543,7 @@ private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: ()
         coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (unread > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFBE32)).padding(horizontal = 7.dp, vertical = 2.dp),
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF83C9F4)).padding(horizontal = 7.dp, vertical = 2.dp),
             ) { Text(unread.toString(), color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }

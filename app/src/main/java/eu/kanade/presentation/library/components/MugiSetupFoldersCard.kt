@@ -64,7 +64,7 @@ internal fun MugiSetupFoldersCard(modifier: Modifier = Modifier) {
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = Color(0xFFFFBE32)
+    val accent = Color(0xFF83C9F4)
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
             .border(1.dp, Color(0xFF3A3220), RoundedCornerShape(16.dp)).padding(14.dp),
