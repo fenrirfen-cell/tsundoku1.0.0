@@ -114,7 +114,7 @@ object MugiProfileStore {
     /** The same settings file for every profile on the phone (to check what others still use). */
     fun allScopedPrefsNames(context: Context, base: String): List<String> = profiles(context).map { scopedPrefsName(it.id, base) }
 
-    private val SCOPED_BASES = listOf("fenrir_aniyomi", "fenrir_cloudstream", "fenrir_anidrama", "mugi_voyage")
+    private val SCOPED_BASES = listOf("fenrir_aniyomi", "fenrir_cloudstream", "fenrir_anidrama", "mugi_voyage", "mugi_vault")
 
     /** Read settings file for a profile, or null for the owner (the existing default settings). */
     fun preferencesName(id: String): String? = if (id == OWNER_ID) null else "profile-${id}_preferences"

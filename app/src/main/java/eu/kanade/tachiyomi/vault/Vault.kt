@@ -29,8 +29,36 @@ import kotlin.coroutines.resume
 object Vault {
     private const val PREFS = "mugi_vault"
     private val prefs: SharedPreferences by lazy {
-        Injekt.get<Application>().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // each profile keeps its own private books and lock settings (the owner keeps the original file)
+        val app = Injekt.get<Application>()
+        app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, PREFS), Context.MODE_PRIVATE)
     }
+
+    /* ───── Silent Reveal (one unified library) ─────
+     * Private books live in the same library as everything else, flagged private. Locked (the
+     * default every time the app starts): only public books show anywhere. A verified reveal
+     * merges private books back into their own categories for this session; the same hold (or
+     * any lock) conceals them again at once. The reveal is memory only. */
+
+    /** How the reveal is shown: the hologram capsule over the compass, the original vault/cabinet doors, or nothing. */
+    enum class RevealAnimation(val label: String) { HOLOGRAM("Hologram"), VAULT("Vault doors"), NONE("No animation") }
+
+    val revealAnimation = MutableStateFlow(RevealAnimation.HOLOGRAM)
+
+    /** Hold the compass in the Read library to reveal or conceal. Off: use Privacy & Safety. */
+    val revealGesture = MutableStateFlow(true)
+
+    fun setRevealAnimation(a: RevealAnimation) { revealAnimation.value = a; prefs.edit().putString("reveal_animation", a.name).apply() }
+    fun setRevealGesture(on: Boolean) { revealGesture.value = on; prefs.edit().putBoolean("reveal_gesture", on).apply() }
+
+    /** Changes on every lock, so a late authentication result from before it can't reveal anything. */
+    @Volatile private var revealGeneration = 0L
+
+    /** Private books are shown right now (a verified reveal this session, Read not locked). */
+    val revealed: StateFlow<Boolean> get() = unlocked
+
+    /** Hides private books again immediately (no authentication needed to conceal). */
+    fun conceal() = lock()
 
     private val _privateIds = MutableStateFlow<Set<Long>>(emptySet())
     /** Every private book (the regular library always leaves these out). */
@@ -91,6 +119,8 @@ object Vault {
             lockWhileReading.value = prefs.getBoolean("lock_while_reading", false)
             switchWaits.value = prefs.getBoolean("switch_waits", false)
             collectorBooks.value = prefs.getBoolean("collector_books", true)
+            revealAnimation.value = runCatching { RevealAnimation.valueOf(prefs.getString("reveal_animation", null) ?: "HOLOGRAM") }.getOrDefault(RevealAnimation.HOLOGRAM)
+            revealGesture.value = prefs.getBoolean("reveal_gesture", true)
             // Before the two levels existed the vault always asked: keep that for anyone with private books.
             protectPrivateLibrary.value = if (prefs.contains("protect_private_library")) {
                 prefs.getBoolean("protect_private_library", false)
@@ -110,7 +140,9 @@ object Vault {
         val changed = _readLocked.value != quartersLocked
         _readLocked.value = quartersLocked
         if (changed) runCatching { onReadLockChanged?.invoke(quartersLocked) }
-        _unlocked.value = !quartersLocked && (_vaultGrant.value || !protectPrivateLibrary.value)
+        // Silent Reveal: private books show only during a reveal session (public-only by default),
+        // and never while the whole of Read is locked
+        _unlocked.value = !quartersLocked && _vaultGrant.value
     }
 
     /** True while the whole Read mode must stay closed (checked before anything from Read is shown). */
@@ -181,12 +213,14 @@ object Vault {
 
     /** Locks Captain's Vault only (Read stays open). */
     fun lock() {
+        revealGeneration++
         _vaultGrant.value = false
         refresh()
     }
 
     /** Locks Captain's Quarters, and with it Captain's Vault. */
     fun lockRead() {
+        revealGeneration++
         _quartersGrant.value = false
         _vaultGrant.value = false
         refresh()
@@ -306,8 +340,12 @@ object Vault {
     suspend fun unlock(activity: FragmentActivity): String? {
         ensureLoaded()
         if (_readLocked.value) return "Unlock Read first."
-        val error = authenticate(activity, "Unlock Private Library")
+        val gen = revealGeneration
+        // not protected: revealing needs no check (the existing setting decides, unchanged)
+        val error = if (protectPrivateLibrary.value) authenticate(activity, "Verify identity") else null
         if (error == null) {
+            // a lock (or profile change, which restarts the app) since asking cancels this result
+            if (gen != revealGeneration || _readLocked.value) return "Not unlocked"
             _vaultGrant.value = true
             refresh()
         }

@@ -411,6 +411,8 @@ object HomeScreen : Screen() {
         val shown = tabs.filter { it != MoreTab && it != HistoryTab && !(it == BrowseTab && eu.kanade.tachiyomi.mugi.MugiSafety.isKids) } + MoreTab
         // Clear Water island + Eternal Lens: swipe the lens to roll to Watch / Ani-Drama, tap it for the popover
         val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+        val rootNavigator = LocalNavigator.currentOrThrow
+        val revealGestureOn by eu.kanade.tachiyomi.vault.Vault.revealGesture.collectAsState()
         eu.kanade.presentation.components.ClearWaterReadBar(
             popoverOpen = menuOpen,
             onPopoverChange = { open -> if (open != menuOpen) onCompass() },
@@ -432,6 +434,14 @@ object HomeScreen : Screen() {
             },
             left = { shown.take(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
             right = { shown.drop(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
+            // Silent Reveal: hold the compass in the Read library (setting in Privacy & Safety)
+            holdReveal = (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) &&
+                revealGestureOn && !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
+            onHold = {
+                eu.kanade.presentation.components.MugiReveal.toggle(activity) {
+                    rootNavigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
+                }
+            },
         )
     }
 

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.vault
 
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -400,10 +401,17 @@ class PrivateLibraryScreen : Screen() {
         val unlocked by Vault.unlocked.collectAsState()
         // the locked cabinet is generic art and may be captured; private books never can
         if (unlocked) SecureWindow()
-        val reduce = remember { reduceMotion(context) }
+        val reduce = remember { reduceMotion(context) || Vault.revealAnimation.value == Vault.RevealAnimation.NONE }
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // Modern: the graphite vault (doors slide open only after a real unlock)
         var revealing by remember { mutableStateOf(false) }
+        // Silent Reveal: the vault / cabinet is only a way in. After a verified reveal (and its door
+        // animation) it goes straight back to the one library, now showing private books too.
+        if (unlocked && !revealing) {
+            LaunchedEffect(Unit) { navigator.pop() }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0D0F12)))
+            return
+        }
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!unlocked || revealing)) {
             ModernVaultLocked(
                 unlocked = unlocked,
@@ -742,19 +750,52 @@ class ReadPrivacySettingsScreen : Screen() {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99241309)).border(1.dp, VaultColors.Gold, RoundedCornerShape(14.dp)),
             ) {
-                Row(Modifier.fillMaxWidth().clickable { navigator.push(PrivateLibraryScreen()) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, tint = VaultColors.Gold, modifier = Modifier.size(30.dp))
+                // Silent Reveal: private books join the one library only while revealed. This is the
+                // explicit way in (it works with the compass hold turned off, and with TalkBack).
+                val revealed by Vault.unlocked.collectAsState()
+                val gestureOn by Vault.revealGesture.collectAsState()
+                val animation by Vault.revealAnimation.collectAsState()
+                var animationMenu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (revealed) Icons.Filled.LockOpen else Icons.Filled.Lock, contentDescription = null, tint = VaultColors.Gold, modifier = Modifier.size(30.dp))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Private Library", color = Color(0xFFF2D592), fontFamily = eu.kanade.presentation.components.MugiCinzel, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("Lock selected books and collections", color = Color(0xFFCBB892), fontSize = 13.sp)
+                        Text("Silent Reveal", color = Color(0xFFF2D592), fontFamily = eu.kanade.presentation.components.MugiCinzel, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text(
+                            if (revealed) "Private books are showing in your library" else "Your library shows public books only",
+                            color = Color(0xFFCBB892),
+                            fontSize = 13.sp,
+                        )
                     }
-                    Text("›", color = VaultColors.Gold, fontSize = 24.sp)
+                    GoldButton(if (revealed) "Hide" else "Show", filled = true) {
+                        eu.kanade.presentation.components.MugiReveal.toggle(context.findFragmentActivity()) { navigator.push(PrivateLibraryScreen()) }
+                    }
+                }
+                Divider()
+                SettingRow("Hold the compass", "In the Read library, hold the compass about a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                Divider()
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { animationMenu = true }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Reveal animation", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Shown while your fingerprint, face or PIN is checked", color = Color(0xFFCBB892), fontSize = 13.sp)
+                        }
+                        Text(animation.label, color = VaultColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(" ▾", color = VaultColors.Gold, fontSize = 13.sp)
+                    }
+                    DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }) {
+                        Vault.RevealAnimation.entries.forEach { a ->
+                            DropdownMenuItem(text = { Text(a.label) }, onClick = { animationMenu = false; Vault.setRevealAnimation(a) })
+                        }
+                    }
                 }
                 Divider()
                 SettingRow("Captain's Quarters", "Lock all of Read: ask to unlock every time it opens", lockAll) { on -> guarded(!on) { Vault.setLockEntireRead(on) } }
                 Divider()
-                SettingRow("Captain's Vault", "Ask to unlock the Private Library (unlocking Read doesn't open it)", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
+                SettingRow("Captain's Vault", "Ask to verify before private books show (unlocking Read doesn't show them)", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
                 Divider()
                 // when to lock again after leaving MugiVerse (making it later asks to unlock first)
                 Box {

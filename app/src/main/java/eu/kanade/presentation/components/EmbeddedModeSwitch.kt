@@ -940,7 +940,7 @@ private fun MugiReadHeaderTile(
 private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
     val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val amber = androidx.compose.ui.graphics.Color(0xFFFFBE32) // READ pill stays amber (mode colour)
+    val amber = androidx.compose.ui.graphics.Color(0xFF83C9F4) // Modern Read: ice blue throughout, READ pill included (Silent Reveal brief)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ctx = LocalContext.current

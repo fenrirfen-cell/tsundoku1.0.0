@@ -124,6 +124,22 @@ data object NovelsTab : Tab {
             },
         )
         val state by viewModel.state.collectAsState()
+        val mugiConfirmPublic = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Long>?>(null) }
+        mugiConfirmPublic.value?.let { ids ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { mugiConfirmPublic.value = null },
+                title = { androidx.compose.material3.Text("Make public?") },
+                text = { androidx.compose.material3.Text(if (ids.size == 1) "This book will show in your library for everyone using this profile." else "These ${ids.size} books will show in your library for everyone using this profile.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        eu.kanade.tachiyomi.vault.Vault.remove(ids)
+                        mugiConfirmPublic.value = null
+                        viewModel.clearSelection()
+                    }) { androidx.compose.material3.Text("Make Public") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { mugiConfirmPublic.value = null }) { androidx.compose.material3.Text("Cancel") } },
+            )
+        }
         val titleMaxLines by settingsViewModel.libraryPreferences.titleMaxLines.changes().collectAsState(
             settingsViewModel.libraryPreferences.titleMaxLines.get(),
         )
@@ -215,6 +231,18 @@ data object NovelsTab : Tab {
                     onDownloadClicked = viewModel::performDownloadAction
                         .takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                     onDeleteClicked = viewModel::openDeleteMangaDialog,
+                    // MugiVerse Silent Reveal: private books can only be picked while revealed (already
+                    // verified), so the classification change needs no second prompt; going public asks first
+                    privacyLabel = if (state.selection.isNotEmpty() && state.selection.all { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }) "Make Public" else "Make Private",
+                    onPrivacyClicked = {
+                        val ids = state.selection.toList()
+                        if (ids.isNotEmpty() && ids.all { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }) {
+                            mugiConfirmPublic.value = ids
+                        } else {
+                            eu.kanade.tachiyomi.vault.Vault.add(ids)
+                            viewModel.clearSelection()
+                        }
+                    },
                     onMigrateClicked = {
                         val selection = state.selection
                         viewModel.clearSelection()

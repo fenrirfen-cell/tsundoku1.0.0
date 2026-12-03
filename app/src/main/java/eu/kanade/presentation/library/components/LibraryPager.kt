@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -85,7 +86,10 @@ fun LibraryPager(
         Box(Modifier.fillMaxSize().fenrirBookcaseTurn(state, page).then(pageBack)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalFenrirPage provides page) pageBlock@{
         val category = getCategoryForPage(page)
-        val items = getItemsForCategory(category)
+        // Silent Reveal: conceal at once (before the library list recomputes), never one frame late
+        val hiddenNow by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
+        val allItems = getItemsForCategory(category)
+        val items = if (hiddenNow.isEmpty()) allItems else allItems.filter { it.libraryManga.manga.id !in hiddenNow }
         val novelShelf = remember(items) { items.count { it.libraryManga.manga.isNovel } * 2 >= items.size }
         androidx.compose.runtime.CompositionLocalProvider(LocalFenrirShelfNovel provides novelShelf) shelfBlock@{
         val fenrirHeaderDp = with(androidx.compose.ui.platform.LocalDensity.current) { (LocalFenrirHeader.current?.heightPx ?: 0).toDp() }
