@@ -99,8 +99,11 @@ fun Modifier.mugiBrowseBackground(): Modifier = drawBehind {
 @Composable
 fun MugiBrowseTitle(title: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(2.dp).height(44.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MugiBrowse.Gold, Color.Transparent))))
-        MugiBrowseStar(Modifier.offset(x = (-7).dp, y = 16.dp).size(12.dp))
+        // Voyage only: the gold rule and star (Modern keeps a plain title)
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            Box(Modifier.width(2.dp).height(44.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MugiBrowse.Gold, Color.Transparent))))
+            MugiBrowseStar(Modifier.offset(x = (-7).dp, y = 16.dp).size(12.dp))
+        }
         Text(
             title,
             color = MugiBrowse.Ivory,

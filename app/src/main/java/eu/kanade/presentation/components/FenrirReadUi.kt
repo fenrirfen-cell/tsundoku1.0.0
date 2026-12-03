@@ -303,8 +303,8 @@ fun FenrirGlassIconButton(
     size: androidx.compose.ui.unit.Dp = 38.dp,
     content: @Composable () -> Unit,
 ) {
-    // MugiVerse Modern book page: plain icons, no circles (48dp touch target)
-    if (LocalFenrirPlainIcons.current) {
+    // MugiVerse Modern (book page and every Modern title row): plain icons, no gold circles (48dp touch target)
+    if (LocalFenrirPlainIcons.current || eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
