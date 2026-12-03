@@ -101,6 +101,19 @@ object MugiProfileStore {
     /** Read library file for a profile: the owner keeps the existing file. */
     fun databaseName(id: String): String = if (id == OWNER_ID) "tachiyomi.db" else "tachiyomi-p-$id.db"
 
+    /**
+     * Settings files that belong to one profile (plugin repositories, installed lists, trust):
+     * the owner keeps the existing file, every other profile gets "<base>_p_<id>".
+     */
+    fun scopedPrefsName(context: Context, base: String): String = scopedPrefsName(activeId(context), base)
+
+    fun scopedPrefsName(id: String, base: String): String = if (id == OWNER_ID) base else "${base}_p_$id"
+
+    /** The same settings file for every profile on the phone (to check what others still use). */
+    fun allScopedPrefsNames(context: Context, base: String): List<String> = profiles(context).map { scopedPrefsName(it.id, base) }
+
+    private val SCOPED_BASES = listOf("fenrir_aniyomi", "fenrir_cloudstream", "fenrir_anidrama", "mugi_voyage")
+
     /** Read settings file for a profile, or null for the owner (the existing default settings). */
     fun preferencesName(id: String): String? = if (id == OWNER_ID) null else "profile-${id}_preferences"
 
@@ -153,6 +166,7 @@ object MugiProfileStore {
         val app = context.applicationContext
         app.deleteDatabase(databaseName(id))
         preferencesName(id)?.let { app.deleteSharedPreferences(it) }
+        SCOPED_BASES.forEach { app.deleteSharedPreferences(scopedPrefsName(id, it)) }
     }
 
     /* ------------------------------------------------------------------ PINs */
