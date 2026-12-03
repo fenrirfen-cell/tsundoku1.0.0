@@ -65,7 +65,7 @@ class MugiReadNotificationsScreen : Screen() {
         val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
         val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF83C9F4)
+        val accent = Color(0xFF7DD3FC)
 
         val lib = remember { Injekt.get<LibraryPreferences>() }
         val sec = remember { Injekt.get<SecurityPreferences>() }

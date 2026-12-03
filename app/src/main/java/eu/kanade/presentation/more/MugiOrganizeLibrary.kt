@@ -68,7 +68,7 @@ class MugiOrganizeLibraryScreen : Screen() {
         val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
         val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF83C9F4)
+        val accent = Color(0xFF7DD3FC)
         var rows by remember { mutableStateOf<List<Row>?>(null) }
         var unclear by remember { mutableStateOf(0) }
         val picked = remember { mutableStateMapOf<Long, Boolean>() }
@@ -199,6 +199,6 @@ class MugiOrganizeLibraryScreen : Screen() {
         Box(
             modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(color.copy(alpha = 0.18f)).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(label, color = if (color == Color(0xFF83C9F4)) color else color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+        ) { Text(label, color = if (color == Color(0xFF7DD3FC)) color else color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
     }
 }

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -232,7 +233,7 @@ fun LibraryContent(
                     color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF83C9F4), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF7DD3FC), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
                 androidx.compose.material3.Text(
@@ -509,12 +510,43 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
             }
         }
     } else {
+        // Modern (approved Read reference): a quiet "Library" label with a small Sources chip; no visible
+        // Private Library shortcut (private books come in with the compass hold or Privacy & Safety)
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
-            MugiStripButton("Private Library", lock = true, voyage = false, modifier = Modifier.weight(1f), onClick = openPrivate)
-            MugiStripButton("Sources", lock = false, voyage = false, modifier = Modifier.weight(1f), onClick = onSources)
+            androidx.compose.material3.Text(
+                "Library",
+                color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            val chip = androidx.compose.foundation.shape.RoundedCornerShape(50)
+            androidx.compose.foundation.layout.Box(
+                Modifier.heightIn(min = 48.dp).clip(chip).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sources", onClick = onSources),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.clip(chip).background(androidx.compose.ui.graphics.Color(0xFF191D23))
+                        .border(1.dp, androidx.compose.ui.graphics.Color(0xFF2E323D), chip)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color(0xFF7DD3FC), modifier = Modifier.size(16.dp),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                    androidx.compose.material3.Text(
+                        "Sources ›",
+                        color = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
+                        fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    )
+                }
+            }
         }
     }
 }
@@ -522,7 +554,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
 @Composable
 private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
-    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFF83C9F4)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFF7DD3FC)
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)

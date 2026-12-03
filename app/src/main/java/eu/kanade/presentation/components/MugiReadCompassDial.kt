@@ -20,7 +20,7 @@ internal val MugiReadMode.compassRim: Color
     get() = when (this) {
         MugiReadMode.WATCH -> Color(0xFFE0313E)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9B4BEA)
-        MugiReadMode.READ -> if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF83C9F4) else Color(0xFFE7A93A)
+        MugiReadMode.READ -> if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF7DD3FC) else Color(0xFFE7A93A)
     }
 
 /**

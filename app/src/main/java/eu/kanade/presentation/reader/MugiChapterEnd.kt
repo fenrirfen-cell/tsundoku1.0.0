@@ -207,6 +207,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
                 }.getOrDefault(false)
             }
             busy = false
+            if (ok) eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
             if (ok) state = CardState.Added(folderName, ids) else error = "Couldn't add it. Try again."
         }
     }
@@ -231,6 +232,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
             val ids = listOfNotNull(to?.id)
             withContext(Dispatchers.IO) { runCatching { Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, ids) } }
             state = CardState.Added(to?.visualName(ctx), ids)
+            eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
         }
     }
 
@@ -343,7 +345,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
 /** The library folders (your own ones included); Add stays off until one is chosen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick: (Category) -> Unit) {
+internal fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick: (Category) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val voyage = MugiBook.voyage
     var chosen by remember { mutableStateOf<Category?>(null) }

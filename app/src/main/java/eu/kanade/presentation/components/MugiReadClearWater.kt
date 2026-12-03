@@ -124,7 +124,7 @@ internal val MugiReadMode.clearWaterAccent: Color
     get() = if (modernStyle) when (this) {
         MugiReadMode.WATCH -> Color(0xFFE91D42)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9345DB)
-        MugiReadMode.READ -> Color(0xFF83C9F4)
+        MugiReadMode.READ -> Color(0xFF7DD3FC)
     } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
@@ -496,7 +496,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFF83C9F4) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) Color(0xFF7DD3FC) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -592,7 +592,7 @@ private fun ReadEternalLens(
         modifier
             .clip(CircleShape)
             .pointerInput(Unit) {
-                // tap: choose a mode (as before). Silent Reveal (Read library only): hold ~1 s.
+                // tap: choose a mode (as before). Silent Reveal (Read library only): hold ~480 ms.
                 // A drag past the touch slop, an early release or a cancel never counts as a hold,
                 // and a hold never also taps; the island's sideways swipe wins once it starts.
                 awaitEachGesture {
@@ -601,8 +601,8 @@ private fun ReadEternalLens(
                         if (waitForUpOrCancellation() != null) tap()
                         return@awaitEachGesture
                     }
-                    holdScope.launch { holdProgress.snapTo(0f); holdProgress.animateTo(1f, tween(1000, easing = LinearEasing)) }
-                    val outcome = withTimeoutOrNull(1000L) {
+                    holdScope.launch { holdProgress.snapTo(0f); holdProgress.animateTo(1f, tween(MugiRevealHoldMs.toInt(), easing = LinearEasing)) }
+                    val outcome = withTimeoutOrNull(MugiRevealHoldMs) {
                         var r = "cancel"
                         while (true) {
                             val ev = awaitPointerEvent()
@@ -617,7 +617,7 @@ private fun ReadEternalLens(
                     when (outcome) {
                         "up" -> tap()
                         null -> {
-                            // held for the full second: reveal or conceal, and swallow the release
+                            // held past the threshold: reveal or conceal, and swallow the release
                             runCatching { holdHaptic.performHapticFeedback(HapticFeedbackType.LongPress) }
                             hold()
                             while (true) {
@@ -647,10 +647,10 @@ private fun ReadEternalLens(
         // Modern, Read locked: the compass takes the approved ice blue (reference 05).
         val readLocked by eu.kanade.tachiyomi.vault.Vault.readLockedFlow.collectAsState()
         val modernLocked = eu.kanade.tachiyomi.EmbeddedHost.modernLook && readLocked
-        fun rimFor(m: MugiReadMode) = if (modernLocked && m == MugiReadMode.READ) Color(0xFF83C9F4) else m.compassRim
+        fun rimFor(m: MugiReadMode) = if (modernLocked && m == MugiReadMode.READ) Color(0xFF7DD3FC) else m.compassRim
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             drawMugiReadCompass(modern = eu.kanade.tachiyomi.EmbeddedHost.modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress)
-            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF83C9F4) else Color(0xFFE4BC77))
+            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF7DD3FC) else Color(0xFFE4BC77))
         }
     }
 }
@@ -770,7 +770,7 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
                 drawCircle(Color(0xFF191D23), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
             }
             "READ" -> {
-                val amber = Color(0xFF83C9F4)
+                val amber = Color(0xFF7DD3FC)
                 val left = androidx.compose.ui.graphics.Path().apply {
                     moveTo(c.x, w * 0.3f); cubicTo(w * 0.36f, w * 0.2f, w * 0.18f, w * 0.22f, w * 0.08f, w * 0.28f)
                     lineTo(w * 0.08f, w * 0.78f); cubicTo(w * 0.2f, w * 0.72f, w * 0.38f, w * 0.72f, c.x, w * 0.82f); close()
