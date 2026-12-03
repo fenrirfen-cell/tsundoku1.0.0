@@ -58,15 +58,15 @@ import kotlin.math.sin
 
 /** MugiVerse Read / Browse: walnut and antique-gold tokens from the approved design. */
 object MugiBrowse {
-    val Background = Color(0xFF160E08)
-    val Surface = Color(0xFF241A12)
-    val SurfaceElevated = Color(0xFF302217)
+    val Background: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF101114) else Color(0xFF160E08)
+    val Surface: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF1B1C20) else Color(0xFF241A12)
+    val SurfaceElevated: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF24262B) else Color(0xFF302217)
     val Gold = Color(0xFFD9AE62)
     val GoldLight = Color(0xFFF5D891)
     val GoldDark = Color(0xFF8C602B)
-    val Ivory = Color(0xFFF5E8CE)
-    val Secondary = Color(0xFFAAA49A)
-    val MutedBorder = Color(0xFF796343)
+    val Ivory: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFF5F7FA) else Color(0xFFF5E8CE)
+    val Secondary: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFB4BCC8) else Color(0xFFAAA49A)
+    val MutedBorder: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0x33FFFFFF) else Color(0xFF796343)
     val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
     val WarmGradient = Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
     val CardGradient = Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
