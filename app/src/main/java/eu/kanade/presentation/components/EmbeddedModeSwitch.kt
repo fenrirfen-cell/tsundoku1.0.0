@@ -951,13 +951,12 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
     ) {
-        // wide window: one row with Settings beside Alerts; otherwise two rows with a gear on top
-        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val compact = !(maxWidth >= 600.dp && maxWidth >= (190.dp + 60.dp * 4 + 40.dp) * fontScale.coerceAtLeast(1f))
-        val settings = MugiReadMore.open?.takeIf { guard == null }
+        // Approved compact header: logo + READ pill left, Log · Surprise · Alerts right.
+        // No gear or divider: Settings live under the Profile tab.
+        val compact = maxWidth < 360.dp
         val narrow = false
         Row(
-            Modifier.fillMaxWidth().height(if (compact) 104.dp else 76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
         ) {
@@ -984,10 +983,6 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                 }
                 if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
             }
-            Box(Modifier.width(1.dp).height(36.dp).background(border))
-            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
-            if (compact && settings != null) MugiSettingsGear(voyage = false, selected = MugiReadMore.selected, onClick = settings)
             Row(verticalAlignment = Alignment.CenterVertically) {
             if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
                 MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go() }
@@ -1007,11 +1002,6 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                     if (u != null) FenrirUpdateMenuItem(u) { bell = false }
                     else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
-            }
-            // wide: Settings as one more button (label under the gear)
-            if (!compact && settings != null) {
-                MugiReadModernTile("Settings", Icons.Outlined.Settings, narrow, selected = MugiReadMore.selected) { settings() }
-            }
             }
             }
         }
