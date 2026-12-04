@@ -48,9 +48,6 @@ class JsSource(
 ) : CatalogueSource, ConfigurableSource {
 
     private val plugin: JsPlugin = installedPlugin.plugin
-
-    /** Which plugin this source comes from (so an update can turn a paused source back on). */
-    val pluginId: String get() = plugin.id
     private val jsCode: String = installedPlugin.code
     private val context: Context = Injekt.get()
     private val networkHelper: NetworkHelper = Injekt.get()
@@ -150,7 +147,7 @@ class JsSource(
                 ?: obj["content"]?.jsonPrimitive?.content
     }
 
-    private val pluginId: String = plugin.id
+    val pluginId: String = plugin.id
 
     override val id: Long = plugin.sourceId()
     override val name: String = plugin.name
