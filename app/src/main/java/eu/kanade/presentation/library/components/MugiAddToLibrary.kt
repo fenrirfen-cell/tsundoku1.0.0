@@ -9,6 +9,14 @@ import tachiyomi.domain.category.model.Category
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+/** One save per book at a time: a second tap while the first is still saving is ignored. */
+class InFlight {
+    private val lock = Mutex()
+    private val ids = HashSet<Long>()
+    suspend fun tryStart(id: Long): Boolean = lock.withLock { ids.add(id) }
+    suspend fun finish(id: Long) { lock.withLock { ids.remove(id) } }
+}
+
 /**
  * MugiVerse Add to Library, shared by the Continue Reading chip and the chapter-end card: the app's
  * own save, folders, sorter answer and tracking. Saving never touches reading history (so queues
@@ -18,8 +26,7 @@ object MugiAddToLibrary {
     /** Bumped after every successful save or folder change (both entry points refresh from it). */
     val version = MutableStateFlow(0)
 
-    private val lock = Mutex()
-    private val inFlight = HashSet<Long>()
+    private val inFlight = InFlight()
 
     /** The folders a book may go in (its content type or "all"), uncategorized left out. */
     suspend fun folders(mangaId: Long): List<Category> = withContext(Dispatchers.IO) {
@@ -43,7 +50,7 @@ object MugiAddToLibrary {
 
     /** Saves the book into [categoryIds]; true when it's in the library afterwards. Repeated taps are ignored. */
     suspend fun save(mangaId: Long, categoryIds: List<Long>): Boolean {
-        lock.withLock { if (!inFlight.add(mangaId)) return false }
+        if (!inFlight.tryStart(mangaId)) return false
         try {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -61,7 +68,7 @@ object MugiAddToLibrary {
             if (ok) version.value += 1
             return ok
         } finally {
-            lock.withLock { inFlight.remove(mangaId) }
+            inFlight.finish(mangaId)
         }
     }
 

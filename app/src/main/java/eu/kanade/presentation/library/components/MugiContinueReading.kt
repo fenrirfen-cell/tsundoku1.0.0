@@ -91,6 +91,22 @@ const val CONTINUE_CAP = 10
 fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean): Boolean =
     if (saved) inCategory != false else allowUnsaved
 
+/** Tracker links that prove identity: tracker + remote ID, only real (positive) remote IDs. */
+fun verifiedTrackKeys(tracks: List<Pair<Long, Long>>): Set<String> =
+    tracks.filter { it.second > 0 }.map { "${it.first}:${it.second}" }.toSet()
+
+/**
+ * Keeps the first (newest) of books that share a verified tracker link; books with no link are
+ * never merged, even with identical titles.
+ */
+fun <T> dedupeVerified(items: List<T>, keys: (T) -> Set<String>): List<T> {
+    val seen = HashSet<String>()
+    return items.filter { item ->
+        val k = keys(item)
+        if (k.any { it in seen }) false else { seen += k; true }
+    }
+}
+
 /** Queue order: newest actual reading first; equal times by ID, so the order never jumps. */
 fun <T> continueOrder(items: List<T>, readAt: (T) -> Long, id: (T) -> Long, cap: Int = CONTINUE_CAP): List<T> =
     items.sortedWith(compareByDescending(readAt).thenBy(id)).distinctBy(id).take(cap)
@@ -140,6 +156,8 @@ internal fun rememberContinueReading(
                 val getManga = Injekt.get<GetManga>()
                 val seen = HashSet<Long>()
                 val out = ArrayList<ContinueEntry>()
+                val getTracks = Injekt.get<tachiyomi.domain.track.interactor.GetTracks>()
+                val seenTrackKeys = HashSet<String>()
                 // per-category queue: newest actual reading first (saved and unsaved equal), at most 10
                 for (h in list.sortedWith(compareByDescending<tachiyomi.domain.history.model.HistoryWithRelations> { it.readAt?.time ?: 0L }.thenBy { it.mangaId })) {
                     if (!seen.add(h.mangaId)) continue
@@ -157,6 +175,13 @@ internal fun rememberContinueReading(
                     val total = chapters.size
                     val read = chapters.count { it.read }
                     if (total > 0 && read >= total) continue // finished (comes back when new chapters arrive)
+                    // the same book from another source counts once, only when both are linked to the same
+                    // tracker entry (verified identity); a title match alone is never merged. The newest
+                    // copy wins, so Resume uses the source you read last with its own progress.
+                    val keys = runCatching { getTracks.await(h.mangaId) }.getOrDefault(emptyList())
+                        .let { tracks -> verifiedTrackKeys(tracks.map { it.trackerId to it.remoteId }) }
+                    if (keys.any { it in seenTrackKeys }) continue
+                    seenTrackKeys += keys
                     out += ContinueEntry(
                         mangaId = h.mangaId,
                         title = h.title,
