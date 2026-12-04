@@ -67,9 +67,12 @@ object MugiReveal {
     /** The capsule shows its check mark (verification just succeeded). */
     val verified = mutableStateOf(false)
 
-    /** How long the capsule rises before the phone's prompt opens, and the "verified" beat after. */
-    const val HOLO_RISE_MS = 200L
-    const val HOLO_VERIFIED_MS = 320L
+    /**
+     * The phone's fingerprint / PIN prompt dims everything behind it (apps can't draw over it), so the
+     * hologram plays fully before it opens, and shows "Verified" clearly once it has closed.
+     */
+    const val HOLO_RISE_MS = 550L
+    const val HOLO_VERIFIED_MS = 450L
 
     /** Time of the last verified reveal (drives a single short ripple; 0 = none). */
     val revealedAt = mutableLongStateOf(0L)
