@@ -247,7 +247,7 @@ data object LibraryTab : Tab {
                     val emptyScope = androidx.compose.runtime.rememberCoroutineScope()
                     // Modern: Private Library and Sources stay at the top even with no books (reference 05)
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.foundation.layout.Column(Modifier.padding(top = contentPadding.calculateTopPadding())) {
-                        eu.kanade.presentation.library.components.MugiLibraryShortcuts(voyageStrip = false) {
+                        eu.kanade.presentation.library.components.MugiLibraryShortcuts(voyageStrip = false, onRefresh = { onClickRefresh(null) }) {
                             emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
                         }
                         // History stays reachable even with nothing read yet

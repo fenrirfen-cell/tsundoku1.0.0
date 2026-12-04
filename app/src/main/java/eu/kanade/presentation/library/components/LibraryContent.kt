@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
@@ -292,6 +293,7 @@ fun LibraryContent(
             if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
+                    onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
                     onSources = { quickSources = true },
                 )
             } else if (mugiRead && look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.showDecorations?.invoke() != false) {
@@ -465,7 +467,7 @@ private fun Modifier.mugiCabinBack(): Modifier {
 
 /** MugiVerse: Private Library and Sources side by side. */
 @Composable
-fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
+fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, onSources: () -> Unit) {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
     // Modern: a compact unlock popup over the Library first (the Voyage cabinet keeps its own flow)
     var askUnlock by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -523,6 +525,19 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onSources: () -> Unit) {
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
+            // refresh: check your library for new chapters (pull down on the books does the same)
+            if (onRefresh != null) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Check for new chapters", onClick = onRefresh),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.Refresh, contentDescription = "Check for new chapters",
+                        tint = androidx.compose.ui.graphics.Color(0xFF7DD3FC), modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
             val chip = androidx.compose.foundation.shape.RoundedCornerShape(50)
             androidx.compose.foundation.layout.Box(
                 Modifier.heightIn(min = 48.dp).clip(chip).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sources", onClick = onSources),

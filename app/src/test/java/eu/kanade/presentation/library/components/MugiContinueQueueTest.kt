@@ -31,3 +31,24 @@ class MugiContinueQueueTest {
         assertTrue(eu.kanade.presentation.components.MugiRevealHoldMs in 450L..500L)
     }
 }
+
+class MugiContinueDedupTest {
+    private data class B(val id: Long, val title: String, val links: List<Pair<Long, Long>>)
+
+    @Test
+    fun `same tracker entry from two sources counts once, newest kept`() {
+        val newest = B(2, "Blue Flame", listOf(1L to 555L))
+        val older = B(1, "Blue Flame (other source)", listOf(1L to 555L, 2L to 9L))
+        val out = dedupeVerified(listOf(newest, older)) { verifiedTrackKeys(it.links) }
+        assertEquals(listOf(2L), out.map { it.id })
+    }
+
+    @Test
+    fun `identical titles without a verified link are never merged`() {
+        val a = B(1, "Blue Flame", emptyList())
+        val b = B(2, "Blue Flame", emptyList())
+        val c = B(3, "Blue Flame", listOf(1L to 0L)) // remote ID 0 = not really linked
+        val out = dedupeVerified(listOf(a, b, c)) { verifiedTrackKeys(it.links) }
+        assertEquals(3, out.size)
+    }
+}

@@ -60,6 +60,10 @@ android {
             manifest.srcFile("src/main/AndroidManifest.xml")
             java.directories.add("src/host/java")
         }
+        // MugiVerse: the Read side's own unit tests run in CI too (same folder as :app's tests)
+        getByName("test") {
+            java.directories.add("../app/src/test/java")
+        }
     }
 
     buildFeatures {
@@ -93,9 +97,13 @@ kotlin {
     }
 }
 
-// Same dependency list as :app (minus test, baseline-profile and telemetry plugins).
+tasks.withType<Test>().configureEach { useJUnitPlatform() }
+
+// Same dependency list as :app (minus baseline-profile and telemetry plugins); tests below.
 // `api` for the modules the host needs to see (it subclasses App).
 dependencies {
+    testImplementation(libs.bundles.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
     // Fenrir: Aniyomi extensions (local video server used by some of them).
     implementation("org.nanohttpd:nanohttpd:2.3.1")

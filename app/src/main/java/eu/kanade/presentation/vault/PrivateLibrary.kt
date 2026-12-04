@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -743,6 +744,113 @@ class ReadPrivacySettingsScreen : Screen() {
             }
         }
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            // Modern: the same settings in the approved layout (obsidian, charcoal cards, ice blue)
+            val revealed by Vault.unlocked.collectAsState()
+            val gestureOn by Vault.revealGesture.collectAsState()
+            val animation by Vault.revealAnimation.collectAsState()
+            val switchWaits by Vault.switchWaits.collectAsState()
+            var animationMenu by remember { mutableStateOf(false) }
+            Column(
+                Modifier.fillMaxSize().background(MP.Bg).padding(top = top).verticalScroll(rememberScrollState())
+                    .navigationBarsPadding().padding(bottom = 24.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MP.Text)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.padding(top = 4.dp)) {
+                        Text("Read Privacy", color = MP.Text, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                        Text("Manage access to your library.", color = MP.Muted, fontSize = 14.sp)
+                    }
+                }
+                // Silent Reveal: the explicit way in (works with the hold off, and with TalkBack)
+                MPCard {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (revealed) Icons.Filled.LockOpen else Icons.Filled.Lock, contentDescription = null, tint = MP.Accent, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Silent Reveal", color = MP.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(if (revealed) "Private books are showing" else "Showing public books only", color = MP.Muted, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(MP.Accent)
+                                .clickable(onClickLabel = if (revealed) "Hide private books" else "Show private books") {
+                                    eu.kanade.presentation.components.MugiReveal.toggle(context.findFragmentActivity()) { navigator.push(PrivateLibraryScreen()) }
+                                }
+                                .padding(horizontal = 22.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (revealed) "Hide" else "Show", color = MP.OnAccent, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                    }
+                }
+                MPSection("Reveal controls")
+                MPCard {
+                    MPSwitch("Hold the compass", "Hold for half a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                    MPDivider()
+                    Box {
+                        MPValue("Reveal animation", "Shown while your fingerprint, face or PIN is checked", animation.label, chevron = true) { animationMenu = true }
+                        DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }) {
+                            Vault.RevealAnimation.entries.forEach { a ->
+                                DropdownMenuItem(text = { Text(a.label) }, onClick = { animationMenu = false; Vault.setRevealAnimation(a) })
+                            }
+                        }
+                    }
+                }
+                MPSection("Access protection")
+                MPCard {
+                    MPSwitch("Lock Read", "Require authentication when opening Read", lockAll) { on -> guarded(!on) { Vault.setLockEntireRead(on) } }
+                    MPDivider()
+                    MPSwitch("Lock private books", "Verify separately before revealing private books", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
+                    MPDivider()
+                    MPSwitch("Hide private notifications", "No private titles in notifications (no Read titles at all while Read is locked)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
+                    if (lockAll) {
+                        MPDivider()
+                        MPValue("Lock Read now", "Locks Read straight away", "", chevron = true) { Vault.lockRead() }
+                    }
+                }
+                MPSection("Auto-lock")
+                MPCard {
+                    Box {
+                        MPValue(
+                            "Lock after leaving",
+                            if (switchWaits) "Locking the phone or restarting always locks Read" else "Switching worlds, locking the phone or restarting always locks Read",
+                            Vault.timeoutChoices.firstOrNull { it.first == timeout }?.second ?: "After 2 minutes",
+                            chevron = false,
+                        ) { timeoutMenu = true }
+                        DropdownMenu(expanded = timeoutMenu, onDismissRequest = { timeoutMenu = false }) {
+                            Vault.timeoutChoices.forEach { (secs, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        timeoutMenu = false
+                                        val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
+                                        guarded(rank(secs) > rank(timeout)) { Vault.setLockTimeout(secs) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    MPDivider()
+                    MPSwitch("Switching worlds uses the timer", "Going to Watch or Ani-Drama keeps Read on the same auto-lock timer (private books still hide)", switchWaits) { on -> guarded(on) { Vault.setSwitchWaits(on) } }
+                    MPDivider()
+                    MPSwitch("Lock while reading", "Also lock when you briefly leave during a chapter", lockReading) { on -> guarded(!on) { Vault.setLockWhileReading(on) } }
+                }
+                MPSection("Reading")
+                MPCard {
+                    MPSwitch("Incognito reading", "Don't record new reading history (old history stays)", incognito) { basePrefs.incognitoMode.set(it) }
+                    MPDivider()
+                    MPSwitch("Collector's edition books", "Slim books with bookmarks on the shelves (off: the ornate tomes)", collector) { Vault.setCollectorBooks(it) }
+                }
+                message?.let { Text(it, color = Color(0xFFF2B8A8), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+                Text(
+                    "This hides books on your screen; it doesn't encrypt them. Your fingerprint and PIN stay with Android.",
+                    color = MP.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
+            return
+        }
         Column(Modifier.fillMaxSize().walnut().padding(top = top).verticalScroll(rememberScrollState())) {
             TitleBar("Read Privacy Settings", onBack = { navigator.pop() })
             Box(Modifier.padding(horizontal = 24.dp).fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, VaultColors.Gold, Color.Transparent))))
@@ -772,7 +880,7 @@ class ReadPrivacySettingsScreen : Screen() {
                     }
                 }
                 Divider()
-                SettingRow("Hold the compass", "In the Read library, hold the compass about a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                SettingRow("Hold the compass", "In the Read library, hold the compass for half a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                 Divider()
                 Box {
                     Row(
@@ -859,6 +967,80 @@ class ReadPrivacySettingsScreen : Screen() {
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             )
         }
+    }
+}
+
+
+/* Modern Read Privacy: obsidian page, charcoal cards, ice-blue controls (Voyage keeps its own look). */
+private object MP {
+    val Bg = Color(0xFF0D0F12)
+    val Card = Color(0xFF191D23)
+    val Border = Color(0xFF2E323D)
+    val Text = Color(0xFFF5F7FA)
+    val Muted = Color(0xFFB9BEC9)
+    val Accent = Color(0xFF7DD3FC)
+    val OnAccent = Color(0xFF0D0F12)
+}
+
+@Composable
+private fun MPCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MP.Card)
+            .border(1.dp, MP.Border, RoundedCornerShape(18.dp)),
+        content = content,
+    )
+}
+
+@Composable
+private fun MPSection(title: String) {
+    Text(
+        title.uppercase(), color = MP.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun MPDivider() = Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(MP.Border))
+
+@Composable
+private fun MPSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = androidx.compose.ui.semantics.Role.Switch) { onChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MP.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(subtitle, color = MP.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White, checkedTrackColor = MP.Accent, checkedBorderColor = MP.Accent,
+                uncheckedThumbColor = MP.Muted, uncheckedTrackColor = MP.Bg, uncheckedBorderColor = MP.Border,
+            ),
+        )
+    }
+}
+
+/** A row with a value on the right (dropdown or link); the value never runs into the description. */
+@Composable
+private fun MPValue(title: String, subtitle: String, value: String, chevron: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MP.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(subtitle, color = MP.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
+            Text(value, color = MP.Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 132.dp))
+        }
+        Text(if (chevron) " ›" else " ▾", color = MP.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
