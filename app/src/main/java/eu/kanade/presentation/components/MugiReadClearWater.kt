@@ -661,7 +661,7 @@ private fun ReadEternalLens(
         // and needle inside the same frame (~180 ms; reduced motion: at once). Hiding drops the books
         // first (same frame), then the compass comes back. Never kept across a restart.
         val modernLook = eu.kanade.tachiyomi.EmbeddedHost.modernLook
-        val emblem = androidx.compose.ui.res.imageResource(
+        val emblem = androidx.compose.ui.graphics.ImageBitmap.imageResource(
             if (modernLook) R.drawable.mugi_skull_modern else R.drawable.mugi_skull_voyage,
         )
         val emblemContext = LocalContext.current
