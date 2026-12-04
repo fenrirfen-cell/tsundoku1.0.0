@@ -31,11 +31,12 @@ class ContentPipelineTest {
         autoSplit: Boolean = false,
         autoSplitWordCount: Int = 20,
     ): ContentPipeline {
-        // relaxed: reader settings added since this test was written read as their defaults
-        val prefs = mockk<ReaderPreferences>(relaxed = true)
+        val prefs = mockk<ReaderPreferences>()
         every { prefs.novelRegexReplacements } returns fakePref(regexRulesJson)
         every { prefs.novelAutoSplitText } returns fakeBoolPref(autoSplit)
         every { prefs.novelAutoSplitWordCount } returns fakeIntPref(autoSplitWordCount)
+        // added to the pipeline after this test was written (off = old behaviour)
+        every { prefs.novelRemoveExtraSpacing } returns fakeBoolPref(false)
         return ContentPipeline(prefs)
     }
 
