@@ -62,7 +62,7 @@ android {
         }
         // MugiVerse: the Read side's own unit tests run in CI too (same folder as :app's tests)
         getByName("test") {
-            java.directories.add("../app/src/test/java")
+            setRoot("../app/src/test")
         }
     }
 
