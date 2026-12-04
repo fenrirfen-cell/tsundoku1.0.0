@@ -142,13 +142,15 @@ internal fun rememberContinueReading(
     savedIn: Set<Long>? = null,
     /** Unsaved titles are offered (not for custom categories, where membership can't be guessed). */
     allowUnsaved: Boolean = true,
+    /** For a category page: whether a book you read but didn't save belongs here (sorter / media type). */
+    unsavedFits: ((tachiyomi.domain.manga.model.Manga) -> Boolean)? = null,
 ): List<ContinueEntry> {
     val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 400) }
     val recent by history.collectAsState(initial = null)
     val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
     val removed = MugiContinueHidden.state.value
     val savedVersion by MugiAddToLibrary.version.collectAsState()
-    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion) {
+    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits) {
         val list = recent ?: return@produceState
         value = runCatching {
             withContext(Dispatchers.IO) {
@@ -170,7 +172,8 @@ internal fun rememberContinueReading(
                     if (out.size >= CONTINUE_CAP) break
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
                     // a category's queue only holds its own books; unsaved titles only in All / system views
-                    if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), allowUnsaved)) continue
+                    val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
+                    if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
                     val chapters = runCatching { getChapters.await(h.mangaId, applyScanlatorFilter = true) }.getOrNull() ?: continue
                     val total = chapters.size
                     val read = chapters.count { it.read }

@@ -80,3 +80,33 @@ object MugiAddToLibrary {
         version.value += 1
     }
 }
+
+
+/**
+ * Whether a book read from History (not saved) belongs on [cat]'s Continue Reading: when the sorter
+ * names a folder that exists, only that one; otherwise any category of the book's type (manga /
+ * novels; "all"-type folders only take books the sorter sends there).
+ */
+fun continueUnsavedFits(manga: tachiyomi.domain.manga.model.Manga, cat: Category, cats: List<Category>): Boolean {
+    val type = if (manga.isNovel) Category.CONTENT_TYPE_NOVEL else Category.CONTENT_TYPE_MANGA
+    val sorted = runCatching {
+        eu.kanade.tachiyomi.data.library.SmartCategories.suggestAlways(manga)
+            ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(cats, it) }
+    }.getOrNull()
+    val typedExists = cats.any { it.contentType == type }
+    val fallback = if (typedExists) null else runCatching {
+        val def = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>().defaultCategory.get().toLong()
+        cats.firstOrNull { it.id == def } ?: cats.firstOrNull()
+    }.getOrNull()?.id
+    return unsavedFitsRule(cat.id, cat.contentType, type, sorted?.id, fallback)
+}
+
+/**
+ * The rule itself (tested): the sorter's folder wins; otherwise a category of the book's type; with
+ * no category of that type, only the [fallbackId] (default / first) category, so it shows in one place.
+ */
+fun unsavedFitsRule(catId: Long, catType: Int, bookType: Int, sorterCatId: Long?, fallbackId: Long? = null): Boolean = when {
+    sorterCatId != null -> sorterCatId == catId
+    fallbackId != null -> fallbackId == catId
+    else -> catType == bookType
+}

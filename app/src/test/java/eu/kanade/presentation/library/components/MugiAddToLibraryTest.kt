@@ -23,3 +23,26 @@ class MugiAddToLibraryTest {
         assertTrue(MugiAddToLibrary.version.value == before + 1)
     }
 }
+
+class MugiUnsavedFitsTest {
+    private val manga = 1
+    private val novel = 2
+
+    @Test
+    fun `sorter folder wins`() {
+        assertTrue(unsavedFitsRule(catId = 5, catType = manga, bookType = manga, sorterCatId = 5))
+        assertFalse(unsavedFitsRule(catId = 6, catType = manga, bookType = manga, sorterCatId = 5))
+    }
+
+    @Test
+    fun `no sorter answer, matching type only`() {
+        assertTrue(unsavedFitsRule(catId = 6, catType = manga, bookType = manga, sorterCatId = null))
+        assertFalse(unsavedFitsRule(catId = 7, catType = novel, bookType = manga, sorterCatId = null))
+    }
+
+    @Test
+    fun `no typed category, only the default one`() {
+        assertTrue(unsavedFitsRule(catId = 3, catType = 0, bookType = manga, sorterCatId = null, fallbackId = 3))
+        assertFalse(unsavedFitsRule(catId = 4, catType = 0, bookType = manga, sorterCatId = null, fallbackId = 3))
+    }
+}
