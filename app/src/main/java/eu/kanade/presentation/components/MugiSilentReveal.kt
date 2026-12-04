@@ -357,3 +357,11 @@ fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
         HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
+
+
+/**
+ * Whether holding the compass does anything. With Silent Reveal (or the hold) off, the hold can't
+ * reveal, but while private books are showing one last hold always hides them.
+ */
+internal fun silentHoldAllowed(holdOn: Boolean, silentRevealOn: Boolean, revealed: Boolean): Boolean =
+    revealed || (holdOn && silentRevealOn)

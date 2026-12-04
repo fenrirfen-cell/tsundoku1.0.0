@@ -417,6 +417,8 @@ object HomeScreen : Screen() {
         val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
         val rootNavigator = LocalNavigator.currentOrThrow
         val revealGestureOn by eu.kanade.tachiyomi.vault.Vault.revealGesture.collectAsState()
+        val silentOn by eu.kanade.tachiyomi.vault.Vault.silentRevealEnabled.collectAsState()
+        val revealedNow by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
         eu.kanade.presentation.components.ClearWaterReadBar(
             popoverOpen = menuOpen,
             onPopoverChange = { open -> if (open != menuOpen) onCompass() },
@@ -439,8 +441,9 @@ object HomeScreen : Screen() {
             left = { shown.take(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
             right = { shown.drop(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
             // Silent Reveal: hold the compass in the Read library (setting in Privacy & Safety)
+            // the hold reveals only with Silent Reveal on; while private books show, one hold always hides them
             holdReveal = (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) &&
-                revealGestureOn && !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
+                eu.kanade.presentation.components.silentHoldAllowed(revealGestureOn, silentOn, revealedNow) && !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
             onHold = {
                 eu.kanade.presentation.components.MugiReveal.toggle(activity) {
                     rootNavigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen())

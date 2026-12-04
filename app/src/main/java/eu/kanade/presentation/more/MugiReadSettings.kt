@@ -162,6 +162,7 @@ fun MugiReadSettingsHome(
     onLog: (() -> Unit)?,
     onOffline: (() -> Unit)?,
     onVault: () -> Unit,
+    onPrivacy: () -> Unit = onVault,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -182,14 +183,25 @@ fun MugiReadSettingsHome(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ShortcutCard("Private Library", Modifier.weight(1f), onVault) {
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Lock, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
-                    else LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
+                // The old Private Library shortcut now opens Read privacy (books stay in the one library).
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    ShortcutCard("Read privacy", Modifier.weight(1f), onPrivacy, subtitle = "Access & auto-lock") {
+                        Icon(Icons.Outlined.Shield, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                    }
+                } else {
+                    ShortcutCard("Private Library", Modifier.weight(1f), onPrivacy) {
+                        LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
+                    }
                 }
                 if (onOffline != null) {
-                    ShortcutCard("Offline Voyage", Modifier.weight(1f), onOffline) {
-                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Icon(Icons.Outlined.Download, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
-                        else Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                        ShortcutCard("Downloads", Modifier.weight(1f), onOffline, subtitle = "Offline reading") {
+                            Icon(Icons.Outlined.Download, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                        }
+                    } else {
+                        ShortcutCard("Offline Voyage", Modifier.weight(1f), onOffline) {
+                            Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
+                        }
                     }
                 }
             }
@@ -293,7 +305,6 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
             )
             MugiReadSettingsGroup.PrivacySecurity -> listOf(
                 Triple("Read privacy", Icons.Outlined.Shield) { navigator.push(eu.kanade.presentation.vault.ReadPrivacySettingsScreen()) },
-                Triple("Private Library", Icons.Outlined.Lock) { navigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
                 Triple("App lock & security", Icons.Outlined.Lock) { navigator.push(SettingsScreen(SettingsScreen.Destination.Security)) },
             )
             MugiReadSettingsGroup.SourcesTracking -> listOf(
@@ -419,7 +430,7 @@ private fun LockedCabinet(modifier: Modifier) {
 }
 
 @Composable
-private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit, art: @Composable () -> Unit) {
+private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit, subtitle: String? = null, art: @Composable () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
@@ -435,7 +446,10 @@ private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit,
         Spacer(Modifier.width(10.dp))
         Box(Modifier.width(1.dp).height(36.dp).background(C.Gold.copy(alpha = 0.6f)))
         Spacer(Modifier.width(10.dp))
-        Text(title, color = C.Text, fontSize = 17.sp, fontFamily = readSerif, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = C.Text, fontSize = 17.sp, fontFamily = readSerif, fontWeight = FontWeight.Bold, lineHeight = 20.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = C.Text.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 

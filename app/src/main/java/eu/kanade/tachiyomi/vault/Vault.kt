@@ -48,6 +48,18 @@ object Vault {
     /** Hold the compass in the Read library to reveal or conceal. Off: use Privacy & Safety. */
     val revealGesture = MutableStateFlow(true)
 
+    /**
+     * Master switch for Silent Reveal (Read Privacy). Off: the compass hold can't reveal private books;
+     * if they're showing, they stay until the session ends and one last hold still hides them.
+     * The Show / Hide button in Read Privacy keeps working. Your hold and animation choices are kept.
+     */
+    val silentRevealEnabled = MutableStateFlow(true)
+
+    fun setSilentRevealEnabled(on: Boolean) {
+        silentRevealEnabled.value = on
+        prefs.edit().putBoolean("silent_reveal_enabled", on).apply()
+    }
+
     /** How a reveal is verified: the phone's own prompt, or a MugiVerse PIN typed in the hologram. */
     enum class VerifyMethod(val label: String) { PHONE("Phone (fingerprint, face or PIN)"), APP_PIN("MugiVerse PIN in the hologram") }
 
@@ -204,6 +216,7 @@ object Vault {
             collectorBooks.value = prefs.getBoolean("collector_books", true)
             revealAnimation.value = runCatching { RevealAnimation.valueOf(prefs.getString("reveal_animation", null) ?: "HOLOGRAM") }.getOrDefault(RevealAnimation.HOLOGRAM)
             revealGesture.value = prefs.getBoolean("reveal_gesture", true)
+            silentRevealEnabled.value = prefs.getBoolean("silent_reveal_enabled", true)
             verifyMethod.value = runCatching { VerifyMethod.valueOf(prefs.getString("verify_method", null) ?: "PHONE") }.getOrDefault(VerifyMethod.PHONE)
                 .let { if (it == VerifyMethod.APP_PIN && prefs.getString("app_pin_hash", null) == null) VerifyMethod.PHONE else it }
             // Before the two levels existed the vault always asked: keep that for anyone with private books.

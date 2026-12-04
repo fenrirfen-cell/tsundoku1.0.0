@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -656,8 +657,29 @@ private fun ReadEternalLens(
         val readLocked by eu.kanade.tachiyomi.vault.Vault.readLockedFlow.collectAsState()
         val modernLocked = eu.kanade.tachiyomi.EmbeddedHost.modernLook && readLocked
         fun rimFor(m: MugiReadMode) = if (modernLocked && m == MugiReadMode.READ) Color(0xFF7DD3FC) else m.compassRim
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            drawMugiReadCompass(modern = eu.kanade.tachiyomi.EmbeddedHost.modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress)
+        // Silent Reveal emblem: private books showing → the approved skull replaces the dial markings
+        // and needle inside the same frame (~180 ms; reduced motion: at once). Hiding drops the books
+        // first (same frame), then the compass comes back. Never kept across a restart.
+        val modernLook = eu.kanade.tachiyomi.EmbeddedHost.modernLook
+        val emblem = androidx.compose.ui.res.imageResource(
+            if (modernLook) R.drawable.mugi_skull_modern else R.drawable.mugi_skull_voyage,
+        )
+        val emblemContext = LocalContext.current
+        val reduceEmblem = remember { reduceMotion(emblemContext) }
+        val emblemTarget = if (revealedNow && from == MugiReadMode.READ) 1f else 0f
+        val emblemT by androidx.compose.animation.core.animateFloatAsState(
+            emblemTarget,
+            if (reduceEmblem) androidx.compose.animation.core.snap() else tween(180),
+            label = "emblem",
+        )
+        val emblemShown = emblemT * (1f - progress)
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxSize().semantics {
+                if (emblemTarget == 1f) stateDescription = "Private books showing"
+            },
+        ) {
+            drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
+            drawMugiRevealEmblem(emblem, emblemShown)
             drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF7DD3FC) else Color(0xFFE4BC77))
         }
     }

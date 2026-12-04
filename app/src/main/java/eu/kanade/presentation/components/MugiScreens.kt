@@ -354,7 +354,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
     ) {
         listOfNotNull(
             Triple("Captain's Log", "Your streaks, stats and bounties", onLog),
-            Triple("Offline Voyage", "Get the next chapters ready for a trip", onOffline),
+            Triple(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Downloads (Offline reading)" else "Offline Voyage", "Get the next chapters ready for a trip", onOffline),
             onVault?.let { Triple("Private Library", "Books only you can open", it) },
             onPrivacy?.let { Triple("Read privacy settings", "Locks, notifications, incognito", it) },
         ).forEachIndexed { i, (title, sub, click) ->
