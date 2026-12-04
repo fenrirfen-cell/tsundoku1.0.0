@@ -292,6 +292,7 @@ class JsPluginManager(
             }
 
             logcat(LogPriority.INFO) { "Installed plugin: ${plugin.name} v${plugin.version}" }
+            resumePausedSources(plugin.id)
             true
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to install plugin ${plugin.name}" }
@@ -340,6 +341,16 @@ class JsPluginManager(
      * Install a plugin from raw JS code (e.g. from LNReader backup).
      * Only installs if the plugin is not already installed or if the provided version is newer.
      */
+    /** A (re)installed or updated plugin often fixes a broken source: turn its paused sources back on. */
+    private fun resumePausedSources(pluginId: String) {
+        runCatching {
+            Injekt.get<tachiyomi.domain.source.service.SourceManager>().getAll()
+                .filterIsInstance<eu.kanade.tachiyomi.jsplugin.source.JsSource>()
+                .filter { it.pluginId == pluginId }
+                .forEach { eu.kanade.presentation.library.components.MugiSourcePause.recordSuccess(it.id) }
+        }
+    }
+
     suspend fun installPluginFromCode(pluginId: String, code: String): Boolean = withContext(Dispatchers.IO) {
         if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return@withContext false
         try {
