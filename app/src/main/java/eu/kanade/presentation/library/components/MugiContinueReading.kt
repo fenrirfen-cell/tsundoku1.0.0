@@ -96,7 +96,12 @@ fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean
  * otherwise one library category. [userCats] are your real categories, used by the existing
  * auto-sorter to place books you read but didn't save.
  */
-data class ContinueScope(val categoryId: Long?, val userCats: List<tachiyomi.domain.category.model.Category>)
+data class ContinueScope(
+    val categoryId: Long?,
+    val userCats: List<tachiyomi.domain.category.model.Category>,
+    /** Where the sorter's "not sure" books go: Default (Uncategorized) when shown, else the first tab. */
+    val unsureCategoryId: Long? = null,
+)
 
 /**
  * Whether a book belongs to a category's queue (one rule, no separate classification):
@@ -104,11 +109,25 @@ data class ContinueScope(val categoryId: Long?, val userCats: List<tachiyomi.dom
  * included; no category = Default); an unsaved book goes where the existing auto-sorter files it,
  * and nowhere but All when the sorter isn't sure ([sorterCategoryId] null).
  */
-fun continueBelongs(categoryId: Long?, saved: Boolean, memberIds: List<Long>, sorterCategoryId: Long?): Boolean = when {
+fun continueBelongs(
+    categoryId: Long?,
+    saved: Boolean,
+    memberIds: List<Long>,
+    sorterCategoryId: Long?,
+    unsureCategoryId: Long? = null,
+): Boolean = when {
     categoryId == null -> true
     saved -> categoryId in memberIds.ifEmpty { listOf(tachiyomi.domain.category.model.Category.UNCATEGORIZED_ID) }
-    else -> sorterCategoryId != null && sorterCategoryId == categoryId
+    // the sorter's own rule: "not sure" means Uncategorized (shown as Default, or the first tab)
+    else -> (sorterCategoryId ?: unsureCategoryId) == categoryId
 }
+
+/**
+ * Finished for Continue Reading: every chapter read AND the series itself has ended (completed,
+ * publishing finished or cancelled). A caught-up ongoing series stays, waiting for its next chapter.
+ */
+fun continueFinished(read: Int, total: Int, status: Long): Boolean =
+    total > 0 && read >= total && status in setOf(2L, 4L, 5L)
 
 /** Tracker links that prove identity: tracker + remote ID, only real (positive) remote IDs. */
 fun verifiedTrackKeys(tracks: List<Pair<Long, Long>>): Set<String> =
@@ -211,7 +230,7 @@ internal fun rememberContinueReading(
                                     ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(scope.userCats, it) }?.id
                             }.getOrNull()
                         } else null
-                        if (!continueBelongs(scope.categoryId, manga.favorite, members, sorterId)) continue
+                        if (!continueBelongs(scope.categoryId, manga.favorite, members, sorterId, scope.unsureCategoryId)) continue
                     } else {
                         val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
                         if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
@@ -219,7 +238,8 @@ internal fun rememberContinueReading(
                     val chapters = runCatching { getChapters.await(h.mangaId, applyScanlatorFilter = true) }.getOrNull() ?: continue
                     val total = chapters.size
                     val read = chapters.count { it.read }
-                    if (total > 0 && read >= total) continue // finished (comes back when new chapters arrive)
+                    // only an ended series you've fully read leaves; caught up on an ongoing one stays
+                    if (continueFinished(read, total, manga.status)) continue
                     // the same book from another source counts once, only when both are linked to the same
                     // tracker entry (verified identity); a title match alone is never merged. The newest
                     // copy wins, so Resume uses the source you read last with its own progress.

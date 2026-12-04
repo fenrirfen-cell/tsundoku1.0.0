@@ -329,8 +329,9 @@ fun LibraryContent(
                     // (saved) and the existing auto-sorter (unsaved) decide the category; All = everything
                     val userCats = categories.filterNot { it.isSystemCategory }
                     val allView = currentCat == null || categories.size <= 1
-                    val scope = remember(currentCat?.id, allView, userCats.map { it.id }) {
-                        ContinueScope(if (allView) null else currentCat?.id, userCats)
+                    val unsure = categories.firstOrNull { it.isSystemCategory }?.id ?: categories.firstOrNull()?.id
+                    val scope = remember(currentCat?.id, allView, userCats.map { it.id }, unsure) {
+                        ContinueScope(if (allView) null else currentCat?.id, userCats, unsure)
                     }
                     // membership changes (moves, manual corrections) refresh the queue straight away
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
