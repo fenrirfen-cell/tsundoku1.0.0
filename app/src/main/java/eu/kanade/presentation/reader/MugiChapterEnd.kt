@@ -158,7 +158,7 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
     var error by remember { mutableStateOf<String?>(null) }
 
     // eligibility from what's on the phone already (no network): not saved, not dismissed, not
-    // incognito or private, prompts on, and this is the second chapter you've finished or later
+    // incognito or private, prompts on; shown from the first chapter you finish
     LaunchedEffect(manga.id, finished.id) {
         if (state !is CardState.Hidden) return@LaunchedEffect
         val offer = withContext(Dispatchers.IO) {
@@ -168,9 +168,6 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
                 if (fresh.favorite || MugiChapterEndPrompt.dismissed(manga.id)) return@runCatching null
                 if (Injekt.get<eu.kanade.domain.source.interactor.GetIncognitoState>().await(manga.source)) return@runCatching null
                 if (eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) return@runCatching null
-                val readBefore = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)
-                    .count { it.read && it.id != finished.id }
-                if (readBefore < 1) return@runCatching null
                 val type = if (manga.isNovel) Category.CONTENT_TYPE_NOVEL else Category.CONTENT_TYPE_MANGA
                 val list = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await()
                     .filter { it.id != Category.UNCATEGORIZED_ID && (it.contentType == type || it.contentType == Category.CONTENT_TYPE_ALL) }
@@ -403,4 +400,11 @@ fun MugiRopeCorner(modifier: Modifier = Modifier) {
         contentScale = ContentScale.Fit,
         modifier = modifier.size(width = 72.dp, height = 66.dp),
     )
+}
+
+
+/** The add-to-library card alone, for readers without the chapter-end panel (the novel reader). */
+@Composable
+fun MugiAddToLibraryPrompt(manga: Manga, finished: Chapter) {
+    AddToLibraryCard(manga, finished)
 }

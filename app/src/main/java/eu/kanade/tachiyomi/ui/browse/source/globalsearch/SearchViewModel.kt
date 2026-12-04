@@ -113,7 +113,10 @@ abstract class SearchViewModel(
 
         val filter = extensionFilter
         if (filter.isNullOrEmpty()) {
-            return enabledSources
+            // MugiVerse: broken sources are paused until they work again (skipped = faster search)
+            if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return enabledSources
+            val paused = eu.kanade.presentation.library.components.MugiSourcePause.pausedIds()
+            return if (paused.isEmpty()) enabledSources else enabledSources.filter { it.id !in paused }
         }
 
         return extensionManager.installedExtensionsFlow.value
@@ -128,6 +131,13 @@ abstract class SearchViewModel(
 
     fun setSourceFilter(filter: SourceFilter) {
         mutableState.update { it.copy(sourceFilter = filter) }
+        search()
+    }
+
+    /** Turns paused sources back on and searches again. */
+    fun retryPausedSources() {
+        eu.kanade.presentation.library.components.MugiSourcePause.resumeAll()
+        lastQuery = null
         search()
     }
 
@@ -183,10 +193,12 @@ abstract class SearchViewModel(
                             .let { networkToLocalManga(it) }
 
                         if (isActive) {
+                            eu.kanade.presentation.library.components.MugiSourcePause.recordSuccess(source.id)
                             updateItem(source, SearchItemResult.Success(titles))
                         }
                     } catch (e: Exception) {
                         if (isActive) {
+                            eu.kanade.presentation.library.components.MugiSourcePause.recordFailure(source.id, e)
                             updateItem(source, SearchItemResult.Error(e))
                         }
                     } catch (e: LinkageError) {
@@ -195,6 +207,7 @@ abstract class SearchViewModel(
                         // Catching only Exception let one broken source crash the whole global
                         // search instead of failing just that source.
                         if (isActive) {
+                            eu.kanade.presentation.library.components.MugiSourcePause.recordFailure(source.id, e)
                             updateItem(source, SearchItemResult.Error(e))
                         }
                     }

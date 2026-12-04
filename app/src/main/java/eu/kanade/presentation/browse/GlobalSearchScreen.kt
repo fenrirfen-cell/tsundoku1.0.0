@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,8 @@ fun GlobalSearchScreen(
     onLongClickItem: (Manga) -> Unit,
     searchKind: FenrirSearchKind? = null,
     onSearchKind: (FenrirSearchKind) -> Unit = {},
+    /** MugiVerse: turn paused (broken) sources back on and search again. */
+    onRetryPaused: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -79,8 +82,31 @@ fun GlobalSearchScreen(
             onClickSource = onClickSource,
             onClickItem = onClickItem,
             onLongClickItem = onLongClickItem,
-            header = searchKind?.let { kind -> { FenrirSearchKindRow(kind, onSearchKind) } },
+            header = {
+                searchKind?.let { kind -> FenrirSearchKindRow(kind, onSearchKind) }
+                if (onRetryPaused != null) MugiPausedSourcesRow(onRetryPaused)
+            },
         )
+    }
+}
+
+/** "N sources paused (not working right now) · Try again": only when some are paused. */
+@Composable
+private fun MugiPausedSourcesRow(onRetry: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val v = eu.kanade.presentation.library.components.MugiSourcePause.version.value
+    val n = eu.kanade.presentation.library.components.MugiSourcePause.pausedIds().size
+    if (n == 0) return
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(
+            if (n == 1) "1 source paused (not working right now)" else "$n sources paused (not working right now)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = androidx.compose.ui.Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = onRetry) { Text("Try again") }
     }
 }
 
