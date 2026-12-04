@@ -27,7 +27,9 @@ class NovelProgressTest {
         assertEquals(1f, NovelProgress.snapProgress(0.99f))
         assertEquals(1f, NovelProgress.snapProgress(0.995f))
         assertEquals(1f, NovelProgress.snapProgress(1f))
-        assertEquals(0.98f, NovelProgress.snapProgress(0.98f))
+        assertEquals(1f, NovelProgress.snapProgress(0.98f))
+        assertEquals(1f, NovelProgress.snapProgress(0.95f))
+        assertEquals(0.94f, NovelProgress.snapProgress(0.94f))
         assertEquals(0.5f, NovelProgress.snapProgress(0.5f))
     }
 
