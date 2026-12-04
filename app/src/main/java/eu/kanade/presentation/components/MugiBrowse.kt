@@ -190,25 +190,30 @@ fun MugiBrowseTabs(
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        label,
+                val n = badges.getOrNull(i)?.takeIf { it > 0 }
+                // the label shrinks to fit (large text sizes, narrow phones) and leaves room for the count,
+                // so the word is never covered or cut off
+                androidx.compose.foundation.text.BasicText(
+                    label,
+                    style = androidx.compose.ui.text.TextStyle(
                         color = MugiBrowse.Ivory,
                         fontFamily = MugiBrowse.Serif,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                    )
-                }
-                // the count sits in the tab's corner (inline it was squeezed off and left a sliver)
-                val n = badges.getOrNull(i)
-                if (n != null && n > 0) {
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = if (n != null) 18.dp else 6.dp),
+                )
+                // the count: a small pink badge in the tab's top corner (same as the bottom bar's counts)
+                if (n != null) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 4.dp)
-                            .heightIn(min = 15.dp).widthIn(min = 15.dp).clip(CircleShape).background(MugiBrowse.Gold).padding(horizontal = 3.dp),
+                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 3.dp)
+                            .heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(Color(0xFFF2B8B5)).padding(horizontal = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(if (n > 99) "99+" else n.toString(), color = Color(0xFF0D0F12), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (n > 99) "99+" else n.toString(), color = Color(0xFF601410), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

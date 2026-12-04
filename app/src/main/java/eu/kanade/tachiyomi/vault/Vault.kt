@@ -48,6 +48,80 @@ object Vault {
     /** Hold the compass in the Read library to reveal or conceal. Off: use Privacy & Safety. */
     val revealGesture = MutableStateFlow(true)
 
+    /** How a reveal is verified: the phone's own prompt, or a MugiVerse PIN typed in the hologram. */
+    enum class VerifyMethod(val label: String) { PHONE("Phone (fingerprint, face or PIN)"), APP_PIN("MugiVerse PIN in the hologram") }
+
+    val verifyMethod = MutableStateFlow(VerifyMethod.PHONE)
+
+    fun setVerifyMethod(m: VerifyMethod) {
+        if (m == VerifyMethod.APP_PIN && !hasAppPin()) return
+        verifyMethod.value = m
+        prefs.edit().putString("verify_method", m.name).apply()
+    }
+
+    /* ── Recently verified: no second prompt within a few minutes (cleared by every lock) ── */
+    const val RECENT_VERIFY_MS = 5 * 60 * 1000L
+    @Volatile private var verifiedAt = 0L
+
+    private fun now() = android.os.SystemClock.elapsedRealtime()
+    private fun markVerified() { verifiedAt = now() }
+    fun recentlyVerified(): Boolean = verifiedAt != 0L && now() - verifiedAt in 0..RECENT_VERIFY_MS
+
+    /* ── MugiVerse PIN (optional): stored only as a salted PBKDF2 hash, per profile ── */
+    private const val PIN_ITER = 120_000
+    private const val PIN_MAX_TRIES = 5
+    private const val PIN_LOCKOUT_MS = 30_000L
+    @Volatile private var pinFails = 0
+    @Volatile private var pinLockedUntil = 0L
+
+    fun hasAppPin(): Boolean = prefs.getString("app_pin_hash", null) != null
+
+    fun setAppPin(pin: String): Boolean {
+        if (!isValidPin(pin)) return false
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        prefs.edit()
+            .putString("app_pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
+            .putString("app_pin_hash", android.util.Base64.encodeToString(pinHash(pin, salt), android.util.Base64.NO_WRAP))
+            .apply()
+        pinFails = 0
+        return true
+    }
+
+    fun clearAppPin() {
+        prefs.edit().remove("app_pin_hash").remove("app_pin_salt").apply()
+        if (verifyMethod.value == VerifyMethod.APP_PIN) setVerifyMethod(VerifyMethod.PHONE)
+    }
+
+    /** Seconds left before another PIN try is allowed (0 = allowed). */
+    fun pinWaitSeconds(): Int = ((pinLockedUntil - now()).coerceAtLeast(0L) / 1000L).toInt()
+
+    /** Checks a typed PIN (constant-time compare; 5 wrong tries pause it for 30 s). */
+    fun checkAppPin(pin: String): Boolean {
+        if (pinWaitSeconds() > 0) return false
+        val hash = prefs.getString("app_pin_hash", null) ?: return false
+        val salt = prefs.getString("app_pin_salt", null) ?: return false
+        val ok = runCatching {
+            java.security.MessageDigest.isEqual(
+                pinHash(pin, android.util.Base64.decode(salt, android.util.Base64.NO_WRAP)),
+                android.util.Base64.decode(hash, android.util.Base64.NO_WRAP),
+            )
+        }.getOrDefault(false)
+        if (ok) {
+            pinFails = 0
+        } else if (++pinFails >= PIN_MAX_TRIES) {
+            pinFails = 0
+            pinLockedUntil = now() + PIN_LOCKOUT_MS
+        }
+        return ok
+    }
+
+    fun isValidPin(pin: String) = pin.length in 4..8 && pin.all { it.isDigit() }
+
+    private fun pinHash(pin: String, salt: ByteArray): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, PIN_ITER, 256)
+        return javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    }
+
     fun setRevealAnimation(a: RevealAnimation) { revealAnimation.value = a; prefs.edit().putString("reveal_animation", a.name).apply() }
     fun setRevealGesture(on: Boolean) { revealGesture.value = on; prefs.edit().putBoolean("reveal_gesture", on).apply() }
 
@@ -58,7 +132,12 @@ object Vault {
     val revealed: StateFlow<Boolean> get() = unlocked
 
     /** Hides private books again immediately (no authentication needed to conceal). */
-    fun conceal() = lock()
+    fun conceal() {
+        // hiding books yourself isn't a lock: the "recently verified" window stays
+        revealGeneration++
+        _vaultGrant.value = false
+        refresh()
+    }
 
     private val _privateIds = MutableStateFlow<Set<Long>>(emptySet())
     /** Every private book (the regular library always leaves these out). */
@@ -121,6 +200,8 @@ object Vault {
             collectorBooks.value = prefs.getBoolean("collector_books", true)
             revealAnimation.value = runCatching { RevealAnimation.valueOf(prefs.getString("reveal_animation", null) ?: "HOLOGRAM") }.getOrDefault(RevealAnimation.HOLOGRAM)
             revealGesture.value = prefs.getBoolean("reveal_gesture", true)
+            verifyMethod.value = runCatching { VerifyMethod.valueOf(prefs.getString("verify_method", null) ?: "PHONE") }.getOrDefault(VerifyMethod.PHONE)
+                .let { if (it == VerifyMethod.APP_PIN && prefs.getString("app_pin_hash", null) == null) VerifyMethod.PHONE else it }
             // Before the two levels existed the vault always asked: keep that for anyone with private books.
             protectPrivateLibrary.value = if (prefs.contains("protect_private_library")) {
                 prefs.getBoolean("protect_private_library", false)
@@ -196,7 +277,7 @@ object Vault {
     fun setProtectPrivateLibrary(on: Boolean) {
         protectPrivateLibrary.value = on
         prefs.edit().putBoolean("protect_private_library", on).apply()
-        if (on) _vaultGrant.value = false
+        if (on) { _vaultGrant.value = false; verifiedAt = 0L }
         refresh()
     }
     fun setLockTimeout(seconds: Int) {
@@ -211,8 +292,9 @@ object Vault {
 
     fun setCollectorBooks(on: Boolean) { collectorBooks.value = on; prefs.edit().putBoolean("collector_books", on).apply() }
 
-    /** Locks Captain's Vault only (Read stays open). */
+    /** Locks Captain's Vault only (Read stays open). Every lock also ends the "recently verified" window. */
     fun lock() {
+        verifiedAt = 0L
         revealGeneration++
         _vaultGrant.value = false
         refresh()
@@ -220,6 +302,7 @@ object Vault {
 
     /** Locks Captain's Quarters, and with it Captain's Vault. */
     fun lockRead() {
+        verifiedAt = 0L
         revealGeneration++
         _quartersGrant.value = false
         _vaultGrant.value = false
@@ -311,6 +394,7 @@ object Vault {
                             result: androidx.biometric.BiometricPrompt.AuthenticationResult,
                         ) {
                             super.onAuthenticationSucceeded(activity, result)
+                            markVerified()
                             if (cont.isActive) cont.resume(null)
                         }
 
@@ -337,12 +421,19 @@ object Vault {
     }
 
     /** Level 2: unlocks Captain's Vault only (never the Quarters). */
-    suspend fun unlock(activity: FragmentActivity): String? {
+    suspend fun unlock(activity: FragmentActivity, pinVerified: Boolean = false): String? {
         ensureLoaded()
         if (_readLocked.value) return "Unlock Read first."
         val gen = revealGeneration
-        // not protected: revealing needs no check (the existing setting decides, unchanged)
-        val error = if (protectPrivateLibrary.value) authenticate(activity, "Verify identity") else null
+        // not protected: revealing needs no check (the existing setting decides, unchanged).
+        // Protected: a PIN just typed in the hologram, a check in the last few minutes (no second
+        // prompt), or the phone's own prompt.
+        val error = when {
+            !protectPrivateLibrary.value -> null
+            pinVerified -> { markVerified(); null }
+            recentlyVerified() -> null
+            else -> authenticate(activity, "Verify identity")
+        }
         if (error == null) {
             // a lock (or profile change, which restarts the app) since asking cancels this result
             if (gen != revealGeneration || _readLocked.value) return "Not unlocked"
