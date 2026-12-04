@@ -797,6 +797,8 @@ class ReadPrivacySettingsScreen : Screen() {
                             }
                         }
                     }
+                    MPDivider()
+                    RevealPinSettings(title = MP.Text, body = MP.Muted, accent = MP.Accent)
                 }
                 MPSection("Access protection")
                 MPCard {
@@ -901,6 +903,8 @@ class ReadPrivacySettingsScreen : Screen() {
                     }
                 }
                 Divider()
+                RevealPinSettings(title = Color(0xFFF2D592), body = Color(0xFFCBB892), accent = VaultColors.Gold)
+                Divider()
                 SettingRow("Captain's Quarters", "Lock all of Read: ask to unlock every time it opens", lockAll) { on -> guarded(!on) { Vault.setLockEntireRead(on) } }
                 Divider()
                 SettingRow("Captain's Vault", "Ask to verify before private books show (unlocking Read doesn't show them)", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
@@ -970,6 +974,125 @@ class ReadPrivacySettingsScreen : Screen() {
     }
 }
 
+
+
+/**
+ * Option: verify reveals with a MugiVerse PIN typed in the hologram instead of the phone's prompt.
+ * Setting, changing or removing the PIN first asks the phone's own fingerprint / face / PIN, so
+ * nobody can swap it on an unlocked phone. Same rows in Modern (ice blue) and Voyage (gold).
+ */
+@Composable
+private fun RevealPinSettings(title: Color, body: Color, accent: Color) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val method by Vault.verifyMethod.collectAsState()
+    var hasPin by remember { mutableStateOf(Vault.hasAppPin()) }
+    var methodMenu by remember { mutableStateOf(false) }
+    var settingPin by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun withPhoneCheck(then: () -> Unit) {
+        val fa = context.findFragmentActivity() ?: return
+        scope.launch {
+            val err = Vault.authenticate(fa, "Confirm it's you")
+            if (err == null) then() else note = err
+        }
+    }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = "Verify with") { methodMenu = true }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Verify with", color = title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Your phone's fingerprint / face / PIN, or a MugiVerse PIN typed in the hologram (no phone pop-up)", color = body, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (method == Vault.VerifyMethod.APP_PIN) "MugiVerse PIN" else "Phone",
+                color = accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1,
+            )
+            Text(" ▾", color = accent, fontSize = 14.sp)
+        }
+        DropdownMenu(expanded = methodMenu, onDismissRequest = { methodMenu = false }) {
+            DropdownMenuItem(text = { Text("Phone (fingerprint, face or PIN)") }, onClick = { methodMenu = false; Vault.setVerifyMethod(Vault.VerifyMethod.PHONE) })
+            DropdownMenuItem(
+                text = { Text("MugiVerse PIN in the hologram") },
+                onClick = {
+                    methodMenu = false
+                    // switching to the PIN asks the phone first; with no PIN yet, set one now
+                    withPhoneCheck { if (Vault.hasAppPin()) Vault.setVerifyMethod(Vault.VerifyMethod.APP_PIN) else settingPin = true }
+                },
+            )
+        }
+    }
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(body.copy(alpha = 0.2f)))
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = if (hasPin) "Change MugiVerse PIN" else "Set MugiVerse PIN") { withPhoneCheck { settingPin = true } }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (hasPin) "Change MugiVerse PIN" else "Set MugiVerse PIN", color = title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text("4 to 8 digits. Stored only as a secure hash on this phone", color = body, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Text(" ›", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+    if (hasPin) {
+        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(body.copy(alpha = 0.2f)))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClickLabel = "Remove MugiVerse PIN") {
+                withPhoneCheck { Vault.clearAppPin(); hasPin = false; note = "PIN removed. Reveals use your phone again." }
+            }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Remove MugiVerse PIN", color = Color(0xFFF2B8B5), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+    note?.let { Text(it, color = body, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    if (settingPin) {
+        var first by remember { mutableStateOf("") }
+        var second by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf<String?>(null) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { settingPin = false },
+            title = { Text(if (hasPin) "Change MugiVerse PIN" else "Set MugiVerse PIN") },
+            text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = first, onValueChange = { v -> first = v.filter { it.isDigit() }.take(8) },
+                        label = { Text("New PIN (4–8 digits)") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = second, onValueChange = { v -> second = v.filter { it.isDigit() }.take(8) },
+                        label = { Text("Type it again") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                    )
+                    err?.let { Text(it, color = Color(0xFFF2B8B5), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    when {
+                        !Vault.isValidPin(first) -> err = "Use 4 to 8 digits"
+                        first != second -> err = "The two PINs don't match"
+                        else -> {
+                            Vault.setAppPin(first)
+                            Vault.setVerifyMethod(Vault.VerifyMethod.APP_PIN)
+                            hasPin = true
+                            settingPin = false
+                            note = "PIN saved. Hold the compass and type it in the hologram."
+                        }
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { settingPin = false }) { Text("Cancel") } },
+        )
+    }
+}
 
 /* Modern Read Privacy: obsidian page, charcoal cards, ice-blue controls (Voyage keeps its own look). */
 private object MP {

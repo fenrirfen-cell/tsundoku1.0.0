@@ -1,5 +1,10 @@
 package eu.kanade.presentation.components
 
+import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -72,6 +77,36 @@ object MugiReveal {
      * hologram plays fully before it opens, and shows "Verified" clearly once it has closed.
      */
     const val HOLO_RISE_MS = 550L
+
+    /** No prompt needed (verified a moment ago, or not protected): a shorter rise. */
+    const val HOLO_RISE_QUICK_MS = 250L
+
+    /** How many compasses that can show the hologram / PIN pad are on screen. */
+    val padHosts = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The PIN pad is showing in the hologram (MugiVerse PIN chosen in Read Privacy). */
+    val pinEntry = mutableStateOf(false)
+    val pinError = mutableStateOf<String?>(null)
+
+    enum class PinAnswer { OK, CANCEL, USE_PHONE }
+
+    @Volatile private var pinAnswer: CompletableDeferred<PinAnswer>? = null
+
+    /** Called by the PIN pad: checks the PIN (wrong → message, stays open). */
+    fun submitPin(pin: String) {
+        val wait = Vault.pinWaitSeconds()
+        if (wait > 0) { pinError.value = "Too many tries. Wait $wait s"; return }
+        if (Vault.checkAppPin(pin)) {
+            pinError.value = null
+            pinAnswer?.complete(PinAnswer.OK)
+        } else {
+            val w = Vault.pinWaitSeconds()
+            pinError.value = if (w > 0) "Too many tries. Wait $w s" else "Wrong PIN"
+        }
+    }
+
+    fun cancelPin() { pinAnswer?.complete(PinAnswer.CANCEL) }
+    fun usePhoneInstead() { pinAnswer?.complete(PinAnswer.USE_PHONE) }
     const val HOLO_VERIFIED_MS = 450L
 
     /** Time of the last verified reveal (drives a single short ripple; 0 = none). */
@@ -102,13 +137,31 @@ object MugiReveal {
         // the hologram always shows (with or without "Lock private books"); it rises first, so the
         // phone's own prompt (which covers the bottom of the screen) never hides it from the start
         val holo = Vault.revealAnimation.value == Vault.RevealAnimation.HOLOGRAM
+        val needsCheck = Vault.protectPrivateLibrary.value && !Vault.recentlyVerified()
+        // the PIN pad lives above the Read compass; from elsewhere (Privacy page) the phone's prompt is used
+        val usePin = needsCheck && Vault.verifyMethod.value == Vault.VerifyMethod.APP_PIN && Vault.hasAppPin() && padHosts.intValue > 0
         verified.value = false
-        asking.value = holo
+        pinError.value = null
+        pinEntry.value = usePin
+        asking.value = holo || usePin
         scope.launch {
-            if (holo) kotlinx.coroutines.delay(HOLO_RISE_MS)
-            val error = runCatching { Vault.unlock(fa) }.getOrElse { "Not unlocked" }
+            var pinOk = false
+            if (usePin) {
+                // the MugiVerse PIN is typed right in the hologram (no phone prompt)
+                val answer = CompletableDeferred<PinAnswer>()
+                pinAnswer = answer
+                when (answer.await()) {
+                    PinAnswer.OK -> pinOk = true
+                    PinAnswer.CANCEL -> { pinEntry.value = false; asking.value = false; return@launch }
+                    PinAnswer.USE_PHONE -> Unit // falls through to the phone's prompt
+                }
+                pinEntry.value = false
+            } else if (holo) {
+                kotlinx.coroutines.delay(if (needsCheck) HOLO_RISE_MS else HOLO_RISE_QUICK_MS)
+            }
+            val error = runCatching { Vault.unlock(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
             val ok = error == null && Vault.unlocked.value
-            if (ok && holo) {
+            if (ok && (holo || usePin)) {
                 // a short "verified" beat in the capsule, then it retracts and the books appear
                 verified.value = true
                 kotlinx.coroutines.delay(HOLO_VERIFIED_MS)
@@ -208,5 +261,73 @@ fun MugiRevealRipple(modern: Boolean, reduce: Boolean, modifier: Modifier = Modi
     Canvas(modifier) {
         val r = size.minDimension / 2f * (0.6f + t.value * 1.6f)
         drawCircle(accent.copy(alpha = 0.45f * (1f - t.value)), radius = r, style = Stroke(2.dp.toPx()))
+    }
+}
+
+
+/**
+ * The MugiVerse PIN pad inside the hologram (optional; chosen in Read Privacy). Ice blue in Modern,
+ * warm gold in Voyage. Digits are never shown, only dots; 48dp keys; TalkBack reads each key.
+ */
+@Composable
+fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
+    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
+    val surface = if (modern) Color(0xF5191D23) else Color(0xF50E1B26)
+    var pin by remember { mutableStateOf("") }
+    val error = MugiReveal.pinError.value
+    LaunchedEffect(error) { if (error != null) pin = "" }
+    Column(
+        modifier
+            .width(280.dp)
+            .background(surface, RoundedCornerShape(28.dp))
+            .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Enter MugiVerse PIN", color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics { contentDescription = "${pin.length} digits entered" }) {
+            repeat(maxOf(4, pin.length)) { i ->
+                Box(Modifier.size(12.dp).background(if (i < pin.length) accent else accent.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape))
+            }
+        }
+        Text(
+            error ?: " ",
+            color = Color(0xFFF2B8B5), fontSize = 13.sp,
+            modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
+        keys.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                row.forEach { k ->
+                    val label = when (k) { "⌫" -> "Delete"; "OK" -> "Confirm"; else -> k }
+                    Box(
+                        Modifier.size(width = 72.dp, height = 48.dp)
+                            .background(accent.copy(alpha = if (k == "OK") 0.9f else 0.12f), RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = label) {
+                                when (k) {
+                                    "⌫" -> pin = pin.dropLast(1)
+                                    "OK" -> if (Vault.isValidPin(pin)) MugiReveal.submitPin(pin) else MugiReveal.pinError.value = "4 to 8 digits"
+                                    else -> if (pin.length < 8) { pin += k; MugiReveal.pinError.value = null }
+                                }
+                            }
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(k, color = if (k == "OK") Color(0xFF0D0F12) else Color(0xFFF5F7FA), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                "Cancel", color = Color(0xFFB9BEC9), fontSize = 14.sp,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Cancel") { MugiReveal.cancelPin() }.padding(horizontal = 8.dp, vertical = 14.dp),
+            )
+            Text(
+                "Use phone instead", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Use phone instead") { MugiReveal.usePhoneInstead() }.padding(horizontal = 8.dp, vertical = 14.dp),
+            )
+        }
     }
 }

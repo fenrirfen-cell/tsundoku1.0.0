@@ -444,13 +444,21 @@ fun ClearWaterReadBar(
             // Silent Reveal: the small projected capsule while the phone's prompt checks, and one
             // short ripple after a verified reveal (static with reduced motion)
             val revealReduce = remember { reduceMotion(context) }
+            androidx.compose.runtime.DisposableEffect(holdReveal) {
+                if (holdReveal) MugiReveal.padHosts.intValue += 1
+                onDispose { if (holdReveal) MugiReveal.padHosts.intValue -= 1 }
+            }
             MugiRevealRipple(modern, revealReduce, Modifier.align(Alignment.TopCenter).size(lensSize))
             if (holdReveal && MugiReveal.asking.value) {
+                val pinPad = MugiReveal.pinEntry.value
                 androidx.compose.ui.window.Popup(
                     alignment = Alignment.BottomCenter,
                     offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { (-(lensSize + 8.dp)).roundToPx() }),
+                    // the PIN pad takes touches and Back (Back = Cancel); the plain capsule never does
+                    onDismissRequest = if (pinPad) ({ MugiReveal.cancelPin() }) else null,
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = pinPad, dismissOnBackPress = pinPad, dismissOnClickOutside = false),
                 ) {
-                    MugiRevealCapsule(modern = modern, reduce = revealReduce)
+                    if (pinPad) MugiRevealPinPad(modern = modern) else MugiRevealCapsule(modern = modern, reduce = revealReduce)
                 }
             }
             var chipRoll by remember { mutableStateOf<ReadRoll?>(null) }
