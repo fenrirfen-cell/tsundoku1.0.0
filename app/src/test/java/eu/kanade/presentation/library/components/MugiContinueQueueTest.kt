@@ -75,3 +75,21 @@ class MugiContinueBelongsTest {
         assertFalse(continueBelongs(categoryId = 8, saved = false, memberIds = emptyList(), sorterCategoryId = null))
     }
 }
+
+class MugiContinueDaysTest {
+    @Test
+    fun `caught up on an ongoing series stays, an ended fully-read one leaves`() {
+        assertFalse(continueFinished(read = 120, total = 120, status = 1)) // ongoing
+        assertFalse(continueFinished(read = 120, total = 120, status = 0)) // unknown
+        assertFalse(continueFinished(read = 40, total = 120, status = 2)) // completed, still reading
+        assertTrue(continueFinished(read = 120, total = 120, status = 2)) // completed
+        assertTrue(continueFinished(read = 80, total = 80, status = 5)) // cancelled
+    }
+
+    @Test
+    fun `sorter not sure means Uncategorized (or the first tab), not hidden`() {
+        assertTrue(continueBelongs(categoryId = 0, saved = false, memberIds = emptyList(), sorterCategoryId = null, unsureCategoryId = 0))
+        assertFalse(continueBelongs(categoryId = 3, saved = false, memberIds = emptyList(), sorterCategoryId = null, unsureCategoryId = 0))
+        assertTrue(continueBelongs(categoryId = 3, saved = false, memberIds = emptyList(), sorterCategoryId = 3, unsureCategoryId = 0))
+    }
+}
