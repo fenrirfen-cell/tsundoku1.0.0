@@ -257,7 +257,10 @@ object Vault {
 
     fun add(ids: Collection<Long>) {
         ensureLoaded()
+        val first = _privateIds.value.isEmpty() && ids.isNotEmpty()
         save(_privateIds.value + ids)
+        // your first private book: "Lock private books" turns on (unless you already chose a setting)
+        if (first && !prefs.contains("protect_private_library")) setProtectPrivateLibrary(true)
     }
 
     fun remove(ids: Collection<Long>) {
@@ -398,7 +401,6 @@ object Vault {
                             result: androidx.biometric.BiometricPrompt.AuthenticationResult,
                         ) {
                             super.onAuthenticationSucceeded(activity, result)
-                            markVerified()
                             if (cont.isActive) cont.resume(null)
                         }
 
@@ -436,7 +438,9 @@ object Vault {
             !protectPrivateLibrary.value -> null
             pinVerified -> { markVerified(); null }
             recentlyVerified() -> null
-            else -> authenticate(activity, "Verify identity")
+            // only a check made for private books starts the "no second prompt" window
+            // (unlocking Read never counts: "Lock private books" means a separate check)
+            else -> authenticate(activity, "Verify identity").also { if (it == null) markVerified() }
         }
         if (error == null) {
             // a lock (or profile change, which restarts the app) since asking cancels this result
