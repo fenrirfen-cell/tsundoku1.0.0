@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,6 +64,13 @@ object MugiReveal {
     /** The small "Verify identity" capsule is up (the phone's prompt is open). */
     val asking = mutableStateOf(false)
 
+    /** The capsule shows its check mark (verification just succeeded). */
+    val verified = mutableStateOf(false)
+
+    /** How long the capsule rises before the phone's prompt opens, and the "verified" beat after. */
+    const val HOLO_RISE_MS = 200L
+    const val HOLO_VERIFIED_MS = 320L
+
     /** Time of the last verified reveal (drives a single short ripple; 0 = none). */
     val revealedAt = mutableLongStateOf(0L)
 
@@ -88,11 +96,23 @@ object MugiReveal {
             return
         }
         val fa = activity as? FragmentActivity ?: return
-        asking.value = Vault.revealAnimation.value == Vault.RevealAnimation.HOLOGRAM && Vault.protectPrivateLibrary.value
+        // the hologram always shows (with or without "Lock private books"); it rises first, so the
+        // phone's own prompt (which covers the bottom of the screen) never hides it from the start
+        val holo = Vault.revealAnimation.value == Vault.RevealAnimation.HOLOGRAM
+        verified.value = false
+        asking.value = holo
         scope.launch {
+            if (holo) kotlinx.coroutines.delay(HOLO_RISE_MS)
             val error = runCatching { Vault.unlock(fa) }.getOrElse { "Not unlocked" }
+            val ok = error == null && Vault.unlocked.value
+            if (ok && holo) {
+                // a short "verified" beat in the capsule, then it retracts and the books appear
+                verified.value = true
+                kotlinx.coroutines.delay(HOLO_VERIFIED_MS)
+            }
             asking.value = false
-            if (error == null && Vault.unlocked.value) revealedAt.longValue = System.currentTimeMillis()
+            verified.value = false
+            if (ok) revealedAt.longValue = System.currentTimeMillis()
         }
     }
 }
@@ -124,11 +144,12 @@ fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Mod
                 .semantics { liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.Center,
         ) {
+            val done = MugiReveal.verified.value
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
+                Icon(if (done) Icons.Outlined.CheckCircle else Icons.Outlined.Fingerprint, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Verify identity",
+                    if (done) "Verified" else "Verify identity",
                     color = Color(0xFFF5F7FA),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,

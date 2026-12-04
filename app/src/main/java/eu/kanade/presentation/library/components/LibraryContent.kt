@@ -325,7 +325,16 @@ fun LibraryContent(
                 val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
                 val systemCat = currentCat == null || currentCat.isSystemCategory || categories.size <= 1
                 val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                    rememberContinueReading(catKinds, savedIn = if (systemCat) null else catIds, allowUnsaved = systemCat)
+                    // books you read from History but didn't save: in All, and in the category they belong to
+                    // (the folder auto-sort would pick, or else a category of the same type: manga / novels)
+                    val userCats = categories.filterNot { it.isSystemCategory }
+                    // remembered, so the queue doesn't reload on every redraw
+                    val fits: ((tachiyomi.domain.manga.model.Manga) -> Boolean)? = remember(currentCat?.id, systemCat, userCats.map { it.id }) {
+                        currentCat?.takeIf { !systemCat }?.let { cat ->
+                            { m: tachiyomi.domain.manga.model.Manga -> continueUnsavedFits(m, cat, userCats) }
+                        }
+                    }
+                    rememberContinueReading(catKinds, savedIn = if (systemCat) null else catIds, allowUnsaved = systemCat, unsavedFits = fits)
                 } else emptyList()
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id) {
                     if (mugiContinue.isEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
