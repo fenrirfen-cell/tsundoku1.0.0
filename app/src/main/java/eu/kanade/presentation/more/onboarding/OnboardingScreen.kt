@@ -33,8 +33,9 @@ fun OnboardingScreen(
 
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     val steps = remember {
-        listOf(
-            ThemeStep(),
+        listOfNotNull(
+            // MugiVerse has two looks only (App Style: Modern / Voyage), so no Tsundoku theme picker
+            ThemeStep().takeUnless { eu.kanade.tachiyomi.EmbeddedHost.isMugi },
             StorageStep(),
             PermissionStep(),
             GuidesStep(onRestoreBackup = onRestoreBackup),

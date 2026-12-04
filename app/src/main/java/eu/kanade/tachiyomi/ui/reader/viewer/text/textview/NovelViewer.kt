@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
@@ -158,6 +159,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
     private var awaitingFirstScrollSample = false
     private companion object {
         const val CHAPTER_ENTRY_GRACE_MS = 800L
+        const val MUGI_ADD_PROMPT_TAG = "mugi_add_to_library_prompt"
         const val NEXT_CHAPTER_BUTTON_TAG = "next_chapter_button"
         const val PROGRESS_SAVE_DEBOUNCE_MS = 500L
     }
@@ -2050,6 +2052,9 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
 
         if (!preferences.novelInfiniteScroll.get()) {
             addNextChapterButton()
+        } else {
+            // infinite scroll: the add-to-library card once, after this chapter
+            currentChapters?.let { addMugiLibraryPrompt(it) }
         }
 
         cleanupDistantChapters()
@@ -2075,6 +2080,10 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
 
         val chapters = currentChapters ?: return
         val hasNext = chapters.nextChapter != null
+
+        // MugiVerse: the "add to library" card after a chapter of a book you haven't saved
+        // (the same card and rules as the comic reader's chapter end; it hides itself otherwise)
+        addMugiLibraryPrompt(chapters)
 
         if (!hasNext) return
 
@@ -2109,6 +2118,21 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         buttonContainer.addView(nextButton)
 
         contentContainer.addView(buttonContainer)
+    }
+
+    private fun addMugiLibraryPrompt(chapters: eu.kanade.tachiyomi.ui.reader.model.ViewerChapters) {
+        contentContainer.findViewWithTag<View>(MUGI_ADD_PROMPT_TAG)?.let { contentContainer.removeView(it) }
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return
+        val manga = activity.viewModel.manga ?: return
+        if (manga.favorite) return
+        val finished = runCatching { chapters.currChapter.chapter.toDomainChapter() }.getOrNull() ?: return
+        val view = androidx.compose.ui.platform.ComposeView(activity).apply {
+            tag = MUGI_ADD_PROMPT_TAG
+            setPadding(32, 24, 32, 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setContent { eu.kanade.presentation.reader.MugiAddToLibraryPrompt(manga, finished) }
+        }
+        contentContainer.addView(view)
     }
 
     private fun cleanupDistantChapters() {

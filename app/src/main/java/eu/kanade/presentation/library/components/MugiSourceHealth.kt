@@ -66,6 +66,7 @@ object MugiSourceHealth {
                             val r = try {
                                 withTimeout(20_000L) { source.getPopularManga(1) }
                                 val ms = System.currentTimeMillis() - start
+                                MugiSourcePause.recordSuccess(id)
                                 Result(if (ms > SLOW_MS) Status.SLOW else Status.WORKING, ms, System.currentTimeMillis())
                             } catch (e: CancellationException) {
                                 if (e is kotlinx.coroutines.TimeoutCancellationException) {
