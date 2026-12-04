@@ -104,6 +104,7 @@ tasks.withType<Test>().configureEach { useJUnitPlatform() }
 dependencies {
     testImplementation(libs.bundles.test)
     testImplementation(libs.kotlinx.coroutines.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
     // Fenrir: Aniyomi extensions (local video server used by some of them).
     implementation("org.nanohttpd:nanohttpd:2.3.1")
