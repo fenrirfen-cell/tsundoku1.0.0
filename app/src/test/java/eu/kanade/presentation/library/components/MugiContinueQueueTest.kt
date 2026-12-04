@@ -52,3 +52,26 @@ class MugiContinueDedupTest {
         assertEquals(3, out.size)
     }
 }
+
+class MugiContinueBelongsTest {
+    @Test
+    fun `All takes every book`() {
+        assertTrue(continueBelongs(categoryId = null, saved = false, memberIds = emptyList(), sorterCategoryId = null))
+        assertTrue(continueBelongs(categoryId = null, saved = true, memberIds = listOf(4), sorterCategoryId = null))
+    }
+
+    @Test
+    fun `saved books follow real membership, manual moves included`() {
+        assertTrue(continueBelongs(categoryId = 4, saved = true, memberIds = listOf(4, 9), sorterCategoryId = 7))
+        assertFalse(continueBelongs(categoryId = 7, saved = true, memberIds = listOf(4), sorterCategoryId = 7))
+        // no category = Default
+        assertTrue(continueBelongs(categoryId = 0, saved = true, memberIds = emptyList(), sorterCategoryId = null))
+    }
+
+    @Test
+    fun `unsaved books go where the sorter files them, nowhere else when unsure`() {
+        assertTrue(continueBelongs(categoryId = 7, saved = false, memberIds = emptyList(), sorterCategoryId = 7))
+        assertFalse(continueBelongs(categoryId = 8, saved = false, memberIds = emptyList(), sorterCategoryId = 7))
+        assertFalse(continueBelongs(categoryId = 8, saved = false, memberIds = emptyList(), sorterCategoryId = null))
+    }
+}

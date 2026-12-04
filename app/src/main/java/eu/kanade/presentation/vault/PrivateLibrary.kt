@@ -1795,7 +1795,7 @@ private fun ModernUnlockedLibrary(
     val muted = Color(0xFFB9BEC9)
     val border = Color(0xFF2E323D)
     val kinds = when (kind) { 1 -> setOf(false); 2 -> setOf(true); else -> null }
-    val continueEntries = eu.kanade.presentation.library.components.rememberContinueReading(kinds, privateOnly = true)
+    val continueEntries = eu.kanade.presentation.library.components.rememberContinueReading(kinds, privateOnly = true).orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
         val columns = (maxWidth.value / 120f).toInt().coerceIn(3, 8)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {

@@ -324,20 +324,20 @@ fun LibraryContent(
                 val catIds = catBooks?.map { it.manga.id }?.toSet()
                 val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
                 val systemCat = currentCat == null || currentCat.isSystemCategory || categories.size <= 1
-                val mugiContinue = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                    // books you read from History but didn't save: in All, and in the category they belong to
-                    // (the folder auto-sort would pick, or else a category of the same type: manga / novels)
+                val mugiContinue: List<ContinueEntry>? = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    // follows the selected category exactly: History gives the order, real membership
+                    // (saved) and the existing auto-sorter (unsaved) decide the category; All = everything
                     val userCats = categories.filterNot { it.isSystemCategory }
-                    // remembered, so the queue doesn't reload on every redraw
-                    val fits: ((tachiyomi.domain.manga.model.Manga) -> Boolean)? = remember(currentCat?.id, systemCat, userCats.map { it.id }) {
-                        currentCat?.takeIf { !systemCat }?.let { cat ->
-                            { m: tachiyomi.domain.manga.model.Manga -> continueUnsavedFits(m, cat, userCats) }
-                        }
+                    val allView = currentCat == null || categories.size <= 1
+                    val scope = remember(currentCat?.id, allView, userCats.map { it.id }) {
+                        ContinueScope(if (allView) null else currentCat?.id, userCats)
                     }
-                    rememberContinueReading(catKinds, savedIn = if (systemCat) null else catIds, allowUnsaved = systemCat, unsavedFits = fits)
+                    // membership changes (moves, manual corrections) refresh the queue straight away
+                    val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
+                    rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
                 } else emptyList()
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id) {
-                    if (mugiContinue.isEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
+                    if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
                         androidx.compose.material3.Text(
                             "Nothing to continue in this category",
                             color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
@@ -346,7 +346,7 @@ fun LibraryContent(
                         )
                     }
                     MugiContinueReadingPager(
-                        entries = mugiContinue,
+                        entries = mugiContinue.orEmpty(),
                         savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
                         onResumeSaved = { book ->
                             val resume = onResumeBook ?: onContinueReadingClicked

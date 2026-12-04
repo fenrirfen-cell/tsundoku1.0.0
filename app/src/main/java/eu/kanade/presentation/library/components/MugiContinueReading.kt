@@ -91,6 +91,25 @@ const val CONTINUE_CAP = 10
 fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean): Boolean =
     if (saved) inCategory != false else allowUnsaved
 
+/**
+ * Which Continue Reading queue is being built: [categoryId] null = All (every eligible book),
+ * otherwise one library category. [userCats] are your real categories, used by the existing
+ * auto-sorter to place books you read but didn't save.
+ */
+data class ContinueScope(val categoryId: Long?, val userCats: List<tachiyomi.domain.category.model.Category>)
+
+/**
+ * Whether a book belongs to a category's queue (one rule, no separate classification):
+ * All takes everything; a saved book goes by its real category membership (manual corrections
+ * included; no category = Default); an unsaved book goes where the existing auto-sorter files it,
+ * and nowhere but All when the sorter isn't sure ([sorterCategoryId] null).
+ */
+fun continueBelongs(categoryId: Long?, saved: Boolean, memberIds: List<Long>, sorterCategoryId: Long?): Boolean = when {
+    categoryId == null -> true
+    saved -> categoryId in memberIds.ifEmpty { listOf(tachiyomi.domain.category.model.Category.UNCATEGORIZED_ID) }
+    else -> sorterCategoryId != null && sorterCategoryId == categoryId
+}
+
 /** Tracker links that prove identity: tracker + remote ID, only real (positive) remote IDs. */
 fun verifiedTrackKeys(tracks: List<Pair<Long, Long>>): Set<String> =
     tracks.filter { it.second > 0 }.map { "${it.first}:${it.second}" }.toSet()
@@ -144,15 +163,22 @@ internal fun rememberContinueReading(
     allowUnsaved: Boolean = true,
     /** For a category page: whether a book you read but didn't save belongs here (sorter / media type). */
     unsavedFits: ((tachiyomi.domain.manga.model.Manga) -> Boolean)? = null,
-): List<ContinueEntry> {
+    /** The library category this queue follows (the selected page); null = old rules (Private Library). */
+    scope: ContinueScope? = null,
+    /** Changes when library membership changes (moves, manual corrections), so the queue updates at once. */
+    membershipKey: Int = 0,
+): List<ContinueEntry>? {
     val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 400) }
     val recent by history.collectAsState(initial = null)
     val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
     val removed = MugiContinueHidden.state.value
     val savedVersion by MugiAddToLibrary.version.collectAsState()
-    val entries by produceState(emptyList<ContinueEntry>(), recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits) {
+    // results are tagged with the queue they were built for, so a late result for another category
+    // (or an older state) is never shown under the current one
+    val tag = listOf(scope?.categoryId, scope?.userCats?.map { it.id }, privateOnly, kinds, membershipKey)
+    val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag) {
         val list = recent ?: return@produceState
-        value = runCatching {
+        val result = runCatching {
             withContext(Dispatchers.IO) {
                 val getChapters = Injekt.get<GetChaptersByMangaId>()
                 val getManga = Injekt.get<GetManga>()
@@ -160,8 +186,10 @@ internal fun rememberContinueReading(
                 val out = ArrayList<ContinueEntry>()
                 val getTracks = Injekt.get<tachiyomi.domain.track.interactor.GetTracks>()
                 val seenTrackKeys = HashSet<String>()
-                // per-category queue: newest actual reading first (saved and unsaved equal), at most 10
-                for (h in list.sortedWith(compareByDescending<tachiyomi.domain.history.model.HistoryWithRelations> { it.readAt?.time ?: 0L }.thenBy { it.mangaId })) {
+                val getCategories = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+                // Reading History is the only order: the query already returns newest read first
+                // (one row per book), and nothing below sorts it again. Saved and unsaved are equal.
+                for (h in list) {
                     if (!seen.add(h.mangaId)) continue
                     // Private Library stays private: only shown inside it (privateOnly), never outside
                     if ((h.mangaId in vaultHidden) != privateOnly) continue
@@ -171,9 +199,23 @@ internal fun rememberContinueReading(
                     if (hiddenAt != null && readAt <= hiddenAt) continue
                     if (out.size >= CONTINUE_CAP) break
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
-                    // a category's queue only holds its own books; unsaved titles only in All / system views
-                    val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
-                    if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
+                    if (scope != null) {
+                        // the selected category: real membership for saved books, the existing
+                        // auto-sorter for unsaved ones (uncertain = only All); no other classification
+                        val members = if (manga.favorite && scope.categoryId != null) {
+                            runCatching { getCategories.await(h.mangaId).map { it.id } }.getOrDefault(emptyList())
+                        } else emptyList()
+                        val sorterId = if (!manga.favorite && scope.categoryId != null) {
+                            runCatching {
+                                eu.kanade.tachiyomi.data.library.SmartCategories.suggestAlways(manga)
+                                    ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(scope.userCats, it) }?.id
+                            }.getOrNull()
+                        } else null
+                        if (!continueBelongs(scope.categoryId, manga.favorite, members, sorterId)) continue
+                    } else {
+                        val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
+                        if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
+                    }
                     val chapters = runCatching { getChapters.await(h.mangaId, applyScanlatorFilter = true) }.getOrNull() ?: continue
                     val total = chapters.size
                     val read = chapters.count { it.read }
@@ -200,7 +242,10 @@ internal fun rememberContinueReading(
                 out
             }
         }.getOrDefault(emptyList())
+        value = tag to result
     }
+    // a result built for another queue (category switch, older state) is treated as still loading
+    val entries = tagged?.takeIf { it.first == tag }?.second ?: return null
     // Silent Reveal: a conceal drops private cards the same frame (the list itself refreshes after)
     if (privateOnly || vaultHidden.isEmpty()) return entries
     return entries.filter { it.mangaId !in vaultHidden }
@@ -255,6 +300,10 @@ internal fun MugiContinueReadingPager(
     }
     val add: (ContinueEntry) -> Unit = { e -> scope.launch { saveContinueEntry(e) } }
     val pager = rememberPagerState { entries.size }
+    // the newest book changed (you just read something): show it first. Saving a book or removing
+    // another doesn't move the card you're on, and swiping never changes the category.
+    val newest = entries.firstOrNull()?.mangaId
+    androidx.compose.runtime.LaunchedEffect(newest) { if (newest != null && pager.currentPage != 0) pager.scrollToPage(0) }
     Column(modifier.fillMaxWidth()) {
         Box(
             Modifier
