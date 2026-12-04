@@ -77,9 +77,10 @@ class SourcePreferences(
         emptySet(),
     )
 
+    // MugiVerse: "Has results" starts on (only sources that found the book); tap it off to see all
     val globalSearchFilterState: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("has_filters_toggle_state"),
-        false,
+        true,
     )
 
     val migrationSources: Preference<List<Long>> = preferenceStore.getLongArray("migration_sources", emptyList())

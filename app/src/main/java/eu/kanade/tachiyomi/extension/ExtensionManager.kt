@@ -312,6 +312,7 @@ class ExtensionManager(
      * @param extension The extension to be registered.
      */
     private fun registerNewExtension(extension: Extension.Installed) {
+        extension.sources.forEach { eu.kanade.presentation.library.components.MugiSourcePause.recordSuccess(it.id) }
         installedExtensionMapFlow.value += extension
     }
 
@@ -322,6 +323,8 @@ class ExtensionManager(
      * @param extension The extension to be registered.
      */
     private fun registerUpdatedExtension(extension: Extension.Installed) {
+        // a fixed extension usually arrives as an update: its paused sources come back right away
+        extension.sources.forEach { eu.kanade.presentation.library.components.MugiSourcePause.recordSuccess(it.id) }
         installedExtensionMapFlow.value += extension
     }
 
