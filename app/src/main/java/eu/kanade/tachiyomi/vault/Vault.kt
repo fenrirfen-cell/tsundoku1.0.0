@@ -74,6 +74,9 @@ object Vault {
     @Volatile private var pinFails = 0
     @Volatile private var pinLockedUntil = 0L
 
+    /** How many digits the PIN has (the keypad shows that many dots and checks at the last one). */
+    fun appPinLength(): Int = prefs.getInt("app_pin_len", 0)
+
     fun hasAppPin(): Boolean = prefs.getString("app_pin_hash", null) != null
 
     fun setAppPin(pin: String): Boolean {
@@ -82,13 +85,14 @@ object Vault {
         prefs.edit()
             .putString("app_pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
             .putString("app_pin_hash", android.util.Base64.encodeToString(pinHash(pin, salt), android.util.Base64.NO_WRAP))
+            .putInt("app_pin_len", pin.length)
             .apply()
         pinFails = 0
         return true
     }
 
     fun clearAppPin() {
-        prefs.edit().remove("app_pin_hash").remove("app_pin_salt").apply()
+        prefs.edit().remove("app_pin_hash").remove("app_pin_salt").remove("app_pin_len").apply()
         if (verifyMethod.value == VerifyMethod.APP_PIN) setVerifyMethod(VerifyMethod.PHONE)
     }
 

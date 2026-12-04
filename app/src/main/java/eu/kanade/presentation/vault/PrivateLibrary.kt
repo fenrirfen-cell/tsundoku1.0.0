@@ -790,7 +790,7 @@ class ReadPrivacySettingsScreen : Screen() {
                     MPSwitch("Hold the compass", "Hold for half a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                     MPDivider()
                     Box {
-                        MPValue("Reveal animation", "Shown while your fingerprint, face or PIN is checked", animation.label, chevron = true) { animationMenu = true }
+                        MPValue("Reveal animation", "Shown after your fingerprint or face is verified, and around the app PIN", animation.label, chevron = true) { animationMenu = true }
                         DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }) {
                             Vault.RevealAnimation.entries.forEach { a ->
                                 DropdownMenuItem(text = { Text(a.label) }, onClick = { animationMenu = false; Vault.setRevealAnimation(a) })
@@ -891,7 +891,7 @@ class ReadPrivacySettingsScreen : Screen() {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Reveal animation", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Shown while your fingerprint, face or PIN is checked", color = Color(0xFFCBB892), fontSize = 13.sp)
+                            Text("Shown after your fingerprint or face is verified, and around the app PIN", color = Color(0xFFCBB892), fontSize = 13.sp)
                         }
                         Text(animation.label, color = VaultColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(" ▾", color = VaultColors.Gold, fontSize = 13.sp)

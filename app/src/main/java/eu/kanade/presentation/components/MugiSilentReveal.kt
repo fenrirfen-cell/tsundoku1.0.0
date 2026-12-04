@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -76,10 +78,6 @@ object MugiReveal {
      * The phone's fingerprint / PIN prompt dims everything behind it (apps can't draw over it), so the
      * hologram plays fully before it opens, and shows "Verified" clearly once it has closed.
      */
-    const val HOLO_RISE_MS = 550L
-
-    /** No prompt needed (verified a moment ago, or not protected): a shorter rise. */
-    const val HOLO_RISE_QUICK_MS = 250L
 
     /** How many compasses that can show the hologram / PIN pad are on screen. */
     val padHosts = androidx.compose.runtime.mutableIntStateOf(0)
@@ -107,7 +105,7 @@ object MugiReveal {
 
     fun cancelPin() { pinAnswer?.complete(PinAnswer.CANCEL) }
     fun usePhoneInstead() { pinAnswer?.complete(PinAnswer.USE_PHONE) }
-    const val HOLO_VERIFIED_MS = 450L
+    const val HOLO_VERIFIED_MS = 600L
 
     /** Time of the last verified reveal (drives a single short ripple; 0 = none). */
     val revealedAt = mutableLongStateOf(0L)
@@ -143,32 +141,36 @@ object MugiReveal {
         verified.value = false
         pinError.value = null
         pinEntry.value = usePin
-        asking.value = holo || usePin
+        // App PIN: the holographic panel stays up for the whole entry. Fingerprint / face: nothing
+        // is drawn behind the phone's own prompt (it would only be dimmed); the hologram comes after.
+        asking.value = usePin
         scope.launch {
             var pinOk = false
             if (usePin) {
-                // the MugiVerse PIN is typed right in the hologram (no phone prompt)
                 val answer = CompletableDeferred<PinAnswer>()
                 pinAnswer = answer
                 when (answer.await()) {
                     PinAnswer.OK -> pinOk = true
                     PinAnswer.CANCEL -> { pinEntry.value = false; asking.value = false; return@launch }
-                    PinAnswer.USE_PHONE -> Unit // falls through to the phone's prompt
+                    PinAnswer.USE_PHONE -> Unit
                 }
-                pinEntry.value = false
-            } else if (holo) {
-                kotlinx.coroutines.delay(if (needsCheck) HOLO_RISE_MS else HOLO_RISE_QUICK_MS)
             }
+            // no artificial wait: the phone's prompt (when needed) opens straight away
             val error = runCatching { Vault.unlock(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
             val ok = error == null && Vault.unlocked.value
+            pinEntry.value = false
             if (ok && (holo || usePin)) {
-                // a short "verified" beat in the capsule, then it retracts and the books appear
+                // after the prompt has closed: "Identity verified" over the compass, the ripple, and
+                // the library reveals (about 600 ms in all, ripple included)
                 verified.value = true
+                asking.value = true
+                revealedAt.longValue = System.currentTimeMillis()
                 kotlinx.coroutines.delay(HOLO_VERIFIED_MS)
+            } else if (ok) {
+                revealedAt.longValue = System.currentTimeMillis()
             }
             asking.value = false
             verified.value = false
-            if (ok) revealedAt.longValue = System.currentTimeMillis()
         }
     }
 }
@@ -179,8 +181,9 @@ object MugiReveal {
  */
 @Composable
 fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Modifier) {
+    // "Identity verified": a glowing pill projected over the compass (after the phone's prompt)
     val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
-    val surface = if (modern) Color(0xF2191D23) else Color(0xF20E1B26)
+    val surface = if (modern) Color(0xE6141B24) else Color(0xE63A2A14)
     val rise = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) rise.animateTo(1f, tween(180)) }
     Column(
@@ -190,42 +193,47 @@ fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Mod
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
+        Row(
             Modifier
-                .widthIn(min = 200.dp, max = 260.dp)
-                .heightIn(min = 64.dp)
-                .background(surface, RoundedCornerShape(28.dp))
-                .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .holoGlow(accent, RoundedCornerShape(32.dp))
+                .widthIn(min = 220.dp)
+                .heightIn(min = 56.dp)
+                .background(surface, RoundedCornerShape(32.dp))
+                .border(1.5.dp, accent, RoundedCornerShape(32.dp))
+                .padding(horizontal = 22.dp, vertical = 12.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
-            contentAlignment = Alignment.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            val done = MugiReveal.verified.value
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(if (done) Icons.Outlined.CheckCircle else Icons.Outlined.Fingerprint, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    if (done) "Verified" else "Verify identity",
-                    color = Color(0xFFF5F7FA),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Text("Identity verified", color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
-        // the small projected light, drawn natively (the supplied beam SVG, as gradients)
-        Canvas(Modifier.width(160.dp).height(30.dp)) {
-            val w = size.width
-            val h = size.height
-            val beam = Brush.verticalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.55f)), startY = 0f, endY = h)
-            val wide = Path().apply { moveTo(w / 2f, h); lineTo(w * 0.08f, 0f); lineTo(w * 0.92f, 0f); close() }
-            val narrow = Path().apply { moveTo(w / 2f, h); lineTo(w * 0.35f, 0f); lineTo(w * 0.65f, 0f); close() }
-            drawPath(wide, beam, alpha = 0.6f)
-            drawPath(narrow, beam, alpha = 0.55f)
-            drawOval(
-                Brush.radialGradient(listOf(accent.copy(alpha = 0.8f), accent.copy(alpha = 0f)), center = Offset(w / 2f, h - 2f), radius = w * 0.12f),
-                topLeft = Offset(w / 2f - w * 0.12f, h - 6f),
-                size = androidx.compose.ui.geometry.Size(w * 0.24f, 8f),
+        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
+    }
+}
+
+/** A thin projected light from the compass up to the hologram. */
+@Composable
+private fun HoloBeam(accent: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.9f), accent.copy(alpha = 0.25f))))
+    }
+}
+
+/** Soft outer glow behind a hologram shape (drawn natively, no image). */
+private fun Modifier.holoGlow(accent: Color, shape: RoundedCornerShape): Modifier = this.drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    for (k in 1..4) {
+        val grow = k * 3.dp.toPx()
+        val r = (outline as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect
+        if (r != null) {
+            drawRoundRect(
+                accent.copy(alpha = 0.10f / k),
+                topLeft = Offset(-grow, -grow),
+                size = androidx.compose.ui.geometry.Size(size.width + grow * 2, size.height + grow * 2),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r.topLeftCornerRadius.x + grow),
+                style = Stroke(3.dp.toPx()),
             )
         }
     }
@@ -266,68 +274,86 @@ fun MugiRevealRipple(modern: Boolean, reduce: Boolean, modifier: Modifier = Modi
 
 
 /**
- * The MugiVerse PIN pad inside the hologram (optional; chosen in Read Privacy). Ice blue in Modern,
- * warm gold in Voyage. Digits are never shown, only dots; 48dp keys; TalkBack reads each key.
+ * The app PIN inside the hologram: "Verify identity", masked dots, a 3×4 keypad with Cancel and
+ * delete, and the beam down to the compass. Ice blue in Modern, warm parchment gold in Voyage. It
+ * stays up until the PIN is right or you cancel; checking happens at the last digit, using the
+ * existing hashed PIN and failed-attempt pause.
  */
 @Composable
 fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
     val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
-    val surface = if (modern) Color(0xF5191D23) else Color(0xF50E1B26)
+    val panel = if (modern) Color(0xE6121A24) else Color(0xE6513A1A)
+    val keyBg = if (modern) Color(0xFF1E2A38) else Color(0xFFE9CF98)
+    val keyText = if (modern) Color(0xFFF5F7FA) else Color(0xFF3A2812)
+    val titleColor = if (modern) Color(0xFFF5F7FA) else Color(0xFFFBEFD2)
+    val serif = if (modern) null else androidx.compose.ui.text.font.FontFamily.Serif
+    val len = Vault.appPinLength().coerceIn(4, 8)
     var pin by remember { mutableStateOf("") }
     val error = MugiReveal.pinError.value
     LaunchedEffect(error) { if (error != null) pin = "" }
-    Column(
-        modifier
-            .width(280.dp)
-            .background(surface, RoundedCornerShape(28.dp))
-            .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Enter MugiVerse PIN", color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics { contentDescription = "${pin.length} digits entered" }) {
-            repeat(maxOf(4, pin.length)) { i ->
-                Box(Modifier.size(12.dp).background(if (i < pin.length) accent else accent.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape))
-            }
-        }
-        Text(
-            error ?: " ",
-            color = Color(0xFFF2B8B5), fontSize = 13.sp,
-            modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
-        keys.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                row.forEach { k ->
-                    val label = when (k) { "⌫" -> "Delete"; "OK" -> "Confirm"; else -> k }
+    val shape = RoundedCornerShape(26.dp)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .holoGlow(accent, shape)
+                .width(272.dp)
+                .background(panel, shape)
+                .border(1.5.dp, accent, shape)
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Verify identity", color = titleColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = serif)
+            Text("Enter app PIN", color = titleColor.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 14.dp).semantics { contentDescription = "${pin.length} of $len digits entered" },
+            ) {
+                repeat(len) { i ->
                     Box(
-                        Modifier.size(width = 72.dp, height = 48.dp)
-                            .background(accent.copy(alpha = if (k == "OK") 0.9f else 0.12f), RoundedCornerShape(14.dp))
-                            .clickable(onClickLabel = label) {
-                                when (k) {
-                                    "⌫" -> pin = pin.dropLast(1)
-                                    "OK" -> if (Vault.isValidPin(pin)) MugiReveal.submitPin(pin) else MugiReveal.pinError.value = "4 to 8 digits"
-                                    else -> if (pin.length < 8) { pin += k; MugiReveal.pinError.value = null }
+                        Modifier.size(14.dp)
+                            .border(1.5.dp, titleColor, androidx.compose.foundation.shape.CircleShape)
+                            .then(if (i < pin.length) Modifier.background(accent, androidx.compose.foundation.shape.CircleShape) else Modifier),
+                    )
+                }
+            }
+            Text(
+                error ?: " ",
+                color = Color(0xFFF2B8B5), fontSize = 13.sp,
+                modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "Cancel", "0", "⌫")
+            keys.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    row.forEach { k ->
+                        val label = when (k) { "⌫" -> "Delete"; else -> k }
+                        Box(
+                            Modifier.size(width = 70.dp, height = 50.dp)
+                                .background(keyBg.copy(alpha = if (modern) 0.85f else 1f), RoundedCornerShape(12.dp))
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable(onClickLabel = label) {
+                                    when (k) {
+                                        "Cancel" -> MugiReveal.cancelPin()
+                                        "⌫" -> pin = pin.dropLast(1)
+                                        else -> if (pin.length < len) {
+                                            pin += k
+                                            MugiReveal.pinError.value = null
+                                            if (pin.length == len) MugiReveal.submitPin(pin)
+                                        }
+                                    }
                                 }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (k == "⌫") {
+                                Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = null, tint = keyText, modifier = Modifier.size(22.dp))
+                            } else {
+                                Text(k, color = keyText, fontSize = if (k == "Cancel") 15.sp else 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = serif)
                             }
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(k, color = if (k == "OK") Color(0xFF0D0F12) else Color(0xFFF5F7FA), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                "Cancel", color = Color(0xFFB9BEC9), fontSize = 14.sp,
-                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Cancel") { MugiReveal.cancelPin() }.padding(horizontal = 8.dp, vertical = 14.dp),
-            )
-            Text(
-                "Use phone instead", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Use phone instead") { MugiReveal.usePhoneInstead() }.padding(horizontal = 8.dp, vertical = 14.dp),
-            )
-        }
+        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
