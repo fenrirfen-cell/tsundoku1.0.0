@@ -91,6 +91,7 @@ fun MoreScreen(
                 onLog = if (voyage) ({ eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }) else onClickStats,
                 onOffline = if (voyage) ({ eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "OFFLINE") }) else null,
                 onVault = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
+                onPrivacy = { nav?.push(eu.kanade.presentation.vault.ReadPrivacySettingsScreen()) },
             )
         }
         return
@@ -112,7 +113,6 @@ fun MoreScreen(
                     eu.kanade.presentation.components.MugiVoyageMoreCard(
                         onLog = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") },
                         onOffline = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "OFFLINE") },
-                        onVault = { vaultNav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
                         onPrivacy = { vaultNav?.push(eu.kanade.presentation.vault.ReadPrivacySettingsScreen()) },
                     )
                 }

@@ -787,13 +787,22 @@ class ReadPrivacySettingsScreen : Screen() {
                 }
                 MPSection("Reveal controls")
                 MPCard {
-                    MPSwitch("Hold the compass", "Hold for half a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                    val silentOn by Vault.silentRevealEnabled.collectAsState()
+                    MPSwitch("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                    MPDivider()
+                    MPSwitch("Hold the compass", "Hold 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                     MPDivider()
                     Box {
                         MPValue("Reveal animation", "Shown after your fingerprint or face is verified, and around the app PIN", animation.label, chevron = true) { animationMenu = true }
-                        DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }) {
-                            Vault.RevealAnimation.entries.forEach { a ->
-                                DropdownMenuItem(text = { Text(a.label) }, onClick = { animationMenu = false; Vault.setRevealAnimation(a) })
+                        // opens under the value at the right edge, on the dark card, so it never covers the row text
+                        Box(Modifier.align(Alignment.BottomEnd)) {
+                            DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }, containerColor = Color(0xFF191D23)) {
+                                Vault.RevealAnimation.entries.forEach { a ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (a == animation) "✓ ${a.label}" else a.label, color = if (a == animation) MP.Accent else MP.Text) },
+                                        onClick = { animationMenu = false; Vault.setRevealAnimation(a) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -882,7 +891,10 @@ class ReadPrivacySettingsScreen : Screen() {
                     }
                 }
                 Divider()
-                SettingRow("Hold the compass", "In the Read library, hold the compass for half a second to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                val silentOn by Vault.silentRevealEnabled.collectAsState()
+                SettingRow("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                Divider()
+                SettingRow("Hold the compass", "In the Read library, hold the compass 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                 Divider()
                 Box {
                     Row(
