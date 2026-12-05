@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -181,7 +182,10 @@ internal fun MugiHorizon(
         val widthPx = with(density) { maxWidth.toPx() }
         // distance between neighbouring names: a third of the rail (wide screens cap it)
         val spacingPx = with(density) { minOf(maxWidth * 0.34f, 220.dp).toPx() }
-        val labelMax = minOf(maxWidth * 0.32f, 210.dp)
+        // the centre name gets room for two-word names ("Light Novel" + the picker arrow); the
+        // neighbours stay narrower so nothing overlaps
+        val labelMax = minOf(maxWidth * 0.28f, 200.dp)
+        val centerMax = minOf(maxWidth * 0.5f, 280.dp)
         fun pagePx() = (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing).toFloat().coerceAtLeast(1f)
         val drag = rememberDraggableState { dx ->
             // names move exactly with the finger; the shelf moves the same fraction of a category
@@ -212,7 +216,7 @@ internal fun MugiHorizon(
                         val isCenter = i == current
                         Row(
                             Modifier
-                                .widthIn(max = labelMax)
+                                .widthIn(max = if (isCenter) centerMax else labelMax)
                                 .graphicsLayer {
                                     val d = i - (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                     val (scale, a) = horizonLabel(d)
@@ -295,7 +299,9 @@ internal fun MugiLibraryCategorySection(
     val scope = rememberCoroutineScope()
     var tree by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
-    val committed = pagerState.settledPage.coerceIn(0, categories.lastIndex)
+    // one source for the whole header: the category the rail centres (the nearest page while it
+    // turns), so name, count, chips and shelf always change together (never the last settled one)
+    val committed = pagerState.currentPage.coerceIn(0, categories.lastIndex)
     val category = categories[committed]
     val goTo: (Int) -> Unit = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex)) } }
     if (tree) {
@@ -326,7 +332,10 @@ internal fun MugiLibraryCategorySection(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
-    MugiCountryChips(category, chipItemsFor(category))
+    // chips come and go with the category without a jump (the header height eases)
+    Box(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(220))) {
+        MugiCountryChips(category, chipItemsFor(category))
+    }
     val items = itemsFor(category)
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
 }

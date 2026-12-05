@@ -75,19 +75,23 @@ object MugiCollectionMove {
         val ids = targets.keys.filter { Vault.isPrivate(it) != toSecret }
         if (ids.isEmpty()) return@withLock null
         val saved = withContext(Dispatchers.IO) { ids.associateWith { runCatching { categoriesOf(it) }.getOrDefault(emptyList()) } }
+        // a book that isn't saved only changes collection (its folders are set when it's saved)
+        val savedBooks = withContext(Dispatchers.IO) {
+            ids.filter { runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(it)?.favorite }.getOrNull() == true }.toSet()
+        }
         val ok = withContext(Dispatchers.IO) {
             runCatching {
                 if (toSecret) Vault.add(ids)
                 for (id in ids) {
                     val t = targets[id]
-                    if (t is Target.Folders) setCategories(id, t.ids)
+                    if (t is Target.Folders && id in savedBooks) setCategories(id, t.ids)
                 }
                 if (!toSecret) Vault.remove(ids)
                 // read back: every book is in the right collection and folder
                 ids.all { id ->
                     val t = targets[id]
                     Vault.isPrivate(id) == toSecret &&
-                        (t !is Target.Folders || categoriesOf(id).toSet() == t.ids.filter { it != Category.UNCATEGORIZED_ID }.toSet())
+                        (t !is Target.Folders || id !in savedBooks || categoriesOf(id).toSet() == t.ids.filter { it != Category.UNCATEGORIZED_ID }.toSet())
                 }
             }.getOrDefault(false)
         }
