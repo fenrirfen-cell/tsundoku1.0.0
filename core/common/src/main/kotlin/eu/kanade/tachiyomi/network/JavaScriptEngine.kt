@@ -29,6 +29,8 @@ class JavaScriptEngine(context: Context) {
                         "if(typeof g.clearTimeout==='undefined')g.clearTimeout=function(){};})();",
                 )
             }
+            // window / self / navigator stand-ins for sites' browser scripts (same as app.cash.quickjs.QuickJs)
+            runCatching { evaluate<Any?>(app.cash.quickjs.QuickJs.BROWSER_SHIMS) }
             evaluate<Any?>(script) as T
         }
     }
