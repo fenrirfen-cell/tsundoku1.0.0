@@ -209,7 +209,7 @@ fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Mod
             Spacer(Modifier.width(12.dp))
             Text("Identity verified", color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
-        if (showBeam) HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
+        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
 
@@ -364,7 +364,7 @@ fun MugiRevealPinPad(
                 }
             }
         }
-        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
+        if (showBeam) HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
 

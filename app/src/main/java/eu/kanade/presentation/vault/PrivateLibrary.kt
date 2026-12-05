@@ -1403,7 +1403,7 @@ fun CaptainsQuartersGate() {
         }
     }
     val unlock: (() -> Unit) -> Unit = unlock@{ then ->
-        val activity = context.findandroidx.fragment.app.FragmentActivity() ?: return@unlock
+        val activity = context.findFragmentActivity() ?: return@unlock
         if (busy || opening) return@unlock
         if (usePin) {
             pinError = null
@@ -1428,7 +1428,7 @@ fun CaptainsQuartersGate() {
                             wait > 0 -> pinError = "Too many tries. Wait ${wait}s"
                             Vault.checkAppPin(pin) -> {
                                 pinFor = null
-                                context.findandroidx.fragment.app.FragmentActivity()?.let { finish(it, true, then) }
+                                context.findFragmentActivity()?.let { finish(it, true, then) }
                             }
                             else -> pinError = if (Vault.pinWaitSeconds() > 0) "Too many tries. Wait ${Vault.pinWaitSeconds()}s" else "Wrong PIN"
                         }
@@ -1440,7 +1440,7 @@ fun CaptainsQuartersGate() {
                     modifier = Modifier.padding(top = 14.dp).heightIn(min = 48.dp)
                         .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                             pinFor = null
-                            context.findandroidx.fragment.app.FragmentActivity()?.let { finish(it, false, then) }
+                            context.findFragmentActivity()?.let { finish(it, false, then) }
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )

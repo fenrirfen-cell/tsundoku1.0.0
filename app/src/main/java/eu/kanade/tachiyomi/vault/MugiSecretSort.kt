@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import tachiyomi.domain.library.model.LibrarySort
+import uy.kohesive.injekt.api.get
 
 /**
  * Secret Library sorting, kept apart from the regular library's: each category has its own sort
