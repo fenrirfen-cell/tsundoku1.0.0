@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -307,4 +308,56 @@ internal fun MugiLibraryCategorySection(
     MugiCountryChips(category, chipItemsFor(category))
     val items = itemsFor(category)
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
+}
+
+/**
+ * A horizontal swipe from anywhere inside an area. It claims the gesture only once it is clearly
+ * sideways (past the touch slop and |dx| > 1.35 |dy|); a vertical drag is left untouched for
+ * scrolling, and taps / long-presses on buttons, chips and books below it work as before (nothing
+ * is consumed until the swipe is claimed). A gesture already taken by something inside (the
+ * Horizon rail, a scrolling chip row, the reading card) is left alone.
+ * [onDrag] gets the finger's x movement in px, including the slop travelled before claiming, so
+ * the content follows the finger from the point it was touched.
+ */
+internal fun Modifier.mugiHorizontalSwipe(
+    key: Any?,
+    enabled: Boolean,
+    onStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onEnd: (velocityX: Float) -> Unit,
+): Modifier = if (!enabled) {
+    this
+} else {
+    this.pointerInput(key) {
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+            val slop = viewConfiguration.touchSlop
+            val pointer = down.id
+            var tx = 0f
+            var ty = 0f
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull { it.id == pointer } ?: return@awaitEachGesture
+                if (!ch.pressed || ch.isConsumed) return@awaitEachGesture
+                val d = ch.position - ch.previousPosition
+                tx += d.x
+                ty += d.y
+                if (horizontalIntent(tx, ty, slop)) {
+                    ch.consume()
+                    break
+                }
+                if (abs(ty) > slop) return@awaitEachGesture
+            }
+            val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+            tracker.addPosition(down.uptimeMillis, down.position)
+            onStart()
+            onDrag(tx)
+            val completed = androidx.compose.foundation.gestures.horizontalDrag(pointer) { c ->
+                tracker.addPosition(c.uptimeMillis, c.position)
+                onDrag(c.position.x - c.previousPosition.x)
+                c.consume()
+            }
+            onEnd(if (completed) tracker.calculateVelocity().x else 0f)
+        }
+    }
 }

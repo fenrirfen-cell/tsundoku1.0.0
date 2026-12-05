@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
@@ -304,6 +305,7 @@ fun LibraryContent(
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.
         // dragging up / down anywhere on the top part (shortcuts, Continue Reading, category) scrolls
         // the books too, so the page scrolls from everywhere, not only from the covers
+        val rtlHeader = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
         val headerScroll = androidx.compose.foundation.gestures.rememberScrollableState { delta ->
             scrollHeader.grids[pagerState.currentPage]?.dispatchRawDelta(delta) ?: 0f
         }
@@ -313,6 +315,25 @@ fun LibraryContent(
                 .onSizeChanged { scrollHeader.heightPx = it.height }
                 .graphicsLayer { translationY = scrollHeader.offsetFor(pagerState.currentPage) }
                 .androidx_scrollable(headerScroll)
+                // MugiVerse Infinity Shelf: a sideways swipe anywhere on the top part (Library row,
+                // Horizon, chips, counts, empty space) turns the shelf exactly like swiping the books.
+                // The reading card, the Horizon rail and a scrolling chip row keep their own swipes.
+                .then(
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                        Modifier.mugiHorizontalSwipe(
+                            key = categories.size to rtlHeader,
+                            enabled = selection.isEmpty() && categories.size > 1,
+                            onStart = { scope.launch { pagerState.stopScroll() } },
+                            onDrag = { dx -> pagerState.dispatchRawDelta(if (rtlHeader) dx else -dx) },
+                            onEnd = { vx ->
+                                val pagePx = (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing).toFloat().coerceAtLeast(1f)
+                                val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                val perSec = (if (rtlHeader) vx else -vx) / pagePx
+                                scope.launch { pagerState.animateScrollToPage(snapTarget(pos, perSec, categories.size)) }
+                            },
+                        )
+                    } else Modifier,
+                )
                 .then(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
