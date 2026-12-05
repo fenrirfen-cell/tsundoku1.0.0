@@ -751,10 +751,11 @@ class LibraryViewModel(
 
     private fun getFavoritesFlow(displayPreferencesFlow: Flow<DisplayPreferences>): Flow<List<LibraryItem>> {
         return combine(
-            // MugiVerse Silent Reveal: one library. Private books stay out until a verified reveal,
-            // then join their own categories with normal sorting (same records, no copies).
-            combine(getLibraryManga.subscribe(), eu.kanade.tachiyomi.vault.Vault.hiddenFlow) { list, hidden ->
-                if (hidden.isEmpty()) list else list.filter { it.manga.id !in hidden }
+            // MugiVerse Secret Reading: the query result is filtered to the collection shown (regular
+            // or private, never both), so selection, Select all and every action only reach books on
+            // screen. Private books are never in this list while locked. Same records, no copies.
+            combine(getLibraryManga.subscribe(), eu.kanade.tachiyomi.vault.Vault.libraryView) { list, view ->
+                view.filter(list) { it.manga.id }
             },
             displayPreferencesFlow,
             downloadCache.changes.onStart { emit(Unit) },

@@ -115,11 +115,25 @@ fun LibraryContent(
     val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty()
     val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
         "|" + chips + "|" + novelChips + "|" + genreChips + "|" + MugiCollections.pauseDays.value + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
-    val baseItemsFor = getItemsForCategory
-    val getItemsForCategory: (Category) -> List<LibraryItem> = remember(getItemsForCategory, collectionKey) {
-        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) getItemsForCategory
+    // MugiVerse Secret Reading: ONE collection at a time (regular or private), from the shared view.
+    // Every part of the page (grid, counts, chips, Continue Reading) uses this same list, and the
+    // check reads the live state so a lock never shows one more frame of private books.
+    val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
+    viewState.generation
+    val view = eu.kanade.tachiyomi.vault.Vault.currentView()
+    val rawItemsFor = getItemsForCategory
+    val viewItemsFor: (Category) -> List<LibraryItem> = remember(rawItemsFor, view) {
+        val cache = HashMap<Long, List<LibraryItem>>()
+        val f: (Category) -> List<LibraryItem> = { c -> cache.getOrPut(c.id) { view.filter(rawItemsFor(c)) { it.libraryManga.manga.id } } }
+        f
+    }
+    val secretMode = view.secret
+    MugiLibraryModeEffects(secretMode)
+    val baseItemsFor = viewItemsFor
+    val getItemsForCategory: (Category) -> List<LibraryItem> = remember(viewItemsFor, collectionKey) {
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) viewItemsFor
         else { c ->
-            var list = getItemsForCategory(c)
+            var list = viewItemsFor(c)
             if (MugiCollections.active) list = list.filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) }
             // a country chip in this folder (Korean / Chinese / Japanese)
             chips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.country == want } }
@@ -139,6 +153,40 @@ fun LibraryContent(
     val scope = rememberCoroutineScope()
     var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }
     LaunchedEffect(Unit) { fenrirAutoCheckAppUpdate(context) }
+
+    // Secret Reading: each collection keeps its own category and scroll position (indices only)
+    LaunchedEffect(secretMode) {
+        androidx.compose.runtime.withFrameNanos { }
+        val wanted = MugiModeMemory.pages[secretMode]
+        if (wanted != null && wanted != pagerState.currentPage && wanted in categories.indices) pagerState.scrollToPage(wanted)
+        val page = pagerState.currentPage
+        val saved = MugiModeMemory.scroll[secretMode to categories.getOrNull(page)?.id]
+        androidx.compose.runtime.withFrameNanos { }
+        scrollHeader.grids[page]?.let { g -> runCatching { g.scrollToItem(saved?.first ?: 0, saved?.second ?: 0) } }
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect { MugiModeMemory.pages[secretMode] = it }
+    }
+    LaunchedEffect(secretMode, pagerState.settledPage) {
+        val page = pagerState.settledPage
+        val catId = categories.getOrNull(page)?.id
+        androidx.compose.runtime.withFrameNanos { }
+        val grid = scrollHeader.grids[page] ?: return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
+            .collect { MugiModeMemory.scroll[secretMode to catId] = it }
+    }
+    // "View" on the Undo bar: bring the newly private books into view in the secret collection
+    val focusIds = MugiModeMemory.focus.value
+    LaunchedEffect(focusIds, secretMode) {
+        if (!secretMode || focusIds.isEmpty()) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        val page = categories.indices.firstOrNull { i -> viewItemsFor(categories[i]).any { it.libraryManga.manga.id in focusIds } }
+        if (page != null) {
+            if (page != pagerState.currentPage) pagerState.scrollToPage(page)
+            androidx.compose.runtime.withFrameNanos { }
+            val idx = getItemsForCategory(categories[page]).indexOfFirst { it.libraryManga.manga.id in focusIds }
+            if (idx >= 0) scrollHeader.grids[page]?.let { g -> runCatching { g.animateScrollToItem(idx + 1) } }
+        }
+        MugiModeMemory.focus.value = emptySet()
+    }
 
     Box(
         modifier = Modifier
@@ -244,6 +292,15 @@ fun LibraryContent(
             }
         }
 
+        // Secret Reading: "2 books hidden · Undo · View" (never titles)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && selection.isEmpty()) {
+            MugiPrivacyUndoBar(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            )
+        }
+
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.
         // dragging up / down anywhere on the top part (shortcuts, Continue Reading, category) scrolls
         // the books too, so the page scrolls from everywhere, not only from the covers
@@ -319,7 +376,8 @@ fun LibraryContent(
                 // MugiVerse: from reading history, saved and unsaved books, one full card at a time
                 // Continue Reading follows the selected category: its saved books first, then unsaved
                 // titles of the same type (not for custom categories, whose membership isn't guessed)
-                val currentCat = categories.getOrNull(pagerState.currentPage)
+                // follows the category once a swipe has settled (not every frame of the swipe)
+                val currentCat = categories.getOrNull(pagerState.settledPage)
                 val catBooks = currentCat?.let { c -> getItemsForCategory(c).map { it.libraryManga } }
                 val catIds = catBooks?.map { it.manga.id }?.toSet()
                 val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
@@ -337,8 +395,8 @@ fun LibraryContent(
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
                 } else emptyList()
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id) {
-                    if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat) {
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id, secretMode) {
+                    if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
                         androidx.compose.material3.Text(
                             "Nothing to continue in this category",
                             color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
@@ -346,7 +404,9 @@ fun LibraryContent(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    MugiContinueReadingPager(
+                    if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
+                        categoryKey = currentCat?.id,
+                        loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
                         savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
                         onResumeSaved = { book ->
@@ -392,28 +452,40 @@ fun LibraryContent(
                         pagerState.scrollToPage(categories.size - 1)
                     }
                 }
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && look != FenrirLibraryLook.Look.Luxury) {
+                    // MugiVerse: Horizon rail → origin chips → counts and Sort (one shared category position)
+                    MugiLibraryCategorySection(
+                        categories = categories,
+                        pagerState = pagerState,
+                        itemsFor = getItemsForCategory,
+                        chipItemsFor = baseItemsFor,
+                        secret = secretMode,
+                        enabled = selection.isEmpty(),
+                    )
+                } else {
                 // Fenrir: the bookcase's top rail (name, new count, dots, brass knobs); swipe to change category.
-                if (look == FenrirLibraryLook.Look.Luxury) Box(Modifier.fillMaxWidth().padding(horizontal = geom.side - 4.dp)) {
-                FenrirCategoryBar(
-                    categories = categories,
-                    pagerState = pagerState,
-                    newCountFor = { category -> getItemsForCategory(category).count { it.unreadCount > 0 } },
-                    onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
-                    countFor = { category -> getItemsForCategory(category).size },
-                )
-                } else FenrirCategoryBar(
-                    categories = categories,
-                    pagerState = pagerState,
-                    newCountFor = { category -> getItemsForCategory(category).count { it.unreadCount > 0 } },
-                    onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
-                    countFor = { category -> getItemsForCategory(category).size },
-                )
-                // MugiVerse: Korean / Chinese / Japanese chips when this folder holds more than one
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                    val cat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
-                    MugiCountryChips(cat, baseItemsFor(cat))
+                    if (look == FenrirLibraryLook.Look.Luxury) Box(Modifier.fillMaxWidth().padding(horizontal = geom.side - 4.dp)) {
+                    FenrirCategoryBar(
+                        categories = categories,
+                        pagerState = pagerState,
+                        newCountFor = { category -> getItemsForCategory(category).count { it.unreadCount > 0 } },
+                        onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
+                        countFor = { category -> getItemsForCategory(category).size },
+                    )
+                    } else FenrirCategoryBar(
+                        categories = categories,
+                        pagerState = pagerState,
+                        newCountFor = { category -> getItemsForCategory(category).count { it.unreadCount > 0 } },
+                        onGoTo = { scope.launch { pagerState.animateScrollToPage(it) } },
+                        countFor = { category -> getItemsForCategory(category).size },
+                    )
+                    // MugiVerse: Korean / Chinese / Japanese chips when this folder holds more than one
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                        val cat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
+                        MugiCountryChips(cat, baseItemsFor(cat))
+                    }
                 }
-            }
+                }
             // Fenrir (Luxury): the case's top cap and ceiling lights, joining the band to the shelves
             if (look == FenrirLibraryLook.Look.Luxury) LuxCaseTop(geom)
             // Fenrir: ivy hanging from the rail over the top corners of the bookcase.

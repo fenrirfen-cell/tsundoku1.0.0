@@ -155,6 +155,28 @@ object Vault {
         refresh()
     }
 
+    private val _secretView = MutableStateFlow(false)
+
+    /**
+     * Secret Reading: after a verified reveal the Read library shows ONE collection at a time, the
+     * private books (secret) or the regular ones (normal). The corner bookmark switches between them.
+     * Always false while locked; every lock turns it off in the same call, before anything redraws.
+     */
+    val secretView: StateFlow<Boolean> = _secretView.asStateFlow()
+
+    private val _sessionGen = MutableStateFlow(0L)
+
+    /** Changes on every reveal and every lock: work started in an older session must not commit. */
+    val sessionGen: StateFlow<Long> = _sessionGen.asStateFlow()
+
+    /** Switches the collection shown (only while revealed; ignored when locked). Returns whether it switched. */
+    fun setSecretView(on: Boolean, expectedGen: Long = _sessionGen.value): Boolean {
+        if (expectedGen != _sessionGen.value) return false
+        if (on && !_unlocked.value) return false
+        _secretView.value = on && _unlocked.value
+        return true
+    }
+
     private val _privateIds = MutableStateFlow<Set<Long>>(emptySet())
     /** Every private book (the regular library always leaves these out). */
     val privateIds: StateFlow<Set<Long>> = _privateIds.asStateFlow()
@@ -240,7 +262,30 @@ object Vault {
         if (changed) runCatching { onReadLockChanged?.invoke(quartersLocked) }
         // Silent Reveal: private books show only during a reveal session (public-only by default),
         // and never while the whole of Read is locked
-        _unlocked.value = !quartersLocked && _vaultGrant.value
+        val open = !quartersLocked && _vaultGrant.value
+        val wasOpen = _unlocked.value
+        if (!open) {
+            // the privacy boundary: the secret collection goes away before the lock is visible
+            _secretView.value = false
+        }
+        if (open != wasOpen) _sessionGen.value = _sessionGen.value + 1
+        _unlocked.value = open
+        // a fresh reveal opens the secret collection (the bookmark switches back to the regular one)
+        if (open && !wasOpen) _secretView.value = true
+    }
+
+    /** What the Read library shows right now (shared by the grid, counts, chips, Continue Reading and History). */
+    val libraryView: kotlinx.coroutines.flow.Flow<LibraryView> by lazy {
+        ensureLoaded()
+        combine(_privateIds, _unlocked, _secretView, _sessionGen) { ids, open, secret, gen ->
+            LibraryView(ids, open, secret && open, gen)
+        }
+    }
+
+    /** The view as of this instant (used for synchronous checks, never one frame late). */
+    fun currentView(): LibraryView {
+        ensureLoaded()
+        return LibraryView(_privateIds.value, _unlocked.value, _secretView.value && _unlocked.value, _sessionGen.value)
     }
 
     /** True while the whole Read mode must stay closed (checked before anything from Read is shown). */
@@ -279,6 +324,34 @@ object Vault {
     fun remove(ids: Collection<Long>) {
         ensureLoaded()
         save(_privateIds.value - ids.toSet())
+    }
+
+    /** The last Make private / Make public from the library selection (for the Undo / View bar). */
+    val lastPrivacyChange = MutableStateFlow<PrivacyChange?>(null)
+
+    /** Marks books private (only those that weren't already, so Undo restores exactly them). */
+    fun makePrivate(ids: Collection<Long>): PrivacyChange? {
+        ensureLoaded()
+        val newly = ids.toSet() - _privateIds.value
+        if (newly.isEmpty()) return null
+        add(newly)
+        return PrivacyChange(newly, madePrivate = true, generation = _sessionGen.value).also { lastPrivacyChange.value = it }
+    }
+
+    /** Makes private books public again (same book, chapters, progress, downloads and tracking). */
+    fun makePublic(ids: Collection<Long>): PrivacyChange? {
+        ensureLoaded()
+        val newly = ids.toSet().intersect(_privateIds.value)
+        if (newly.isEmpty()) return null
+        remove(newly)
+        return PrivacyChange(newly, madePrivate = false, generation = _sessionGen.value).also { lastPrivacyChange.value = it }
+    }
+
+    /** Puts the privacy flag back exactly as it was before [change]. */
+    fun undo(change: PrivacyChange) {
+        ensureLoaded()
+        if (change.madePrivate) remove(change.ids) else add(change.ids)
+        if (lastPrivacyChange.value?.id == change.id) lastPrivacyChange.value = null
     }
 
     private fun save(ids: Set<Long>) {

@@ -56,6 +56,9 @@ object MugiAddToLibrary {
                 runCatching {
                     val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId) ?: return@runCatching false
                     if (fresh.favorite) return@runCatching true
+                    // Secret Reading: a book added from the secret collection stays private (flagged
+                    // before it joins the library, so it never shows in the regular grid)
+                    mugiKeepPrivateIfSecret(mangaId)
                     if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(mangaId, true)) return@runCatching false
                     Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, categoryIds)
                     eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(fresh, categoryIds)
@@ -109,4 +112,10 @@ fun unsavedFitsRule(catId: Long, catType: Int, bookType: Int, sorterCatId: Long?
     sorterCatId != null -> sorterCatId == catId
     fallbackId != null -> fallbackId == catId
     else -> catType == bookType
+}
+
+
+/** Adds [mangaId] to the private books when it's saved while the secret collection is shown. */
+internal fun mugiKeepPrivateIfSecret(mangaId: Long) {
+    if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) eu.kanade.tachiyomi.vault.Vault.add(listOf(mangaId))
 }

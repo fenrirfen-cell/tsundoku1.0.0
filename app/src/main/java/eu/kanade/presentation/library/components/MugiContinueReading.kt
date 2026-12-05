@@ -1,6 +1,15 @@
 package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -189,13 +198,15 @@ internal fun rememberContinueReading(
 ): List<ContinueEntry>? {
     val history = remember { Injekt.get<HistoryRepository>().getHistoryGrouped("", 400) }
     val recent by history.collectAsState(initial = null)
-    val vaultHidden by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
+    // Secret Reading: the regular or the private collection, never both (same view as the grid)
+    val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
+    val view = eu.kanade.tachiyomi.vault.Vault.currentView().also { viewState.generation }
     val removed = MugiContinueHidden.state.value
     val savedVersion by MugiAddToLibrary.version.collectAsState()
     // results are tagged with the queue they were built for, so a late result for another category
     // (or an older state) is never shown under the current one
-    val tag = listOf(scope?.categoryId, scope?.userCats?.map { it.id }, privateOnly, kinds, membershipKey)
-    val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, vaultHidden, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag) {
+    val tag = listOf(scope?.categoryId, scope?.userCats?.map { it.id }, privateOnly, kinds, membershipKey, view.secret, view.generation, view.privateIds.size)
+    val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, view, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag) {
         val list = recent ?: return@produceState
         val result = runCatching {
             withContext(Dispatchers.IO) {
@@ -211,7 +222,11 @@ internal fun rememberContinueReading(
                 for (h in list) {
                     if (!seen.add(h.mangaId)) continue
                     // Private Library stays private: only shown inside it (privateOnly), never outside
-                    if ((h.mangaId in vaultHidden) != privateOnly) continue
+                    if (privateOnly) {
+                        if (h.mangaId !in view.privateIds) continue
+                    } else if (!view.shows(h.mangaId)) {
+                        continue
+                    }
                     if (kinds != null && h.isNovel !in kinds) continue
                     val readAt = h.readAt?.time ?: 0L
                     val hiddenAt = removed[h.mangaId]
@@ -266,9 +281,10 @@ internal fun rememberContinueReading(
     }
     // a result built for another queue (category switch, older state) is treated as still loading
     val entries = tagged?.takeIf { it.first == tag }?.second ?: return null
-    // Silent Reveal: a conceal drops private cards the same frame (the list itself refreshes after)
-    if (privateOnly || vaultHidden.isEmpty()) return entries
-    return entries.filter { it.mangaId !in vaultHidden }
+    // a lock drops private cards the same frame (the list itself refreshes after)
+    if (privateOnly) return entries
+    val live = eu.kanade.tachiyomi.vault.Vault.currentView()
+    return entries.filter { live.shows(it.mangaId) }
 }
 
 /** Opens the chapter you were on (the reader keeps the exact page), or the next one if it was done. */
@@ -285,6 +301,7 @@ internal suspend fun saveContinueEntry(e: ContinueEntry) = withContext(Dispatche
     runCatching {
         val manga = Injekt.get<GetManga>().await(e.mangaId) ?: return@runCatching
         if (manga.favorite) return@runCatching
+        mugiKeepPrivateIfSecret(manga.id)
         val update = Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>()
         if (!update.awaitUpdateFavorite(manga.id, true)) return@runCatching
         val categories = Injekt.get<GetCategories>().await().filterNot { it.isSystemCategory }
@@ -298,9 +315,18 @@ internal suspend fun saveContinueEntry(e: ContinueEntry) = withContext(Dispatche
     }
 }
 
+/** Secret Reading: the accent of the card being drawn (blue / Voyage gold, or coral in secret). */
+internal val LocalContinueSecret = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
- * The Continue Reading card pager. [savedBook] finds a saved book in the library list (so Resume
- * keeps using the library's own path for it).
+ * The Continue Reading card with Chapter Orbit Pro. [savedBook] finds a saved book in the library
+ * list (so Resume keeps using the library's own path for it).
+ *
+ * One front-facing book at rest. Dragging the card turns the covers on a curved orbit inside the
+ * cover window on the left (the outgoing cover curves back, the next swings forward; spine and page
+ * edge show only while moving). Title, chapter and the % always belong to the book in front; the
+ * bar slides between the two only while moving; Resume works once the card has settled.
+ * While verified, the corner bookmark (bottom right) flips the whole card to the other collection.
  */
 @Composable
 internal fun MugiContinueReadingPager(
@@ -308,34 +334,111 @@ internal fun MugiContinueReadingPager(
     savedBook: (Long) -> LibraryManga?,
     onResumeSaved: (LibraryManga) -> Unit,
     modifier: Modifier = Modifier,
+    /** The category this card follows (its front book is remembered per collection and category). */
+    categoryKey: Long? = null,
+    /** The queue is still being built (after a flip or category change): keep the card's place. */
+    loading: Boolean = false,
 ) {
-    if (entries.isEmpty()) return
+    val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
+    val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret.also { viewState.generation }
+    // the bookmark is the only way back, so the card stays (empty) while verified
+    if (entries.isEmpty() && !unlocked) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val accent = MugiLibraryAccent.of(modern, secret)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     var seeAll by remember { mutableStateOf(false) }
     val resume: (ContinueEntry) -> Unit = { e ->
         val book = if (e.saved) savedBook(e.mangaId) else null
         if (book != null) onResumeSaved(book) else scope.launch { resumeContinueEntry(context, e) }
     }
     val add: (ContinueEntry) -> Unit = { e -> scope.launch { saveContinueEntry(e) } }
-    val pager = rememberPagerState { entries.size }
+    val count = entries.size
+    // fractional position on the orbit (0 = first book in front); kept per collection
+    val memKey = secret to categoryKey
+    val pos = remember(secret) { androidx.compose.animation.core.Animatable((MugiModeMemory.carousel[memKey] ?: 0).coerceIn(0, (count - 1).coerceAtLeast(0)).toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
     // the newest book changed (you just read something): show it first. Saving a book or removing
     // another doesn't move the card you're on, and swiping never changes the category.
     val newest = entries.firstOrNull()?.mangaId
-    androidx.compose.runtime.LaunchedEffect(newest) { if (newest != null && pager.currentPage != 0) pager.scrollToPage(0) }
+    val lastNewest = remember(secret) { mutableStateOf(newest) }
+    androidx.compose.runtime.LaunchedEffect(newest, count) {
+        if (count == 0) return@LaunchedEffect
+        if (newest != lastNewest.value) {
+            lastNewest.value = newest
+            pos.snapTo(0f)
+        } else if (pos.value > count - 1) {
+            pos.snapTo((count - 1).toFloat())
+        }
+    }
+    val focusIndex = if (count == 0) 0 else kotlin.math.round(pos.value).toInt().coerceIn(0, count - 1)
+    androidx.compose.runtime.LaunchedEffect(focusIndex, secret) { MugiModeMemory.carousel[memKey] = focusIndex }
+    val settled = !dragging && !pos.isRunning && kotlin.math.abs(pos.value - focusIndex) < 0.002f
+    fun settleTo(target: Int) {
+        scope.launch {
+            pos.animateTo(
+                target.coerceIn(0, (count - 1).coerceAtLeast(0)).toFloat(),
+                androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
+        }
+    }
+    // one book per this much finger travel (follows the finger, either direction, any time)
+    val itemPx = with(density) { 180.dp.toPx() }
+    val orbitDrag = Modifier.pointerInput(count, rtl) {
+        if (count < 2) return@pointerInput
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        detectHorizontalDragGestures(
+            onDragStart = { dragging = true; tracker.resetTracking(); scope.launch { pos.stop() } },
+            onDragEnd = {
+                dragging = false
+                val vx = tracker.calculateVelocity().x
+                val v = (if (rtl) vx else -vx) / itemPx
+                settleTo(snapTarget(pos.value, v, count))
+            },
+            onDragCancel = { dragging = false; settleTo(kotlin.math.round(pos.value).toInt()) },
+            onHorizontalDrag = { change, dx ->
+                tracker.addPosition(change.uptimeMillis, change.position)
+                change.consume()
+                val d = (if (rtl) dx else -dx) / itemPx
+                // a little resistance past the first and last book
+                val next = pos.value + d
+                val bounded = when {
+                    next < 0f -> pos.value + d * 0.3f
+                    next > count - 1 -> pos.value + d * 0.3f
+                    else -> next
+                }
+                scope.launch { pos.snapTo(bounded.coerceIn(-0.35f, count - 1 + 0.35f)) }
+            },
+        )
+    }
     Column(modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
+                .graphicsLayer {
+                    rotationY = MugiPrivacyFlip.rotationY
+                    cameraDistance = 12f * density.density
+                }
                 .then(
                     if (modern) {
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF191D23)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(16.dp))
+                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF191D23))
+                            .border(1.dp, if (secret) MugiLibraryAccent.Secret.copy(alpha = 0.7f) else Color(0xFF2E323D), RoundedCornerShape(16.dp))
                     } else {
-                        Modifier
+                        Modifier.then(if (secret) Modifier.border(1.5.dp, MugiLibraryAccent.Secret.copy(alpha = 0.8f), RoundedCornerShape(6.dp)) else Modifier)
                     },
-                ),
+                )
+                .semantics {
+                    if (count > 1) {
+                        customActions = listOf(
+                            androidx.compose.ui.semantics.CustomAccessibilityAction("Next book") { settleTo(focusIndex + 1); true },
+                            androidx.compose.ui.semantics.CustomAccessibilityAction("Previous book") { settleTo(focusIndex - 1); true },
+                        )
+                    }
+                },
         ) {
             if (!modern) {
                 androidx.compose.foundation.Image(
@@ -345,11 +448,12 @@ internal fun MugiContinueReadingPager(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (modern) 14.dp else 18.dp, vertical = 12.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {
+            Column(Modifier.fillMaxWidth().padding(start = if (modern) 14.dp else 18.dp, end = if (modern) 14.dp else 18.dp, top = 12.dp, bottom = if (unlocked) 2.dp else 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Continue Reading",
-                        color = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F),
+                        if (secret) "Secret Reading" else "Continue Reading",
+                        color = if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F),
                         fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                         fontStyle = if (modern) null else FontStyle.Italic,
                         fontWeight = FontWeight.Bold,
@@ -358,86 +462,213 @@ internal fun MugiContinueReadingPager(
                         softWrap = false,
                     )
                     Spacer(Modifier.weight(1f))
-                    MugiHistoryLink(if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16))
+                    MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16))
                 }
-                // one full card at a time: no peek of the next one, swipe for more
-                HorizontalPager(
-                    state = pager,
-                    modifier = Modifier.fillMaxWidth(),
-                    pageSize = PageSize.Fill,
-                    pageSpacing = 0.dp,
-                    key = { entries.getOrNull(it)?.mangaId ?: it.toLong() },
-                ) { i ->
-                    val e = entries.getOrNull(i) ?: return@HorizontalPager
-                    ContinueCard(e, modern, onResume = { resume(e) }, onAdd = { add(e) })
+                if (count == 0 && loading) {
+                    Spacer(Modifier.height(118.dp))
+                } else if (count == 0) {
+                    Text(
+                        if (secret) "No private books to continue yet" else "Nothing to continue here yet",
+                        color = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+                    )
+                } else {
+                    val e = entries[focusIndex]
+                    ContinueOrbitCard(
+                        entries = entries,
+                        position = pos.value,
+                        focus = e,
+                        settled = settled,
+                        modern = modern,
+                        accent = accent,
+                        dragModifier = orbitDrag,
+                        onResume = { if (settled) resume(e) },
+                        onAdd = { add(e) },
+                    )
                 }
-                if (entries.size > 1) {
-                    val count = entries.size
+                if (count > 1 || unlocked) {
                     val visible = minOf(count, 7)
-                    val start = (pager.currentPage - visible / 2).coerceIn(0, count - visible)
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
-                        repeat(visible) { k ->
-                            val on = k + start == pager.currentPage
+                    val start = (focusIndex - visible / 2).coerceIn(0, (count - visible).coerceAtLeast(0))
+                    Row(
+                        Modifier.fillMaxWidth().height(if (unlocked) 36.dp else 18.dp).padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        if (count > 1) repeat(visible) { k ->
+                            val i = k + start
+                            val on = i == focusIndex
                             Box(
-                                Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape)
-                                    .background(if (on) (if (modern) Color(0xFF7DD3FC) else Color(0xFF9E2A20)) else Color(0x80808080)),
-                            )
+                                Modifier.size(width = 12.dp, height = 18.dp).clickable(onClickLabel = "Book ${i + 1}") { settleTo(i) },
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Box(
+                                    Modifier.size(6.dp).clip(CircleShape)
+                                        .background(if (on) (if (modern || secret) accent else Color(0xFF9E2A20)) else Color(0x80808080)),
+                                )
+                            }
                         }
                     }
                 }
+            }
+            }
+            // the ONE switch between the regular and the private collection (only while verified)
+            if (unlocked) {
+                MugiReadingBookmark(secret = secret, modern = modern, modifier = Modifier.align(Alignment.BottomEnd))
             }
         }
     }
     if (seeAll) ContinueSeeAll(entries, modern, onResume = { seeAll = false; resume(it) }, onAdd = add, onDismiss = { seeAll = false })
 }
 
+/**
+ * One card: the orbit of covers on the left (clipped to its own window, never over the text) and
+ * the front book's details on the right.
+ */
 @Composable
-private fun ContinueCard(e: ContinueEntry, modern: Boolean, onResume: () -> Unit, onAdd: () -> Unit) {
+private fun ContinueOrbitCard(
+    entries: List<ContinueEntry>,
+    position: Float,
+    focus: ContinueEntry,
+    settled: Boolean,
+    modern: Boolean,
+    accent: Color,
+    dragModifier: Modifier,
+    onResume: () -> Unit,
+    onAdd: () -> Unit,
+) {
     val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.8f)
     val serif = if (modern) null else eu.kanade.presentation.components.MugiPlayfair
-    val progress = if (e.total > 0) e.read.toFloat() / e.total else 0f
-    val chapterLine = if (e.total > 0) "Chapter ${(e.read + 1).coerceAtMost(e.total)} of ${e.total}" else "Keep reading"
+    fun pct(e: ContinueEntry) = if (e.total > 0) e.read.toFloat() / e.total else 0f
+    // the bar moves between the two books only while turning; the number is always the front book's
+    val lo = kotlin.math.floor(position).toInt().coerceIn(0, entries.lastIndex)
+    val hi = (lo + 1).coerceAtMost(entries.lastIndex)
+    val frac = (position - lo).coerceIn(0f, 1f)
+    val barProgress = if (settled) pct(focus) else pct(entries[lo]) + (pct(entries[hi]) - pct(entries[lo])) * frac
+    val chapterLine = if (focus.total > 0) "Chapter ${(focus.read + 1).coerceAtMost(focus.total)} of ${focus.total}" else "Keep reading"
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         val narrow = maxWidth < 330.dp
+        val coverW = if (narrow) 56.dp else 70.dp
         Row(verticalAlignment = Alignment.CenterVertically) {
-            eu.kanade.presentation.manga.components.MangaCover.Book(
-                modifier = Modifier.width(if (narrow) 56.dp else 70.dp)
-                    .then(if (modern) Modifier.clip(RoundedCornerShape(8.dp)) else Modifier.border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(4.dp))),
-                data = e.cover,
+            ContinueOrbitCovers(
+                entries = entries,
+                position = position,
+                modern = modern,
+                width = coverW,
+                modifier = dragModifier,
                 onClick = onResume,
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text(chapterLine, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(dragModifier.fillMaxWidth()) {
+                    Text(
+                        focus.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(chapterLine, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 // library status in one fixed slot: "✓ In library", or the "+ Add to library" chip
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (e.saved) SavedBadge(true, modern) else ContinueAddChip(e, modern)
+                    androidx.compose.runtime.key(focus.mangaId) {
+                        if (focus.saved) SavedBadge(true, modern) else ContinueAddChip(focus, modern)
+                    }
                 }
-                // Resume, full width
-                ContinueButton("▶  Resume", primary = true, modern = modern, modifier = Modifier.fillMaxWidth(), onClick = onResume)
+                // Resume, full width (opens the front book only once the card has settled)
+                ContinueButton(
+                    "▶  Resume", primary = true, modern = modern, modifier = Modifier.fillMaxWidth()
+                        .graphicsLayer { alpha = if (settled) 1f else 0.6f }
+                        .semantics { if (!settled) disabled() },
+                    onClick = onResume,
+                )
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(dragModifier, verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.weight(1f).height(6.dp).clip(CircleShape)
                             .background(if (modern) Color(0xFF2E323D) else Color(0xFF9C8460)),
                     ) {
                         Box(
-                            Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight()
-                                .background(if (modern) Color(0xFF7DD3FC) else Color(0xFFB02A30)),
+                            Modifier.fillMaxWidth(barProgress.coerceIn(0.02f, 1f)).fillMaxHeight()
+                                .background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("${(progress * 100).toInt()}%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("${(pct(focus) * 100).toInt()}%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
     }
 }
+
+/**
+ * The cover window: the front cover flat at rest; while moving, covers follow the orbit (x / depth
+ * / yaw), showing a spine on the turning edge and a page edge on the other. Only the 2–3 covers
+ * near the front are drawn; the window clips them so they never cover the details.
+ */
+@Composable
+private fun ContinueOrbitCovers(
+    entries: List<ContinueEntry>,
+    position: Float,
+    modern: Boolean,
+    width: androidx.compose.ui.unit.Dp,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val coverPx = with(density) { width.toPx() }
+    val lo = (kotlin.math.floor(position).toInt() - 1).coerceAtLeast(0)
+    val hi = (kotlin.math.ceil(position).toInt() + 1).coerceAtMost(entries.lastIndex)
+    Box(
+        modifier
+            .width(width)
+            .aspectRatio(2f / 3f)
+            .then(if (modern) Modifier.clip(RoundedCornerShape(8.dp)) else Modifier.androidxClipToBounds()),
+    ) {
+        // far ones first so the front cover is drawn on top
+        val order = (lo..hi).sortedByDescending { kotlin.math.abs(it - position) }
+        for (i in order) {
+            val e = entries[i]
+            val d = i - position
+            if (kotlin.math.abs(d) > 1.2f) continue
+            androidx.compose.runtime.key(e.mangaId) {
+                eu.kanade.presentation.manga.components.MangaCover.Book(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            val pose = chapterPose(d, coverPx)
+                            val s = projectedScale(pose, coverPx * 6f)
+                            translationX = pose.x
+                            translationY = pose.y
+                            rotationY = -pose.yaw
+                            scaleX = s
+                            scaleY = s
+                            cameraDistance = 10f * density.density
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val t = kotlin.math.abs(d).coerceIn(0f, 1f)
+                            if (t > 0.01f) {
+                                val k = kotlin.math.sin(Math.PI * t).toFloat()
+                                // shade toward the back, spine on the leading edge, page edge on the trailing one
+                                drawRect(Color.Black.copy(alpha = 0.18f * t))
+                                val spineW = size.width * 0.08f * k
+                                val spineX = if (d > 0) 0f else size.width - spineW
+                                drawRect(Color.Black.copy(alpha = 0.45f * k), topLeft = androidx.compose.ui.geometry.Offset(spineX, 0f), size = androidx.compose.ui.geometry.Size(spineW, size.height))
+                                val pageW = size.width * 0.05f * k
+                                val pageX = if (d > 0) size.width - pageW else 0f
+                                drawRect(Color(0xFFF2EEE4).copy(alpha = 0.55f * k), topLeft = androidx.compose.ui.geometry.Offset(pageX, 0f), size = androidx.compose.ui.geometry.Size(pageW, size.height))
+                            }
+                        }
+                        .then(if (modern) Modifier else Modifier.border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(4.dp))),
+                    data = e.cover,
+                    onClick = if (kotlin.math.abs(d) < 0.5f) onClick else null,
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.androidxClipToBounds(): Modifier = this.clipToBounds()
 
 /** "+ Add to library" for a book you're reading but haven't saved: auto-sort when sure, otherwise you pick. */
 @Composable
@@ -457,7 +688,8 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean) {
             if (!ok) failed = true else if (confirm && target != null) addedTo = target
         }
     }
-    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16)
+    val secretCard = LocalContinueSecret.current
+    val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16)
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .clickable(enabled = !busy, role = Role.Button, onClickLabel = "Add to library") {
@@ -483,7 +715,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean) {
                 failed -> "Couldn't add · Retry"
                 else -> "+ Add to library"
             },
-            color = if (modern) Color(0xFF0D0F12) else Color(0xFFF4E5C7),
+            color = if (modern || secretCard) Color(0xFF0D0F12) else Color(0xFFF4E5C7),
             fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (failed) Color(0xFFE57373) else accent).padding(horizontal = 10.dp, vertical = 4.dp),
         )
@@ -527,16 +759,17 @@ private fun SavedBadge(saved: Boolean, modern: Boolean) {
 @Composable
 private fun ContinueButton(label: String, primary: Boolean, modern: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (modern) 24.dp else 10.dp)
+    val secretCard = LocalContinueSecret.current
     Box(
         modifier
             .heightIn(min = 44.dp)
             .clip(shape)
             .then(
                 when {
-                    modern && primary -> Modifier.background(Color(0xFF7DD3FC))
+                    modern && primary -> Modifier.background(if (secretCard) MugiLibraryAccent.Secret else Color(0xFF7DD3FC))
                     modern -> Modifier.border(1.dp, Color(0xFF5A5F6B), shape)
                     primary -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
-                        .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
+                        .border(1.2.dp, if (secretCard) Brush.verticalGradient(listOf(MugiLibraryAccent.Secret, Color(0xFFB4555A))) else Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
                     else -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFF3DDA6), Color(0xFFD8B675))))
                         .border(1.dp, Color(0xFF8A6526), shape)
                 },

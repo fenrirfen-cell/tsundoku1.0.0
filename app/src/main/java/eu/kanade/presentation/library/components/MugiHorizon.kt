@@ -1,0 +1,310 @@
+package eu.kanade.presentation.library.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import eu.kanade.presentation.category.visualName
+import tachiyomi.domain.category.model.Category
+import kotlin.math.abs
+
+/**
+ * Infinity Shelf: while you swipe between categories, the books of the outgoing and incoming
+ * category travel on a curved orbit (x / depth / slight yaw, almost no fading). At rest every book
+ * is exactly in its flat grid spot. Only the books already on screen are moved (the pager composes
+ * at most the neighbouring page), with a few multiplications per book per frame in the draw phase.
+ */
+internal class InfinityShelf(val state: PagerState, val page: Int, val enabled: Boolean)
+
+internal val LocalInfinityShelf = compositionLocalOf<InfinityShelf?> { null }
+
+/** Puts a grid book on the Infinity Shelf orbit of its page (no effect at rest or with reduced motion). */
+@Composable
+internal fun Modifier.mugiInfinityShelf(): Modifier {
+    val shelf = LocalInfinityShelf.current ?: return this
+    if (!shelf.enabled) return this
+    val geo = remember { FloatArray(2) { Float.NaN } } // [centre x in the grid, width]
+    val camera = LocalDensity.current.density
+    return this
+        .onPlaced { c ->
+            geo[0] = c.positionInParent().x + c.size.width / 2f
+            geo[1] = c.size.width.toFloat()
+        }
+        .graphicsLayer {
+            val st = shelf.state
+            val d = shelf.page - (st.currentPage + st.currentPageOffsetFraction)
+            val vw = st.layoutInfo.pageSize.toFloat()
+            if (d == 0f || abs(d) > 1.05f || vw <= 0f || geo[0].isNaN()) {
+                translationX = 0f; translationY = 0f; rotationY = 0f; scaleX = 1f; scaleY = 1f
+                return@graphicsLayer
+            }
+            val off = geo[0] - vw / 2f
+            val cols = (vw / geo[1].coerceAtLeast(1f)).toInt().coerceIn(1, 12)
+            val pose = shelfPoseAt(d, off, cols, vw)
+            // the pager already moves the page by d page-widths: keep only the orbit's difference
+            translationX = pose.x - off - d * (vw + st.layoutInfo.pageSpacing)
+            translationY = pose.y
+            rotationY = -pose.yaw
+            val s = projectedScale(pose, vw * 2.2f)
+            scaleX = s
+            scaleY = s
+            cameraDistance = 14f * camera
+        }
+        .drawWithContent {
+            drawContent()
+            val st = shelf.state
+            val d = abs(shelf.page - (st.currentPage + st.currentPageOffsetFraction)).coerceIn(0f, 1f)
+            if (d > 0.01f) drawRect(Color.Black.copy(alpha = 0.14f * d))
+        }
+}
+
+/**
+ * Horizon category rail: the selected category centred (larger, brighter, with a small caret), the
+ * neighbours muted on each side, and short tapered lines with a tiny compass star underneath. The
+ * names follow your finger and move with the shelf (one shared position: the library pager). Tap
+ * the centre for the full category picker; tap a neighbour to go there.
+ */
+@Composable
+internal fun MugiHorizon(
+    categories: List<Category>,
+    pagerState: PagerState,
+    secret: Boolean,
+    enabled: Boolean,
+    onOpenPicker: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (categories.isEmpty()) return
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val accent = MugiLibraryAccent.of(modern, secret)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val ctx = LocalContext.current
+    val reduce = remember { mugiReduceMotion(ctx) }
+    // a subtle tick when a category is committed (not while swiping)
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.drop(1).collect {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    val current = pagerState.currentPage.coerceIn(0, categories.lastIndex)
+    val currentName = categories[current].visualName
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "Category $currentName, ${current + 1} of ${categories.size}"
+                customActions = listOf(
+                    CustomAccessibilityAction("Next category") {
+                        if (current < categories.lastIndex) scope.launch { pagerState.animateScrollToPage(current + 1) }; true
+                    },
+                    CustomAccessibilityAction("Previous category") {
+                        if (current > 0) scope.launch { pagerState.animateScrollToPage(current - 1) }; true
+                    },
+                )
+            },
+    ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }
+        // distance between neighbouring names: a third of the rail (wide screens cap it)
+        val spacingPx = with(density) { minOf(maxWidth * 0.34f, 220.dp).toPx() }
+        val labelMax = minOf(maxWidth * 0.32f, 210.dp)
+        fun pagePx() = (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing).toFloat().coerceAtLeast(1f)
+        val drag = rememberDraggableState { dx ->
+            // names move exactly with the finger; the shelf moves the same fraction of a category
+            val categoriesDelta = (if (rtl) dx else -dx) / spacingPx
+            pagerState.dispatchRawDelta(categoriesDelta * pagePx())
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .draggable(
+                    drag,
+                    Orientation.Horizontal,
+                    enabled = enabled && categories.size > 1,
+                    onDragStopped = { v ->
+                        val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        val catsPerSec = (if (rtl) v else -v) / spacingPx
+                        pagerState.animateScrollToPage(snapTarget(pos, catsPerSec, categories.size))
+                    },
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+                val lo = (current - 2).coerceAtLeast(0)
+                val hi = (current + 2).coerceAtMost(categories.lastIndex)
+                for (i in lo..hi) {
+                    val c = categories[i]
+                    androidx.compose.runtime.key(c.id) {
+                        val isCenter = i == current
+                        Row(
+                            Modifier
+                                .widthIn(max = labelMax)
+                                .graphicsLayer {
+                                    val d = i - (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                    val (scale, a) = horizonLabel(d)
+                                    translationX = d * spacingPx * (if (rtl) -1f else 1f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = a
+                                }
+                                .heightIn(min = 48.dp)
+                                .clickable(
+                                    enabled = enabled,
+                                    role = Role.Button,
+                                    onClickLabel = if (isCenter) "Choose category" else "Go to ${c.visualName}",
+                                ) {
+                                    if (isCenter) onOpenPicker() else scope.launch { pagerState.animateScrollToPage(i) }
+                                }
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                c.visualName,
+                                color = if (isCenter) (if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)) else (if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A)),
+                                fontFamily = if (modern) null else eu.kanade.presentation.components.MugiCinzel,
+                                fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isCenter) {
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7), modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            // short tapered lines with a tiny compass star under the centre (no full-width underline)
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                val frac = if (reduce) 0f else pagerState.currentPageOffsetFraction
+                val stretch = horizonStretch(frac)
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val k = size.height / 18f
+                val reach = minOf(widthPx * 0.2f, 64.dp.toPx()) * stretch
+                val gap = 8f * k
+                val half = 1.5f * k
+                // left line: thin at the far end, thicker near the star
+                drawPath(Path().apply { moveTo(cx - gap - reach, cy); lineTo(cx - gap - 4f * k, cy - half); lineTo(cx - gap, cy); lineTo(cx - gap - 4f * k, cy + half); close() }, accent)
+                drawPath(Path().apply { moveTo(cx + gap + reach, cy); lineTo(cx + gap + 4f * k, cy - half); lineTo(cx + gap, cy); lineTo(cx + gap + 4f * k, cy + half); close() }, accent)
+                // four-point star (from the approved Horizon reference)
+                val r = 9f * k
+                val w = 2f * k
+                drawPath(
+                    Path().apply {
+                        moveTo(cx, cy - r); lineTo(cx + w, cy - w); lineTo(cx + r * 0.9f, cy); lineTo(cx + w, cy + w)
+                        lineTo(cx, cy + r); lineTo(cx - w, cy + w); lineTo(cx - r * 0.9f, cy); lineTo(cx - w, cy - w); close()
+                    },
+                    accent,
+                )
+            }
+        }
+    }
+}
+
+
+/**
+ * The library's category area, in the approved order: Horizon rail, then the country / origin
+ * chips, then the book and unread counts with the Sort button. Counts, chips and sort belong to the
+ * committed (settled) category, so they change once, together, when a swipe lands.
+ */
+@Composable
+internal fun MugiLibraryCategorySection(
+    categories: List<Category>,
+    pagerState: PagerState,
+    itemsFor: (Category) -> List<eu.kanade.tachiyomi.ui.library.LibraryItem>,
+    chipItemsFor: (Category) -> List<eu.kanade.tachiyomi.ui.library.LibraryItem>,
+    secret: Boolean,
+    enabled: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var tree by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf(false) }
+    val committed = pagerState.settledPage.coerceIn(0, categories.lastIndex)
+    val category = categories[committed]
+    val goTo: (Int) -> Unit = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex)) } }
+    if (tree) {
+        MugiCollectionsPanel(
+            categories, pagerState.currentPage.coerceIn(0, categories.lastIndex),
+            onPickCategory = goTo,
+            onManage = { manage = true },
+            onDismiss = { tree = false },
+            countFor = { itemsFor(it).size },
+        )
+    }
+    if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false })
+    MugiHorizon(
+        categories = categories,
+        pagerState = pagerState,
+        secret = secret,
+        enabled = enabled,
+        onOpenPicker = { tree = true },
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    // the chosen collection (e.g. "Light Novels") in small text, only when one is picked
+    MugiCollections.label?.let {
+        Text(
+            it,
+            color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFF4E5C7),
+            fontSize = 13.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+    MugiCountryChips(category, chipItemsFor(category))
+    val items = itemsFor(category)
+    MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
+}

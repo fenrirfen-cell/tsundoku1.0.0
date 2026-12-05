@@ -77,6 +77,7 @@ internal fun LibraryComfortableGrid(
                 val offset = start
                 itemsIndexed(items = group, contentType = { _, _ -> "library_comfortable_grid_item" }) { i, libraryItem ->
                     val manga = libraryItem.libraryManga.manga
+                    androidx.compose.foundation.layout.Box(Modifier.mugiInfinityShelf()) {
                     FenrirLibraryGridItem(
                         item = libraryItem,
                         isSelected = manga.id in selection,
@@ -86,6 +87,7 @@ internal fun LibraryComfortableGrid(
                         flyOnClick = selection.isEmpty(),
                         index = offset + i,
                     )
+                    }
                 }
                 start += group.size
             }
@@ -99,6 +101,8 @@ internal fun LibraryComfortableGrid(
         ) { itemIndex, libraryItem ->
             val manga = libraryItem.libraryManga.manga
             // Fenrir: cover like the preview (title under the cover, progress, % read).
+            // MugiVerse: on the Infinity Shelf orbit while switching categories (flat at rest)
+            androidx.compose.foundation.layout.Box(Modifier.mugiInfinityShelf()) {
             FenrirLibraryGridItem(
                 item = libraryItem,
                 isSelected = manga.id in selection,
@@ -108,6 +112,7 @@ internal fun LibraryComfortableGrid(
                 flyOnClick = selection.isEmpty(),
                 index = itemIndex,
             )
+            }
             return@itemsIndexed
             MangaComfortableGridItem(
                 isSelected = manga.id in selection,

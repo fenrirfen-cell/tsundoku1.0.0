@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -104,6 +106,41 @@ internal fun MugiSortChip(category: Category, modern: Boolean) {
     if (open) MugiSortSheet(category, modern) { open = false }
 }
 
+/**
+ * "36 books · 33 unread" on the left and a compact charcoal Sort button on the right (under the
+ * country chips). The current sort is shown checked inside the sheet, not as permanent text.
+ */
+@Composable
+internal fun MugiCountSortRow(category: Category, books: Int, unread: Int, secret: Boolean, modifier: Modifier = Modifier) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val accent = if (secret) MugiLibraryAccent.Secret else if (modern) MugiLibraryAccent.Normal else Color(0xFFE2BA72)
+    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
+    var open by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (books == 1) "1 book" else "$books books", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (unread > 0) {
+            Text("  ·  ", color = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A), fontSize = 14.sp)
+            Text("$unread unread", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Spacer(Modifier.weight(1f))
+        val shape = RoundedCornerShape(if (modern) 12.dp else 8.dp)
+        Box(Modifier.heightIn(min = 48.dp).clip(shape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sort books") { open = true }, contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.clip(shape)
+                    .background(if (modern) Color(0xFF191D23) else Color(0xE61C110A))
+                    .border(1.dp, if (modern) Color(0xFF2E323D) else Color(0xFFC9954D), shape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Sort", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+    if (open) MugiSortSheet(category, modern) { open = false }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> Unit) {
@@ -143,7 +180,7 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
                             }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(name, color = if (on) Color(0xFF2A1C02) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                    ) { Text(if (on) "✓ $name" else name, color = if (on) Color(0xFF2A1C02) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                 }
             }
             if (type != LibrarySort.Type.Random) {
@@ -160,7 +197,7 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
                                     apply()
                                 },
                             contentAlignment = Alignment.Center,
-                        ) { Text(word, color = if (on) text else muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+                        ) { Text(if (on) "✓ $word" else word, color = if (on) text else muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
                     }
                 }
             }
@@ -245,7 +282,7 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val accent = Color(0xFF7DD3FC)
+    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

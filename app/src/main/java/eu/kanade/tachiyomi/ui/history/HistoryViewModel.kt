@@ -86,9 +86,10 @@ class HistoryViewModel(
                     } else {
                         getHistory.subscribe(params.query ?: "", params.limit)
                     }
-                    // MugiVerse: private books stay out of history while the Private Library is locked
-                    combine(historyFlow.distinctUntilChanged(), eu.kanade.tachiyomi.vault.Vault.hiddenFlow) { list, hidden ->
-                        if (hidden.isEmpty()) list else list.filter { it.mangaId !in hidden }
+                    // MugiVerse Secret Reading: History follows the collection shown (regular or private);
+                    // private books never appear while locked
+                    combine(historyFlow.distinctUntilChanged(), eu.kanade.tachiyomi.vault.Vault.libraryView) { list, view ->
+                        view.filter(list) { it.mangaId }
                     }
                         .catch { error ->
                             logcat(LogPriority.ERROR, error)

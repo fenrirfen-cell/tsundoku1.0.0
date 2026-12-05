@@ -224,7 +224,36 @@ data object NovelsTab : Tab {
                 }
             },
             bottomBar = {
-                LibraryBottomActionMenu(
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    val privateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
+                    val picked = state.selection
+                    eu.kanade.presentation.library.components.MugiLibrarySelectionBar(
+                        visible = state.selectionMode,
+                        privacy = eu.kanade.tachiyomi.vault.selectionPrivacy(picked, privateIds),
+                        privateCount = picked.count { it in privateIds },
+                        publicCount = picked.count { it !in privateIds },
+                        onMove = viewModel::openChangeCategoryDialog,
+                        onMarkRead = { viewModel.showMarkReadConfirmation(true) },
+                        onMarkUnread = { viewModel.showMarkReadConfirmation(false) },
+                        onMakePrivate = { eu.kanade.tachiyomi.vault.Vault.makePrivate(picked.toList()); viewModel.clearSelection() },
+                        onMakePublic = { eu.kanade.tachiyomi.vault.Vault.makePublic(picked.toList()); viewModel.clearSelection() },
+                        onDownload = viewModel::performDownloadAction.takeIf { state.selectedManga.fastAll { !it.isLocal() } },
+                        onDelete = viewModel::openDeleteMangaDialog,
+                        onMigrate = {
+                            val selection = state.selection
+                            viewModel.clearSelection()
+                            navigator.push(MigrationConfigScreen(selection))
+                        },
+                        onUpdate = viewModel::openUpdateSelectedDialog,
+                        onCopyLinks = {
+                            val urls = viewModel.getSelectedMangaUrls()
+                            if (urls.isNotEmpty()) context.copyToClipboard("Novel Links", urls.joinToString("\n"))
+                            viewModel.clearSelection()
+                        },
+                        onTranslate = { viewModel.translateSelectedNovels() },
+                        onExportEpub = viewModel::openExportEpubDialog,
+                    )
+                } else LibraryBottomActionMenu(
                     visible = state.selectionMode,
                     onChangeCategoryClicked = viewModel::openChangeCategoryDialog,
                     onMarkAsReadClicked = { viewModel.showMarkReadConfirmation(true) },
@@ -267,11 +296,13 @@ data object NovelsTab : Tab {
         ) { contentPadding ->
             val fenrirPillShown by eu.kanade.presentation.components.FenrirBars.shown.collectAsState()
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            // Secret Reading: while verified the library page stays (its bookmark is the way back), even empty
+            val mugiUnlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
             when {
                 state.isLoading -> {
                     LoadingScreen(Modifier.padding(contentPadding))
                 }
-                state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty && eu.kanade.tachiyomi.EmbeddedHost.isMugi -> {
+                state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty && eu.kanade.tachiyomi.EmbeddedHost.isMugi && !mugiUnlocked -> {
                     // MugiVerse: the themed empty shelf, with a way to find books
                     val emptyScope = androidx.compose.runtime.rememberCoroutineScope()
                     // Modern: Private Library and Sources stay at the top even with no books (reference 05)
@@ -293,7 +324,7 @@ data object NovelsTab : Tab {
                         onAction = { emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) } },
                     )
                 }
-                state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
+                state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty && !(eu.kanade.tachiyomi.EmbeddedHost.isMugi && mugiUnlocked) -> {
                     val handler = LocalUriHandler.current
                     EmptyScreen(
                         stringRes = MR.strings.information_empty_library,
@@ -517,6 +548,13 @@ data object NovelsTab : Tab {
             }
         }
 
+        // Secret Reading: a lock or a switch never leaves books from the other collection selected
+        val mugiGen by eu.kanade.tachiyomi.vault.Vault.sessionGen.collectAsState()
+        val mugiSecret by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+        LaunchedEffect(mugiGen, mugiSecret) {
+            val live = eu.kanade.tachiyomi.vault.Vault.currentView()
+            if (state.selection.any { !live.shows(it) }) viewModel.clearSelection()
+        }
         LaunchedEffect(state.selectionMode, state.dialog) {
             HomeScreen.showBottomNav(!state.selectionMode)
         }
