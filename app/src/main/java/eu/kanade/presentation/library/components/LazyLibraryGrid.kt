@@ -83,6 +83,12 @@ internal fun LazyLibraryGrid(
         }
         val look = FenrirLibraryLook.effective()
         val lux = look == FenrirLibraryLook.Look.Luxury
+        val totalItems by androidx.compose.runtime.remember(gridState) {
+            androidx.compose.runtime.derivedStateOf { gridState.layoutInfo.totalItemsCount }
+        }
+        // rows of books (header space and this filler not counted), and the room they leave
+        val bookRows = ((totalItems - 2).coerceAtLeast(0) + perRow - 1) / perRow
+        val mugiMinFill = (maxHeight - bottomPad - (rowH + CommonMangaItemDefaults.GridVerticalSpacer) * bookRows).coerceAtLeast(0.dp)
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
         val collectorShelves by eu.kanade.tachiyomi.vault.Vault.collectorBooks.collectAsState()
         val mugiShelves = look == FenrirLibraryLook.Look.Bookshelf && eu.kanade.tachiyomi.EmbeddedHost.isMugi && collectorShelves
@@ -152,6 +158,14 @@ internal fun LazyLibraryGrid(
             // Fenrir (Luxury): the cabinet base right under the last row
             if (lux) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = { "lux_base" }) { LuxBase() }
+            }
+            // MugiVerse: a short category still scrolls far enough to tuck the header away, so the
+            // count, Sort and chips can always come up clear of the island and every shelf can sit at
+            // the same height as its neighbours while switching (no jump)
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && header != null && !lux && mugiMinFill > 0.dp) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = { "mugi_min_fill" }) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(mugiMinFill))
+                }
             }
         }
         }
