@@ -656,7 +656,13 @@ private fun ReadEternalLens(
         // Modern, Read locked: the compass takes the approved ice blue (reference 05).
         val readLocked by eu.kanade.tachiyomi.vault.Vault.readLockedFlow.collectAsState()
         val modernLocked = eu.kanade.tachiyomi.EmbeddedHost.modernLook && readLocked
-        fun rimFor(m: MugiReadMode) = if (modernLocked && m == MugiReadMode.READ) Color(0xFF7DD3FC) else m.compassRim
+        // Modern: cyan normally, Secret Library crimson while private books show (Voyage keeps its assets)
+        val secretRim = eu.kanade.tachiyomi.EmbeddedHost.modernLook && revealedNow
+        fun rimFor(m: MugiReadMode) = when {
+            secretRim && m == MugiReadMode.READ -> Color(0xFFE35D68)
+            modernLocked && m == MugiReadMode.READ -> Color(0xFF7DD3FC)
+            else -> m.compassRim
+        }
         // Silent Reveal emblem: private books showing → the approved skull replaces the dial markings
         // and needle inside the same frame (~180 ms; reduced motion: at once). Hiding drops the books
         // first (same frame), then the compass comes back. Never kept across a restart.

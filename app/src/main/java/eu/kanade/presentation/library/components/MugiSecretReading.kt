@@ -59,8 +59,8 @@ object MugiLibraryAccent {
     /** Existing Modern Read blue. */
     val Normal = Color(0xFF7DD3FC)
 
-    /** Secret Reading coral. */
-    val Secret = Color(0xFFFF8188)
+    /** Secret Library crimson (approved Signature palette; never purple). */
+    val Secret = Color(0xFFE35D68)
 
     /** Voyage keeps its antique gold; secret cues are coral. */
     val VoyageGold = Color(0xFFD4AF65)

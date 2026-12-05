@@ -519,7 +519,8 @@ private fun MangaScreenSmallImpl(
                     }
 
                     // Fenrir: ♡ Library chip and the info card (source, language, reading time, progress).
-                    item(key = "fenrir-library-chip", contentType = "fenrir-library-chip") {
+                    // MugiVerse: the cover's bookmark saves / moves / removes / changes folder, so the chip goes
+                    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) item(key = "fenrir-library-chip", contentType = "fenrir-library-chip") {
                         FenrirLibraryChip(
                             favorite = state.manga.favorite,
                             onClick = onAddToLibraryClicked,
@@ -983,7 +984,7 @@ fun MangaScreenLargeImpl(
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
                         )
-                        FenrirLibraryChip(
+                        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) FenrirLibraryChip(
                             favorite = state.manga.favorite,
                             onClick = onAddToLibraryClicked,
                             onLongClick = onEditCategoryClicked,
