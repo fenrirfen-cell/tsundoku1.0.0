@@ -120,7 +120,7 @@ fun MugiHingedCover(
                 eu.kanade.presentation.manga.components.MangaCover.Book(
                     modifier = Modifier.matchParentSize(),
                     data = coverData,
-                    contentDescription = contentDescription,
+                    contentDescription = contentDescription ?: "",
                     onClick = if (!open) onCoverClick else null,
                 )
             } else {
