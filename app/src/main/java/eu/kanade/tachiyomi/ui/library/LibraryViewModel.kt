@@ -287,16 +287,6 @@ class LibraryViewModel(
 
                 val filteredFavorites = favorites
                     .applyFilters(tracksMap, trackingFilters, itemPreferences)
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) runCatching {
-                    // TEMP diagnostics for the Secret Library folder check (ids only, no titles)
-                    android.util.Log.i(
-                        "MugiDiag",
-                        "type=$type secret=${eu.kanade.tachiyomi.vault.Vault.currentView().secret} " +
-                            "cats=${categories.map { "${it.id}/${it.contentType}" }} " +
-                            "favs=${favorites.map { "${it.libraryManga.id}:${it.libraryManga.categories}" }} " +
-                            "kept=${filteredFavorites.map { it.libraryManga.id }} prefs=$itemPreferences track=$trackingFilters",
-                    )
-                }
 
                 LibraryData(
                     isInitialized = !isLoading,
@@ -359,9 +349,6 @@ class LibraryViewModel(
                         }
                 }
                 .collectLatest {
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) runCatching {
-                        android.util.Log.i("MugiDiag", "grouped secret=${eu.kanade.tachiyomi.vault.Vault.currentView().secret} " + it.entries.joinToString { (c, l) -> "${c.id}=$l" })
-                    }
                     mutableState.update { state ->
                         state.copy(
                             isLoading = false,
