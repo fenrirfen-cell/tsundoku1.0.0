@@ -123,9 +123,11 @@ fun LibraryContent(
     viewState.generation
     val view = eu.kanade.tachiyomi.vault.Vault.currentView()
     val rawItemsFor = getItemsForCategory
+    // No per-category cache here: the list must be read live every time. (A cache keyed on the view
+    // kept the first list read after a move / reveal, before the library had updated, so a folder
+    // could show "0 books" or miss a just-saved book until you left and came back.)
     val viewItemsFor: (Category) -> List<LibraryItem> = remember(rawItemsFor, view) {
-        val cache = HashMap<Long, List<LibraryItem>>()
-        val f: (Category) -> List<LibraryItem> = { c -> cache.getOrPut(c.id) { view.filter(rawItemsFor(c)) { it.libraryManga.manga.id } } }
+        val f: (Category) -> List<LibraryItem> = { c -> view.filter(rawItemsFor(c)) { it.libraryManga.manga.id } }
         f
     }
     val secretMode = view.secret
