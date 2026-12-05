@@ -25,6 +25,7 @@ class QuickJs private constructor(private val delegate: DokarQuickJs) : Closeabl
 
     private fun addTimerShims() {
         runCatching { evaluate(TIMER_SHIMS) }
+        runCatching { evaluate(BROWSER_SHIMS) }
     }
 
     companion object {
@@ -43,6 +44,37 @@ class QuickJs private constructor(private val delegate: DokarQuickJs) : Closeabl
                 if (typeof g.setInterval === 'undefined') g.setInterval = function () { return seq++; };
                 if (typeof g.clearInterval === 'undefined') g.clearInterval = function () {};
                 if (typeof g.clearTimeout === 'undefined') g.clearTimeout = function () {};
+            })();
+        """
+
+        /**
+         * Some extensions run a site's own browser script (e.g. Comix's main.js), which reads
+         * `window` / `self` and fails with "ReferenceError: window is not defined" here. These
+         * stand-ins point window / self at the engine's global object and add a plain navigator,
+         * location and no-op event listeners, each ONLY if it doesn't exist yet. There is still no
+         * `document`, so scripts that check for a real page keep their non-browser path.
+         */
+        const val BROWSER_SHIMS = """
+            (function () {
+                var g = typeof globalThis !== 'undefined' ? globalThis : this;
+                if (typeof g.window === 'undefined') g.window = g;
+                if (typeof g.self === 'undefined') g.self = g;
+                if (typeof g.top === 'undefined') g.top = g;
+                if (typeof g.parent === 'undefined') g.parent = g;
+                var noop = function () {};
+                if (typeof g.addEventListener === 'undefined') g.addEventListener = noop;
+                if (typeof g.removeEventListener === 'undefined') g.removeEventListener = noop;
+                if (typeof g.dispatchEvent === 'undefined') g.dispatchEvent = function () { return true; };
+                if (typeof g.navigator === 'undefined') g.navigator = {
+                    userAgent: 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+                    language: 'en-US', languages: ['en-US', 'en'], platform: 'Linux armv8l',
+                    cookieEnabled: true, onLine: true, webdriver: false, hardwareConcurrency: 8
+                };
+                if (typeof g.location === 'undefined') g.location = {
+                    href: 'about:blank', origin: 'null', protocol: 'https:', host: '', hostname: '',
+                    port: '', pathname: '/', search: '', hash: '',
+                    toString: function () { return this.href; }
+                };
             })();
         """
     }
