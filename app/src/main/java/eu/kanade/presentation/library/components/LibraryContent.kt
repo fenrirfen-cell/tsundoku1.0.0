@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.draw.clip
@@ -171,6 +172,27 @@ fun LibraryContent(
         androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect {
             MugiModeMemory.pages[secretMode] = it
             latestCategories.getOrNull(it)?.let { c -> MugiModeMemory.rememberCategory(secretMode, c.id) }
+        }
+    }
+    // MugiVerse: switching categories never jumps the page up or down. Before and while a turn, the
+    // shelves next to the current one are brought to the same header position (header as far up or
+    // down as it is now); a shelf already scrolled into its books stays where it was when the header
+    // is tucked away.
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        LaunchedEffect(scrollHeader, pagerState) {
+            androidx.compose.runtime.snapshotFlow {
+                Triple(pagerState.currentPage, pagerState.isScrollInProgress, scrollHeader.grids.keys.toSet())
+            }.collect { (cur, _, _) ->
+                val h = scrollHeader.heightPx
+                if (h <= 0) return@collect
+                val c = (-scrollHeader.offsetFor(cur)).toInt().coerceIn(0, h)
+                for ((p, g) in scrollHeader.grids.toMap()) {
+                    if (p == cur) continue
+                    val gc = if (g.firstVisibleItemIndex == 0) minOf(g.firstVisibleItemScrollOffset, h) else h
+                    if (gc == c) continue
+                    runCatching { g.scrollToItem(0, c) }
+                }
+            }
         }
     }
     // a tab appearing or disappearing (e.g. a book moved to the other collection) keeps the same
@@ -438,7 +460,17 @@ fun LibraryContent(
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
                 } else emptyList()
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.runtime.key(currentCat?.id, secretMode) {
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.animation.AnimatedContent(
+                    targetState = MugiContinueShown(currentCat?.id, secretMode, mugiContinue),
+                    contentKey = { it.categoryId to it.secret },
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
+                            .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.tween(260) })
+                    },
+                    label = "Continue Reading category",
+                ) { shown -> val mugiContinue = shown.entries
+                androidx.compose.runtime.key(shown.categoryId, shown.secret) {
                     if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
                         androidx.compose.material3.Text(
                             "Nothing to continue in this category",
@@ -448,7 +480,7 @@ fun LibraryContent(
                         )
                     }
                     if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
-                        categoryKey = currentCat?.id,
+                        categoryKey = shown.categoryId,
                         loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
                         savedBook = { id -> shownBooks.firstOrNull { it.manga.id == id } },
@@ -457,7 +489,7 @@ fun LibraryContent(
                             if (resume != null) resume(book) else onClickManga(book.manga.id)
                         },
                     )
-                } else if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
+                } } else if (lastRead != null && look != FenrirLibraryLook.Look.Bookshelf) {
                     val open = {
                         val resume = onResumeBook ?: onContinueReadingClicked
                         if (resume != null) resume(lastRead) else onClickManga(lastRead.manga.id)
@@ -725,3 +757,7 @@ private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modif
 
 private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gestures.ScrollableState): Modifier =
     this.scrollable(state, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true)
+
+
+/** What the Continue Reading slot shows for one category (kept by the outgoing side of a cross-fade). */
+internal data class MugiContinueShown(val categoryId: Long?, val secret: Boolean, val entries: List<ContinueEntry>?)

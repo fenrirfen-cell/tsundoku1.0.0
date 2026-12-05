@@ -117,6 +117,7 @@ object MugiModeMemory {
         scroll.keys.removeAll { it.first }
         countryChips.remove(true)
         novelChips.remove(true)
+        MugiContinueCache.forgetSecret()
         focus.value = emptySet()
     }
 }

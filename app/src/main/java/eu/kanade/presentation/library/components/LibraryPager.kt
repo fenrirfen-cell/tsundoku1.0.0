@@ -79,6 +79,8 @@ fun LibraryPager(
         userScrollEnabled = !mugi || selection.isEmpty(),
         // a flick moves one category; the Horizon rail can carry up to two (snapTarget)
         flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state),
+        // MugiVerse: the next shelf is laid out before it turns in (no blank frames mid-turn)
+        beyondViewportPageCount = if (mugi) 1 else 0,
     ) { page ->
         if (page !in ((state.currentPage - 1)..(state.currentPage + 1))) {
             // To make sure only one offscreen page is being composed

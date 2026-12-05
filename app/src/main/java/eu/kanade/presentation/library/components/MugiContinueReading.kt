@@ -286,8 +286,12 @@ internal fun rememberContinueReading(
         }.getOrDefault(emptyList())
         value = tag to result
     }
-    // a result built for another queue (category switch, older state) is treated as still loading
-    val entries = tagged?.takeIf { it.first == tag }?.second ?: return null
+    // a result built for another queue (category switch, older state) is never shown under this one;
+    // until the fresh one is ready, this queue's own last list (same category, same collection) is
+    val cacheKey = listOf(scope?.categoryId, privateOnly, kinds, view.secret)
+    val fresh = tagged?.takeIf { it.first == tag }?.second
+    if (fresh != null) MugiContinueCache.put(cacheKey, fresh)
+    val entries = fresh ?: MugiContinueCache.get(cacheKey) ?: return null
     // a lock drops private cards the same frame (the list itself refreshes after)
     if (privateOnly) return entries
     val live = eu.kanade.tachiyomi.vault.Vault.currentView()
@@ -547,4 +551,16 @@ private fun ContinueSeeAll(
             }
         }
     }
+}
+
+
+/** Last Continue Reading list per (category, collection), so switching back shows it at once. */
+internal object MugiContinueCache {
+    private val map = object : LinkedHashMap<List<Any?>, List<ContinueEntry>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, List<ContinueEntry>>?) = size > 24
+    }
+    @Synchronized fun get(k: List<Any?>): List<ContinueEntry>? = map[k]
+    @Synchronized fun put(k: List<Any?>, v: List<ContinueEntry>) { map[k] = v }
+    /** Secret lists are dropped on every lock. */
+    @Synchronized fun forgetSecret() { map.keys.removeAll { it.getOrNull(3) == true } }
 }
