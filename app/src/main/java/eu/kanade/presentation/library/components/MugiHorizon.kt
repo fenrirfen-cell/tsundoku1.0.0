@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -329,8 +332,8 @@ internal fun Modifier.mugiHorizontalSwipe(
     this
 } else {
     this.pointerInput(key) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
             val slop = viewConfiguration.touchSlop
             val pointer = down.id
             var tx = 0f
@@ -352,7 +355,7 @@ internal fun Modifier.mugiHorizontalSwipe(
             tracker.addPosition(down.uptimeMillis, down.position)
             onStart()
             onDrag(tx)
-            val completed = androidx.compose.foundation.gestures.horizontalDrag(pointer) { c ->
+            val completed = horizontalDrag(pointer) { c ->
                 tracker.addPosition(c.uptimeMillis, c.position)
                 onDrag(c.position.x - c.previousPosition.x)
                 c.consume()
