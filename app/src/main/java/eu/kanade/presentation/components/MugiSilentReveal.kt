@@ -209,7 +209,7 @@ fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Mod
             Spacer(Modifier.width(12.dp))
             Text("Identity verified", color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
-        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
+        if (showBeam) HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
 
@@ -280,7 +280,17 @@ fun MugiRevealRipple(modern: Boolean, reduce: Boolean, modifier: Modifier = Modi
  * existing hashed PIN and failed-attempt pause.
  */
 @Composable
-fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
+fun MugiRevealPinPad(
+    modern: Boolean,
+    modifier: Modifier = Modifier,
+    /** Where a full PIN goes (default: the Silent Reveal request). */
+    onSubmit: (String) -> Unit = { MugiReveal.submitPin(it) },
+    onCancel: () -> Unit = { MugiReveal.cancelPin() },
+    errorText: String? = MugiReveal.pinError.value,
+    onTyping: () -> Unit = { MugiReveal.pinError.value = null },
+    title: String = "Verify identity",
+    showBeam: Boolean = true,
+) {
     val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE4BC77)
     val panel = if (modern) Color(0xE6121A24) else Color(0xE6513A1A)
     val keyBg = if (modern) Color(0xFF1E2A38) else Color(0xFFE9CF98)
@@ -289,7 +299,7 @@ fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
     val serif = if (modern) null else androidx.compose.ui.text.font.FontFamily.Serif
     val len = Vault.appPinLength().coerceIn(4, 8)
     var pin by remember { mutableStateOf("") }
-    val error = MugiReveal.pinError.value
+    val error = errorText
     LaunchedEffect(error) { if (error != null) pin = "" }
     val shape = RoundedCornerShape(26.dp)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -302,7 +312,7 @@ fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Verify identity", color = titleColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = serif)
+            Text(title, color = titleColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = serif)
             Text("Enter app PIN", color = titleColor.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -332,12 +342,12 @@ fun MugiRevealPinPad(modern: Boolean, modifier: Modifier = Modifier) {
                                 .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                 .clickable(onClickLabel = label) {
                                     when (k) {
-                                        "Cancel" -> MugiReveal.cancelPin()
+                                        "Cancel" -> onCancel()
                                         "⌫" -> pin = pin.dropLast(1)
                                         else -> if (pin.length < len) {
                                             pin += k
-                                            MugiReveal.pinError.value = null
-                                            if (pin.length == len) MugiReveal.submitPin(pin)
+                                            onTyping()
+                                            if (pin.length == len) onSubmit(pin)
                                         }
                                     }
                                 }

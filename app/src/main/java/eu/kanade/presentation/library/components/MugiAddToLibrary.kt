@@ -62,7 +62,8 @@ object MugiAddToLibrary {
                     if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(mangaId, true)) return@runCatching false
                     Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(mangaId, categoryIds)
                     eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(fresh, categoryIds)
-                    Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(fresh.source)?.let { src ->
+                    // a private book is never linked to a tracker automatically (its title stays on the phone)
+                    if (!eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(fresh.source)?.let { src ->
                         runCatching { Injekt.get<eu.kanade.domain.track.interactor.AddTracks>().bindEnhancedTrackers(fresh, src) }
                     }
                     true

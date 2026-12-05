@@ -315,7 +315,7 @@ internal suspend fun saveContinueEntry(e: ContinueEntry) = withContext(Dispatche
         val defaultId = Injekt.get<LibraryPreferences>().defaultCategory.get().toLong()
         val target = categories.firstOrNull { it.id == defaultId }
         Injekt.get<SetMangaCategories>().await(manga.id, listOfNotNull(target?.id))
-        runCatching {
+        if (!eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) runCatching {
             val source = Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(manga.source)
             Injekt.get<eu.kanade.domain.track.interactor.AddTracks>().bindEnhancedTrackers(manga, source)
         }

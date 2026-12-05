@@ -76,3 +76,12 @@ class MugiReadingChoiceTest {
         assertFalse(MugiReadingChoice.needsVerify(toSecret = true, private = false, unlocked = false, protectOn = false))
     }
 }
+
+class MugiPairByNumberTest {
+    @Test fun `pairs exact single matches only`() {
+        val old = listOf(1.0, 2.0, 2.5, 3.0, -1.0)
+        val new = listOf(1.0, 2.5, 3.0, 3.0, 4.0)
+        val pairs = MugiReadingChoice.pairByNumber(old, new, { it }, { it })
+        assertEquals(listOf(1.0 to 1.0, 2.5 to 2.5), pairs)
+    }
+}

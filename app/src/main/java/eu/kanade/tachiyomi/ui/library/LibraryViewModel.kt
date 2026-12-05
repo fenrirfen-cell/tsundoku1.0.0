@@ -321,19 +321,30 @@ class LibraryViewModel(
         }
 
         viewModelScope.launchIO {
-            state
-                .dropWhile { !it.libraryData.isInitialized }
-                .map { it.libraryData }
-                .distinctUntilChanged()
+            eu.kanade.tachiyomi.vault.MugiSecretSort.ensureLoaded()
+            // MugiVerse: the Secret Library has its own sort per category (the regular one is untouched)
+            val secretSorts = combine(
+                eu.kanade.tachiyomi.vault.Vault.secretView,
+                eu.kanade.tachiyomi.vault.MugiSecretSort.sorts,
+            ) { secret, sorts -> if (secret) sorts else null }.distinctUntilChanged()
+            combine(
+                state
+                    .dropWhile { !it.libraryData.isInitialized }
+                    .map { it.libraryData }
+                    .distinctUntilChanged(),
+                secretSorts,
+            ) { data, sorts -> data to sorts }
                 .onEach {
                     mutableState.update { state ->
                         if (state.isLoading) state else state.copy(isQueryRunning = true)
                     }
                 }
-                .map { data ->
+                .map { (data, sorts) ->
                     data.favorites
                         .applyGrouping(data.categories, data.showSystemCategory)
-                        .applySort(itemCache, data.tracksMap, data.loggedInTrackerIds)
+                        .applySort(itemCache, data.tracksMap, data.loggedInTrackerIds) { c ->
+                            eu.kanade.tachiyomi.vault.MugiSecretSort.effectiveSort(c.sort, sorts != null, sorts?.get(c.id))
+                        }
                 }
                 .collectLatest {
                     mutableState.update { state ->
@@ -597,14 +608,15 @@ class LibraryViewModel(
         favoritesById: Map<Long, LibraryItem>,
         trackMap: Map<Long, List<Track>>,
         loggedInTrackerIds: Set<Long>,
+        sortOf: (Category) -> LibrarySort = { it.sort },
     ): Map<Category, List</* LibraryItem */ Long>> {
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
             manga1.libraryManga.manga.title.compareToWithCollator(manga2.libraryManga.manga.title)
         }
 
         val defaultTrackerScoreSortValue = -1.0
-        val needsSourceName = keys.any { it.sort.type == LibrarySort.Type.SourceName }
-        val needsTrackerMean = keys.any { it.sort.type == LibrarySort.Type.TrackerMean }
+        val needsSourceName = keys.any { sortOf(it).type == LibrarySort.Type.SourceName }
+        val needsTrackerMean = keys.any { sortOf(it).type == LibrarySort.Type.TrackerMean }
         val sourceNameCache = if (needsSourceName) HashMap<Long, String>() else null
         val trackerScores = if (needsTrackerMean) {
             val trackerMap = trackerManager.getAll(loggedInTrackerIds).associateBy { e -> e.id }
@@ -675,14 +687,15 @@ class LibraryViewModel(
         }
 
         return mapValues { (key, value) ->
-            if (key.sort.type == LibrarySort.Type.Random) {
+            val keySort = sortOf(key)
+            if (keySort.type == LibrarySort.Type.Random) {
                 return@mapValues value.shuffled(Random(libraryPreferences.randomSortSeed.get()))
             }
 
             val manga = value.mapNotNull { favoritesById[it] }
 
-            val comparator = key.sort.comparator()
-                .let { if (key.sort.isAscending) it else it.reversed() }
+            val comparator = keySort.comparator()
+                .let { if (keySort.isAscending) it else it.reversed() }
                 .thenComparator(sortAlphabetically)
 
             manga.sortedWith(comparator).map { it.id }

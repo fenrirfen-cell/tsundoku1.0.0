@@ -538,9 +538,13 @@ object Vault {
     }
 
     /** Level 1: unlocks Captain's Quarters only (the Private Library stays locked). */
-    suspend fun unlockRead(activity: FragmentActivity): String? {
+    /**
+     * Unlocks Read. [pinVerified] = the app PIN was just checked (Verify with: App PIN), so the
+     * phone's prompt isn't shown again. Unlocking Read never reveals private books.
+     */
+    suspend fun unlockRead(activity: FragmentActivity, pinVerified: Boolean = false): String? {
         ensureLoaded()
-        val error = authenticate(activity, "Unlock Read")
+        val error = if (pinVerified && hasAppPin()) null else authenticate(activity, "Unlock Read")
         if (error == null) {
             _quartersGrant.value = true
             refresh()
