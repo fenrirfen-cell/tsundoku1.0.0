@@ -375,15 +375,20 @@ private fun MangaAndSourceTitlesLarge(
             .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MangaCover.Book(
-            modifier = Modifier.fillMaxWidth(0.65f),
-            data = ImageRequest.Builder(LocalContext.current)
-                .data(manga)
-                .crossfade(true)
-                .build(),
-            contentDescription = stringResource(MR.strings.manga_cover),
-            onClick = onCoverClick,
-        )
+        // MugiVerse: the cover keeps its tap; the small bookmark at its lower right opens the
+        // hinged cover (My Library / Secret Library), the same one as on Continue Reading
+        Box(Modifier.fillMaxWidth(0.65f)) {
+            MangaCover.Book(
+                modifier = Modifier.fillMaxWidth(),
+                data = ImageRequest.Builder(LocalContext.current)
+                    .data(manga)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = stringResource(MR.strings.manga_cover),
+                onClick = onCoverClick,
+            )
+            eu.kanade.presentation.library.components.MugiCoverBookmark(manga.id, manga, Modifier.align(Alignment.BottomEnd))
+        }
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
             title = manga.title,
@@ -417,17 +422,18 @@ private fun MangaAndSourceTitlesSmall(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MangaCover.Book(
-            modifier = Modifier
-                .sizeIn(maxWidth = 100.dp)
-                .align(Alignment.Top),
-            data = ImageRequest.Builder(LocalContext.current)
-                .data(manga)
-                .crossfade(true)
-                .build(),
-            contentDescription = stringResource(MR.strings.manga_cover),
-            onClick = onCoverClick,
-        )
+        Box(Modifier.sizeIn(maxWidth = 100.dp).align(Alignment.Top)) {
+            MangaCover.Book(
+                modifier = Modifier.sizeIn(maxWidth = 100.dp),
+                data = ImageRequest.Builder(LocalContext.current)
+                    .data(manga)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = stringResource(MR.strings.manga_cover),
+                onClick = onCoverClick,
+            )
+            eu.kanade.presentation.library.components.MugiCoverBookmark(manga.id, manga, Modifier.align(Alignment.BottomEnd))
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
