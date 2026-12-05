@@ -453,7 +453,7 @@ private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, mo
                 .background(Brush.horizontalGradient(listOf(Color.Transparent, if (modern) Color(0x5591A0AE) else Color(0x66B89868)))),
         )
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            Modifier.matchParentSize().padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.Center,
         ) { ShelfControls(shelf, modern, roomy) }
     }
