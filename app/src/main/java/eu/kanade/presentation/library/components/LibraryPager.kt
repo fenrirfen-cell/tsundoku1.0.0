@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.foundation.clickable
@@ -129,6 +130,17 @@ fun LibraryPager(
                 ) {
                     CircularProgressIndicator()
                 }
+            } else if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && LocalFenrirHeader.current != null) {
+                // MugiVerse: an empty (or emptied) category scrolls with the header like a full one,
+                // so the book count and Sort can always be brought up clear of the island
+                MugiEmptyPage(contentPadding) {
+                    LibraryPagerEmptyScreen(
+                        searchQuery = searchQuery,
+                        hasActiveFilters = hasActiveFilters,
+                        contentPadding = PaddingValues(0.dp),
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                    )
+                }
             } else {
                 LibraryPagerEmptyScreen(
                     searchQuery = searchQuery,
@@ -230,6 +242,37 @@ private fun Modifier.fenrirBookcaseTurn(state: PagerState, page: Int): Modifier 
         val shade = kotlin.math.abs(o) * 0.45f
         if (shade > 0.01f) drawRect(Color.Black.copy(alpha = shade))
     }
+
+/**
+ * The empty-category page as a one-item grid under the scrolling header (registered like the book
+ * grid), with the same bottom padding, so the header's count / Sort row scrolls above the island.
+ */
+@Composable
+private fun MugiEmptyPage(contentPadding: PaddingValues, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val header = LocalFenrirHeader.current
+        val page = LocalFenrirPage.current
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        if (header != null) {
+            androidx.compose.runtime.DisposableEffect(gridState, page) {
+                header.grids[page] = gridState
+                onDispose { if (header.grids[page] === gridState) header.grids.remove(page) }
+            }
+        }
+        val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { (header?.heightPx ?: 0).toDp() }
+        val bottom = contentPadding.calculateBottomPadding()
+        val bodyH = (maxHeight - headerDp - bottom).coerceAtLeast(320.dp)
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(1),
+            state = gridState,
+            contentPadding = PaddingValues(bottom = bottom),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(contentType = "fenrir_header_space") { androidx.compose.foundation.layout.Spacer(Modifier.height(headerDp)) }
+            item(contentType = "mugi_empty") { Box(Modifier.fillMaxWidth().height(bodyH)) { content() } }
+        }
+    }
+}
 
 @Composable
 private fun LibraryPagerEmptyScreen(

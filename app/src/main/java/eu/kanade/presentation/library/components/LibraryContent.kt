@@ -123,9 +123,11 @@ fun LibraryContent(
     viewState.generation
     val view = eu.kanade.tachiyomi.vault.Vault.currentView()
     val rawItemsFor = getItemsForCategory
+    // No per-category cache here: the list must be read live every time. (A cache keyed on the view
+    // kept the first list read after a move / reveal, before the library had updated, so a folder
+    // could show "0 books" or miss a just-saved book until you left and came back.)
     val viewItemsFor: (Category) -> List<LibraryItem> = remember(rawItemsFor, view) {
-        val cache = HashMap<Long, List<LibraryItem>>()
-        val f: (Category) -> List<LibraryItem> = { c -> cache.getOrPut(c.id) { view.filter(rawItemsFor(c)) { it.libraryManga.manga.id } } }
+        val f: (Category) -> List<LibraryItem> = { c -> view.filter(rawItemsFor(c)) { it.libraryManga.manga.id } }
         f
     }
     val secretMode = view.secret
@@ -155,16 +157,29 @@ fun LibraryContent(
     var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }
     LaunchedEffect(Unit) { fenrirAutoCheckAppUpdate(context) }
 
-    // Secret Reading: each collection keeps its own category and scroll position (indices only)
+    // Secret Reading: each collection keeps its own category (by id) and scroll position
+    val latestCategories by androidx.compose.runtime.rememberUpdatedState(categories)
     LaunchedEffect(secretMode) {
         androidx.compose.runtime.withFrameNanos { }
-        val wanted = MugiModeMemory.pages[secretMode]
+        val wantedId = MugiModeMemory.categoryId(secretMode)
+        val wanted = categories.indexOfFirst { it.id == wantedId }.takeIf { it >= 0 } ?: MugiModeMemory.pages[secretMode]
         if (wanted != null && wanted != pagerState.currentPage && wanted in categories.indices) pagerState.scrollToPage(wanted)
         val page = pagerState.currentPage
         val saved = MugiModeMemory.scroll[secretMode to categories.getOrNull(page)?.id]
         androidx.compose.runtime.withFrameNanos { }
         scrollHeader.grids[page]?.let { g -> runCatching { g.scrollToItem(saved?.first ?: 0, saved?.second ?: 0) } }
-        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect { MugiModeMemory.pages[secretMode] = it }
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect {
+            MugiModeMemory.pages[secretMode] = it
+            latestCategories.getOrNull(it)?.let { c -> MugiModeMemory.rememberCategory(secretMode, c.id) }
+        }
+    }
+    // a tab appearing or disappearing (e.g. a book moved to the other collection) keeps the same
+    // category open instead of whatever now sits at the old position
+    val categoryIds = categories.map { it.id }
+    LaunchedEffect(categoryIds) {
+        val id = MugiModeMemory.categoryId(secretMode) ?: return@LaunchedEffect
+        val idx = categoryIds.indexOf(id)
+        if (idx >= 0 && idx != pagerState.currentPage && !pagerState.isScrollInProgress) pagerState.scrollToPage(idx)
     }
     LaunchedEffect(secretMode, pagerState.settledPage) {
         val page = pagerState.settledPage

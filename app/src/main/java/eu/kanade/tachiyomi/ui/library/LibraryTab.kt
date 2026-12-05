@@ -200,6 +200,8 @@ data object LibraryTab : Tab {
             bottomBar = {
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                     // MugiVerse: Move · Read · Private · Download · More (labelled); privacy by id, with Undo / View
+                    val privacyMover = eu.kanade.presentation.library.components.rememberMugiPrivacyMover()
+                    privacyMover.Host()
                     val privateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
                     val picked = state.selection
                     val privacy = eu.kanade.tachiyomi.vault.selectionPrivacy(picked, privateIds)
@@ -212,11 +214,11 @@ data object LibraryTab : Tab {
                         onMarkRead = { viewModel.showMarkReadConfirmation(true) },
                         onMarkUnread = { viewModel.showMarkReadConfirmation(false) },
                         onMakePrivate = {
-                            eu.kanade.tachiyomi.vault.Vault.makePrivate(picked.toList())
+                            privacyMover.start(picked.toList(), toSecret = true)
                             viewModel.clearSelection()
                         },
                         onMakePublic = {
-                            eu.kanade.tachiyomi.vault.Vault.makePublic(picked.toList())
+                            privacyMover.start(picked.toList(), toSecret = false)
                             viewModel.clearSelection()
                         },
                         onDownload = viewModel::performDownloadAction.takeIf { state.selectedManga.fastAll { !it.isLocal() } },

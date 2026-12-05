@@ -237,6 +237,7 @@ private class ShelfState(
     val scope: CoroutineScope,
     val context: android.content.Context,
     val close: () -> Unit,
+    val mover: MugiPrivacyMover,
 ) {
     var favorite by mutableStateOf<Boolean?>(null)
     var folders by mutableStateOf<List<Category>>(emptyList())
@@ -331,13 +332,18 @@ private class ShelfState(
         succeed(if (toSecret) Membership.SECRET else Membership.LIBRARY)
     }
 
+    /** One atomic move: the smart sorter's folder (or the one you pick) plus the collection, this book only. */
     fun move(toSecret: Boolean) {
         busy = true
-        scope.launch {
-            if (toSecret) Vault.makePrivate(listOf(mangaId)) else Vault.makePublic(listOf(mangaId))
-            if (Vault.isPrivate(mangaId) != toSecret) return@launch fail("Couldn't move it. Nothing changed.")
-            reload()
-            succeed(if (toSecret) Membership.SECRET else Membership.LIBRARY)
+        mover.start(listOf(mangaId), toSecret) { _, cancelled ->
+            scope.launch {
+                reload()
+                when {
+                    Vault.isPrivate(mangaId) == toSecret -> succeed(if (toSecret) Membership.SECRET else Membership.LIBRARY)
+                    cancelled -> busy = false
+                    else -> fail("Couldn't move it. Nothing changed.")
+                }
+            }
         }
     }
 
@@ -371,6 +377,7 @@ private class ShelfState(
 
     @Composable
     fun Dialogs() {
+        mover.Host()
         pickFor?.let { toSecret ->
             eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { pickFor = null }) { picked ->
                 pickFor = null
@@ -408,7 +415,8 @@ private class ShelfState(
 private fun rememberShelfState(mangaId: Long, open: Boolean, close: () -> Unit): ShelfState {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val state = remember(mangaId) { ShelfState(mangaId, scope, context, close) }
+    val mover = rememberMugiPrivacyMover()
+    val state = remember(mangaId) { ShelfState(mangaId, scope, context, close, mover) }
     val unlocked by Vault.unlocked.collectAsState()
     val privateIds by Vault.privateIds.collectAsState()
     val version by MugiAddToLibrary.version.collectAsState()
