@@ -7,18 +7,34 @@ import com.dokar.quickjs.QuickJs as DokarQuickJs
 
 class QuickJs private constructor(private val delegate: DokarQuickJs) : Closeable {
 
-    fun evaluate(script: String): Any? = runBlocking(Dispatchers.Default) {
-        delegate.evaluate<Any?>(script)
+    fun evaluate(script: String): Any? = jsErrors {
+        runBlocking(Dispatchers.Default) { delegate.evaluate<Any?>(script) }
     }
 
-    fun evaluate(script: String, fileName: String): Any? = runBlocking(Dispatchers.Default) {
-        delegate.evaluate<Any?>(script, fileName)
+    fun evaluate(script: String, fileName: String): Any? = jsErrors {
+        runBlocking(Dispatchers.Default) { delegate.evaluate<Any?>(script, fileName) }
     }
 
-    fun compile(sourceCode: String, fileName: String): ByteArray = delegate.compile(sourceCode, fileName)
+    fun compile(sourceCode: String, fileName: String): ByteArray = jsErrors { delegate.compile(sourceCode, fileName) }
 
-    fun execute(bytecode: ByteArray): Any? = runBlocking(Dispatchers.Default) {
-        delegate.evaluate<Any?>(bytecode)
+    fun execute(bytecode: ByteArray): Any? = jsErrors {
+        runBlocking(Dispatchers.Default) { delegate.evaluate<Any?>(bytecode) }
+    }
+
+    /**
+     * Script errors come out as [QuickJsException], like the original library, so an extension's
+     * own `catch (e: QuickJsException)` works (instead of the whole library update failing).
+     */
+    private inline fun <T> jsErrors(block: () -> T): T = try {
+        block()
+    } catch (e: QuickJsException) {
+        throw e
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Error) {
+        throw e
+    } catch (e: Exception) {
+        throw QuickJsException(e.message ?: e.toString()).also { it.initCause(e) }
     }
 
     override fun close() = delegate.close()

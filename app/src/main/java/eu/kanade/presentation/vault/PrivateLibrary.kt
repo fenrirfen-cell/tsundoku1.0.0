@@ -1383,20 +1383,67 @@ fun CaptainsQuartersGate() {
             swing.snapTo(0f); enter.snapTo(0f)
         }
     }
-    val unlock: (() -> Unit) -> Unit = unlock@{ then ->
-        val activity = context.findFragmentActivity() ?: return@unlock
-        if (busy || opening) return@unlock
+    // Verify with: App PIN → the PIN pad first ("Use fingerprint instead" stays available)
+    var pinFor by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    val usePin = Vault.verifyMethod.collectAsState().value == Vault.VerifyMethod.APP_PIN && Vault.hasAppPin()
+    val finish: (androidx.fragment.app.FragmentActivity, Boolean, () -> Unit) -> Unit = { activity, pinOk, then ->
         busy = true
         error = null
         scope.launch {
             // authentication first; the door only opens after it succeeds
-            val err = Vault.unlockRead(activity)
+            val err = Vault.unlockRead(activity, pinVerified = pinOk)
             busy = false
             if (err == null && !Vault.readLocked()) {
                 afterUnlock = then
                 opening = true
             } else {
                 error = err
+            }
+        }
+    }
+    val unlock: (() -> Unit) -> Unit = unlock@{ then ->
+        val activity = context.findFragmentActivity() ?: return@unlock
+        if (busy || opening) return@unlock
+        if (usePin) {
+            pinError = null
+            pinFor = then
+            return@unlock
+        }
+        finish(activity, false, then)
+    }
+    pinFor?.let { then ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { pinFor = null }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                eu.kanade.presentation.components.MugiRevealPinPad(
+                    modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
+                    title = "Unlock Read",
+                    errorText = pinError,
+                    onTyping = { pinError = null },
+                    showBeam = false,
+                    onCancel = { pinFor = null },
+                    onSubmit = { pin ->
+                        val wait = Vault.pinWaitSeconds()
+                        when {
+                            wait > 0 -> pinError = "Too many tries. Wait ${wait}s"
+                            Vault.checkAppPin(pin) -> {
+                                pinFor = null
+                                context.findFragmentActivity()?.let { finish(it, true, then) }
+                            }
+                            else -> pinError = if (Vault.pinWaitSeconds() > 0) "Too many tries. Wait ${Vault.pinWaitSeconds()}s" else "Wrong PIN"
+                        }
+                    },
+                )
+                Text(
+                    "Use fingerprint instead",
+                    color = Color(0xFFB9BEC9), fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 14.dp).heightIn(min = 48.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                            pinFor = null
+                            context.findFragmentActivity()?.let { finish(it, false, then) }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
         }
     }
@@ -1431,6 +1478,7 @@ fun CaptainsQuartersGate() {
                     ModernReadLock(
                         busy = busy,
                         error = error,
+                        hint = if (usePin) "Use your app PIN or fingerprint" else "Use fingerprint or PIN",
                         onUnlock = { if (!opening) unlock {} },
                         modifier = Modifier.fillMaxSize().padding(bottom = 116.dp + navBottomM),
                     )
@@ -1685,7 +1733,7 @@ private fun CabinDoorScene(
 
 /** Modern Read lock: centred amber book-and-lock icon, "Reading is locked", Unlock Read. */
 @Composable
-private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier, hint: String = "Use fingerprint or PIN") {
     // approved ice blue for the Read lock and the vault (reference 05)
     val amber = Color(0xFF7DD3FC)
     // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
@@ -1717,7 +1765,7 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
                 contentAlignment = Alignment.Center,
             ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
             Spacer(Modifier.height(14.dp))
-            Text("Use fingerprint or PIN", color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
+            Text(hint, color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
             if (error != null) {
                 Spacer(Modifier.height(12.dp))
                 Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center)

@@ -91,10 +91,17 @@ fun LibraryPager(
             else -> Modifier.fenrirBookcaseBack()
         }
         // MugiVerse: the Infinity Shelf moves the books themselves (flat at rest); other looks keep the turning bookcase
-        Box(Modifier.fillMaxSize().then(if (mugi) Modifier else Modifier.fenrirBookcaseTurn(state, page)).then(pageBack).graphicsLayer { if (mugi) alpha = MugiPrivacyFlip.shelfAlpha }) {
+        // MugiVerse Signature shelf: the whole collection turns as ONE piece (outgoing and incoming
+        // together, never book by book); flat at rest, so refreshes never animate
+        Box(
+            Modifier.fillMaxSize()
+                .then(if (mugi) Modifier.mugiShelfTurn(state, page, reduceShelf) else Modifier.fenrirBookcaseTurn(state, page))
+                .then(pageBack)
+                .graphicsLayer { if (mugi) alpha = MugiPrivacyFlip.shelfAlpha },
+        ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalFenrirPage provides page,
-            LocalInfinityShelf provides if (mugi) InfinityShelf(state, page, enabled = !reduceShelf) else null,
+            LocalInfinityShelf provides null,
         ) pageBlock@{
         val category = getCategoryForPage(page)
         // Silent Reveal: conceal at once (before the library list recomputes), never one frame late

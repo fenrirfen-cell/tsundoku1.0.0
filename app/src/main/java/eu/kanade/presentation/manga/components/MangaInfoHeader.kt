@@ -377,9 +377,20 @@ private fun MangaAndSourceTitlesLarge(
     ) {
         // MugiVerse: the cover keeps its tap; the small bookmark at its lower right opens the
         // hinged cover (My Library / Secret Library), the same one as on Continue Reading
-        Box(Modifier.fillMaxWidth(0.65f)) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            var shelfOpen by remember { mutableStateOf(false) }
+            eu.kanade.presentation.library.components.MugiHingedCover(
+                mangaId = manga.id,
+                coverData = ImageRequest.Builder(LocalContext.current).data(manga).crossfade(true).build(),
+                open = shelfOpen,
+                onOpenChange = { shelfOpen = it },
+                onCoverClick = onCoverClick,
+                contentDescription = stringResource(MR.strings.manga_cover),
+                modifier = Modifier.fillMaxWidth(0.65f),
+            )
+        } else {
             MangaCover.Book(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(0.65f),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
                     .crossfade(true)
@@ -387,7 +398,6 @@ private fun MangaAndSourceTitlesLarge(
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
             )
-            eu.kanade.presentation.library.components.MugiCoverBookmark(manga.id, manga, Modifier.align(Alignment.BottomEnd))
         }
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
@@ -422,9 +432,22 @@ private fun MangaAndSourceTitlesSmall(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.sizeIn(maxWidth = 100.dp).align(Alignment.Top)) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            var shelfOpen by remember { mutableStateOf(false) }
+            eu.kanade.presentation.library.components.MugiHingedCover(
+                mangaId = manga.id,
+                coverData = ImageRequest.Builder(LocalContext.current).data(manga).crossfade(true).build(),
+                open = shelfOpen,
+                onOpenChange = { shelfOpen = it },
+                onCoverClick = onCoverClick,
+                contentDescription = stringResource(MR.strings.manga_cover),
+                modifier = Modifier.sizeIn(maxWidth = 100.dp).align(Alignment.Top),
+            )
+        } else {
             MangaCover.Book(
-                modifier = Modifier.sizeIn(maxWidth = 100.dp),
+                modifier = Modifier
+                    .sizeIn(maxWidth = 100.dp)
+                    .align(Alignment.Top),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
                     .crossfade(true)
@@ -432,7 +455,6 @@ private fun MangaAndSourceTitlesSmall(
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
             )
-            eu.kanade.presentation.library.components.MugiCoverBookmark(manga.id, manga, Modifier.align(Alignment.BottomEnd))
         }
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),

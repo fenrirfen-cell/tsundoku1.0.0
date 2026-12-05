@@ -114,6 +114,24 @@ internal fun Modifier.mugiInfinityShelf(): Modifier {
 }
 
 /**
+ * Signature shelf turn: the page (the whole collection) rotates on Y around its inner edge and
+ * eases back a little as it leaves; the incoming one comes in the same way at the same time.
+ * Only while the pager is moving; exactly flat at rest.
+ */
+internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolean): Modifier =
+    if (reduce) this else graphicsLayer {
+        val d = (page - (state.currentPage + state.currentPageOffsetFraction)).coerceIn(-1f, 1f)
+        if (d == 0f) return@graphicsLayer
+        val t = abs(d)
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (d > 0f) 0f else 1f, 0.5f)
+        rotationY = -d * 28f
+        cameraDistance = 20f * density
+        val s = 1f - 0.05f * t
+        scaleX = s
+        scaleY = s
+    }
+
+/**
  * Horizon category rail: the selected category centred (larger, brighter, with a small caret), the
  * neighbours muted on each side, and short tapered lines with a tiny compass star underneath. The
  * names follow your finger and move with the shelf (one shared position: the library pager). Tap

@@ -147,8 +147,11 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
     val scope = rememberCoroutineScope()
     val prefs = remember { Injekt.get<LibraryPreferences>() }
     val setSort = remember { Injekt.get<SetSortModeForCategory>() }
-    var type by remember { mutableStateOf(category.sort.type) }
-    var ascending by remember { mutableStateOf(category.sort.isAscending) }
+    // Secret Library: its own sort per category (never changes the regular library's)
+    val secretSort = eu.kanade.tachiyomi.vault.Vault.currentView().secret
+    val startSort = if (secretSort) eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort) else category.sort
+    var type by remember { mutableStateOf(startSort.type) }
+    var ascending by remember { mutableStateOf(startSort.isAscending) }
     var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
     val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
@@ -158,7 +161,11 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
 
     fun apply() {
         val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
-        scope.launch { withContext(Dispatchers.IO) { runCatching { setSort.await(category, type, dir) } } }
+        if (secretSort) {
+            eu.kanade.tachiyomi.vault.MugiSecretSort.set(category.id, LibrarySort(type, dir))
+        } else {
+            scope.launch { withContext(Dispatchers.IO) { runCatching { setSort.await(category, type, dir) } } }
+        }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = bg) {

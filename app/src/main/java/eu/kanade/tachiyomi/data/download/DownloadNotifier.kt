@@ -99,7 +99,8 @@ internal class DownloadNotifier(private val context: Context) {
                 total,
             )
 
-            if ((preferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications())) {
+            // a private book's title never shows in the download notification
+            if ((preferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications() || eu.kanade.tachiyomi.vault.Vault.isPrivate(download.mangaId))) {
                 setContentTitle(downloadingProgressText)
                 setContentText(null)
             } else {

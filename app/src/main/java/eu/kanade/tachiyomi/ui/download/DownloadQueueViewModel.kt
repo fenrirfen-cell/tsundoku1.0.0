@@ -183,7 +183,8 @@ class DownloadQueueViewModel(
         // Manga groups: structural changes only. Per-row status/progress is driven by the
         // RecyclerView via getDownloadStatusFlow()/getDownloadProgressFlow().
         viewModelScope.launch {
-            downloadManager.queueState
+            // private books stay out of the queue list while locked (they still download)
+            combine(downloadManager.queueState, eu.kanade.tachiyomi.vault.Vault.libraryView) { d, v -> d.filter { v.unlocked || it.mangaId !in v.privateIds } }
                 .map { downloads ->
                     downloads.filterNot { it.source.isNovelSource() }
                         .groupBy { it.source.id }
@@ -201,7 +202,7 @@ class DownloadQueueViewModel(
         // Novel groups: this is a Compose list, so it must also re-emit on per-download status
         // changes (e.g. -> ERROR, -> DOWNLOADED); queueState alone only changes on add/remove.
         viewModelScope.launch {
-            downloadManager.queueState
+            combine(downloadManager.queueState, eu.kanade.tachiyomi.vault.Vault.libraryView) { d, v -> d.filter { v.unlocked || it.mangaId !in v.privateIds } }
                 .map { downloads -> downloads.filter { it.source.isNovelSource() } }
                 .flatMapLatest { novels ->
                     if (novels.isEmpty()) flowOf(emptyList()) else combine(novels.map { it.statusFlow }) { novels }

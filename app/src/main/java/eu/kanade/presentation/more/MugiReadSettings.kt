@@ -179,30 +179,36 @@ fun MugiReadSettingsHome(
             item(key = "log") { CaptainsLogPlaque(onLog) }
         }
         item(key = "shortcuts") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // The old Private Library shortcut now opens Read privacy (books stay in the one library).
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                    ShortcutCard("Read privacy", Modifier.weight(1f), onPrivacy, subtitle = "Access & auto-lock") {
-                        Icon(Icons.Outlined.Shield, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
-                    }
-                } else {
-                    ShortcutCard("Private Library", Modifier.weight(1f), onPrivacy) {
-                        LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
-                    }
-                }
-                if (onOffline != null) {
+            // Narrow screens (phones, Fold cover): the two shortcuts stack, so names never get cut off.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                val stacked = maxWidth < 480.dp
+                val cards: @Composable (Modifier) -> Unit = { cardMod ->
+                    // The old Private Library shortcut now opens Read privacy (books stay in the one library).
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                        ShortcutCard("Downloads", Modifier.weight(1f), onOffline, subtitle = "Offline reading") {
-                            Icon(Icons.Outlined.Download, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                        ShortcutCard("Read privacy", cardMod, onPrivacy, subtitle = "Access & auto-lock") {
+                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
                         }
                     } else {
-                        ShortcutCard("Offline Voyage", Modifier.weight(1f), onOffline) {
-                            Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
+                        ShortcutCard("Private Library", cardMod, onPrivacy) {
+                            LockedCabinet(Modifier.size(width = 50.dp, height = 56.dp))
                         }
                     }
+                    if (onOffline != null) {
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                            ShortcutCard("Downloads", cardMod, onOffline, subtitle = "Offline reading") {
+                                Icon(Icons.Outlined.Download, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                            }
+                        } else {
+                            ShortcutCard("Offline Voyage", cardMod, onOffline) {
+                                Image(painterResource(R.drawable.mugi_chest_icon), null, Modifier.size(width = 58.dp, height = 40.dp), contentScale = ContentScale.Fit)
+                            }
+                        }
+                    }
+                }
+                if (stacked) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { cards(Modifier.fillMaxWidth()) }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { cards(Modifier.weight(1f)) }
                 }
             }
         }
@@ -213,7 +219,7 @@ fun MugiReadSettingsHome(
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Palette, contentDescription = null, tint = C.Text, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("App Style", color = C.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                     val shape = RoundedCornerShape(18.dp)
                     Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
                         listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
@@ -221,9 +227,9 @@ fun MugiReadSettingsHome(
                             Box(
                                 Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF7DD3FC) else Color.Transparent)
                                     .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(if (on) "✓ $label" else label, color = if (on) Color(0xFF0D0F12) else C.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                            ) { Text(if (on) "✓ $label" else label, color = if (on) Color(0xFF0D0F12) else C.Text, fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                         }
                     }
                 }

@@ -102,4 +102,19 @@ object MugiReadingChoice {
     /** Secret Library changes (or moving a private book out) need a verification first. */
     fun needsVerify(toSecret: Boolean, private: Boolean, unlocked: Boolean, protectOn: Boolean): Boolean =
         !unlocked && protectOn && (toSecret || private)
+
+    /**
+     * Pairs each old chapter with the new source's chapter of the SAME number, only when exactly one
+     * new chapter has it (no guessing on duplicates or unknown numbers). Used to carry history and
+     * the page you were on through a source switch.
+     */
+    fun <O, N> pairByNumber(old: List<O>, new: List<N>, oldNumber: (O) -> Double, newNumber: (N) -> Double): List<Pair<O, N>> {
+        val byNumber = new.filter { newNumber(it) >= 0 }.groupBy { newNumber(it) }
+        return old.mapNotNull { o ->
+            val n = oldNumber(o)
+            if (n < 0) return@mapNotNull null
+            val hits = byNumber.entries.firstOrNull { same(it.key, n) }?.value ?: return@mapNotNull null
+            if (hits.size == 1) o to hits[0] else null
+        }
+    }
 }

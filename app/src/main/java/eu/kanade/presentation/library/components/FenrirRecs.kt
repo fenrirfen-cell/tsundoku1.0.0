@@ -322,7 +322,9 @@ object FenrirReadForYou {
                 val library = runCatching { Injekt.get<MangaRepository>().getLibraryManga() }.getOrDefault(emptyList())
                 val owned = library.map { it.manga.source to it.manga.url }.toSet()
                 fun fresh(list: List<FenrirRec>) = list.filter { (it.sourceId to it.manga.url) !in owned }.distinctBy { it.manga.url }
-                val recent = library.filter { it.lastRead > 0 }.sortedByDescending { it.lastRead }
+                // private books are never used as a "because you read …" seed (their titles stay private)
+                val publicLibrary = library.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+                val recent = publicLibrary.filter { it.lastRead > 0 }.sortedByDescending { it.lastRead }
                 val authorRows = recent
                     .mapNotNull { lm -> lm.manga.author?.split(",", "/", "&")?.firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { lm to it } }
                     .distinctBy { it.second.lowercase() }
@@ -344,7 +346,7 @@ object FenrirReadForYou {
                         FenrirRecRow("Because you read ", lm.manga.title, found).takeIf { found.isNotEmpty() }
                     }
                 }
-                val topSources = library.groupingBy { it.manga.source }.eachCount().entries
+                val topSources = publicLibrary.groupingBy { it.manga.source }.eachCount().entries
                     .sortedByDescending { it.value }.take(2).map { it.key }
                 val popularRows = topSources.map { id ->
                     async {

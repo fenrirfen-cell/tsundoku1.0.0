@@ -362,6 +362,11 @@ object MugiAltSources {
             if (wasPrivate && !target.favorite) eu.kanade.tachiyomi.vault.Vault.remove(listOf(target.id))
             throw e
         }
+        // the migration moves read chapters, bookmarks, folders and trackers; Continue Reading and
+        // History also need the reading history and the page you were on, moved to the same
+        // chapter numbers (exact matches only). The old copy's history then goes, so it can't come
+        // back as an unsaved duplicate.
+        runCatching { carryReading(current.id, target.id) }
         // backups move to the new book: the old main source becomes one
         val others = backups(current.id).filter { it.sourceId != alt.sourceId }
         add(target.id, current.source, current.url, current.title)
@@ -369,6 +374,29 @@ object MugiAltSources {
         backups(current.id).forEach { remove(current.id, it.sourceId) }
         MugiMetadata.cached(current.id)?.kind?.let { k -> if (MugiMetadata.cached(target.id) == null) MugiMetadata.setManualQuiet(target, k) }
         return target.id
+    }
+
+    private suspend fun carryReading(oldId: Long, newId: Long) {
+        val getCh = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+        val oldCh = getCh.await(oldId)
+        val newCh = getCh.await(newId)
+        val pairs = MugiReadingChoice.pairByNumber(oldCh, newCh, { if (it.isRecognizedNumber) it.chapterNumber else -1.0 }, { if (it.isRecognizedNumber) it.chapterNumber else -1.0 })
+        // the page you were on in a chapter you hadn't finished
+        val pages = pairs.filter { (o, n) -> !o.read && o.lastPageRead > 0 && !n.read && n.lastPageRead == 0L }
+            .map { (o, n) -> tachiyomi.domain.chapter.model.ChapterUpdate(id = n.id, lastPageRead = o.lastPageRead) }
+        if (pages.isNotEmpty()) Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(pages)
+        // reading history (newest time kept), then the old copy's history is removed
+        val history = Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(oldId)
+        val newFor = pairs.associate { (o, n) -> o.id to n.id }
+        val upsert = Injekt.get<tachiyomi.domain.history.interactor.UpsertHistory>()
+        var moved = 0
+        for (h in history) {
+            val readAt = h.readAt ?: continue
+            val target = newFor[h.chapterId] ?: continue
+            upsert.await(tachiyomi.domain.history.model.HistoryUpdate(target, readAt, h.readDuration))
+            moved++
+        }
+        if (moved > 0) Injekt.get<tachiyomi.domain.history.interactor.RemoveHistory>().await(oldId)
     }
 
     // ---- the app finds backups for you (in the background) ---------------------------------------

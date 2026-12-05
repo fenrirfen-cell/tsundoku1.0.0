@@ -82,12 +82,13 @@ internal fun Modifier.readingCardMotion(pager: PagerState, page: Int, reduceMoti
     graphicsLayer {
         val d = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
         val distance = abs(d)
-        rotationY = if (reduceMotion) 0f else d * 24f
-        cameraDistance = 16f * density
-        val s = if (reduceMotion) 1f else 1f - distance * .08f
+        // approved Signature values: 15° at most, 5.5% smaller, slight fade
+        rotationY = if (reduceMotion) 0f else d * 15f
+        cameraDistance = 20f * density
+        val s = if (reduceMotion) 1f else 1f - distance * .055f
         scaleX = s
         scaleY = s
-        alpha = if (reduceMotion) 1f else 1f - distance * .35f
+        alpha = if (reduceMotion) 1f else 1f - distance * .25f
     }
 
 /**
@@ -176,6 +177,11 @@ internal fun MugiContinueReadingPager(
                     // the carousel holds still while the cover or a picker is open
                     userScrollEnabled = shelfOpenFor == null && chaptersFor == null && sourcesFor == null,
                     key = { entries[it].mangaId },
+                    // snaps in about 340 ms (no auto-play)
+                    flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                        state = pager,
+                        snapAnimationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    ),
                     verticalAlignment = Alignment.Top,
                 ) { page ->
                     val e = entries[page]
