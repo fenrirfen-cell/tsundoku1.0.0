@@ -139,11 +139,12 @@ internal fun MugiHorizon(
         }
     }
     val current = pagerState.currentPage.coerceIn(0, categories.lastIndex)
+    val currentName = categories[current].visualName
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .semantics {
-                contentDescription = "Category ${categories[current].visualName}, ${current + 1} of ${categories.size}"
+                contentDescription = "Category $currentName, ${current + 1} of ${categories.size}"
                 customActions = listOf(
                     CustomAccessibilityAction("Next category") {
                         if (current < categories.lastIndex) scope.launch { pagerState.animateScrollToPage(current + 1) }; true
