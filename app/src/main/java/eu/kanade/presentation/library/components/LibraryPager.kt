@@ -78,7 +78,11 @@ fun LibraryPager(
         // MugiVerse: no category swipe while picking books (long-press selection stays on its page)
         userScrollEnabled = !mugi || selection.isEmpty(),
         // a flick moves one category; the Horizon rail can carry up to two (snapTarget)
-        flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state),
+        flingBehavior = if (mugi) {
+            androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state, snapAnimationSpec = MugiShelfTurnSpec)
+        } else {
+            androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state)
+        },
         // MugiVerse: the next shelf is laid out before it turns in (no blank frames mid-turn)
         beyondViewportPageCount = if (mugi) 1 else 0,
     ) { page ->

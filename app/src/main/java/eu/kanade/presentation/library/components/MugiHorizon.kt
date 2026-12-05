@@ -121,16 +121,20 @@ internal fun Modifier.mugiInfinityShelf(): Modifier {
  */
 internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolean): Modifier =
     if (reduce) this else graphicsLayer {
+        // the whole shelf turns as one collection: up to 15° about its centre, down to 96 %, always
+        // fully opaque; the pager moves it across, so outgoing and incoming turn on one progress
         val d = (page - (state.currentPage + state.currentPageOffsetFraction)).coerceIn(-1f, 1f)
         if (d == 0f) return@graphicsLayer
-        val t = abs(d)
-        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (d > 0f) 0f else 1f, 0.5f)
-        rotationY = -d * 28f
-        cameraDistance = 20f * density
-        val s = 1f - 0.05f * t
+        rotationY = 15f * d
+        cameraDistance = 24f * density
+        val s = 1f - 0.04f * abs(d)
         scaleX = s
         scaleY = s
     }
+
+/** One turn speed for every category change (swipe release, rail tap, picker): 360 ms. */
+internal val MugiShelfTurnSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+    androidx.compose.animation.core.tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
 /**
  * Horizon category rail: the selected category centred (larger, brighter, with a small caret), the
@@ -170,10 +174,10 @@ internal fun MugiHorizon(
                 contentDescription = "Category $currentName, ${current + 1} of ${categories.size}"
                 customActions = listOf(
                     CustomAccessibilityAction("Next category") {
-                        if (current < categories.lastIndex) scope.launch { pagerState.animateScrollToPage(current + 1) }; true
+                        if (current < categories.lastIndex) scope.launch { pagerState.animateScrollToPage(current + 1, animationSpec = MugiShelfTurnSpec) }; true
                     },
                     CustomAccessibilityAction("Previous category") {
-                        if (current > 0) scope.launch { pagerState.animateScrollToPage(current - 1) }; true
+                        if (current > 0) scope.launch { pagerState.animateScrollToPage(current - 1, animationSpec = MugiShelfTurnSpec) }; true
                     },
                 )
             },
@@ -202,7 +206,7 @@ internal fun MugiHorizon(
                     onDragStopped = { v ->
                         val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                         val catsPerSec = (if (rtl) v else -v) / spacingPx
-                        pagerState.animateScrollToPage(snapTarget(pos, catsPerSec, categories.size))
+                        pagerState.animateScrollToPage(snapTarget(pos, catsPerSec, categories.size), animationSpec = MugiShelfTurnSpec)
                     },
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -231,7 +235,7 @@ internal fun MugiHorizon(
                                     role = Role.Button,
                                     onClickLabel = if (isCenter) "Choose category" else "Go to ${c.visualName}",
                                 ) {
-                                    if (isCenter) onOpenPicker() else scope.launch { pagerState.animateScrollToPage(i) }
+                                    if (isCenter) onOpenPicker() else scope.launch { pagerState.animateScrollToPage(i, animationSpec = MugiShelfTurnSpec) }
                                 }
                                 .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +307,7 @@ internal fun MugiLibraryCategorySection(
     // turns), so name, count, chips and shelf always change together (never the last settled one)
     val committed = pagerState.currentPage.coerceIn(0, categories.lastIndex)
     val category = categories[committed]
-    val goTo: (Int) -> Unit = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex)) } }
+    val goTo: (Int) -> Unit = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex), animationSpec = MugiShelfTurnSpec) } }
     if (tree) {
         MugiCollectionsPanel(
             categories, pagerState.currentPage.coerceIn(0, categories.lastIndex),
