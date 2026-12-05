@@ -82,7 +82,7 @@ object MugiModeMemory {
     val carousel = HashMap<Pair<Boolean, Long?>, Int>()
 
     /** (secret, category id) → first visible item and its offset. */
-    val scroll = HashMap<Pair<Boolean, Long>, Pair<Int, Int>>()
+    val scroll = HashMap<Pair<Boolean, Long?>, Pair<Int, Int>>()
 
     /** Country / novel chips picked in each collection (category id → chip). */
     val countryChips = HashMap<Boolean, Map<Long, String>>()

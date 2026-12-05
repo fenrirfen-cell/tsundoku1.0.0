@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import eu.kanade.presentation.category.visualName
 import tachiyomi.domain.category.model.Category
 import kotlin.math.abs
 
