@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -357,9 +358,24 @@ fun LibraryContent(
         val headerScroll = androidx.compose.foundation.gestures.rememberScrollableState { delta ->
             scrollHeader.grids[pagerState.currentPage]?.dispatchRawDelta(delta) ?: 0f
         }
+        // MugiVerse: the header keeps its height while a shelf turns (a chips row or Continue Reading
+        // of another size never shifts the rail mid-turn); after the turn it eases to the new height
+        val mugiTurning = eu.kanade.tachiyomi.EmbeddedHost.isMugi && pagerState.isScrollInProgress
+        var mugiHeldPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        LaunchedEffect(mugiTurning) { mugiHeldPx = if (mugiTurning) scrollHeader.heightPx else 0 }
+        val mugiHeld = with(androidx.compose.ui.platform.LocalDensity.current) { mugiHeldPx.toDp() }
         Column(
             Modifier
                 .fillMaxWidth()
+                .then(
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                        Modifier
+                            .heightIn(min = mugiHeld)
+                            .animateContentSize(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    } else {
+                        Modifier
+                    },
+                )
                 .onSizeChanged { scrollHeader.heightPx = it.height }
                 .graphicsLayer { translationY = scrollHeader.offsetFor(pagerState.currentPage) }
                 .androidx_scrollable(headerScroll)
@@ -377,7 +393,7 @@ fun LibraryContent(
                                 val pagePx = (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing).toFloat().coerceAtLeast(1f)
                                 val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                                 val perSec = (if (rtlHeader) vx else -vx) / pagePx
-                                scope.launch { pagerState.animateScrollToPage(snapTarget(pos, perSec, categories.size)) }
+                                scope.launch { pagerState.animateScrollToPage(snapTarget(pos, perSec, categories.size), animationSpec = MugiShelfTurnSpec) }
                             },
                         )
                     } else Modifier,
@@ -465,13 +481,25 @@ fun LibraryContent(
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
                 } else emptyList()
+                val mugiReduce = remember { eu.kanade.presentation.library.components.mugiReduceMotion(context) }
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.animation.AnimatedContent(
                     targetState = MugiContinueShown(currentCat?.id, secretMode, mugiContinue),
                     contentKey = { it.categoryId to it.secret },
                     transitionSpec = {
-                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith
-                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
-                            .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.tween(260) })
+                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(360, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        val from = categories.indexOfFirst { it.id == initialState.categoryId }
+                        val to = categories.indexOfFirst { it.id == targetState.categoryId }
+                        val dir = if (to >= from) 1 else -1
+                        if (initialState.secret != targetState.secret || mugiReduce) {
+                            // switching or locking the Secret Library: no private card animates into
+                            // My Library; the old card is gone at once
+                            androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                        } else {
+                            // fully opaque: the card slides with the shelf's direction, like the carousel
+                            (androidx.compose.animation.slideInHorizontally(spec) { w -> w * dir } togetherWith
+                                androidx.compose.animation.slideOutHorizontally(spec) { w -> -w * dir })
+                                .using(androidx.compose.animation.SizeTransform(clip = true) { _, _ -> androidx.compose.animation.core.tween(300) })
+                        }
                     },
                     label = "Continue Reading category",
                 ) { shown -> val mugiContinue = shown.entries
