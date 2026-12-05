@@ -225,6 +225,8 @@ data object NovelsTab : Tab {
             },
             bottomBar = {
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    val privacyMover = eu.kanade.presentation.library.components.rememberMugiPrivacyMover()
+                    privacyMover.Host()
                     val privateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
                     val picked = state.selection
                     eu.kanade.presentation.library.components.MugiLibrarySelectionBar(
@@ -235,8 +237,8 @@ data object NovelsTab : Tab {
                         onMove = viewModel::openChangeCategoryDialog,
                         onMarkRead = { viewModel.showMarkReadConfirmation(true) },
                         onMarkUnread = { viewModel.showMarkReadConfirmation(false) },
-                        onMakePrivate = { eu.kanade.tachiyomi.vault.Vault.makePrivate(picked.toList()); viewModel.clearSelection() },
-                        onMakePublic = { eu.kanade.tachiyomi.vault.Vault.makePublic(picked.toList()); viewModel.clearSelection() },
+                        onMakePrivate = { privacyMover.start(picked.toList(), toSecret = true); viewModel.clearSelection() },
+                        onMakePublic = { privacyMover.start(picked.toList(), toSecret = false); viewModel.clearSelection() },
                         onDownload = viewModel::performDownloadAction.takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                         onDelete = viewModel::openDeleteMangaDialog,
                         onMigrate = {

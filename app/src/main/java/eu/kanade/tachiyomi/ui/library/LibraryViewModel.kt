@@ -144,6 +144,8 @@ class LibraryViewModel(
     }
 
     init {
+        // MugiVerse: My Library and the Secret Library each keep their own filters
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) eu.kanade.tachiyomi.vault.MugiSecretFilters.start()
         mutableState.update { state ->
             state.copy(activeCategoryIndex = libraryPreferences.lastUsedCategory.get())
         }
@@ -1511,7 +1513,8 @@ class LibraryViewModel(
         }
             .coercedActiveCategoryIndex
 
-        libraryPreferences.lastUsedCategory.set(newIndex)
+        // MugiVerse: the Secret Library's tab never becomes My Library's remembered tab
+        if (!eu.kanade.tachiyomi.vault.Vault.currentView().secret) libraryPreferences.lastUsedCategory.set(newIndex)
     }
 
     fun openChangeCategoryDialog() {

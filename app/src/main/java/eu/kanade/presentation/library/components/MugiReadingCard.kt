@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -95,7 +97,7 @@ internal fun Modifier.readingCardMotion(pager: PagerState, page: Int, reduceMoti
  * MugiVerse Continue Reading (approved design). Heading and History above; whole cards in a pager
  * (neighbours peek; the pager owns the horizontal gesture, so vertical scrolling and taps behave);
  * dots below. Each card: large cover (45% of the card, 2:3, full art) with the bookmark at its lower
- * right, then source ⌄, title, Chapter X / Y ⌄, progress, Resume and ⓘ.
+ * right, then source (globe icon + chevron), title, Chapter X / Y (chevron), progress, Resume and ⓘ.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -300,9 +302,10 @@ private fun ReadingCard(
                         .semantics(mergeDescendants = true) { contentDescription = "Source: $sourceName. Change source" },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("◇ ", color = accent, fontSize = 12.sp)
-                    Text(sourceName, color = accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text(" ⌄", color = accent, fontSize = 12.sp)
+                    Icon(Icons.Outlined.Language, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(sourceName, color = accent, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.padding(start = 2.dp).size(18.dp))
                 }
                 Text(
                     e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
@@ -316,7 +319,7 @@ private fun ReadingCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(chapterText, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text(" ⌄", color = muted, fontSize = 13.sp)
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = muted, modifier = Modifier.padding(start = 2.dp).size(18.dp))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (modern) Color(0xFF3B4550) else Color(0xFF9C8460))) {

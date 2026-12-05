@@ -78,6 +78,23 @@ object MugiLibraryAccent {
 /** Positions kept separately for the regular and the secret collection (indices only, no titles). */
 object MugiModeMemory {
     val pages = HashMap<Boolean, Int>()
+
+    /**
+     * The category each collection has open, by id (not position): a move that makes a tab appear
+     * or disappear in one collection never changes which category the other one shows. My Library's
+     * survives a restart; the Secret Library's is forgotten on every lock.
+     */
+    private val pageIds = HashMap<Boolean, Long>()
+    private val prefs by lazy {
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences("mugi_mode_memory", android.content.Context.MODE_PRIVATE)
+    }
+    fun categoryId(secret: Boolean): Long? = pageIds[secret]
+        ?: if (secret) null else runCatching { prefs.getLong("regular_category", Long.MIN_VALUE) }.getOrNull()?.takeIf { it != Long.MIN_VALUE }
+    fun rememberCategory(secret: Boolean, id: Long) {
+        if (pageIds[secret] == id) return
+        pageIds[secret] = id
+        if (!secret) runCatching { prefs.edit().putLong("regular_category", id).apply() }
+    }
     /** (secret, category id) → book in front of the reading card. */
     val carousel = HashMap<Pair<Boolean, Long?>, Int>()
 
@@ -94,6 +111,7 @@ object MugiModeMemory {
     /** Drops everything that belongs to the secret collection (on every lock). */
     fun forgetSecret() {
         pages.remove(true)
+        pageIds.remove(true)
         carousel.keys.removeAll { it.first }
         scroll.keys.removeAll { it.first }
         countryChips.remove(true)
@@ -278,6 +296,7 @@ private fun DrawScope.drawSwap(ink: Color, stroke: Stroke) {
 internal fun MugiPrivacyUndoBar(modifier: Modifier = Modifier) {
     val change by Vault.lastPrivacyChange.collectAsState()
     val c = change ?: return
+    val undoScope = androidx.compose.runtime.rememberCoroutineScope()
     val activity = LocalContext.current as? android.app.Activity
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val accent = MugiLibraryAccent.of(modern, false)
@@ -297,7 +316,7 @@ internal fun MugiPrivacyUndoBar(modifier: Modifier = Modifier) {
         Text(c.message, color = Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(
             "Undo", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { Vault.undo(c) }.padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { undoScope.launch { eu.kanade.tachiyomi.data.library.MugiCollectionMove.undo(c) } }.padding(horizontal = 12.dp, vertical = 14.dp),
         )
         if (c.madePrivate) {
             Text(

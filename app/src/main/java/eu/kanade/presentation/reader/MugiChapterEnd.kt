@@ -342,7 +342,13 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
 /** The library folders (your own ones included); Add stays off until one is chosen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick: (Category) -> Unit) {
+internal fun FolderPicker(
+    folders: List<Category>,
+    onDismiss: () -> Unit,
+    title: String = "Choose folder",
+    action: String = "Add",
+    onPick: (Category) -> Unit,
+) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val voyage = MugiBook.voyage
     var chosen by remember { mutableStateOf<Category?>(null) }
@@ -355,7 +361,7 @@ internal fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick
     ) {
         Column(Modifier.fillMaxWidth().mugiWalnut().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Choose folder", color = MugiBook.Text, fontSize = if (voyage) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, modifier = Modifier.weight(1f))
+                Text(title, color = MugiBook.Text, fontSize = if (voyage) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, modifier = Modifier.weight(1f))
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", tint = MugiBook.Text)
                 }
@@ -384,7 +390,7 @@ internal fun FolderPicker(folders: List<Category>, onDismiss: () -> Unit, onPick
                     .clickable(enabled = pick != null) { pick?.let(onPick) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Add", color = if (pick != null) MugiBook.OnAmber else MugiBook.Muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(action, color = if (pick != null) MugiBook.OnAmber else MugiBook.Muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
