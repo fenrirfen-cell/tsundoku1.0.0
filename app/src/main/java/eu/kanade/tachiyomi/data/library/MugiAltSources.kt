@@ -327,6 +327,21 @@ object MugiAltSources {
         Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(p.other.id, false)
     }
 
+    // ---- Continue Reading source picker: check before switching -----------------------------------
+
+    /** Result of checking another source before switching: how your chapter maps, and its size. */
+    data class SwitchCheck(val match: MugiReadingChoice.ChapterMatch, val chapters: Int)
+
+    /**
+     * Fetches [alt]'s chapter list (only when you ask) and checks that the chapter you're on exists
+     * there by NUMBER. Nothing is changed; a failure leaves the book on its source.
+     */
+    suspend fun checkSwitch(current: Manga, alt: Alt, chapterNumber: Double): SwitchCheck {
+        val list = backupChapters(current, alt)
+        val numbers = list?.map { number(current, it) }
+        return SwitchCheck(MugiReadingChoice.match(numbers, chapterNumber), list?.size ?: 0)
+    }
+
     // ---- "Make main": a backup becomes the main source ------------------------------------------
 
     /**
@@ -338,7 +353,15 @@ object MugiAltSources {
         val src = Injekt.get<SourceManager>().get(alt.sourceId) as? eu.kanade.tachiyomi.source.CatalogueSource ?: return null
         val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { current.title } }
         val target = Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(sm.toDomainManga(src.id, current.isNovel))
-        Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
+        // a private book stays private: the new record is flagged BEFORE it joins the library
+        val wasPrivate = eu.kanade.tachiyomi.vault.Vault.isPrivate(current.id)
+        if (wasPrivate) eu.kanade.tachiyomi.vault.Vault.add(listOf(target.id))
+        try {
+            Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
+        } catch (e: Throwable) {
+            if (wasPrivate && !target.favorite) eu.kanade.tachiyomi.vault.Vault.remove(listOf(target.id))
+            throw e
+        }
         // backups move to the new book: the old main source becomes one
         val others = backups(current.id).filter { it.sourceId != alt.sourceId }
         add(target.id, current.source, current.url, current.title)

@@ -227,7 +227,14 @@ fun LibraryContent(
         ) {
             LibraryPager(
                 state = pagerState,
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                // MugiVerse: the last rows always clear the floating island and the phone's nav bar
+                contentPadding = PaddingValues(
+                    bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                        maxOf(contentPadding.calculateBottomPadding(), 104.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    } else {
+                        contentPadding.calculateBottomPadding()
+                    },
+                ),
                 hasActiveFilters = hasActiveFilters,
                 selection = selection,
                 searchQuery = searchQuery,

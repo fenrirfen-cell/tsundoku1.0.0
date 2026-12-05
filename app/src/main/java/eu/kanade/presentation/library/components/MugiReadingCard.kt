@@ -1,0 +1,534 @@
+package eu.kanade.presentation.library.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.data.library.MugiAltSources
+import eu.kanade.tachiyomi.data.library.MugiReadingChoice
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import kotlin.math.abs
+
+/** A chapter picked from the chapter list (Resume becomes "Read Ch. X"); kept only on this screen. */
+private data class PickedChapter(val chapterId: Long, val number: Double, val name: String)
+
+/**
+ * Approved card motion: the whole card turns slightly in 3D as it moves; the next card comes in
+ * at the same time. Reduced motion: plain slide.
+ */
+internal fun Modifier.readingCardMotion(pager: PagerState, page: Int, reduceMotion: Boolean): Modifier =
+    graphicsLayer {
+        val d = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+        val distance = abs(d)
+        rotationY = if (reduceMotion) 0f else d * 24f
+        cameraDistance = 16f * density
+        val s = if (reduceMotion) 1f else 1f - distance * .08f
+        scaleX = s
+        scaleY = s
+        alpha = if (reduceMotion) 1f else 1f - distance * .35f
+    }
+
+/**
+ * MugiVerse Continue Reading (approved design). Heading and History above; whole cards in a pager
+ * (neighbours peek; the pager owns the horizontal gesture, so vertical scrolling and taps behave);
+ * dots below. Each card: large cover (45% of the card, 2:3, full art) with the bookmark at its lower
+ * right, then source ⌄, title, Chapter X / Y ⌄, progress, Resume and ⓘ.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MugiContinueReadingPager(
+    entries: List<ContinueEntry>,
+    savedBook: (Long) -> LibraryManga?,
+    onResumeSaved: (LibraryManga) -> Unit,
+    modifier: Modifier = Modifier,
+    categoryKey: Long? = null,
+    loading: Boolean = false,
+) {
+    val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
+    val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret.also { viewState.generation }
+    if (entries.isEmpty() && !(unlocked && secret)) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val accent = MugiLibraryAccent.of(modern, secret)
+    val reduce = remember { mugiReduceMotion(context) }
+    val count = entries.size
+    val memKey = secret to categoryKey
+    val picked = remember { mutableStateMapOf<Long, PickedChapter>() }
+    var shelfOpenFor by remember { mutableStateOf<Long?>(null) }
+    var chaptersFor by remember { mutableStateOf<ContinueEntry?>(null) }
+    var sourcesFor by remember { mutableStateOf<ContinueEntry?>(null) }
+    val pager = rememberPagerState(initialPage = (MugiModeMemory.carousel[memKey] ?: 0).coerceIn(0, (count - 1).coerceAtLeast(0))) { count }
+    // a new book read (newest changed) shows first; anything else keeps the card you're on
+    val newest = entries.firstOrNull()?.mangaId
+    val lastNewest = remember(secret) { mutableStateOf(newest) }
+    LaunchedEffect(newest, count) {
+        if (count == 0) return@LaunchedEffect
+        if (newest != lastNewest.value) {
+            lastNewest.value = newest
+            pager.scrollToPage(0)
+        }
+    }
+    LaunchedEffect(pager.settledPage, memKey) { MugiModeMemory.carousel[memKey] = pager.settledPage }
+    val resume: (ContinueEntry) -> Unit = { e ->
+        val pick = picked[e.mangaId]
+        when {
+            pick != null -> {
+                picked.remove(e.mangaId)
+                context.startActivity(ReaderActivity.newIntent(context, e.mangaId, pick.chapterId))
+            }
+            e.saved && savedBook(e.mangaId) != null -> onResumeSaved(savedBook(e.mangaId)!!)
+            else -> scope.launch { resumeContinueEntry(context, e) }
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        // heading and History outside the cards
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (secret) "Secret Reading" else "Continue Reading",
+                color = if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7),
+                fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
+                fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
+        }
+        if (count == 0) {
+            Text(
+                if (loading) "" else "No private books to continue yet",
+                color = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A), fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            return@Column
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                HorizontalPager(
+                    state = pager,
+                    // wide screens: the card stops growing (no stretched panel)
+                    modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = if (count > 1) 22.dp else 12.dp, vertical = 6.dp),
+                    pageSpacing = 10.dp,
+                    // the carousel holds still while the cover or a picker is open
+                    userScrollEnabled = shelfOpenFor == null && chaptersFor == null && sourcesFor == null,
+                    key = { entries[it].mangaId },
+                    verticalAlignment = Alignment.Top,
+                ) { page ->
+                    val e = entries[page]
+                    ReadingCard(
+                        e = e,
+                        modern = modern,
+                        accent = accent,
+                        picked = picked[e.mangaId],
+                        shelfOpen = shelfOpenFor == e.mangaId,
+                        onShelf = { open -> shelfOpenFor = if (open) e.mangaId else null },
+                        onResume = { resume(e) },
+                        onChapters = { chaptersFor = e },
+                        onSources = { sourcesFor = e },
+                        onInfo = { navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
+                        modifier = Modifier.readingCardMotion(pager, page, reduce),
+                    )
+                }
+            }
+            if (count > 1) {
+                val visible = minOf(count, 7)
+                val start = (pager.currentPage - visible / 2).coerceIn(0, (count - visible).coerceAtLeast(0))
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center) {
+                    repeat(visible) { k ->
+                        val i = k + start
+                        val on = i == pager.currentPage
+                        Box(
+                            Modifier.size(width = if (on) 30.dp else 16.dp, height = 24.dp)
+                                .clickable(onClickLabel = "Book ${i + 1} of $count") { scope.launch { pager.animateScrollToPage(i) } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(width = if (on) 22.dp else 9.dp, height = 4.dp).clip(CircleShape)
+                                    .background(if (on) accent else Color(0x80808080)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    chaptersFor?.let { e ->
+        MugiChapterPicker(
+            e = e,
+            current = picked[e.mangaId]?.chapterId ?: e.chapterId,
+            modern = modern,
+            onDismiss = { chaptersFor = null },
+            onPick = { c ->
+                chaptersFor = null
+                // the chapter you were on: back to plain Resume; another: Resume reads it once
+                if (c.id == e.chapterId) picked.remove(e.mangaId) else picked[e.mangaId] = PickedChapter(c.id, c.chapterNumber, c.name)
+            },
+        )
+    }
+    sourcesFor?.let { e -> MugiSourcePicker(e = e, modern = modern, onDismiss = { sourcesFor = null }) }
+}
+
+@Composable
+private fun ReadingCard(
+    e: ContinueEntry,
+    modern: Boolean,
+    accent: Color,
+    picked: PickedChapter?,
+    shelfOpen: Boolean,
+    onShelf: (Boolean) -> Unit,
+    onResume: () -> Unit,
+    onChapters: () -> Unit,
+    onSources: () -> Unit,
+    onInfo: () -> Unit,
+    modifier: Modifier,
+) {
+    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.78f)
+    val serif = if (modern) null else eu.kanade.presentation.components.MugiPlayfair
+    val sourceName = remember(e.sourceId) {
+        runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
+    }
+    val progress = if (e.total > 0) e.read.toFloat() / e.total else 0f
+    val chapterNo = MugiReadingChoice.numberLabel(e.chapterNumber)
+    val chapterText = when {
+        picked != null -> "Selected: ${MugiReadingChoice.numberLabel(picked.number)?.let { "Ch. $it" } ?: picked.name}"
+        chapterNo != null && e.total > 0 -> "Chapter $chapterNo / ${e.total}"
+        e.total > 0 -> "${e.read} / ${e.total} read"
+        else -> "Chapters"
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(
+                if (modern) Modifier.clip(shape).background(Color(0xFF20262E)).border(1.dp, if (LocalContinueSecret.current) MugiLibraryAccent.Secret.copy(alpha = 0.7f) else Color(0xFF3B4550), shape)
+                else Modifier,
+            ),
+    ) {
+        if (!modern) {
+            Image(
+                painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),
+                contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(if (modern) 12.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // large cover: 45% of the card, full art, hinged on its spine (bookmark lower right)
+            MugiHingedCover(
+                mangaId = e.mangaId,
+                coverData = e.cover,
+                open = shelfOpen,
+                onOpenChange = onShelf,
+                onCoverClick = onResume,
+                contentDescription = "${e.title}, resume",
+                modifier = Modifier.weight(45f),
+            )
+            Column(Modifier.weight(55f)) {
+                // source ⌄ (compact; 48 dp to touch)
+                Row(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Change source") { onSources() }
+                        .semantics(mergeDescendants = true) { contentDescription = "Source: $sourceName. Change source" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("◇ ", color = accent, fontSize = 12.sp)
+                    Text(sourceName, color = accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(" ⌄", color = accent, fontSize = 12.sp)
+                }
+                Text(
+                    e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+                // chapter count ⌄ → the real chapter list
+                Row(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Choose chapter") { onChapters() }
+                        .semantics(mergeDescendants = true) { contentDescription = "$chapterText. Choose chapter" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(chapterText, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(" ⌄", color = muted, fontSize = 13.sp)
+                }
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (modern) Color(0xFF3B4550) else Color(0xFF9C8460))) {
+                        Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("${(progress * 100).toInt()}%", color = ink, fontSize = 11.sp, maxLines = 1)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ContinueButton(
+                        "▶  " + MugiReadingChoice.resumeLabel(picked?.number, picked?.name),
+                        primary = true,
+                        modern = modern,
+                        modifier = Modifier.weight(1f),
+                        onClick = onResume,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    // ⓘ: the book's full details page
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
+                            .semantics { contentDescription = "Book details" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).border(1.dp, if (modern) Color(0xFF667582) else Color(0xFF8A6526), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Outlined.Info, null, tint = ink, modifier = Modifier.size(20.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The real chapter records (any numbering), searchable; the current one marked; read status from the database. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, onDismiss: () -> Unit, onPick: (Chapter) -> Unit) {
+    var chapters by remember(e.mangaId) { mutableStateOf<List<Chapter>?>(null) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(e.mangaId) {
+        chapters = withContext(Dispatchers.IO) {
+            runCatching { Injekt.get<GetChaptersByMangaId>().await(e.mangaId, applyScanlatorFilter = true) }.getOrDefault(emptyList())
+        }.sortedBy { it.sourceOrder }
+    }
+    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
+    val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text("Chapters", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                placeholder = { Text("Search number or name") },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+            val list = chapters
+            when {
+                list == null -> Text("Loading…", color = muted, modifier = Modifier.padding(vertical = 16.dp))
+                list.isEmpty() -> Text("No chapters saved for this book yet.", color = muted, modifier = Modifier.padding(vertical = 16.dp))
+                else -> {
+                    val shown = remember(list, query) { MugiReadingChoice.search(list, query, { it.chapterNumber }, { it.name }) }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                        items(shown, key = { it.id }) { c ->
+                            val isCurrent = c.id == current
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button) { onPick(c) }
+                                    .then(if (isCurrent) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    c.name, color = if (c.read && !isCurrent) muted else ink, fontSize = 14.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    when {
+                                        isCurrent -> "Current"
+                                        c.read -> "Read"
+                                        else -> ""
+                                    },
+                                    color = if (isCurrent) accent else muted, fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/**
+ * Source picker: the current source (checked), the book's saved backups, and, only when you ask,
+ * the same title in your other sources. Picking one first checks that your chapter exists there by
+ * number; the switch (the app's own migration: read chapters, folders and tracking move over, no
+ * duplicate) happens only after you confirm. Cancel, offline or a missing chapter changes nothing.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sm = remember { Injekt.get<SourceManager>() }
+    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
+    val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
+    var manga by remember { mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
+    var found by remember { mutableStateOf<List<MugiAltSources.Alt>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var searchFailed by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf<MugiAltSources.Alt?>(null) }
+    var result by remember { mutableStateOf<Pair<MugiAltSources.Alt, MugiAltSources.SwitchCheck>?>(null) }
+    var switching by remember { mutableStateOf(false) }
+    LaunchedEffect(e.mangaId) {
+        manga = withContext(Dispatchers.IO) { runCatching { Injekt.get<GetManga>().await(e.mangaId) }.getOrNull() }
+    }
+    val m = manga
+    val backups = remember(e.mangaId) { MugiAltSources.backups(e.mangaId) }
+    fun check(alt: MugiAltSources.Alt) {
+        val book = m ?: return
+        checking = alt
+        result = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { MugiAltSources.checkSwitch(book, alt, e.chapterNumber) }
+            if (checking == alt) { result = alt to r; checking = null }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+            Text("Source", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            val cur = remember(e.sourceId) { runCatching { sm.getOrStub(e.sourceId) }.getOrNull() }
+            SourceRow("✓ ${cur?.name ?: "Current"}", langOf(cur), "Reading here", ink, muted, null)
+            backups.forEach { b ->
+                val s = sm.get(b.sourceId)
+                SourceRow(s?.name ?: "Backup", langOf(s), b.title, ink, muted) { check(b) }
+            }
+            found?.forEach { a ->
+                val s = sm.get(a.sourceId)
+                SourceRow(s?.name ?: "Source", langOf(s), a.title, ink, muted) { check(a) }
+            }
+            when {
+                searching -> Text("Looking in your other sources…", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                searchFailed -> SourceAction("Couldn't search. Retry", accent) { searchFailed = false; found = null }
+                found == null && m != null -> SourceAction("Find on other sources", accent) {
+                    searching = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            runCatching { MugiAltSources.findInOtherSources(m, limit = 12, exactOnly = true) }.getOrNull()
+                        }
+                        searching = false
+                        if (r == null) searchFailed = true
+                        else found = r.map { c -> MugiAltSources.Alt(e.mangaId, c.source.id, c.manga.url, c.manga.title) }
+                    }
+                }
+                found?.isEmpty() == true -> Text("Not found in your other sources.", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+            }
+            checking?.let { Text("Checking chapters on ${sm.get(it.sourceId)?.name ?: "that source"}…", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+            result?.let { (alt, r) ->
+                val name = sm.get(alt.sourceId)?.name ?: "that source"
+                val ch = MugiReadingChoice.numberLabel(e.chapterNumber)
+                Text(
+                    when (r.match) {
+                        MugiReadingChoice.ChapterMatch.EXACT -> "Chapter ${ch ?: ""} found on $name (${r.chapters} chapters)."
+                        MugiReadingChoice.ChapterMatch.AMBIGUOUS -> "Your chapter isn't a single exact match on $name. After switching, pick the chapter yourself."
+                        MugiReadingChoice.ChapterMatch.UNAVAILABLE -> "$name doesn't have chapter ${ch ?: "you're on"}. Choose another source, or switch and pick a chapter."
+                        MugiReadingChoice.ChapterMatch.FAILED -> "$name didn't answer. Nothing changed."
+                    },
+                    color = ink, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp),
+                )
+                val book = m
+                when {
+                    r.match == MugiReadingChoice.ChapterMatch.FAILED -> SourceAction("Retry", accent) { check(alt) }
+                    book == null || !book.favorite -> Text("Save this book first to switch its source.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    switching -> Text("Switching…", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    else -> SourceAction(if (r.match == MugiReadingChoice.ChapterMatch.EXACT) "Switch to $name" else "Switch anyway", accent) {
+                        switching = true
+                        scope.launch {
+                            val newId = withContext(Dispatchers.IO) { runCatching { MugiAltSources.makeMain(book, alt) }.getOrNull() }
+                            switching = false
+                            android.widget.Toast.makeText(context, if (newId != null) "Now reading from $name" else "Couldn't switch. Still on ${cur?.name ?: "your source"}.", android.widget.Toast.LENGTH_SHORT).show()
+                            if (newId != null) onDismiss()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(name: String, lang: String, detail: String, ink: Color, muted: Color, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (lang.isNotEmpty()) Text(lang, color = muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun SourceAction(label: String, accent: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(top = 10.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, accent, RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+private fun langOf(s: eu.kanade.tachiyomi.source.Source?): String =
+    (s as? eu.kanade.tachiyomi.source.CatalogueSource)?.lang?.uppercase().orEmpty()
