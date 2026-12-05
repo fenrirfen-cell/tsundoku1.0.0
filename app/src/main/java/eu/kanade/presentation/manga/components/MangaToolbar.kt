@@ -73,6 +73,8 @@ fun MangaToolbar(
 ) {
     val vaultContext = androidx.compose.ui.platform.LocalContext.current
     val vaultScope = androidx.compose.runtime.rememberCoroutineScope()
+    val vaultMover = eu.kanade.presentation.library.components.rememberMugiPrivacyMover()
+    vaultMover.Host()
     val isActionMode = actionModeCounter > 0
     val scrollPref by remember { Injekt.get<UiPreferences>().mangaScrollActionsInOverflow }
         .collectAsState()
@@ -242,14 +244,14 @@ fun MangaToolbar(
                                 title = if (isPrivate) "Move to regular library" else "Move to Private Library",
                                 onClick = {
                                     if (!isPrivate) {
-                                        eu.kanade.tachiyomi.vault.Vault.add(listOf(vaultMangaId))
+                                        vaultMover.start(listOf(vaultMangaId), toSecret = true)
                                     } else {
                                         val act = generateSequence(vaultContext) { (it as? android.content.ContextWrapper)?.baseContext }
                                             .filterIsInstance<androidx.fragment.app.FragmentActivity>().firstOrNull()
                                         if (act != null) {
                                             vaultScope.launch {
                                                 if (eu.kanade.tachiyomi.vault.Vault.authenticate(act, "Remove from Private Library") == null) {
-                                                    eu.kanade.tachiyomi.vault.Vault.remove(listOf(vaultMangaId))
+                                                    vaultMover.start(listOf(vaultMangaId), toSecret = false)
                                                 }
                                             }
                                         }

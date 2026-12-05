@@ -110,6 +110,9 @@ data object LibraryTab : Tab {
         )
         val state by viewModel.state.collectAsState()
         val mugiConfirmPublic = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Long>?>(null) }
+        // every Make private / Make public goes through the same move (smart-sort folder, this book only)
+        val mugiMover = eu.kanade.presentation.library.components.rememberMugiPrivacyMover()
+        mugiMover.Host()
         mugiConfirmPublic.value?.let { ids ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { mugiConfirmPublic.value = null },
@@ -117,7 +120,7 @@ data object LibraryTab : Tab {
                 text = { androidx.compose.material3.Text(if (ids.size == 1) "This book will show in your library for everyone using this profile." else "These ${ids.size} books will show in your library for everyone using this profile.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
-                        eu.kanade.tachiyomi.vault.Vault.remove(ids)
+                        mugiMover.start(ids, toSecret = false)
                         mugiConfirmPublic.value = null
                         viewModel.clearSelection()
                     }) { androidx.compose.material3.Text("Make Public") }

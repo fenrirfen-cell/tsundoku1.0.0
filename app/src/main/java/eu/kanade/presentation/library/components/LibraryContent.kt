@@ -180,9 +180,13 @@ fun LibraryContent(
     // is tucked away.
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
         LaunchedEffect(scrollHeader, pagerState) {
+            // only while nothing moves: aligning a visible neighbour mid-turn shows as a jump
             androidx.compose.runtime.snapshotFlow {
-                Triple(pagerState.currentPage, pagerState.isScrollInProgress, scrollHeader.grids.keys.toSet())
-            }.collect { (cur, _, _) ->
+                val cur = pagerState.currentPage
+                val still = !pagerState.isScrollInProgress && scrollHeader.grids[cur]?.isScrollInProgress != true
+                Triple(cur, still, scrollHeader.grids.keys.toSet())
+            }.collect { (cur, still, _) ->
+                if (!still) return@collect
                 val h = scrollHeader.heightPx
                 if (h <= 0) return@collect
                 val c = (-scrollHeader.offsetFor(cur)).toInt().coerceIn(0, h)
@@ -442,7 +446,8 @@ fun LibraryContent(
                 // Continue Reading follows the selected category: its saved books first, then unsaved
                 // titles of the same type (not for custom categories, whose membership isn't guessed)
                 // follows the category once a swipe has settled (not every frame of the swipe)
-                val currentCat = categories.getOrNull(pagerState.settledPage)
+                // the same page the rail and the count show (not the last settled one)
+                val currentCat = categories.getOrNull(pagerState.currentPage)
                 val catBooks = currentCat?.let { c -> getItemsForCategory(c).map { it.libraryManga } }
                 val catIds = catBooks?.map { it.manga.id }?.toSet()
                 val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
