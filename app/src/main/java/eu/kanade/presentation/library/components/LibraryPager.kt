@@ -67,10 +67,17 @@ fun LibraryPager(
     getLoadMoreKey: (Category) -> Long = { 0 },
     isCategoryLoading: (Category) -> Boolean = { false },
 ) {
+    val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+    val shelfContext = androidx.compose.ui.platform.LocalContext.current
+    val reduceShelf = androidx.compose.runtime.remember { mugiReduceMotion(shelfContext) }
     HorizontalPager(
         modifier = Modifier.fillMaxSize(),
         state = state,
         verticalAlignment = Alignment.Top,
+        // MugiVerse: no category swipe while picking books (long-press selection stays on its page)
+        userScrollEnabled = !mugi || selection.isEmpty(),
+        // a flick moves one category; the Horizon rail can carry up to two (snapTarget)
+        flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state),
     ) { page ->
         if (page !in ((state.currentPage - 1)..(state.currentPage + 1))) {
             // To make sure only one offscreen page is being composed
@@ -83,13 +90,19 @@ fun LibraryPager(
             FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFF0D0F12 else 0xFF0B0B0F))
             else -> Modifier.fenrirBookcaseBack()
         }
-        Box(Modifier.fillMaxSize().fenrirBookcaseTurn(state, page).then(pageBack)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalFenrirPage provides page) pageBlock@{
+        // MugiVerse: the Infinity Shelf moves the books themselves (flat at rest); other looks keep the turning bookcase
+        Box(Modifier.fillMaxSize().then(if (mugi) Modifier else Modifier.fenrirBookcaseTurn(state, page)).then(pageBack).graphicsLayer { if (mugi) alpha = MugiPrivacyFlip.shelfAlpha }) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalFenrirPage provides page,
+            LocalInfinityShelf provides if (mugi) InfinityShelf(state, page, enabled = !reduceShelf) else null,
+        ) pageBlock@{
         val category = getCategoryForPage(page)
         // Silent Reveal: conceal at once (before the library list recomputes), never one frame late
-        val hiddenNow by eu.kanade.tachiyomi.vault.Vault.hiddenFlow.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.hiddenIds())
+        // Secret Reading guard: the live view (a lock hides private books this frame, not the next)
+        val viewNow by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
         val allItems = getItemsForCategory(category)
-        val items = if (hiddenNow.isEmpty()) allItems else allItems.filter { it.libraryManga.manga.id !in hiddenNow }
+        val live = eu.kanade.tachiyomi.vault.Vault.currentView()
+        val items = live.filter(allItems) { it.libraryManga.manga.id }.also { viewNow.generation }
         val novelShelf = remember(items) { items.count { it.libraryManga.manga.isNovel } * 2 >= items.size }
         androidx.compose.runtime.CompositionLocalProvider(LocalFenrirShelfNovel provides novelShelf) shelfBlock@{
         val fenrirHeaderDp = with(androidx.compose.ui.platform.LocalDensity.current) { (LocalFenrirHeader.current?.heightPx ?: 0).toDp() }

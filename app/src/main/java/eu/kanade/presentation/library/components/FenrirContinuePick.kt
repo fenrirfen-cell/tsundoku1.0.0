@@ -39,7 +39,7 @@ internal fun rememberFenrirContinueBook(fallback: LibraryManga?, kinds: Set<Bool
                 val seen = HashSet<Long>()
                 for (h in list.sortedByDescending { it.readAt?.time ?: 0L }) {
                     if (!seen.add(h.mangaId)) continue
-                    if (h.mangaId in vaultHidden) continue // MugiVerse Private Library (locked)
+                    if (h.mangaId in vaultHidden || !eu.kanade.tachiyomi.vault.Vault.currentView().shows(h.mangaId)) continue // MugiVerse: the collection shown
                     val book = byId[h.mangaId] ?: continue
                     if (kinds != null && book.manga.isNovel !in kinds) continue
                     if (++checked > 12) break

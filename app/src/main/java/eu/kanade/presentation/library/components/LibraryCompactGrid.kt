@@ -43,6 +43,7 @@ internal fun LibraryCompactGrid(
             val manga = libraryItem.libraryManga.manga
             if (showTitle) {
                 // Fenrir: cover like the preview (title under the cover, progress, % read).
+                androidx.compose.foundation.layout.Box(Modifier.mugiInfinityShelf()) {
                 FenrirLibraryGridItem(
                     item = libraryItem,
                     isSelected = manga.id in selection,
@@ -51,6 +52,7 @@ internal fun LibraryCompactGrid(
                     flyOnClick = selection.isEmpty(),
                     index = itemIndex,
                 )
+                }
                 return@itemsIndexed
             }
             MangaCompactGridItem(

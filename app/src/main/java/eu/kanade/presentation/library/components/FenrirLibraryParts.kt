@@ -1190,7 +1190,7 @@ private fun FenrirCategoryJump(
 
 /** The Categories pop-up: drag ≡ to reorder, ✎ rename, 🗑 delete, ＋ new. Saves as you go. */
 @Composable
-private fun FenrirCategoriesDialog(categories: List<Category>, current: Category, onDismiss: () -> Unit, startNew: Boolean = false) {
+internal fun FenrirCategoriesDialog(categories: List<Category>, current: Category, onDismiss: () -> Unit, startNew: Boolean = false) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val list = remember { androidx.compose.runtime.mutableStateListOf<Category>() }
     // Follow the library's list (renames/new/deleted) unless a drag is in progress.
