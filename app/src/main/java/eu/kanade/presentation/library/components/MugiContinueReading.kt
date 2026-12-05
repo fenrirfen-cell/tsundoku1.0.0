@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
@@ -387,33 +388,25 @@ internal fun MugiContinueReadingPager(
     }
     // one book per this much finger travel (follows the finger, either direction, any time)
     val itemPx = with(density) { 180.dp.toPx() }
-    val orbitDrag = Modifier.pointerInput(count, rtl) {
-        if (count < 2) return@pointerInput
-        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-        detectHorizontalDragGestures(
-            onDragStart = { dragging = true; tracker.resetTracking(); scope.launch { pos.stop() } },
-            onDragEnd = {
-                dragging = false
-                val vx = tracker.calculateVelocity().x
-                val v = (if (rtl) vx else -vx) / itemPx
-                settleTo(snapTarget(pos.value, v, count))
-            },
-            onDragCancel = { dragging = false; settleTo(kotlin.math.round(pos.value).toInt()) },
-            onHorizontalDrag = { change, dx ->
-                tracker.addPosition(change.uptimeMillis, change.position)
-                change.consume()
-                val d = (if (rtl) dx else -dx) / itemPx
-                // a little resistance past the first and last book
-                val next = pos.value + d
-                val bounded = when {
-                    next < 0f -> pos.value + d * 0.3f
-                    next > count - 1 -> pos.value + d * 0.3f
-                    else -> next
-                }
-                scope.launch { pos.snapTo(bounded.coerceIn(-0.35f, count - 1 + 0.35f)) }
-            },
-        )
-    }
+    // the whole card swipes (cover, title, buttons area and empty space); taps, Resume, History and
+    // vertical scrolling are untouched until a drag is clearly sideways
+    val orbitDrag = Modifier.mugiHorizontalSwipe(
+        key = count to rtl,
+        enabled = count > 1,
+        onStart = { dragging = true; scope.launch { pos.stop() } },
+        onDrag = { dx ->
+            val d = (if (rtl) dx else -dx) / itemPx
+            // a little resistance past the first and last book
+            val next = pos.value + d
+            val bounded = if (next < 0f || next > count - 1) pos.value + d * 0.3f else next
+            scope.launch { pos.snapTo(bounded.coerceIn(-0.35f, count - 1 + 0.35f)) }
+        },
+        onEnd = { vx ->
+            dragging = false
+            val v = (if (rtl) vx else -vx) / itemPx
+            settleTo(snapTarget(pos.value, v, count))
+        },
+    )
     Column(modifier.fillMaxWidth()) {
         Box(
             Modifier
@@ -438,7 +431,8 @@ internal fun MugiContinueReadingPager(
                             androidx.compose.ui.semantics.CustomAccessibilityAction("Previous book") { settleTo(focusIndex - 1); true },
                         )
                     }
-                },
+                }
+                .then(orbitDrag),
         ) {
             if (!modern) {
                 androidx.compose.foundation.Image(
@@ -482,9 +476,7 @@ internal fun MugiContinueReadingPager(
                         settled = settled,
                         modern = modern,
                         accent = accent,
-                        dragModifier = orbitDrag,
-                        onResume = { if (settled) resume(e) },
-                        onAdd = { add(e) },
+                        onResume = { book -> if (settled) resume(book) },
                     )
                 }
                 if (count > 1 || unlocked) {
@@ -523,7 +515,8 @@ internal fun MugiContinueReadingPager(
 
 /**
  * One card: the orbit of covers on the left (clipped to its own window, never over the text) and
- * the front book's details on the right.
+ * the details on the right, which slide with the covers: the outgoing book's details leave as the
+ * next one's come in. Only the front book's buttons respond (and Resume only once settled).
  */
 @Composable
 private fun ContinueOrbitCard(
@@ -533,20 +526,9 @@ private fun ContinueOrbitCard(
     settled: Boolean,
     modern: Boolean,
     accent: Color,
-    dragModifier: Modifier,
-    onResume: () -> Unit,
-    onAdd: () -> Unit,
+    onResume: (ContinueEntry) -> Unit,
 ) {
-    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.8f)
-    val serif = if (modern) null else eu.kanade.presentation.components.MugiPlayfair
-    fun pct(e: ContinueEntry) = if (e.total > 0) e.read.toFloat() / e.total else 0f
-    // the bar moves between the two books only while turning; the number is always the front book's
-    val lo = kotlin.math.floor(position).toInt().coerceIn(0, entries.lastIndex)
-    val hi = (lo + 1).coerceAtMost(entries.lastIndex)
-    val frac = (position - lo).coerceIn(0f, 1f)
-    val barProgress = if (settled) pct(focus) else pct(entries[lo]) + (pct(entries[hi]) - pct(entries[lo])) * frac
-    val chapterLine = if (focus.total > 0) "Chapter ${(focus.read + 1).coerceAtMost(focus.total)} of ${focus.total}" else "Keep reading"
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         val narrow = maxWidth < 330.dp
         val coverW = if (narrow) 56.dp else 70.dp
@@ -556,46 +538,87 @@ private fun ContinueOrbitCard(
                 position = position,
                 modern = modern,
                 width = coverW,
-                modifier = dragModifier,
-                onClick = onResume,
+                modifier = Modifier,
+                onClick = { onResume(focus) },
             )
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Column(dragModifier.fillMaxWidth()) {
-                    Text(
-                        focus.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(chapterLine, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                // library status in one fixed slot: "✓ In library", or the "+ Add to library" chip
-                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    androidx.compose.runtime.key(focus.mangaId) {
-                        if (focus.saved) SavedBadge(true, modern) else ContinueAddChip(focus, modern)
-                    }
-                }
-                // Resume, full width (opens the front book only once the card has settled)
-                ContinueButton(
-                    "▶  Resume", primary = true, modern = modern, modifier = Modifier.fillMaxWidth()
-                        .graphicsLayer { alpha = if (settled) 1f else 0.6f }
-                        .semantics { if (!settled) disabled() },
-                    onClick = onResume,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(dragModifier, verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.weight(1f).height(6.dp).clip(CircleShape)
-                            .background(if (modern) Color(0xFF2E323D) else Color(0xFF9C8460)),
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(barProgress.coerceIn(0.02f, 1f)).fillMaxHeight()
-                                .background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)),
+            Box(Modifier.weight(1f).clipToBounds()) {
+                val lo = kotlin.math.floor(position).toInt().coerceIn(0, entries.lastIndex)
+                val hi = kotlin.math.ceil(position).toInt().coerceIn(0, entries.lastIndex)
+                val shown = if (settled) listOf(entries.indexOf(focus).coerceAtLeast(0)) else (lo..hi).toList()
+                for (i in shown) {
+                    val e = entries[i]
+                    val front = e.mangaId == focus.mangaId
+                    androidx.compose.runtime.key(e.mangaId) {
+                        ContinueDetails(
+                            e = e,
+                            front = front,
+                            settled = settled,
+                            modern = modern,
+                            accent = accent,
+                            onResume = { onResume(e) },
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val d = i - position
+                                    translationX = d * size.width * 0.6f * (if (rtl) -1f else 1f)
+                                    alpha = (1f - kotlin.math.abs(d) * 1.6f).coerceIn(0f, 1f)
+                                }
+                                .then(if (front) Modifier else Modifier.clearAndSetSemantics { }),
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text("${(pct(focus) * 100).toInt()}%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+/** Title, chapter, library status, Resume and progress for one book (moves with its cover). */
+@Composable
+private fun ContinueDetails(
+    e: ContinueEntry,
+    front: Boolean,
+    settled: Boolean,
+    modern: Boolean,
+    accent: Color,
+    onResume: () -> Unit,
+    modifier: Modifier,
+) {
+    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.8f)
+    val serif = if (modern) null else eu.kanade.presentation.components.MugiPlayfair
+    val progress = if (e.total > 0) e.read.toFloat() / e.total else 0f
+    val chapterLine = if (e.total > 0) "Chapter ${(e.read + 1).coerceAtMost(e.total)} of ${e.total}" else "Keep reading"
+    val live = front && settled
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(chapterLine, color = muted, fontFamily = serif, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // library status in one fixed slot: "✓ In library", or the "+ Add to library" chip
+        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            if (e.saved) SavedBadge(true, modern) else ContinueAddChip(e, modern, enabled = front)
+        }
+        // Resume, full width (opens this book only when it's in front and the card has settled)
+        ContinueButton(
+            "▶  Resume", primary = true, modern = modern, modifier = Modifier.fillMaxWidth()
+                .graphicsLayer { alpha = if (live) 1f else 0.6f }
+                .semantics { if (!live) disabled() },
+            onClick = { if (live) onResume() },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).height(6.dp).clip(CircleShape)
+                    .background(if (modern) Color(0xFF2E323D) else Color(0xFF9C8460)),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight()
+                        .background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("${(progress * 100).toInt()}%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -672,7 +695,7 @@ private fun Modifier.androidxClipToBounds(): Modifier = this.clipToBounds()
 
 /** "+ Add to library" for a book you're reading but haven't saved: auto-sort when sure, otherwise you pick. */
 @Composable
-private fun ContinueAddChip(e: ContinueEntry, modern: Boolean) {
+private fun ContinueAddChip(e: ContinueEntry, modern: Boolean, enabled: Boolean = true) {
     val scope = rememberCoroutineScope()
     var busy by remember(e.mangaId) { mutableStateOf(false) }
     var failed by remember(e.mangaId) { mutableStateOf(false) }
@@ -692,7 +715,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean) {
     val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16)
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
-            .clickable(enabled = !busy, role = Role.Button, onClickLabel = "Add to library") {
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClickLabel = "Add to library") {
                 if (busy) return@clickable
                 busy = true; failed = false
                 scope.launch {
