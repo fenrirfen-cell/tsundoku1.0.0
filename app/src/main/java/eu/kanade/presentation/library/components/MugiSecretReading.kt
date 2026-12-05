@@ -48,6 +48,7 @@ import eu.kanade.tachiyomi.vault.Vault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import uy.kohesive.injekt.api.get
 
 /**
  * MugiVerse Secret Reading (one unified privacy view). Hold the compass to verify (the existing
