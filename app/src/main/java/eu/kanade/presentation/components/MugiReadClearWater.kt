@@ -652,8 +652,8 @@ private fun ReadEternalLens(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "Mode compass, Read. Tap to choose a mode"
-                onClick(label = "Choose mode") { tap(); true }
+                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library. Tap to go back to Cinema" else "Mode compass, Read. Tap to choose a mode"
+                onClick(label = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Back to Cinema" else "Choose mode") { tap(); true }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },
