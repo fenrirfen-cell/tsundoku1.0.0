@@ -91,6 +91,12 @@ object EmbeddedHost {
 
     /** MugiVerse App Style is Modern (clean, flat) rather than Voyage (pirate artwork). Set by the host. */
     var mugiModern: (() -> Boolean)? = null
+
+    /**
+     * Aether (Modern): Watch and Ani-Drama are one Cinema environment. True when the Cinema side
+     * last shown was Ani-Drama, so Library's compass tap / swipe returns there (else Watch).
+     */
+    var aetherCinemaIsAniDrama: (() -> Boolean)? = null
     /** Sets the app-wide App Style (true = Modern, false = Voyage); the same setting as Watch's. */
     var setMugiModern: ((Boolean) -> Unit)? = null
 
