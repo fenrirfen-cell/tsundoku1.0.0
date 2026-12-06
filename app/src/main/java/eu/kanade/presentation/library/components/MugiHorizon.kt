@@ -121,16 +121,29 @@ internal fun Modifier.mugiInfinityShelf(): Modifier {
  */
 internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolean): Modifier =
     if (reduce) this else graphicsLayer {
-        // the whole shelf turns as one collection: up to 22° about its centre, down to 97 %, always
+        // the whole shelf turns as one collection round a curve (see mugiCurvedTurn), always
         // fully opaque; the pager moves it across, so outgoing and incoming turn on one progress
         val d = (page - (state.currentPage + state.currentPageOffsetFraction)).coerceIn(-1f, 1f)
         if (d == 0f) return@graphicsLayer
-        rotationY = 22f * d
-        cameraDistance = 24f * density
-        val s = 1f - 0.03f * abs(d)
-        scaleX = s
-        scaleY = s
+        mugiCurvedTurn(d, size.width)
     }
+
+/**
+ * One step of the curved turn: the shelf rides round the outside of a drum instead of sliding
+ * flat. It faces away by up to 34° with a close camera (strong perspective), moves along the
+ * curve (sin) instead of a straight line, and sinks back a little as it goes round (cos), fully
+ * opaque. Shared by the shelf and Continue Reading so both turn on one progress.
+ */
+internal fun androidx.compose.ui.graphics.GraphicsLayerScope.mugiCurvedTurn(d: Float, width: Float) {
+    val a = d * (Math.PI.toFloat() / 2f)
+    rotationY = 34f * d
+    cameraDistance = 9f * density
+    // pager already moves the shelf d*width; the curve adds the difference to sin(a)*width
+    translationX = (kotlin.math.sin(a) - d) * width * 0.9f
+    val s = 1f - 0.10f * (1f - kotlin.math.cos(a))
+    scaleX = s
+    scaleY = s
+}
 
 /** One turn speed for every category change (swipe release, rail tap, picker): 360 ms. */
 internal val MugiShelfTurnSpec: androidx.compose.animation.core.AnimationSpec<Float> =
