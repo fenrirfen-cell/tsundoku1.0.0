@@ -221,7 +221,7 @@ fun MugiReadSettingsHome(
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                        Text("Voyage: under construction", color = C.Muted, fontSize = 12.sp, maxLines = 1)
+                        Text("Voyage: under construction", color = Color(0xFF91A0AE), fontSize = 12.sp, maxLines = 1)
                     }
                     val shape = RoundedCornerShape(18.dp)
                     Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
