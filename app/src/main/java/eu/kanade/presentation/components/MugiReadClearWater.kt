@@ -109,6 +109,10 @@ private const val ROLL_MS = 280
 private const val NEEDLE_SCALE = 0.62f
 private val Cycle = listOf(MugiReadMode.WATCH, MugiReadMode.ANI_DRAMA, MugiReadMode.READ)
 
+/** Aether: the Cinema side Library returns to (where Cinema was left; Watch by default). */
+private fun aetherCinema(): MugiReadMode =
+    if (eu.kanade.tachiyomi.EmbeddedHost.aetherCinemaIsAniDrama?.invoke() == true) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
+
 /** Modern (clean) style colours, shared with the rest of the app. */
 internal object MugiModernRead {
     val Background = Color(0xFF0D0F12)
@@ -339,7 +343,8 @@ fun ClearWaterReadBar(
                                     dragging = true
                                     dir = if (dx < 0) 1 else -1
                                     // right goes back to Ani-Drama, left goes round to Watch
-                                    val next = if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
+                                    // (Aether, Modern: either way goes back to Cinema, where it was left)
+                                    val next = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema() else if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
                                     target = next.takeIf { enter(it) }
                                     roll = ReadRoll(next, dir, closed = target == null)
                                     onPopoverChange(false)
@@ -436,7 +441,13 @@ fun ClearWaterReadBar(
                 to = to,
                 progress = p,
                 needleAngle = needle.value,
-                onTap = { if (!busy) onPopoverChange(!popoverOpen) },
+                // Aether (Modern): until Atlas ships, a tap goes back to Cinema
+                onTap = {
+                    if (!busy) {
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema().let { c -> if (canEnter(c)) commit(c, if (c == MugiReadMode.WATCH) 1 else -1) }
+                        else onPopoverChange(!popoverOpen)
+                    }
+                },
                 onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
                 holdReveal = holdReveal && !busy && !popoverOpen,
@@ -641,8 +652,8 @@ private fun ReadEternalLens(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "Mode compass, Read. Tap to choose a mode"
-                onClick(label = "Choose mode") { tap(); true }
+                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library. Tap to go back to Cinema" else "Mode compass, Read. Tap to choose a mode"
+                onClick(label = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Back to Cinema" else "Choose mode") { tap(); true }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },
