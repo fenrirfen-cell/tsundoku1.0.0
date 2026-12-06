@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -499,7 +500,7 @@ private fun MangaScreenSmallImpl(
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
                         end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = contentPadding.calculateBottomPadding(),
+                        bottom = mugiBookBottom(contentPadding.calculateBottomPadding()),
                     ),
                 ) {
                     item(
@@ -972,7 +973,7 @@ fun MangaScreenLargeImpl(
                     Column(
                         modifier = Modifier
                             .verticalScroll(rememberScrollState())
-                            .padding(bottom = contentPadding.calculateBottomPadding()),
+                            .padding(bottom = mugiBookBottom(contentPadding.calculateBottomPadding())),
                     ) {
                         MangaInfoBox(
                             isTabletUi = true,
@@ -1052,7 +1053,7 @@ fun MangaScreenLargeImpl(
                             state = chapterListState,
                             contentPadding = PaddingValues(
                                 top = contentPadding.calculateTopPadding(),
-                                bottom = contentPadding.calculateBottomPadding(),
+                                bottom = mugiBookBottom(contentPadding.calculateBottomPadding()),
                             ),
                         ) {
                             item(key = "fenrir-reviews-card", contentType = "fenrir-reviews-card") {
@@ -1413,3 +1414,15 @@ private fun onChapterItemClick(
 
 private fun fenrirChapterNumber(chapter: Chapter): String =
     chapter.chapterNumber.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.let { if (it == "-1") "?" else it }
+
+
+/**
+ * MugiVerse: the book page always ends far enough below the floating Continue bar (bar + its
+ * margin + the system navigation) that the last rows can be scrolled fully clear of it.
+ */
+@Composable
+private fun mugiBookBottom(scaffold: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
+    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return scaffold
+    val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return maxOf(scaffold, 112.dp + nav)
+}
