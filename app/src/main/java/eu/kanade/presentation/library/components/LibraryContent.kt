@@ -89,6 +89,8 @@ fun LibraryContent(
     getLoadMoreKey: (Category) -> Long = { 0 },
     isCategoryLoading: (Category) -> Boolean = { false },
 ) {
+    // library covers (shelves, Continue Reading) appear without a cross-fade: no ghost or dark flicker while switching
+    androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.manga.components.LocalMugiNoCrossfade provides eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
     // Fenrir: the top part (Continue reading case + category rail) slides away over the books as
     // you scroll down and slides back as soon as you scroll up. It moves on top of the list instead
     // of resizing it, so scrolling stays smooth and never jumps.
@@ -628,6 +630,7 @@ fun LibraryContent(
             onChangeCurrentPage(pagerState.currentPage)
         }
     }
+}
 }
 
 

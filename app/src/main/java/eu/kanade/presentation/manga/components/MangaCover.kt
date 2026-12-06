@@ -29,11 +29,11 @@ enum class MangaCover(val ratio: Float) {
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
     ) {
-        // MugiVerse: covers appear without the 300 ms cross-fade. While shelves turn and Continue
+        // MugiVerse (library shelves and Continue Reading only): covers appear without the 300 ms cross-fade. While shelves turn and Continue
         // Reading changes category, a re-shown cover cross-faded from its placeholder looked like a
         // ghost copy or a dark flicker; cached covers now simply appear.
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        val model = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && data != null) {
+        val model = if (LocalMugiNoCrossfade.current && data != null) {
             androidx.compose.runtime.remember(data) {
                 coil3.request.ImageRequest.Builder(ctx).data(data).crossfade(false).build()
             }
@@ -65,3 +65,6 @@ enum class MangaCover(val ratio: Float) {
 }
 
 private val CoverPlaceholderColor = Color(0x1F888888)
+
+/** Set in the library (shelves, Continue Reading): covers there appear without a cross-fade. */
+val LocalMugiNoCrossfade = androidx.compose.runtime.staticCompositionLocalOf { false }
