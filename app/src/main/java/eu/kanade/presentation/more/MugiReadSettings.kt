@@ -219,7 +219,10 @@ fun MugiReadSettingsHome(
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Palette, contentDescription = null, tint = C.Text, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                        Text("Voyage: under construction", color = C.Muted, fontSize = 12.sp, maxLines = 1)
+                    }
                     val shape = RoundedCornerShape(18.dp)
                     Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
                         listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
