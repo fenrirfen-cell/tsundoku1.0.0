@@ -482,6 +482,10 @@ fun LibraryContent(
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
                 } else emptyList()
                 val mugiReduce = remember { eu.kanade.presentation.library.components.mugiReduceMotion(context) }
+                // Continue Reading keeps one height in each library: the tallest card shown so far, so
+                // a loading, empty or shorter card never moves the rail (separate for Secret)
+                val mugiSlotMax = remember(secretMode) { androidx.compose.runtime.mutableIntStateOf(0) }
+                val mugiSlotMin = with(androidx.compose.ui.platform.LocalDensity.current) { mugiSlotMax.intValue.toDp() }
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.animation.AnimatedContent(
                     targetState = MugiContinueShown(currentCat?.id, secretMode, mugiContinue),
                     contentKey = { it.categoryId to it.secret },
@@ -502,6 +506,10 @@ fun LibraryContent(
                         }
                     },
                     label = "Continue Reading category",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = mugiSlotMin)
+                        .onSizeChanged { if (!pagerState.isScrollInProgress && mugiContinue?.isNotEmpty() == true && it.height > mugiSlotMax.intValue) mugiSlotMax.intValue = it.height },
                 ) { shown -> val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
                     if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {

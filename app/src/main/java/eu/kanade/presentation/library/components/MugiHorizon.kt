@@ -121,13 +121,13 @@ internal fun Modifier.mugiInfinityShelf(): Modifier {
  */
 internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolean): Modifier =
     if (reduce) this else graphicsLayer {
-        // the whole shelf turns as one collection: up to 15° about its centre, down to 96 %, always
+        // the whole shelf turns as one collection: up to 22° about its centre, down to 97 %, always
         // fully opaque; the pager moves it across, so outgoing and incoming turn on one progress
         val d = (page - (state.currentPage + state.currentPageOffsetFraction)).coerceIn(-1f, 1f)
         if (d == 0f) return@graphicsLayer
-        rotationY = 15f * d
+        rotationY = 22f * d
         cameraDistance = 24f * density
-        val s = 1f - 0.04f * abs(d)
+        val s = 1f - 0.03f * abs(d)
         scaleX = s
         scaleY = s
     }
