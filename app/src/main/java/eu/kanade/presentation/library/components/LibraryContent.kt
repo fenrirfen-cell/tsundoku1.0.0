@@ -494,7 +494,11 @@ fun LibraryContent(
                         val from = categories.indexOfFirst { it.id == initialState.categoryId }
                         val to = categories.indexOfFirst { it.id == targetState.categoryId }
                         val dir = if (to >= from) 1 else -1
-                        if (initialState.secret != targetState.secret || mugiReduce) {
+                        if (true) {
+                            // the card turns with the shelf on the pager's own progress (graphicsLayer
+                            // below), so the swap itself is instant: no fade, no separate slide
+                            androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                        } else if (initialState.secret != targetState.secret || mugiReduce) {
                             // switching or locking the Secret Library: no private card animates into
                             // My Library; the old card is gone at once
                             androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
@@ -509,6 +513,14 @@ fun LibraryContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = mugiSlotMin)
+                        .graphicsLayer {
+                            // same curved turn as the shelf, same progress; never while the Secret
+                            // Library switches (no private card turning into My Library) or with reduced motion
+                            if (!mugiReduce) {
+                                val f = pagerState.currentPageOffsetFraction
+                                if (f != 0f) mugiCurvedTurn(-f, size.width)
+                            }
+                        }
                         .onSizeChanged { if (!pagerState.isScrollInProgress && mugiContinue?.isNotEmpty() == true && it.height > mugiSlotMax.intValue) mugiSlotMax.intValue = it.height },
                 ) { shown -> val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {

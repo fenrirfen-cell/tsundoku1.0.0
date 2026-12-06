@@ -204,12 +204,13 @@ fun MugiBrowseTabs(
                     maxLines = 1,
                     softWrap = false,
                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
-                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = if (n != null) 18.dp else 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = if (n != null) 30.dp else 6.dp),
                 )
                 // the count: a small pink badge in the tab's top corner (same as the bottom bar's counts)
                 if (n != null) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 3.dp)
+                        // inside the tab's rounded corner, so the tab's rounding never trims the badge
+                        Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)
                             .heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(Color(0xFFF2B8B5)).padding(horizontal = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
