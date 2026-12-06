@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.draw.clip
@@ -486,31 +485,8 @@ fun LibraryContent(
                 // a loading, empty or shorter card never moves the rail (separate for Secret)
                 val mugiSlotMax = remember(secretMode) { androidx.compose.runtime.mutableIntStateOf(0) }
                 val mugiSlotMin = with(androidx.compose.ui.platform.LocalDensity.current) { mugiSlotMax.intValue.toDp() }
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.animation.AnimatedContent(
-                    targetState = MugiContinueShown(currentCat?.id, secretMode, mugiContinue),
-                    contentKey = { it.categoryId to it.secret },
-                    transitionSpec = {
-                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(360, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                        val from = categories.indexOfFirst { it.id == initialState.categoryId }
-                        val to = categories.indexOfFirst { it.id == targetState.categoryId }
-                        val dir = if (to >= from) 1 else -1
-                        if (true) {
-                            // the card turns with the shelf on the pager's own progress (graphicsLayer
-                            // below), so the swap itself is instant: no fade, no separate slide
-                            androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                        } else if (initialState.secret != targetState.secret || mugiReduce) {
-                            // switching or locking the Secret Library: no private card animates into
-                            // My Library; the old card is gone at once
-                            androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                        } else {
-                            // fully opaque: the card slides with the shelf's direction, like the carousel
-                            (androidx.compose.animation.slideInHorizontally(spec) { w -> w * dir } togetherWith
-                                androidx.compose.animation.slideOutHorizontally(spec) { w -> -w * dir })
-                                .using(androidx.compose.animation.SizeTransform(clip = true) { _, _ -> androidx.compose.animation.core.tween(300) })
-                        }
-                    },
-                    label = "Continue Reading category",
-                    modifier = Modifier
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.foundation.layout.Box(
+                    Modifier
                         .fillMaxWidth()
                         .heightIn(min = mugiSlotMin)
                         .graphicsLayer {
@@ -522,7 +498,7 @@ fun LibraryContent(
                             }
                         }
                         .onSizeChanged { if (!pagerState.isScrollInProgress && mugiContinue?.isNotEmpty() == true && it.height > mugiSlotMax.intValue) mugiSlotMax.intValue = it.height },
-                ) { shown -> val mugiContinue = shown.entries
+                ) { val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue); val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
                     if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
                         androidx.compose.material3.Text(

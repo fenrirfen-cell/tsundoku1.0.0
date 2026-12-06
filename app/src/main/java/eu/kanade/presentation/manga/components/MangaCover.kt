@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 
@@ -28,8 +29,19 @@ enum class MangaCover(val ratio: Float) {
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
     ) {
+        // MugiVerse: covers appear without the 300 ms cross-fade. While shelves turn and Continue
+        // Reading changes category, a re-shown cover cross-faded from its placeholder looked like a
+        // ghost copy or a dark flicker; cached covers now simply appear.
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val model = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && data != null) {
+            androidx.compose.runtime.remember(data) {
+                coil3.request.ImageRequest.Builder(ctx).data(data).crossfade(false).build()
+            }
+        } else {
+            data
+        }
         AsyncImage(
-            model = data,
+            model = model,
             placeholder = ColorPainter(CoverPlaceholderColor),
             error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
             fallback = rememberResourceBitmapPainter(id = R.drawable.cover_default),
