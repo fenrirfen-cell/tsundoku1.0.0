@@ -1,5 +1,7 @@
 package mihon.feature.upcoming
 
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -72,10 +74,12 @@ class UpcomingReminderWorker(context: Context, params: WorkerParameters) : Corou
         val id = inputData.getLong("id", -1L)
         if (id < 0) return Result.success()
         val title = inputData.getString("title").orEmpty()
-        // Private Library books and hidden reading never show a title in a notification
+        // Secret Library books never reach system notifications at all
+        if (runCatching { eu.kanade.tachiyomi.vault.Vault.isPrivate(id) }.getOrDefault(true)) return Result.success()
+        // Regular Library: the title shows unless "Hide notification content" is on
         val hideTitle = runCatching {
-            eu.kanade.tachiyomi.vault.Vault.isPrivate(id) || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications()
-        }.getOrDefault(true)
+            Injekt.get<eu.kanade.tachiyomi.core.security.SecurityPreferences>().hideNotificationContent.get()
+        }.getOrDefault(false)
         applicationContext.notify((0x7E0000 + (id % 0xFFFF)).toInt(), Notifications.CHANNEL_NEW_CHAPTERS) {
             setSmallIcon(R.drawable.ic_mihon)
             setContentTitle(if (hideTitle) "A book you follow" else title)

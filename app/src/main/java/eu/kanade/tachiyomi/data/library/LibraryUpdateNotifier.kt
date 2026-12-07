@@ -99,7 +99,7 @@ class LibraryUpdateNotifier(
                 ),
             )
 
-        if (!(securityPreferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications())) {
+        if (!securityPreferences.hideNotificationContent.get()) {
             val lines = buildList {
                 waitingMessage?.let { add(it) }
                 manga.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }.mapTo(this) { it.title.chop(40) }
@@ -171,12 +171,10 @@ class LibraryUpdateNotifier(
      * @param updates a list of manga with new updates.
      */
     fun showUpdateNotifications(allUpdates: List<Pair<Manga, Array<Chapter>>>) {
-        // MugiVerse Private Library: private books never show in notifications (when chosen)
-        val updates = if (eu.kanade.tachiyomi.vault.Vault.run { ensureLoaded(); hideNotifications.value }) {
-            allUpdates.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.first.id) }
-        } else {
-            allUpdates
-        }
+        // MugiVerse Secret Library: never in system notifications (no name, cover, chapter or count);
+        // its updates are only seen inside the unlocked Secret Library
+        eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
+        val updates = allUpdates.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.first.id) }
         if (updates.isEmpty()) return
         // MugiVerse: during quiet hours the alert waits until morning (one combined notification)
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugi &&
@@ -192,7 +190,7 @@ class LibraryUpdateNotifier(
         eu.kanade.tachiyomi.data.notification.SpokenChapterAlerts.announce(
             context,
             updates,
-            hideTitles = (securityPreferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications()),
+            hideTitles = securityPreferences.hideNotificationContent.get(),
         )
 
         // Parent group notification
@@ -201,7 +199,7 @@ class LibraryUpdateNotifier(
             Notifications.CHANNEL_NEW_CHAPTERS,
         ) {
             setContentTitle(context.stringResource(MR.strings.notification_new_chapters))
-            if (updates.size == 1 && !(securityPreferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications())) {
+            if (updates.size == 1 && !securityPreferences.hideNotificationContent.get()) {
                 setContentText(updates.first().first.title.chop(NOTIF_TITLE_MAX_LEN))
             } else {
                 setContentText(
@@ -212,7 +210,7 @@ class LibraryUpdateNotifier(
                     ),
                 )
 
-                if (!(securityPreferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications())) {
+                if (!securityPreferences.hideNotificationContent.get()) {
                     setStyle(
                         NotificationCompat.BigTextStyle().bigText(
                             updates.joinToString("\n") {
@@ -236,7 +234,7 @@ class LibraryUpdateNotifier(
         }
 
         // Per-manga notification
-        if (!(securityPreferences.hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications())) {
+        if (!securityPreferences.hideNotificationContent.get()) {
             launchUI {
                 context.notify(
                     updates.map { (manga, chapters) ->
