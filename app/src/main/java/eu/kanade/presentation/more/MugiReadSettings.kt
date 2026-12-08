@@ -77,6 +77,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -221,12 +223,31 @@ fun MugiReadSettingsHome(
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                        Text("Voyage: under construction", color = Color(0xFF91A0AE), fontSize = 12.sp, maxLines = 1)
+                        Text(if (eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()) "Modern only for now" else "Voyage: under construction", color = Color(0xFF91A0AE), fontSize = 12.sp, maxLines = 1)
                     }
                     val shape = RoundedCornerShape(18.dp)
                     Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
                         listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
                             val on = modern == value
+                            if (!value && eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()) {
+                                // Voyage is visible but locked until Modern is approved
+                                Row(
+                                    Modifier.heightIn(min = 36.dp).padding(horizontal = 10.dp)
+                                        .semantics(mergeDescendants = true) { contentDescription = "Voyage, locked, coming soon" },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = C.Secondary, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Voyage", color = C.Secondary, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        "Coming soon", color = C.Text, fontSize = 10.sp, maxLines = 1, softWrap = false,
+                                        modifier = Modifier.clip(RoundedCornerShape(50)).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                                            .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                                return@forEach
+                            }
                             Box(
                                 Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF7DD3FC) else Color.Transparent)
                                     .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
