@@ -955,8 +955,9 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
         // No gear or divider: Settings live under the Profile tab.
         val compact = maxWidth < 360.dp
         val narrow = false
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
         ) {
@@ -970,15 +971,8 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                             modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
                         )
-                        Text(
-                            "READ ▾",
-                            color = androidx.compose.ui.graphics.Color.Black,
-                            fontSize = 14.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).background(amber).padding(horizontal = 14.dp, vertical = 3.dp),
-                        )
+                        // (the old READ ▾ pill is gone: Cinema | Library tabs below switch modes; the logo
+                        // still opens the library menu, so nothing in it is lost)
                     }
                 }
                 if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
@@ -1004,6 +998,13 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                 }
             }
             }
+        }
+        // the same Cinema | Library tabs as Cinema (Library selected); Cinema leaves the Library
+        // through the usual path, so its auto-lock timer applies
+        MugiEnvironmentTabs(onCinema = {
+            val act = ctx.findActivity()
+            if (act != null) { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(act) }
+        })
         }
     }
 }
@@ -1085,5 +1086,36 @@ internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () ->
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Outlined.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(if (voyage) 26.dp else 24.dp))
+    }
+}
+
+
+/** Cinema | Library tabs for the Library side (Modern), matching Cinema's own row: 44 dp, ice-blue underline. */
+@Composable
+private fun MugiEnvironmentTabs(onCinema: () -> Unit) {
+    val accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC)
+    Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
+        listOf("Cinema" to false, "Library" to true).forEach { (label, selected) ->
+            androidx.compose.foundation.layout.Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clickable(enabled = !selected, role = Role.Tab, onClickLabel = "Open $label") { onCinema() }
+                    .semantics { this.selected = selected },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                    fontSize = 16.sp,
+                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    maxLines = 1,
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.fillMaxWidth(0.86f).height(3.dp).clip(RoundedCornerShape(2.dp))
+                        .background(if (selected) accent else androidx.compose.ui.graphics.Color.Transparent),
+                )
+            }
+        }
     }
 }

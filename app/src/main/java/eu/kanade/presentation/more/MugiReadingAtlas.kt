@@ -78,7 +78,7 @@ import uy.kohesive.injekt.api.get
  */
 class MugiReadingAtlasScreen : Screen() {
     private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String)
-    private data class Book(val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>)
+    private data class Book(val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>, val tracking: String? = null)
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean)
 
     @Composable
@@ -93,15 +93,21 @@ class MugiReadingAtlasScreen : Screen() {
         val accent = Color(0xFF7DD3FC)
         var result by remember { mutableStateOf<Result?>(null) }
         var tab by remember { mutableStateOf(0) }
+        // refresh: asks AniList again (otherwise the 1-day saved copy is used)
+        var refreshGen by remember { mutableStateOf(0) }
 
-        LaunchedEffect(Unit) { result = withContext(Dispatchers.IO) { load(context) } }
+        LaunchedEffect(refreshGen) { result = withContext(Dispatchers.IO) { load(context, force = refreshGen > 0) } }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
                     Text("←", color = text, fontSize = 24.sp)
                 }
-                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Refresh from AniList") { result = null; refreshGen++ },
+                    contentAlignment = Alignment.Center,
+                ) { Text("↻", color = accent, fontSize = 22.sp) }
             }
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Main story", "Extras").forEachIndexed { i, l ->
@@ -142,6 +148,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     .background(card).padding(12.dp),
                             ) {
                                 Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (b.tracking != null) Text("AniList · " + b.tracking, color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(6.dp))
                                 (if (tab == 0) b.main else b.extras).forEach { it ->
                                     Row(
@@ -180,7 +187,17 @@ class MugiReadingAtlasScreen : Screen() {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private suspend fun load(context: Context): Result {
+    private fun statusName(s: Long): String = when (s) {
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.READING -> "Reading"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.COMPLETED -> "Completed"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.ON_HOLD -> "On hold"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.DROPPED -> "Dropped"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.PLAN_TO_READ -> "Plan to read"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.REREADING -> "Rereading"
+        else -> "Tracked"
+    }
+
+    private suspend fun load(context: Context, force: Boolean = false): Result {
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
         // regular Library only: Secret Library books never leave the vault
         val library = runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList())
@@ -188,11 +205,16 @@ class MugiReadingAtlasScreen : Screen() {
             .distinctBy { it.manga.id }
         val getTracks = Injekt.get<GetTracks>()
         val linked = LinkedHashMap<Int, String>() // AniList id -> your title
+        val trackingOf = HashMap<Int, String>() // AniList id -> your tracking status (from your tracker data)
         var unlinked = 0
         library.forEach { lm ->
             val al = runCatching { getTracks.await(lm.manga.id) }.getOrDefault(emptyList())
                 .firstOrNull { it.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST && it.remoteId > 0 }
-            if (al == null) unlinked++ else linked[al.remoteId.toInt()] = lm.manga.title
+            if (al == null) unlinked++ else {
+                linked[al.remoteId.toInt()] = lm.manga.title
+                val ch = al.lastChapterRead.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+                trackingOf[al.remoteId.toInt()] = statusName(al.status) + (ch?.let { " · ch $it" } ?: "")
+            }
         }
         if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false)
         val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
@@ -201,7 +223,7 @@ class MugiReadingAtlasScreen : Screen() {
         var fromCache = false
         var failed = false
         linked.keys.chunked(25).forEach { batch ->
-            val fresh = batch.all { (prefs.getLong("t$it", 0L) > now - 86_400_000L) && prefs.contains("m$it") }
+            val fresh = !force && batch.all { (prefs.getLong("t$it", 0L) > now - 86_400_000L) && prefs.contains("m$it") }
             val loaded = if (fresh) null else runCatching { fetch(batch) }.getOrNull()
             if (loaded != null) {
                 val edit = prefs.edit()
@@ -244,7 +266,7 @@ class MugiReadingAtlasScreen : Screen() {
                 }
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty()) null
-            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3))
+            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), trackingOf[id])
         }.sortedBy { it.title.lowercase() }
         return Result(books, unlinked, fromCache, failed)
     }

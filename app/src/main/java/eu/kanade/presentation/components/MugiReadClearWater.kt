@@ -312,6 +312,15 @@ fun ClearWaterReadBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
+                // accessible direct switch (works without swiping, e.g. with TalkBack)
+                .semantics {
+                    customActions = listOf(
+                        androidx.compose.ui.semantics.CustomAccessibilityAction("Switch to Cinema") {
+                            val c = aetherCinema()
+                            if (!busy && enter(c)) { commit(c, if (c == MugiReadMode.WATCH) 1 else -1); true } else false
+                        },
+                    )
+                }
                 // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
                 .pointerInput(Unit) {
                     val slop = 12.dp.toPx()
