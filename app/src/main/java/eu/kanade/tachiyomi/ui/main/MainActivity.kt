@@ -623,6 +623,12 @@ class MainActivity : BaseActivity() {
                 }
                 null
             }
+            // Cinema's assistant handing a reading request to the Library's Reading Assistant (only the request text)
+            "eu.kanade.tachiyomi.ASSISTANT" -> {
+                navigator.popUntilRoot()
+                eu.kanade.presentation.more.MugiReadingAssistant.open(this, intent.getStringExtra(INTENT_SEARCH_QUERY))
+                null
+            }
             INTENT_SEARCH -> {
                 val query = intent.getStringExtra(INTENT_SEARCH_QUERY)
                 if (!query.isNullOrEmpty()) {

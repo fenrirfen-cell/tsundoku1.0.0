@@ -105,8 +105,16 @@ class MugiReadingAtlasScreen : Screen() {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
                     Text("←", color = text, fontSize = 24.sp)
                 }
-                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                // Reading Assistant (until the Library header's Assistant tile calls it)
+                Text(
+                    "Ask", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(card)
+                        .clickable(onClickLabel = "Open Reading Assistant") { MugiReadingAssistant.open(context) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
+            MugiReadingAssistantHost()
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Main story", "Extras", "Radar").forEachIndexed { i, l ->
                     val on = tab == i

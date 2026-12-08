@@ -131,6 +131,18 @@ fun ReadingAtlasActions(mangaId: Long, aniListId: Int, title: String, works: Lis
     }
 }
 
+/** Opens one Reading Atlas tool page for a book directly (Reading Assistant). Same pages, same spoiler rules. */
+@Composable
+fun ReadingAtlasToolPage(tool: ReadingTool, mangaId: Long, aniListId: Int, title: String, works: List<AtlasPlusWork>, onBack: () -> Unit) {
+    when (tool) {
+        ReadingTool.UNIVERSE -> PlusUniverse(title, works, onBack)
+        ReadingTool.BRIDGE -> PlusBridge(mangaId, aniListId, title, works.filter { it.anime }, onBack)
+        ReadingTool.MEMORY -> PlusMemory(mangaId, aniListId, title, onBack)
+        ReadingTool.PLAN -> PlusPlan(mangaId, title, onBack)
+        ReadingTool.ATLAS -> onBack()
+    }
+}
+
 @Composable
 private fun PlusChip(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
@@ -503,6 +515,10 @@ object MugiKnowledge {
     private fun shapeOk(name: String, el: kotlinx.serialization.json.JsonElement): Boolean = when (name) {
         "ids.json" -> (el as? kotlinx.serialization.json.JsonObject)?.let { it["anime"] is kotlinx.serialization.json.JsonObject && it["manga"] is kotlinx.serialization.json.JsonObject } == true
         "continuations.json", "episodes.json", "placements.json" -> el is kotlinx.serialization.json.JsonArray
+        // AniList id → manga / manhwa / manhua / novel / oneshot (Dango, MIT); optional until the owner merges it
+        "types.json" -> (el as? kotlinx.serialization.json.JsonObject)?.let { o ->
+            (o["types"] as? kotlinx.serialization.json.JsonObject ?: o).values.all { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.isString == true }
+        } == true
         else -> el is kotlinx.serialization.json.JsonObject
     }
 
@@ -577,6 +593,16 @@ object MugiKnowledge {
         val a = anime["start"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
         val b = anime["end"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
         return if (a == null && b == null) null else a to b
+    }
+
+    /**
+     * The kind of a book by its AniList id from the Knowledge Base `types.json` (manga, manhwa, manhua, novel,
+     * oneshot), or null when the file isn't published yet or the work isn't in it. Read once, then from memory.
+     */
+    fun typeOf(context: Context, bookAniList: Int): String? {
+        val o = shard(context, "types.json") as? kotlinx.serialization.json.JsonObject ?: return null
+        val map = o["types"] as? kotlinx.serialization.json.JsonObject ?: o
+        return map[bookAniList.toString()]?.jsonPrimitive?.contentOrNull?.lowercase()
     }
 
     /** The volume a chapter is in (Dango community boundaries), or null when not known. */
