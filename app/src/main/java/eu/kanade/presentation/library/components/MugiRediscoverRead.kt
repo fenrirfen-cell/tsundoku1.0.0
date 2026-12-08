@@ -79,6 +79,8 @@ fun readRediscover(
     limit: Int = 12,
     /** Your highest tracker score for a book on a 0–10 scale (already on the phone), or null. */
     score: (Long) -> Double? = { null },
+    /** Chapters you genuinely reread (MugiRereadLog: recorded from now on, never back-filled). */
+    rereadChapters: (Long) -> Int = { 0 },
 ): List<ReadRediscover> {
     val pool = library.filter { !isPrivate(it.manga.id) && !hidden(it.manga.id) && it.manga.favorite }.distinctBy { it.manga.id }
     val newChapters = pool.filter { it.readCount > 0 && it.unreadCount > 0 && it.lastRead > 0 && now - it.lastRead >= 14 * DAY && it.latestUpload > it.lastRead }
@@ -90,16 +92,33 @@ fun readRediscover(
     val saved = pool.filter { it.readCount == 0L && it.manga.dateAdded > 0 && now - it.manga.dateAdded >= 30 * DAY }
         .sortedBy { it.manga.dateAdded }
         .map { ReadRediscover(it.manga.id, it.manga.title, it.manga.thumbnailUrl, "Saved, not started", "Added ${ago(now, it.manga.dateAdded)}") }
-    // forgotten favourites: you scored it 8+/10, then left it for 180+ days (finishing alone never counts)
+    // forgotten favourites: you scored it 8+/10 or reread 3+ of its chapters, then left it for 180+ days
+    // (finishing alone never counts; a score under 6 rules it out)
     val favourites = pool.filter { it.lastRead > 0 && now - it.lastRead >= 180 * DAY }
-        .mapNotNull { lm -> score(lm.manga.id)?.takeIf { it >= 8.0 }?.let { lm to it } }
+        .mapNotNull { lm ->
+            val sc = score(lm.manga.id)
+            val rr = rereadChapters(lm.manga.id)
+            when {
+                sc != null && sc < 6.0 -> null
+                sc != null && sc >= 8.0 -> lm to sc
+                rr >= 3 -> lm to 8.0 - 0.001 // ranked just below scored favourites
+                else -> null
+            }
+        }
         .sortedWith(compareByDescending<Pair<LibraryManga, Double>> { it.second }.thenBy { it.first.lastRead })
         .take(3)
         .map { (lm, sc) ->
             val done = lm.totalChapters > 0 && lm.readCount >= lm.totalChapters
+            val rr = rereadChapters(lm.manga.id)
+            val scored = score(lm.manga.id)?.takeIf { it >= 8.0 }
             ReadRediscover(
                 lm.manga.id, lm.manga.title, lm.manga.thumbnailUrl, "Forgotten favourite",
-                "You scored it ${if (sc % 1.0 == 0.0) sc.toInt() else sc}/10" + (if (done) " · finished" else "") + " · last read ${ago(now, lm.lastRead)}",
+                listOfNotNull(
+                    scored?.let { "You scored it ${if (it % 1.0 == 0.0) it.toInt() else it}/10" },
+                    if (rr >= 3) "you reread $rr chapters" else null,
+                    if (done) "finished" else null,
+                    "last read ${ago(now, lm.lastRead)}",
+                ).joinToString(" · ").replaceFirstChar { it.uppercase() },
             )
         }
     return (newChapters + favourites + paused + saved).distinctBy { it.mangaId }.take(limit)
@@ -142,6 +161,11 @@ fun MugiRediscoverLink(color: Color) {
                             .groupBy { it.mangaId }
                             .mapValues { (_, ts) -> ts.mapNotNull { t -> tm.get(t.trackerId)?.let { tr -> runCatching { tr.get10PointScore(t) }.getOrNull() } }.maxOrNull() }
                         val f: (Long) -> Double? = { id -> best[id] }
+                        f
+                    },
+                    rereadChapters = run {
+                        val rr = runCatching { eu.kanade.presentation.more.MugiRereadLog.perBook(context) }.getOrDefault(emptyMap())
+                        val f: (Long) -> Int = { id -> rr[id]?.chapters ?: 0 }
                         f
                     },
                 )

@@ -630,8 +630,10 @@ object MugiKnowledge {
         return KbStatus(maxOf(savedVersion, bundledVersion), prefs.getLong("index_ok_at", 0L).takeIf { it > 0 }, bundledVersion >= savedVersion)
     }
 
-    const val ATTRIBUTION = "MugiVerse Knowledge Base: ids from Wikidata (CC0); work types and volume boundaries from " +
-        "dango-service/community-mapping (MIT, © 2026 community-mapping contributors)."
+    const val ATTRIBUTION = "MugiVerse Knowledge Base: ids from Wikidata (CC0); work types, volume boundaries and " +
+        "MyAnimeList links from dango-service/community-mapping (MIT, © 2026 community-mapping contributors); anime ids and " +
+        "episode counts from anime-offline-database (ODbL v1.0, its own file); volume summaries from Wikipedia (CC BY-SA 4.0, " +
+        "its own files; each recap names its article)."
 
     /** Reviewed points where an anime adaptation stops in this book (reverse of Cinema's Story Bridge). */
     fun pointsForBook(context: Context, bookAniList: Int): List<StoryPoint> =
@@ -762,12 +764,17 @@ fun KbSourcesNote(muted: Color, accent: Color) {
             color = muted, fontSize = 12.sp,
         )
         Text(
-            if (showLicence) "Hide licence" else "Show the MIT licence",
+            if (showLicence) "Hide licences" else "Show the licences",
             color = accent, fontSize = 12.sp,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { showLicence = !showLicence }.padding(vertical = 10.dp),
         )
         if (showLicence) {
-            val text = remember { runCatching { context.assets.open("licenses/dango_community_mapping_MIT.txt").bufferedReader().use { it.readText() } }.getOrDefault("") }
+            // every licence shipped with the Knowledge Base copy (assets/licenses: Dango MIT, ODbL, …)
+            val text = remember {
+                val names = runCatching { context.assets.list("licenses")?.toList() }.getOrNull().orEmpty()
+                    .filter { it.startsWith("dango_") || it.startsWith("kb_") }.sorted()
+                names.joinToString("\n\n— — —\n\n") { n -> runCatching { context.assets.open("licenses/$n").bufferedReader().use { it.readText() } }.getOrDefault("") }
+            }
             Text(text, color = muted, fontSize = 11.sp)
         }
     }

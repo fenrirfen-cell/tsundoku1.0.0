@@ -101,7 +101,22 @@ object MugiBookIdentity {
     private val _changed = MutableStateFlow(0)
     val changed: StateFlow<Int> = _changed.asStateFlow()
 
-    private fun prefs(context: Context) = context.getSharedPreferences("mugi_identity", Context.MODE_PRIVATE)
+    /** Per profile (the owner keeps the original file name). */
+    private fun prefs(context: Context): android.content.SharedPreferences {
+        val profile = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
+        return context.getSharedPreferences(if (profile == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_identity" else "mugi_identity_$profile", Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Your own confirmations and rejections for books in the Secret Library: kept apart from regular-mode data (a
+     * separate app-private file, keyed by the book's internal id only — no titles, covers or AniList data), never read
+     * while the book is private, and moved back when it returns to the regular Library.
+     */
+    private fun held(context: Context) = context.getSharedPreferences(
+        "mugi_identity_held_" +
+            runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID),
+        Context.MODE_PRIVATE,
+    )
 
     fun lookupsOn(context: Context) = prefs(context).getBoolean("lookups", true)
     fun setLookups(context: Context, on: Boolean) { prefs(context).edit().putBoolean("lookups", on).apply() }
@@ -396,12 +411,30 @@ object MugiBookIdentity {
         val gone = HashSet<Int>()
         if (privateIds.isNotEmpty()) {
             val e = p.edit()
+            val h = held(context).edit()
             privateIds.forEach { id ->
                 p.getInt("u$id", 0).takeIf { it > 0 }?.let { gone += it }
                 p.getString("b$id", null)?.let { runCatching { (json.parseToJsonElement(it) as JsonObject)["al"]?.jsonPrimitive?.intOrNull }.getOrNull() }?.let { gone += it }
+                // your decisions are kept aside (restored when the book returns); the derived check is simply dropped
+                if (p.contains("u$id")) h.putInt("u$id", p.getInt("u$id", 0))
+                p.getString("x$id", null)?.let { h.putString("x$id", it) }
                 e.remove("b$id").remove("u$id").remove("x$id")
             }
+            h.apply()
             e.apply()
+        }
+        // books that came back to the regular Library get your decisions back
+        val hp = held(context)
+        val back = hp.all.keys.mapNotNull { k -> if (k.length > 1 && k[0] in "ux") k.substring(1).toLongOrNull() else null }.toSet().filter { !Vault.isPrivate(it) }
+        if (back.isNotEmpty()) {
+            val e = p.edit()
+            val h = hp.edit()
+            back.forEach { id ->
+                if (hp.contains("u$id")) e.putInt("u$id", hp.getInt("u$id", 0))
+                hp.getString("x$id", null)?.let { e.putString("x$id", it) }
+                h.remove("u$id").remove("x$id")
+            }
+            e.apply(); h.apply()
         }
         // Reading Atlas copies (keyed by AniList id): drop the ones a private book links to and no regular book does
         val tracks = runCatching { Injekt.get<GetTracks>().awaitAll() }.getOrDefault(emptyList())

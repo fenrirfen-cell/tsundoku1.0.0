@@ -29,7 +29,9 @@ class VolumeRecapRulesTest {
     fun sourcesMustAgree() {
         // Wikipedia says volume 2 ends at 18, Dango at 17: hidden; volume 3's start is then unknown too
         assertEquals(listOf(1), VolumeRecapRules.finishedVolumes(read(30), mapOf(1 to 8, 2 to 17, 3 to 26), mapOf(2 to 9..18)))
-        // Wikipedia alone is enough when it lists the chapters
-        assertEquals(listOf(4), VolumeRecapRules.finishedVolumes(read(30), emptyMap(), mapOf(4 to 20..24)))
+        // Wikipedia alone is never enough
+        assertEquals(emptyList<Int>(), VolumeRecapRules.finishedVolumes(read(30), emptyMap(), mapOf(4 to 20..24)))
+        // agreeing ranges are fine
+        assertEquals(listOf(1, 2), VolumeRecapRules.finishedVolumes(read(30), mapOf(1 to 8, 2 to 17), mapOf(1 to 1..8, 2 to 9..17)))
     }
 }
