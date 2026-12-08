@@ -628,6 +628,15 @@ fun LibraryContent(
       }
       }
 
+        // the page settled at its very top → the whole header (logo, tabs) comes back, even after a fling
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            LaunchedEffect(scrollHeader, pagerState) {
+                androidx.compose.runtime.snapshotFlow {
+                    val g = scrollHeader.grids[pagerState.currentPage]
+                    g != null && g.firstVisibleItemIndex == 0 && g.firstVisibleItemScrollOffset == 0 && !g.isScrollInProgress
+                }.collect { top -> if (top) FenrirFollowBar.atTop.value = FenrirFollowBar.atTop.value + 1 }
+            }
+        }
         // Modern Glass (Option D): the compact header once the expanded header (shortcuts, Continue
         // Reading, category rail, chips) has scrolled away; gone again when the page returns to the top
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && categories.isNotEmpty()) {

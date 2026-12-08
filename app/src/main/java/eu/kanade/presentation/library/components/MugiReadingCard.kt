@@ -578,34 +578,36 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
     run {
         Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // title + refresh take what's left after the tools; the title shortens only if it must
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (secret) "Secret Reading" else "Continue Reading",
                 color = if (secret) MugiLibraryAccent.Secret else text,
-                fontWeight = FontWeight.Bold, fontSize = if (narrow) 18.sp else 20.sp, maxLines = 1,
+                fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.width(4.dp))
             Box(
-                Modifier.size(40.dp).clip(CircleShape)
+                Modifier.size(36.dp).clip(CircleShape)
                     .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Check for new chapters", onClick = onRefresh),
                 contentAlignment = Alignment.Center,
             ) { Icon(androidx.compose.material.icons.Icons.Outlined.Refresh, contentDescription = "Check for new chapters", tint = ice, modifier = Modifier.size(20.dp)) }
-            Spacer(Modifier.weight(1f))
+            }
             Box(Modifier.width(1.dp).height(16.dp).background(divider))
             Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                     .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sources", onClick = onSources)
                     .semantics { if (narrow) contentDescription = "Sources" }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null, tint = ice, modifier = Modifier.size(17.dp))
+                Icon(androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null, tint = ice, modifier = Modifier.size(16.dp))
                 if (!narrow) {
-                    Spacer(Modifier.width(5.dp))
-                    Text("Sources", color = text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sources", color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                 }
-                Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
+                Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
             }
             Box(Modifier.width(1.dp).height(16.dp).background(divider))
             val scope = rememberCoroutineScope()
@@ -614,12 +616,12 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
                     .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "History") {
                         scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
                     }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.History, contentDescription = null, tint = ice, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("History ›", color = ice, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                Icon(androidx.compose.material.icons.Icons.Outlined.History, contentDescription = null, tint = ice, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("History ›", color = ice, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
         }
     }

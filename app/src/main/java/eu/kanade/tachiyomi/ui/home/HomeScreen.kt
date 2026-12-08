@@ -141,6 +141,10 @@ object HomeScreen : Screen() {
                 // the island only flips after a clear swipe in one direction, so it doesn't flicker.
                 val followBar = remember { eu.kanade.presentation.library.components.FenrirFollowBar() }
                 LaunchedEffect(tabNavigator.current) { followBar.show() }
+                // back at the very top of the library (however it got there): the complete header returns
+                LaunchedEffect(followBar) {
+                    eu.kanade.presentation.library.components.FenrirFollowBar.atTop.collect { if (it > 0) followBar.animateShow() }
+                }
                 // keep a solid strip behind the clock when the header tucks away
                 val statusTopPx = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
                 followBar.keepPx = statusTopPx

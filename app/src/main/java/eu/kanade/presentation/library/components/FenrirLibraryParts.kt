@@ -520,6 +520,16 @@ class FenrirFollowBar {
 
     fun show() { offsetPx = 0f }
 
+    /** Eases the header back in (used when the page has come to rest at its very top). */
+    suspend fun animateShow() {
+        if (offsetPx < 0f) androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
+    }
+
+    companion object {
+        /** Bumped by the library when its page has settled at the very top: the full header returns. */
+        val atTop = kotlinx.coroutines.flow.MutableStateFlow(0)
+    }
+
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPreScroll(
             available: androidx.compose.ui.geometry.Offset,
