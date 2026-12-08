@@ -164,7 +164,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "${c.matched} matched · ${c.toCheck} to check · ${c.unmatched} unmatched" +
+                                        "${c.matched} matched · ${c.toCheck} need review · ${c.unmatched} unmatched" +
                                             if (idProgress.running) " · checking ${idProgress.done}/${idProgress.total}" else "",
                                         color = text, fontSize = 13.sp, modifier = Modifier.weight(1f),
                                     )

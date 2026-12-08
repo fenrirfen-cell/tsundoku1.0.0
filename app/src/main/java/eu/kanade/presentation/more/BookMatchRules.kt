@@ -32,6 +32,7 @@ object BookMatchRules {
         val country: String? = null,
         val year: Int? = null,
         val staff: List<String> = emptyList(),
+        val cover: String? = null,
     )
 
     data class Assessment(val verdict: Verdict, val score: Double, val reasons: List<String>)
