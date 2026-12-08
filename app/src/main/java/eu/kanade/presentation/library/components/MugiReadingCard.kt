@@ -391,7 +391,7 @@ private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, 
     val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
     val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Chapters", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             OutlinedTextField(
@@ -474,7 +474,7 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
             if (checking == alt) { result = alt to r; checking = null }
         }
     }
-    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
             Text("Source", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             val cur = remember(e.sourceId) { runCatching { sm.getOrStub(e.sourceId) }.getOrNull() }

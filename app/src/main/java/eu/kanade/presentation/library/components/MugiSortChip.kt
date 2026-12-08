@@ -127,8 +127,10 @@ internal fun MugiCountSortRow(category: Category, books: Int, unread: Int, secre
         Box(Modifier.heightIn(min = 48.dp).clip(shape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sort books") { open = true }, contentAlignment = Alignment.Center) {
             Row(
                 Modifier.clip(shape)
-                    .background(if (modern) Color(0xFF191D23) else Color(0xE61C110A))
-                    .border(1.dp, if (modern) Color(0xFF2E323D) else Color(0xFFC9954D), shape)
+                    .then(
+                        if (modern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+                        else Modifier.background(Color(0xE61C110A)).border(1.dp, Color(0xFFC9954D), shape),
+                    )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -153,7 +155,7 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
     var type by remember { mutableStateOf(startSort.type) }
     var ascending by remember { mutableStateOf(startSort.isAscending) }
     var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
-    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
+    val bg = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFF2A1A0E)
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)

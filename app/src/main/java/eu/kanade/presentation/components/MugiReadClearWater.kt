@@ -123,6 +123,13 @@ internal object MugiModernRead {
     val Muted = Color(0xFFB9BEC9)
 }
 
+/** Modern Glass tokens, identical to Cinema's MugiGlass (smoked body, faint top-lit edge). */
+internal object MugiReadGlass {
+    val Smoke = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB222630), Color(0xF2171A20)))
+    val Edge = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF)))
+    val Panel = Color(0xF01B1E25)
+}
+
 private val modernStyle: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
 
 internal val MugiReadMode.clearWaterAccent: Color
