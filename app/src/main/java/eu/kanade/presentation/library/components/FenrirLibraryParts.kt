@@ -1512,7 +1512,7 @@ private fun FenrirPlainCategoryBar(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF191D23)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(14.dp)),
+                    .background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(14.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(

@@ -35,12 +35,16 @@ import eu.kanade.presentation.components.MugiPlayfair
 import eu.kanade.tachiyomi.EmbeddedHost
 
 internal object MugiUpcoming {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFF2D592)
-    val Ivory = Color(0xFFF5E8D0)
-    val Walnut = Color(0xFF1A100A)
-    val Muted = Color(0xFFBFA77F)
-    val Ink = Color(0xFF3A2410)
+    private val modern get() = EmbeddedHost.isMugiModern
+    // theme accent: ice blue in Modern, gold in Voyage (pirate)
+    val Gold: Color get() = if (modern) Color(0xFF7DD3FC) else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (modern) Color(0xFF7DD3FC) else Color(0xFFF2D592)
+    val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
+    val Walnut: Color get() = if (modern) Color(0xFF101216) else Color(0xFF1A100A)
+    val Muted: Color get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFBFA77F)
+    val Ink: Color get() = if (modern) Color(0xFF06222E) else Color(0xFF3A2410)
+    /** Text / icons on a filled accent: dark ink on ice blue, dark brown on gold. */
+    val OnGold: Color get() = if (modern) Color(0xFF06222E) else Color(0xFF2A1A08)
 }
 
 /** Read's Upcoming in the MugiVerse look: dark walnut with a faint plank texture, gold accents. */
@@ -53,19 +57,20 @@ internal fun MugiUpcomingTheme(content: @Composable () -> Unit) {
     val c = MugiUpcoming
     val scheme = MaterialTheme.colorScheme.copy(
         primary = c.Gold,
-        onPrimary = Color(0xFF2A1A08),
+        onPrimary = c.OnGold,
         secondary = c.Gold,
         background = c.Walnut,
         onBackground = c.Ivory,
         surface = c.Walnut,
         onSurface = c.Ivory,
-        surfaceVariant = Color(0xFF24160D),
+        surfaceVariant = if (EmbeddedHost.isMugiModern) Color(0xFF1B1E25) else Color(0xFF24160D),
         onSurfaceVariant = c.Muted,
-        surfaceContainer = Color(0xFF24160D),
+        surfaceContainer = if (EmbeddedHost.isMugiModern) Color(0xFF1B1E25) else Color(0xFF24160D),
     )
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         Box(Modifier.fillMaxSize().background(c.Walnut)) {
-            if (EmbeddedHost.showDecorations?.invoke() != false) {
+            // the plank wall is Voyage's; Modern stays matte near-black
+            if (!EmbeddedHost.isMugiModern && EmbeddedHost.showDecorations?.invoke() != false) {
                 Image(
                     painterResource(eu.kanade.tachiyomi.R.drawable.quarters_plank_wall),
                     contentDescription = null,
@@ -111,7 +116,7 @@ private fun Segmented(options: List<String>, selected: Int, mugi: Boolean, onSel
             val on = i == selected
             Text(
                 label,
-                color = if (on) (if (mugi) Color(0xFF2A1A08) else MaterialTheme.colorScheme.onPrimary) else (if (mugi) MugiUpcoming.Ivory else MaterialTheme.colorScheme.onSurface),
+                color = if (on) (if (mugi) MugiUpcoming.OnGold else MaterialTheme.colorScheme.onPrimary) else (if (mugi) MugiUpcoming.Ivory else MaterialTheme.colorScheme.onSurface),
                 fontSize = 13.sp,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                 modifier = Modifier
@@ -135,7 +140,10 @@ internal fun MugiDateBanner(label: String, count: Int) {
             Modifier.heightIn(min = 30.dp).widthIn(min = 112.dp).wrapContentWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
+            // Voyage: the parchment banner; Modern: a plain ice-blue pill (dark text)
+            if (EmbeddedHost.isMugiModern) {
+                Box(Modifier.matchParentSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(MugiUpcoming.Gold))
+            } else Image(
                 painterResource(eu.kanade.tachiyomi.R.drawable.upcoming_date_banner),
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,

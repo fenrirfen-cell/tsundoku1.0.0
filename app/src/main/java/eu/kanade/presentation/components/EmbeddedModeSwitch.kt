@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.foundation.border
@@ -559,8 +561,10 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
     var more by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         // MugiVerse: the logo is the button for the same library menu
+        // vertically centred, so the Library logo sits exactly where Cinema's does
         if (label != null) Box(
             Modifier
+                .align(Alignment.CenterStart)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(enabled = entry != null, onClickLabel = "Library menu") { more = false; open = true },
         ) { label() } else
@@ -951,59 +955,65 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
     ) {
-        // Approved compact header: logo + READ pill left, Log · Surprise · Alerts right.
-        // No gear or divider: Settings live under the Profile tab.
+        // Same geometry as Cinema's header (MugiShell.MugiModernHeader + MugiAether.environmentTop):
+        // 2 dp under the status bar, a 76 dp logo row whose tabs start 72 dp down, logo 34 dp, and the
+        // four tiles Log · Assistant · Surprise · Alerts sharing the width the same way, so switching
+        // Cinema ↔ Library never moves the logo, the icons or the tabs.
         val compact = maxWidth < 360.dp
+        val tileW = if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
         val narrow = false
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+        Box(Modifier.fillMaxWidth().height(70.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val brand: @Composable () -> Unit = {
-                    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-                        // the final straw-hat logo (never the planet mark)
-                        androidx.compose.foundation.Image(
-                            androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo_modern),
-                            contentDescription = "MugiVerse",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
-                        )
-                        Text(
-                            "READ ▾",
-                            color = androidx.compose.ui.graphics.Color.Black,
-                            fontSize = 14.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).background(amber).padding(horizontal = 14.dp, vertical = 3.dp),
-                        )
-                    }
+                    // the final straw-hat logo (never the planet mark); it still opens the library menu
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo_modern),
+                        contentDescription = "MugiVerse",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
+                    )
                 }
                 if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-            if (eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) {
-                MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go() }
-                MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow, compact = compact) { val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go() }
+            MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact, width = tileW) {
+                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go()
+            }
+            // Assistant: same place as Cinema's; the reading assistant isn't ready yet (user: "Coming soon")
+            MugiReadModernTile("Assistant", MugiReadAssistantIcon, narrow, compact = compact, width = tileW, stateText = "Coming soon") {
+                android.widget.Toast.makeText(ctx, "Reading Assistant — coming soon", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow, compact = compact, width = tileW) {
+                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
             }
             Box {
-                MugiReadModernTile("Alerts", Icons.Outlined.Notifications, narrow, badge = appUpdate != null, compact = compact) { bell = true }
+                MugiReadModernTile("Alerts", Icons.Outlined.Notifications, narrow, badge = appUpdate != null, compact = compact, width = tileW) { bell = true }
                 androidx.compose.material3.DropdownMenu(
                     expanded = bell,
                     onDismissRequest = { bell = false },
                     modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
                     shape = RoundedCornerShape(18.dp),
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF191D23),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, border),
+                    containerColor = MugiReadGlass.Panel,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MugiReadGlass.Edge),
                 ) {
                     val u = appUpdate
                     if (u != null) FenrirUpdateMenuItem(u) { bell = false }
                     else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
             }
-            }
+        }
+        }
+        // the same Cinema | Library tabs as Cinema (Library selected); Cinema leaves the Library
+        // through the usual path, so its auto-lock timer applies
+        MugiEnvironmentTabs(onCinema = {
+            val act = ctx.findActivity()
+            if (act != null) { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(act) }
+        })
         }
     }
 }
@@ -1016,19 +1026,25 @@ private fun MugiReadModernTile(
     badge: Boolean = false,
     selected: Boolean = false,
     compact: Boolean = false,
+    width: androidx.compose.ui.unit.Dp? = null,
+    stateText: String? = null,
     onClick: () -> Unit,
 ) {
     val tint = if (selected) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    // identical to Cinema's MugiHeaderTile (Modern): size, icon box, 3 dp gap, 12 sp label
     Box(
         Modifier
-            .size(width = if (compact) 52.dp else if (narrow) 44.dp else 56.dp, height = if (compact) 48.dp else 56.dp)
+            .size(width = width ?: if (compact) 52.dp else if (narrow) 48.dp else 58.dp, height = if (compact) 48.dp else 56.dp)
             .clip(RoundedCornerShape(11.dp))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label; if (stateText != null) stateDescription = stateText },
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 20.dp else 24.dp))
+            Box(Modifier.size(if (compact) 20.dp else 24.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 20.dp else 24.dp))
+            }
+            if (!narrow) androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
             if (!narrow) Text(label, color = tint, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
         }
         if (badge) {
@@ -1086,4 +1102,56 @@ internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () ->
     ) {
         Icon(Icons.Outlined.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(if (voyage) 26.dp else 24.dp))
     }
+}
+
+
+/** Cinema | Library tabs for the Library side (Modern), matching Cinema's own row: 44 dp, ice-blue underline. */
+@Composable
+private fun MugiEnvironmentTabs(onCinema: () -> Unit) {
+    val accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC)
+    Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
+        listOf("Cinema" to false, "Library" to true).forEach { (label, selected) ->
+            androidx.compose.foundation.layout.Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clickable(enabled = !selected, role = Role.Tab, onClickLabel = "Open $label") { onCinema() }
+                    .semantics { this.selected = selected },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                    fontSize = 16.sp,
+                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    maxLines = 1,
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.fillMaxWidth(0.86f).height(3.dp).clip(RoundedCornerShape(2.dp))
+                        .background(if (selected) accent else androidx.compose.ui.graphics.Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+
+/** The Modern Assistant icon (same drawing as Cinema's MugiAether.AssistantIcon). */
+internal val MugiReadAssistantIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "MugiAssistant", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M7,3.5 H17 A4.5,4.5 0,0 1,21.5 8 V14 A4.5,4.5 0,0 1,17 18.5 H11 L6.5,21 V18.4 A4.5,4.5 0,0 1,2.5 14 V8 A4.5,4.5 0,0 1,7 3.5 Z",
+        ),
+        fill = null,
+        stroke = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color(0xFFF5F5F7)),
+        strokeLineWidth = 1.9f,
+        strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M12,6.8 Q12.8,10.2 16.2,11 Q12.8,11.8 12,15.2 Q11.2,11.8 7.8,11 Q11.2,10.2 12,6.8 Z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color(0xFFF5F5F7)),
+    ).build()
 }

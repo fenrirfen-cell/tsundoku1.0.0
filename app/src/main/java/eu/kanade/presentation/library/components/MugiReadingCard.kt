@@ -1,5 +1,9 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,6 +112,8 @@ internal fun MugiContinueReadingPager(
     modifier: Modifier = Modifier,
     categoryKey: Long? = null,
     loading: Boolean = false,
+    // Modern Library: the heading lives in [MugiContinueUtilityRow] above (always shown, with its tools)
+    showHeading: Boolean = true,
 ) {
     val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
@@ -150,7 +156,7 @@ internal fun MugiContinueReadingPager(
     }
     Column(modifier.fillMaxWidth()) {
         // heading and History outside the cards
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (showHeading) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (secret) "Secret Reading" else "Continue Reading",
                 color = if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7),
@@ -270,15 +276,29 @@ private fun ReadingCard(
         e.total > 0 -> "${e.read} / ${e.total} read"
         else -> "Chapters"
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier
             .fillMaxWidth()
-            .then(
-                if (modern) Modifier.clip(shape).background(Color(0xFF20262E)).border(1.dp, if (LocalContinueSecret.current) MugiLibraryAccent.Secret.copy(alpha = 0.7f) else Color(0xFF3B4550), shape)
-                else Modifier,
-            ),
+            .then(if (modern) Modifier.clip(shape).background(Color(0xFF15181D)) else Modifier),
     ) {
+        if (modern) {
+            // adaptive Liquid Glass (shared material): this card's own cached cover, downsampled and
+            // blurred, under a tint light enough for its colour to show and dark enough for crisp text;
+            // a soft reflection on top and the clear rim. (The Secret card is only ever drawn while the
+            // Secret Library is unlocked, where its cover is already on screen.)
+            eu.kanade.presentation.components.MugiReadGlass.ArtBackdrop(e.cover, Modifier.matchParentSize())
+            Box(
+                Modifier.matchParentSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.35f to Color.Transparent),
+                ).border(
+                    1.dp,
+                    if (LocalContinueSecret.current) androidx.compose.ui.graphics.SolidColor(MugiLibraryAccent.Secret.copy(alpha = 0.7f))
+                    else eu.kanade.presentation.components.MugiReadGlass.Edge,
+                    shape,
+                ),
+            )
+        }
         if (!modern) {
             Image(
                 painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),
@@ -371,7 +391,7 @@ private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, 
     val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
     val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Chapters", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             OutlinedTextField(
@@ -454,7 +474,7 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
             if (checking == alt) { result = alt to r; checking = null }
         }
     }
-    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) Color(0xFF14171C) else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
             Text("Source", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             val cur = remember(e.sourceId) { runCatching { sm.getOrStub(e.sourceId) }.getOrNull() }
@@ -543,3 +563,66 @@ private fun SourceAction(label: String, accent: Color, onClick: () -> Unit) {
 
 private fun langOf(s: eu.kanade.tachiyomi.source.Source?): String =
     (s as? eu.kanade.tachiyomi.source.CatalogueSource)?.lang?.uppercase().orEmpty()
+
+
+/**
+ * Modern Library (approved reference 01): "Continue Reading  ⟳ | Sources ▾ | History ›" on one row
+ * under the Cinema | Library tabs. Refresh checks for new chapters, Sources opens the quick sources
+ * sheet, History opens reading history. On narrow screens (Fold cover) Sources drops its word
+ * (keeps its spoken label) and History keeps its icon and word, so no control is lost.
+ */
+@Composable
+internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
+    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val text = Color(0xFFF5F7FA)
+    val divider = Color(0x33FFFFFF)
+    // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+    run {
+        Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (secret) "Secret Reading" else "Continue Reading",
+                color = if (secret) MugiLibraryAccent.Secret else text,
+                fontWeight = FontWeight.Bold, fontSize = if (narrow) 18.sp else 20.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(4.dp))
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Check for new chapters", onClick = onRefresh),
+                contentAlignment = Alignment.Center,
+            ) { Icon(androidx.compose.material.icons.Icons.Outlined.Refresh, contentDescription = "Check for new chapters", tint = ice, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(16.dp).background(divider))
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sources", onClick = onSources)
+                    .semantics { if (narrow) contentDescription = "Sources" }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null, tint = ice, modifier = Modifier.size(17.dp))
+                if (!narrow) {
+                    Spacer(Modifier.width(5.dp))
+                    Text("Sources", color = text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                }
+                Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
+            }
+            Box(Modifier.width(1.dp).height(16.dp).background(divider))
+            val scope = rememberCoroutineScope()
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "History") {
+                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.History, contentDescription = null, tint = ice, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("History ›", color = ice, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}

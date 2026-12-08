@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -139,16 +140,22 @@ fun MugiHingedCover(
     val shelf = rememberShelfState(mangaId, open) { onOpenChange(false) }
     BoxWithConstraints(modifier.aspectRatio(2f / 3f)) {
         val inPlace = maxHeight >= MugiShelfMinHeight
+        // Modern (ref 02): the glass cover swings a little past upright on a soft spring and settles
+        // as a thin sliver beside its spine; Voyage keeps its original 112° / 440 ms turn
         val angle by animateFloatAsState(
-            targetValue = if (open && inPlace) -112f else 0f,
-            animationSpec = tween(if (reduce) 0 else 440, easing = HingeEasing),
+            targetValue = if (open && inPlace) (if (modern) -104f else -112f) else 0f,
+            animationSpec = when {
+                reduce -> tween(0)
+                modern -> androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 260f)
+                else -> tween(440, easing = HingeEasing)
+            },
             label = "Signature cover",
         )
         val density = LocalDensity.current.density
         val shape = RoundedCornerShape(8.dp)
         if (inPlace && (open || angle < -0.5f)) {
             // the stationary inside page, same bounds as the cover (never a duplicate cover)
-            MugiShelfPage(shelf, modern, roomy = maxHeight >= MugiShelfRoomyHeight, modifier = Modifier.matchParentSize().clip(shape))
+            MugiShelfPage(shelf, modern, roomy = maxHeight >= MugiShelfRoomyHeight, modifier = Modifier.matchParentSize().clip(shape), panelWidth = maxWidth)
         }
         // the real cover, hinged on its left edge; front art until -90°, then its reverse side
         Box(
@@ -157,7 +164,7 @@ fun MugiHingedCover(
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0f, 0.5f)
                     rotationY = angle
-                    cameraDistance = 20f * density
+                    cameraDistance = (if (modern) 13f else 20f) * density
                     shadowElevation = if (angle < -1f) (14f * kotlin.math.sin(Math.toRadians(-angle.toDouble())).toFloat().coerceAtLeast(0f) + 4f) * density else 0f
                     this.shape = shape
                     clip = true
@@ -165,13 +172,41 @@ fun MugiHingedCover(
         ) {
             if (angle > -90f) {
                 eu.kanade.presentation.manga.components.MangaCover.Book(
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().then(
+                        if (modern) Modifier.drawWithContent {
+                            drawContent()
+                            // the glass catches less light as it turns away from you
+                            val t = (-angle / 90f).coerceIn(0f, 1f)
+                            if (t > 0f) drawRect(Color.Black.copy(alpha = 0.32f * t))
+                        } else Modifier,
+                    ),
                     data = coverData,
                     contentDescription = contentDescription ?: "",
                     onClick = if (!open) onCoverClick else null,
                 )
             } else {
-                CoverBack(modern, Modifier.matchParentSize().graphicsLayer { rotationY = 180f })
+                CoverBack(modern, coverData, Modifier.matchParentSize().graphicsLayer { rotationY = 180f })
+            }
+        }
+        // Modern (ref 02): a refined glass spine on the hinge, with two small knuckles, while it turns
+        if (modern && inPlace && angle < -0.5f) {
+            val shown = (-angle / 30f).coerceIn(0f, 1f)
+            Canvas(Modifier.align(Alignment.CenterStart).width(6.dp).fillMaxHeight(0.96f).graphicsLayer { alpha = shown }) {
+                val w = 2.dp.toPx()
+                val x = 0f
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color(0x8CFFFFFF), Color(0x33FFFFFF), Color(0x73FFFFFF))),
+                    topLeft = Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w),
+                )
+                listOf(0.22f, 0.78f).forEach { f ->
+                    val kh = 12.dp.toPx()
+                    drawRoundRect(
+                        Brush.horizontalGradient(listOf(Color(0xB3FFFFFF), Color(0x40FFFFFF))),
+                        topLeft = Offset(x - 0.5f.dp.toPx(), size.height * f - kh / 2), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), kh),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
+                    )
+                }
             }
         }
         // the bookmark: compact glyph, 48 dp touch target; hidden while the cover is open in place
@@ -206,7 +241,7 @@ fun MugiHingedCover(
                 if (!inPlace) {
                     DropdownMenu(
                         expanded = open, onDismissRequest = { onOpenChange(false) },
-                        containerColor = if (modern) MugiShelfColors.Page else Color(0xFFEAD9B5),
+                        containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFEAD9B5),
                     ) {
                         Column(Modifier.width(232.dp).padding(horizontal = 8.dp)) { ShelfControls(shelf, modern, roomy = false) }
                     }
@@ -218,15 +253,24 @@ fun MugiHingedCover(
 }
 
 @Composable
-private fun CoverBack(modern: Boolean, modifier: Modifier) {
+private fun CoverBack(modern: Boolean, coverData: Any?, modifier: Modifier) {
+    if (modern) {
+        // Modern (ref 02): the back of a clear glass cover — the art seen through it, dimmed, with the rim
+        Box(modifier.clip(RoundedCornerShape(8.dp))) {
+            eu.kanade.presentation.manga.components.MangaCover.Book(modifier = Modifier.matchParentSize(), data = coverData, contentDescription = "")
+            Box(
+                Modifier.matchParentSize()
+                    .background(Brush.horizontalGradient(listOf(Color(0xB3141820), Color(0x8C1A2029))))
+                    .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(8.dp)),
+            )
+        }
+        return
+    }
     Box(
         modifier
-            .background(
-                if (modern) Brush.horizontalGradient(listOf(Color(0xFF1A2129), Color(0xFF242D36)))
-                else Brush.horizontalGradient(listOf(Color(0xFF3A2010), Color(0xFF5A3418))),
-            )
+            .background(Brush.horizontalGradient(listOf(Color(0xFF3A2010), Color(0xFF5A3418))))
             .padding(6.dp)
-            .border(0.6.dp, if (modern) Color(0x3391A0AE) else Color(0x55D4AF65), RoundedCornerShape(5.dp)),
+            .border(0.6.dp, Color(0x55D4AF65), RoundedCornerShape(5.dp)),
     )
 }
 
@@ -436,29 +480,31 @@ private fun rememberShelfState(mangaId: Long, open: Boolean, close: () -> Unit):
 
 /** The inside page: approved Signature layout (charcoal paper in Modern, parchment in Voyage). */
 @Composable
-private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, modifier: Modifier) {
+private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, modifier: Modifier, panelWidth: Dp = 232.dp) {
+    if (modern) {
+        // Modern (refs 01 / 02): the Collections panel in the shared smoked glass, same footprint as the cover
+        Box(modifier.mugiReadGlassPanelCompat(RoundedCornerShape(8.dp))) {
+            Column(
+                Modifier.matchParentSize().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) { ShelfControls(shelf, modern, roomy, panelWidth - 14.dp) }
+        }
+        return
+    }
     Box(
         modifier
-            .background(
-                if (modern) {
-                    Brush.horizontalGradient(0f to Color(0xFF11171E), 0.12f to Color(0xFF313C46), 0.25f to Color(0xFF29323B), 1f to MugiShelfColors.Page)
-                } else {
-                    Brush.horizontalGradient(listOf(Color(0xFFD9C49A), Color(0xFFEAD9B5)))
-                },
-            )
-            .border(1.dp, if (modern) MugiShelfColors.Edge else Color(0xFFB89868), RoundedCornerShape(8.dp))
-            .paperGrain(modern),
+            .background(Brush.horizontalGradient(listOf(Color(0xFFD9C49A), Color(0xFFEAD9B5))))
+            .border(1.dp, Color(0xFFB89868), RoundedCornerShape(8.dp))
+            .paperGrain(false),
     ) {
-        if (!modern) {
-            Image(
-                painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),
-                contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
-            )
-        }
+        Image(
+            painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),
+            contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
+        )
         // the page stack's edge on the right (stationary)
         Box(
             Modifier.align(Alignment.CenterEnd).width(3.dp).fillMaxHeight(0.97f)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, if (modern) Color(0x5591A0AE) else Color(0x66B89868)))),
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x66B89868)))),
         )
         Column(
             Modifier.matchParentSize().padding(horizontal = 6.dp, vertical = 6.dp),
@@ -466,6 +512,9 @@ private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, mo
         ) { ShelfControls(shelf, modern, roomy) }
     }
 }
+
+private fun Modifier.mugiReadGlassPanelCompat(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.clip(shape).background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
 
 /** Grain: a few hundred faint specks drawn once per size (no allocation per frame). */
 private fun Modifier.paperGrain(modern: Boolean): Modifier = drawWithCache {
@@ -479,7 +528,16 @@ private fun Modifier.paperGrain(modern: Boolean): Modifier = drawWithCache {
 }
 
 @Composable
-private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
+private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean, panelWidth: Dp = 232.dp) {
+    // Modern: labels sized to the panel so "My Library" / "Secret Library" stay on one line where
+    // they fit (they wrap only on very narrow panels, e.g. a Fold cover screen with large text).
+    // The width comes from the caller: no BoxWithConstraints here (this also runs inside a menu,
+    // which measures intrinsics).
+    ShelfControlsBody(shelf, modern, roomy, if (!modern || panelWidth >= 150.dp) 14.sp else 13.sp)
+}
+
+@Composable
+private fun ShelfControlsBody(shelf: ShelfState, modern: Boolean, roomy: Boolean, labelSize: androidx.compose.ui.unit.TextUnit) {
     val ink = if (modern) MugiShelfColors.Text else Color(0xFF2E1A0B)
     val muted = if (modern) MugiShelfColors.Muted else Color(0xFF6B4A2A)
     val normalAccent = if (modern) MugiShelfColors.Cyan else Color(0xFF8A6526)
@@ -487,7 +545,7 @@ private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
     val shown = shelf.confirmed ?: shelf.shown
     if (roomy) {
         Text(
-            "COLLECTIONS", color = if (modern) Color(0xFFAAB7C0) else muted, fontSize = 11.sp, letterSpacing = 2.5.sp,
+            "COLLECTIONS", color = if (modern) Color(0xFFC9D1D9) else muted, fontSize = 11.sp, letterSpacing = if (modern) 3.sp else 2.5.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         )
         // small ornament: two lines and a diamond
@@ -495,13 +553,19 @@ private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
             val cy = size.height / 2
             val cx = size.width / 2
             val line = if (modern) Color(0xFF58636F) else Color(0x998A6526)
-            drawLine(line, Offset(size.width * 0.16f, cy), Offset(cx - 9f, cy), strokeWidth = 1.2f)
-            drawLine(line, Offset(cx + 9f, cy), Offset(size.width * 0.84f, cy), strokeWidth = 1.2f)
-            val d = 5f
-            drawPath(
-                androidx.compose.ui.graphics.Path().apply { moveTo(cx, cy - d); lineTo(cx + d, cy); lineTo(cx, cy + d); lineTo(cx - d, cy); close() },
-                if (modern) Color(0xFF8D9EAB) else line,
-            )
+            val gapX = if (modern) 6f else 9f
+            drawLine(if (modern) Color(0x40FFFFFF) else line, Offset(size.width * (if (modern) 0.08f else 0.16f), cy), Offset(cx - gapX, cy), strokeWidth = if (modern) 1f else 1.2f)
+            drawLine(if (modern) Color(0x40FFFFFF) else line, Offset(cx + gapX, cy), Offset(size.width * (if (modern) 0.92f else 0.84f), cy), strokeWidth = if (modern) 1f else 1.2f)
+            if (modern) {
+                // Modern (ref 02): a hairline with a small light in the middle
+                drawCircle(Color(0xFFC9D1D9), radius = 2.2f, center = Offset(cx, cy))
+            } else {
+                val d = 5f
+                drawPath(
+                    androidx.compose.ui.graphics.Path().apply { moveTo(cx, cy - d); lineTo(cx + d, cy); lineTo(cx, cy + d); lineTo(cx - d, cy); close() },
+                    line,
+                )
+            }
         }
     }
     ShelfRow(
@@ -515,8 +579,10 @@ private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
         onClick = { shelf.choose(false) },
         onRemove = if (shelf.shown == Membership.LIBRARY) { { shelf.confirmRemove = true } } else null,
         onChangeFolder = if (shelf.shown == Membership.LIBRARY && shelf.folders.size > 1) { { shelf.moveFolder = true } } else null,
+        modern = modern,
+        labelSize = labelSize,
     )
-    HorizontalDivider(color = (if (modern) Color(0xFF54616D) else Color(0xFF8A6526)).copy(alpha = 0.5f), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
+    HorizontalDivider(color = if (modern) Color(0x26FFFFFF) else Color(0xFF8A6526).copy(alpha = 0.5f), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
     ShelfRow(
         label = "Secret Library",
         icon = Icons.Outlined.Lock,
@@ -528,7 +594,10 @@ private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
         onClick = { shelf.choose(true) },
         onRemove = if (shelf.shown == Membership.SECRET) { { shelf.confirmRemove = true } } else null,
         onChangeFolder = if (shelf.shown == Membership.SECRET && shelf.folders.size > 1) { { shelf.moveFolder = true } } else null,
+        modern = modern,
+        labelSize = labelSize,
     )
+    if (modern) HorizontalDivider(color = Color(0x26FFFFFF), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
     // small muted smart-sort line, or the outcome of a failed attempt (actionable, never a false success)
     val line = shelf.note ?: when {
         !shelf.sorted -> " "
@@ -542,20 +611,41 @@ private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
     // Close cover: full width, subtle outline, book icon
+    if (modern) {
+        // Modern (ref 02): a slim glass button, proportionate to the panel (still 40 dp to tap)
+        val pill = RoundedCornerShape(12.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .clip(pill)
+                .background(Color(0x14FFFFFF))
+                .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill)
+                .clickable(role = Role.Button, onClickLabel = "Close cover") { shelf.close() }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.MenuBook, null, tint = MugiShelfColors.Close, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("Close cover", color = MugiShelfColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, if (modern) Color(0xFF596672) else Color(0xFF8A6526), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0xFF8A6526), RoundedCornerShape(10.dp))
             .clickable(role = Role.Button, onClickLabel = "Close cover") { shelf.close() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.AutoMirrored.Outlined.MenuBook, null, tint = if (modern) MugiShelfColors.Close else ink, modifier = Modifier.size(20.dp))
+        Icon(Icons.AutoMirrored.Outlined.MenuBook, null, tint = ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Close cover", color = if (modern) MugiShelfColors.Close else ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Close cover", color = ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -571,6 +661,8 @@ private fun ShelfRow(
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
     onChangeFolder: (() -> Unit)?,
+    modern: Boolean = false,
+    labelSize: androidx.compose.ui.unit.TextUnit = 14.sp,
 ) {
     var menu by remember { mutableStateOf(false) }
     val checkScale by animateFloatAsState(
@@ -582,7 +674,7 @@ private fun ShelfRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = if (modern) 44.dp else 48.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .combinedClickable(
                     enabled = enabled,
@@ -601,14 +693,14 @@ private fun ShelfRow(
                     }
                     if (actions.isNotEmpty()) customActions = actions
                 }
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = if (modern) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(icon, null, tint = accent, modifier = Modifier.size(if (modern) 19.dp else 22.dp))
+            Spacer(Modifier.width(if (modern) 7.dp else 8.dp))
+            Text(label, color = ink, fontSize = labelSize, lineHeight = labelSize * 1.15f, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (checkScale > 0f) {
-                Icon(Icons.Outlined.Check, null, tint = accent, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = checkScale; scaleY = checkScale; alpha = checkScale })
+                Icon(Icons.Outlined.Check, null, tint = accent, modifier = Modifier.size(if (modern) 18.dp else 22.dp).graphicsLayer { scaleX = checkScale; scaleY = checkScale; alpha = checkScale })
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

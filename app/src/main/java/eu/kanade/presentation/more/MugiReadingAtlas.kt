@@ -82,6 +82,8 @@ class MugiReadingAtlasScreen : Screen() {
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
         val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
+        // tracker status line (main branch)
+        val tracking: String? = null,
     )
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean)
 
@@ -97,8 +99,10 @@ class MugiReadingAtlasScreen : Screen() {
         val accent = Color(0xFF7DD3FC)
         var result by remember { mutableStateOf<Result?>(null) }
         var tab by remember { mutableStateOf(0) }
+        // refresh: asks AniList again (otherwise the 1-day saved copy is used)
+        var refreshGen by remember { mutableStateOf(0) }
 
-        LaunchedEffect(Unit) { result = withContext(Dispatchers.IO) { load(context) } }
+        LaunchedEffect(refreshGen) { result = withContext(Dispatchers.IO) { load(context, force = refreshGen > 0) } }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,6 +110,10 @@ class MugiReadingAtlasScreen : Screen() {
                     Text("←", color = text, fontSize = 24.sp)
                 }
                 Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Refresh from AniList") { result = null; refreshGen++ },
+                    contentAlignment = Alignment.Center,
+                ) { Text("↻", color = accent, fontSize = 22.sp) }
                 // Reading Assistant (until the Library header's Assistant tile calls it)
                 Text(
                     "Ask", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -171,6 +179,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     .background(card).padding(12.dp),
                             ) {
                                 Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (b.tracking != null) Text("AniList · " + b.tracking, color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(6.dp))
                                 (if (tab == 0) b.main else b.extras).forEach { it ->
                                     Row(
@@ -211,7 +220,17 @@ class MugiReadingAtlasScreen : Screen() {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private suspend fun load(context: Context): Result {
+    private fun statusName(s: Long): String = when (s) {
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.READING -> "Reading"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.COMPLETED -> "Completed"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.ON_HOLD -> "On hold"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.DROPPED -> "Dropped"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.PLAN_TO_READ -> "Plan to read"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.REREADING -> "Rereading"
+        else -> "Tracked"
+    }
+
+    private suspend fun load(context: Context, force: Boolean = false): Result {
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
         // regular Library only: Secret Library books never leave the vault
         val library = runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList())
@@ -220,11 +239,17 @@ class MugiReadingAtlasScreen : Screen() {
         val getTracks = Injekt.get<GetTracks>()
         val linked = LinkedHashMap<Int, String>() // AniList id -> your title
         val mangaIds = HashMap<Int, Long>() // AniList id -> the book (local progress for the expansion pages)
+        val trackingOf = HashMap<Int, String>() // AniList id -> your tracking status (from your tracker data)
         var unlinked = 0
         library.forEach { lm ->
             val al = runCatching { getTracks.await(lm.manga.id) }.getOrDefault(emptyList())
                 .firstOrNull { it.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST && it.remoteId > 0 }
-            if (al == null) unlinked++ else { linked[al.remoteId.toInt()] = lm.manga.title; mangaIds[al.remoteId.toInt()] = lm.manga.id }
+            if (al == null) unlinked++ else {
+                linked[al.remoteId.toInt()] = lm.manga.title
+                mangaIds[al.remoteId.toInt()] = lm.manga.id
+                val ch = al.lastChapterRead.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+                trackingOf[al.remoteId.toInt()] = statusName(al.status) + (ch?.let { " · ch $it" } ?: "")
+            }
         }
         if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false)
         val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
@@ -233,7 +258,7 @@ class MugiReadingAtlasScreen : Screen() {
         var fromCache = false
         var failed = false
         linked.keys.chunked(25).forEach { batch ->
-            val fresh = batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
+            val fresh = !force && batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
             val loaded = if (fresh) null else runCatching { fetch(batch) }.getOrNull()
             if (loaded != null) {
                 val edit = prefs.edit()
@@ -303,7 +328,7 @@ class MugiReadingAtlasScreen : Screen() {
                 }
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
-            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id)
+            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id, trackingOf[id])
         }.sortedBy { it.title.lowercase() }
         return Result(books, unlinked, fromCache, failed)
     }

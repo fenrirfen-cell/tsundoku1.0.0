@@ -132,7 +132,7 @@ private fun UpcomingToolbar(
     val spokenOn by spokenPref.collectAsState()
 
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
-    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
+    val gold = mihon.feature.upcoming.MugiUpcoming.Gold
     val title = stringResource(MR.strings.label_upcoming)
     AppBar(
         titleContent = { if (mugi) MugiUpcomingTitle(title) else eu.kanade.presentation.components.AppBarTitle(title) },

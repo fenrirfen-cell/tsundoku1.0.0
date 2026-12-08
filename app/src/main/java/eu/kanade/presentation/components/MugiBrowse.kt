@@ -69,7 +69,7 @@ object MugiBrowse {
     val MutedBorder get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFF796343)
     val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFF7DD3FC))) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
     val WarmGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF262A34), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
-    val CardGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF191D23), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
+    val CardGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Smoke else Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
     val Serif get() = MugiPlayfair
 }
 
@@ -302,7 +302,7 @@ fun MugiLatestPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .height(28.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF191D23), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF4A3218), Color(0xFF2E1F0F))))
+                .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Smoke else Brush.verticalGradient(listOf(Color(0xFF4A3218), Color(0xFF2E1F0F))))
                 .border(1.dp, MugiBrowse.Gold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 5.dp),
         )

@@ -449,8 +449,13 @@ private fun ShortcutCard(title: String, modifier: Modifier, onClick: () -> Unit,
         modifier
             .heightIn(min = 72.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(C.LightGlass, C.Glass)))
-            .border(1.dp, if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) C.Gold else C.Gold, shape)
+            .then(
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+                } else {
+                    Modifier.background(Brush.verticalGradient(listOf(C.LightGlass, C.Glass))).border(1.dp, C.Gold, shape)
+                },
+            )
             .mugiPress("Open $title", onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -473,8 +478,13 @@ private fun GlassPanel(modifier: Modifier = Modifier, content: @Composable Colum
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(C.Glass.copy(alpha = 0.92f))
-            .border(1.dp, C.Gold.copy(alpha = 0.7f), shape),
+            .then(
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+                } else {
+                    Modifier.background(C.Glass.copy(alpha = 0.92f)).border(1.dp, C.Gold.copy(alpha = 0.7f), shape)
+                },
+            ),
         content = content,
     )
 }

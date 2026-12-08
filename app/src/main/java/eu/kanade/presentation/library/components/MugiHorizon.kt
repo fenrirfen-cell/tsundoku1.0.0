@@ -163,6 +163,8 @@ internal fun MugiHorizon(
     enabled: Boolean,
     onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
+    // Modern: the selected category's book count, under the horizon
+    count: Int? = null,
 ) {
     if (categories.isEmpty()) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
@@ -224,7 +226,7 @@ internal fun MugiHorizon(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(if (modern) 46.dp else 52.dp), contentAlignment = Alignment.Center) {
                 val lo = (current - 2).coerceAtLeast(0)
                 val hi = (current + 2).coerceAtMost(categories.lastIndex)
                 for (i in lo..hi) {
@@ -242,7 +244,7 @@ internal fun MugiHorizon(
                                     scaleY = scale
                                     alpha = a
                                 }
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = if (modern) 46.dp else 48.dp)
                                 .clickable(
                                     enabled = enabled,
                                     role = Role.Button,
@@ -269,6 +271,41 @@ internal fun MugiHorizon(
                         }
                     }
                 }
+            }
+            if (modern) {
+                // Modern (approved ref 01): a thin curved horizon under the centre name, brightest in
+                // the middle with a small light at its crest, then the book count
+                Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val frac = if (reduce) 0f else pagerState.currentPageOffsetFraction
+                    val stretch = horizonStretch(frac)
+                    val cx = size.width / 2f
+                    val reach = minOf(size.width * 0.34f, 240.dp.toPx()) * stretch
+                    val top = 3.dp.toPx()
+                    val dip = 9.dp.toPx()
+                    val path = Path().apply {
+                        moveTo(cx - reach, top + dip)
+                        quadraticTo(cx, top - dip * 0.9f, cx + reach, top + dip)
+                    }
+                    drawPath(
+                        path,
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Transparent, 0.5f to accent, 1f to Color.Transparent,
+                            startX = cx - reach, endX = cx + reach,
+                        ),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                    val crestY = top + dip * 0.05f
+                    drawCircle(accent.copy(alpha = 0.30f), radius = 4.5.dp.toPx(), center = Offset(cx, crestY))
+                    drawCircle(accent, radius = 2.dp.toPx(), center = Offset(cx, crestY))
+                }
+                if (count != null) {
+                    Text(
+                        "$count",
+                        color = accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp,
+                        modifier = Modifier.semantics { contentDescription = if (count == 1) "1 book" else "$count books" },
+                    )
+                }
+                return@Column
             }
             // short tapered lines with a tiny compass star under the centre (no full-width underline)
             Canvas(Modifier.fillMaxWidth().height(14.dp)) {
@@ -331,13 +368,16 @@ internal fun MugiLibraryCategorySection(
         )
     }
     if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false })
+    val modernLayout = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val items = itemsFor(category)
     MugiHorizon(
         categories = categories,
         pagerState = pagerState,
         secret = secret,
         enabled = enabled,
         onOpenPicker = { tree = true },
-        modifier = Modifier.padding(top = 4.dp),
+        modifier = Modifier.padding(top = if (modernLayout) 0.dp else 4.dp),
+        count = if (modernLayout) items.size else null,
     )
     // the chosen collection (e.g. "Light Novels") in small text, only when one is picked
     MugiCollections.label?.let {
@@ -349,11 +389,17 @@ internal fun MugiLibraryCategorySection(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
+    if (modernLayout) {
+        // Modern (refs 01 / 09): filters, divider and the current sort on one row; counts under it
+        Box(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(220))) {
+            MugiModernFilterRow(category, chipItemsFor(category), books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
+        }
+        return
+    }
     // chips come and go with the category without a jump (the header height eases)
     Box(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(220))) {
         MugiCountryChips(category, chipItemsFor(category))
     }
-    val items = itemsFor(category)
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
 }
 

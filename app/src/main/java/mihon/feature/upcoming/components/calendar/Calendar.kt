@@ -41,12 +41,12 @@ private const val DAYS_OF_WEEK = 7
 
 /** MugiVerse Read colours for the calendar. */
 internal object MugiCalendarColors {
-    val Gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
-    val BrightGold = androidx.compose.ui.graphics.Color(0xFFF2D592)
-    val Ivory = androidx.compose.ui.graphics.Color(0xFFF5E8D0)
-    val Walnut = androidx.compose.ui.graphics.Color(0xFF1A100A)
-    val Panel = androidx.compose.ui.graphics.Color(0xFF24160D)
-    val Muted = androidx.compose.ui.graphics.Color(0xFFBFA77F)
+    val Gold get() = mihon.feature.upcoming.MugiUpcoming.Gold
+    val BrightGold get() = mihon.feature.upcoming.MugiUpcoming.BrightGold
+    val Ivory get() = mihon.feature.upcoming.MugiUpcoming.Ivory
+    val Walnut get() = mihon.feature.upcoming.MugiUpcoming.Walnut
+    val Panel get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFF1B1E25) else androidx.compose.ui.graphics.Color(0xFF24160D)
+    val Muted get() = mihon.feature.upcoming.MugiUpcoming.Muted
 }
 
 @Composable

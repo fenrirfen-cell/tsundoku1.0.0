@@ -38,8 +38,8 @@ fun CalendarDay(
     mugi: Boolean = false,
 ) {
     val today = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
-    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF65)
-    val ivory = androidx.compose.ui.graphics.Color(0xFFF5E8D0)
+    val gold = mihon.feature.upcoming.MugiUpcoming.Gold
+    val ivory = mihon.feature.upcoming.MugiUpcoming.Ivory
 
     Box(
         modifier = modifier
@@ -68,7 +68,7 @@ fun CalendarDay(
             .circleLayout(),
         contentAlignment = Alignment.Center,
     ) {
-        val base = if (mugi) (if (selected) androidx.compose.ui.graphics.Color(0xFF2A1A08) else ivory) else MaterialTheme.colorScheme.onBackground
+        val base = if (mugi) (if (selected) mihon.feature.upcoming.MugiUpcoming.OnGold else ivory) else MaterialTheme.colorScheme.onBackground
         Text(
             text = date.day.toString(),
             textAlign = TextAlign.Center,
@@ -83,7 +83,7 @@ fun CalendarDay(
                 CalendarIndicator(
                     index = index,
                     size = 56.dp,
-                    color = if (mugi) (if (selected) androidx.compose.ui.graphics.Color(0xFF2A1A08) else gold) else MaterialTheme.colorScheme.primary,
+                    color = if (mugi) (if (selected) mihon.feature.upcoming.MugiUpcoming.OnGold else gold) else MaterialTheme.colorScheme.primary,
                 )
             }
         }

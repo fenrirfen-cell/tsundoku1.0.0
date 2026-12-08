@@ -50,6 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -122,6 +125,90 @@ internal object MugiModernRead {
     val Text = Color(0xFFF5F7FA)
     val Muted = Color(0xFFB9BEC9)
 }
+
+/**
+ * MugiVerse Modern Liquid Glass — the Library's mirror of Cinema's `MugiGlass` (composeApp
+ * MugiVerseDesign.kt). Same values, same three treatments; `.github/scripts/glass_parity.py` fails
+ * the build if they differ. This build cannot import composeApp, so the material lives in both.
+ */
+internal object MugiReadGlass {
+    // GLASS-TOKENS-BEGIN (kept identical in composeApp MugiGlass)
+    /** Body with its reflection: a lit top fading into deep smoke; ~95–97 % opaque so text never fights art. */
+    val Smoke: Brush = Brush.verticalGradient(
+        0f to Color(0xF2353A45), 0.38f to Color(0xF5222630), 1f to Color(0xF8161920),
+    )
+    /** Edge: a clear rim, brightest along the top, never neon. */
+    val Edge: Brush = Brush.verticalGradient(
+        0f to Color(0x6BFFFFFF), 0.4f to Color(0x26FFFFFF), 1f to Color(0x17FFFFFF),
+    )
+    /** Island body: the same glass, a touch denser so labels stay clear over bright art. */
+    val Island: Brush = Brush.verticalGradient(
+        0f to Color(0xF7373C47), 0.4f to Color(0xFA22262F), 1f to Color(0xFC121419),
+    )
+    /** Mode capsule: its own lighter glass and a brighter rim, so it reads against the island. */
+    val CapsuleBody: Brush = Brush.verticalGradient(
+        0f to Color(0xFF4A505C), 0.5f to Color(0xFF2C313A), 1f to Color(0xFF1E2229),
+    )
+    val CapsuleRim: Brush = Brush.verticalGradient(
+        0f to Color(0x8CFFFFFF), 1f to Color(0x33FFFFFF),
+    )
+    /** Clear protective rim on posters and covers. */
+    val PosterEdge: Brush = Brush.verticalGradient(
+        0f to Color(0x80FFFFFF), 0.5f to Color(0x29FFFFFF), 1f to Color(0x47FFFFFF),
+    )
+    /** Solid-colour slots (Material menus, sheets, dialogs): the glass body's average. */
+    val Panel = Color(0xFA1D2028)
+    /** Adaptive glass tint over blurred artwork: lets the art's colour through, keeps text crisp. */
+    val Tint: Brush = Brush.horizontalGradient(
+        0f to Color(0x73101216), 0.55f to Color(0x9E101216), 1f to Color(0xB3101216),
+    )
+    /** Matching fallback where blur is unavailable (before Android 12): a little denser. */
+    val TintNoBlur: Brush = Brush.horizontalGradient(
+        0f to Color(0x99101216), 0.55f to Color(0xB8101216), 1f to Color(0xC7101216),
+    )
+    /** Even tint for cards whose text runs across the art (Atlas franchise cards). */
+    val TintEven: Brush = Brush.verticalGradient(
+        0f to Color(0x9E101216), 1f to Color(0xB8101216),
+    )
+    val TintEvenNoBlur: Brush = Brush.verticalGradient(
+        0f to Color(0xB8101216), 1f to Color(0xCC101216),
+    )
+    // GLASS-TOKENS-END
+
+    val blur: Boolean get() = android.os.Build.VERSION.SDK_INT >= 31
+
+    /**
+     * Adaptive glass backdrop: the card's own cached artwork, requested tiny (so it is already soft),
+     * blurred where supported, then the tint. Put inside a Box, before the content.
+     */
+    @Composable
+    fun ArtBackdrop(model: Any?, modifier: Modifier = Modifier, even: Boolean = false) {
+        if (model != null) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val req = remember(model) { coil3.request.ImageRequest.Builder(ctx).data(model).size(64, 96).build() }
+            coil3.compose.AsyncImage(
+                model = req, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = modifier.blur(28.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+            )
+        }
+        Box(modifier.background(if (even) { if (blur) TintEven else TintEvenNoBlur } else if (blur) Tint else TintNoBlur))
+    }
+}
+
+/** Smoked glass on any shape: body with reflection + clear rim (same as Cinema's mugiGlassPanel). */
+internal fun Modifier.mugiReadGlassPanel(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.clip(shape).background(MugiReadGlass.Smoke).border(1.dp, MugiReadGlass.Edge, shape)
+
+/** Clear protective edge over opaque artwork (same as Cinema's mugiCoverEdge). */
+internal fun Modifier.mugiReadCoverEdge(radius: androidx.compose.ui.unit.Dp): Modifier =
+    this.drawWithContent {
+        drawContent()
+        val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
+        val w = 1.dp.toPx()
+        drawRoundRect(MugiReadGlass.PosterEdge, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        drawLine(Color(0x26FFFFFF), androidx.compose.ui.geometry.Offset(radius.toPx(), w * 2), androidx.compose.ui.geometry.Offset(size.width - radius.toPx(), w * 2), strokeWidth = w)
+    }
 
 private val modernStyle: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
 
@@ -312,6 +399,15 @@ fun ClearWaterReadBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
+                // accessible direct switch (works without swiping, e.g. with TalkBack)
+                .semantics {
+                    customActions = listOf(
+                        androidx.compose.ui.semantics.CustomAccessibilityAction("Switch to Cinema") {
+                            val c = aetherCinema()
+                            if (!busy && enter(c)) { commit(c, if (c == MugiReadMode.WATCH) 1 else -1); true } else false
+                        },
+                    )
+                }
                 // swipe left / right anywhere on the island; a tap that barely moves still opens its tab
                 .pointerInput(Unit) {
                     val slop = 12.dp.toPx()
@@ -388,12 +484,9 @@ fun ClearWaterReadBar(
                         if (modern) {
                             // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
                             Modifier.clip(RoundedCornerShape(32.dp))
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE8262A34), Color(0xF2121419))))
-                                .border(
-                                    1.dp,
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
-                                    RoundedCornerShape(32.dp),
-                                )
+                                // the shared Modern glass (same material as Cinema's island)
+                                .background(MugiReadGlass.Island)
+                                .border(1.dp, MugiReadGlass.Edge, RoundedCornerShape(32.dp))
                         } else Modifier,
                     )
                     .drawBehind {
@@ -501,6 +594,14 @@ fun ClearWaterReadBar(
                 ReadLensPopover(canEnter = canEnter, onPick = ::pick, onDismiss = { onPopoverChange(false) })
             }
         }
+    }
+    // Modern: the glass mode capsule under the compass (right light = Library); the light slides
+    // left with a swipe back to Cinema
+    if (modern) {
+        val toCinema = r != null && !r.closed && r.dir == -1
+        val lit = if (toCinema) (1f - p).coerceIn(0f, 1f) else 1f
+        Spacer(Modifier.height(5.dp))
+        MugiModeCapsule(lit)
     }
     }
 }
@@ -816,5 +917,38 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
             androidx.compose.ui.res.painterResource(res), contentDescription = null,
             modifier = Modifier.size(34.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
+    }
+}
+
+
+/** The glass mode capsule (same as Cinema's): ≈50 × 12 dp, left bar = Cinema, right bar = Library. */
+@Composable
+internal fun MugiModeCapsule(lit: Float) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(lit, tween(240, easing = FastOutSlowInEasing), label = "modeCapsule")
+    val ice = Color(0xFF7DD3FC)
+    val off = Color(0xFF4A505C)
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .size(width = 50.dp, height = 12.dp)
+            .clip(shape)
+            .background(MugiReadGlass.CapsuleBody)
+            .border(1.dp, MugiReadGlass.CapsuleRim, shape)
+            .semantics { contentDescription = if (lit >= 0.5f) "Mode: Library" else "Mode: Cinema" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+            listOf(1f - shown, shown).forEach { a ->
+                val t = a.coerceIn(0f, 1f)
+                Box(
+                    Modifier.size(width = 18.dp, height = 5.dp)
+                        .drawBehind {
+                            if (t > 0.02f) drawRoundRect(ice.copy(alpha = 0.28f * t), topLeft = androidx.compose.ui.geometry.Offset(-2.dp.toPx(), -1.5f.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 4.dp.toPx(), size.height + 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                        }
+                        .clip(shape)
+                        .background(androidx.compose.ui.graphics.lerp(off, ice, t)),
+                )
+            }
+        }
     }
 }
