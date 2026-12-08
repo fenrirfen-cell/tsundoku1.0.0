@@ -270,6 +270,10 @@ fun MugiReadSettingsHome(
                 CategoryRow("Organize My Library", "Suggested collections for books you already have", Icons.Outlined.Layers) {
                     navigator.push(MugiOrganizeLibraryScreen())
                 }
+                // Reading Atlas: regular Library only (the Secret Library is never read for it)
+                CategoryRow("Reading Atlas", "Sequels, side stories and spin-offs of books you have", Icons.Outlined.Layers) {
+                    navigator.push(MugiReadingAtlasScreen())
+                }
                 CategoryRow("Smart sorter", "Test run, unsure books and where answers come from", Icons.Outlined.Layers) {
                     navigator.push(MugiSmartSorterScreen())
                 }
