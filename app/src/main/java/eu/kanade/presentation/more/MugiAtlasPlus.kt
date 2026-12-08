@@ -247,11 +247,14 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
     // cited points where each adaptation stops in this book (MugiVerse Story Intelligence dataset, shared with Cinema)
     var points by remember { mutableStateOf<List<StoryPoint>>(emptyList()) }
     var coverage by remember { mutableStateOf<Pair<String?, String?>?>(null) }
+    val kbPrefs = remember { context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE) }
+    var muOn by remember { mutableStateOf(kbPrefs.getBoolean("mu_lookups", false)) }
+    // both fill in after the page is already showing; neither waits for the other
     LaunchedEffect(aniListId) {
-        withContext(Dispatchers.IO) {
-            points = runCatching { MugiKnowledge.pointsForBook(context, aniListId) }.getOrDefault(emptyList())
-            coverage = runCatching { MugiKnowledge.coverage(context, aniListId) }.getOrNull()
-        }
+        points = withContext(Dispatchers.IO) { runCatching { MugiKnowledge.pointsForBook(context, aniListId) }.getOrDefault(emptyList()) }
+    }
+    LaunchedEffect(aniListId, muOn) {
+        coverage = if (!muOn) null else withContext(Dispatchers.IO) { runCatching { MugiKnowledge.coverage(context, aniListId) }.getOrNull() }
     }
     PlusPageFrame("Story Bridge", title, onBack) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -318,6 +321,16 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
             }
             coverage?.let { (a, b) ->
                 item { PlusNote("MangaUpdates notes the anime covers " + listOfNotNull(a, b).joinToString(" – ") + " (community-edited; which adaptation or season isn't stated).", P.Text) }
+            }
+            item {
+                Text(
+                    if (muOn) "MangaUpdates notes: on · Turn off" else "MangaUpdates notes: off · Turn on",
+                    color = Color(0xFF7DD3FC), fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
+                        muOn = !muOn; kbPrefs.edit().putBoolean("mu_lookups", muOn).apply()
+                    }.padding(8.dp),
+                )
+                PlusNote("When on, this page asks MangaUpdates for its \"anime covers chapters X–Y\" note for this one series. Only the public series ID is sent, but the request tells MangaUpdates which title you opened. Everything else comes from the general data download that every user gets, and is matched on this phone.")
             }
             if (anime.size > 1) item { PlusNote("Several adaptations exist: they can cover different parts, cut or reorder material, or add original episodes.") }
             item {
@@ -461,13 +474,13 @@ fun ReadingRadarRow(bookTitle: String, w: AtlasPlusWork) {
 data class StoryPoint(val anime: Int, val afterEpisode: Int?, val chapter: String?, val volume: String?, val confidence: String, val citations: List<String>)
 
 /**
- * Reading side of the MugiVerse Knowledge Base (github.com/fenrirfen-cell/mugiverse-knowledge), the same public
+ * Reading side of the MugiVerse Knowledge Base (github.com/fenrirfen-cell/mugiverse-kb), the same public
  * files Cinema reads. Index checked at most every 12 h and only from Reading Atlas pages; shards downloaded only
  * when their sha256 changed, verified, kept offline; an older index version is refused (rollback protection).
  * Nothing about the Library is sent: only public files are requested.
  */
 object MugiKnowledge {
-    private const val BASE = "https://raw.githubusercontent.com/fenrirfen-cell/mugiverse-knowledge/main/dist/v1/"
+    private const val BASE = "https://raw.githubusercontent.com/fenrirfen-cell/mugiverse-kb/main/dist/v1/"
     private val parsed = HashMap<String, kotlinx.serialization.json.JsonElement>()
 
     private fun http(url: String): String? = runCatching {
@@ -478,31 +491,57 @@ object MugiKnowledge {
     private fun sha256(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
+    private fun obj(text: String?) = text?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject }.getOrNull() }
+
+    /** A usable index: schema 1, a version, and a 64-hex sha256 for every shard. */
+    private fun indexOk(o: kotlinx.serialization.json.JsonObject?): Boolean = o != null &&
+        o["schema"]?.jsonPrimitive?.intOrNull == 1 && o["version"]?.jsonPrimitive?.intOrNull != null &&
+        (o["files"] as? kotlinx.serialization.json.JsonObject)?.values?.all {
+            (it as? kotlinx.serialization.json.JsonObject)?.get("sha256")?.jsonPrimitive?.contentOrNull?.length == 64
+        } == true
+
+    private fun shapeOk(name: String, el: kotlinx.serialization.json.JsonElement): Boolean = when (name) {
+        "ids.json" -> (el as? kotlinx.serialization.json.JsonObject)?.let { it["anime"] is kotlinx.serialization.json.JsonObject && it["manga"] is kotlinx.serialization.json.JsonObject } == true
+        "continuations.json", "episodes.json", "placements.json" -> el is kotlinx.serialization.json.JsonArray
+        else -> el is kotlinx.serialization.json.JsonObject
+    }
+
+    /**
+     * One verified shard. A new index is accepted only when well-formed and not older than the last accepted one;
+     * a shard is used only when its sha256 and shape check out. Anything corrupted, conflicting or incompatible is
+     * ignored and the last verified copy on the phone keeps working (also offline).
+     */
     @Synchronized
     private fun shard(context: Context, name: String): kotlinx.serialization.json.JsonElement? {
         parsed[name]?.let { return it }
-        val prefs = context.getSharedPreferences("mugi_kb", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val accepted = prefs.getString("index", null)
-        val acceptedVersion = accepted?.let { runCatching { (kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject)["version"]?.jsonPrimitive?.intOrNull }.getOrNull() } ?: 0
+        val acceptedVersion = obj(accepted)?.get("version")?.jsonPrimitive?.intOrNull ?: 0
         val index = if (accepted == null || now - prefs.getLong("index_at", 0L) > 12 * 3_600_000L) {
             val fresh = http(BASE + "index.json")
-            val v = fresh?.let { runCatching { (kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject)["version"]?.jsonPrimitive?.intOrNull }.getOrNull() }
+            val fo = obj(fresh)
             prefs.edit().putLong("index_at", now).apply()
-            if (fresh != null && v != null && v >= acceptedVersion) { prefs.edit().putString("index", fresh).apply(); fresh } else accepted
+            if (indexOk(fo) && fo!!["version"]!!.jsonPrimitive.intOrNull!! >= acceptedVersion) { prefs.edit().putString("index", fresh).apply(); fresh } else accepted
         } else accepted
-        val idx = index?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject }.getOrNull() } ?: return null
-        val sha = ((idx["files"] as? kotlinx.serialization.json.JsonObject)?.get(name) as? kotlinx.serialization.json.JsonObject)?.get("sha256")?.jsonPrimitive?.contentOrNull ?: return null
-        val dir = java.io.File(context.filesDir, "mugi_kb").apply { mkdirs() }
-        val file = java.io.File(dir, "$name.$sha")
-        val text = (if (file.exists()) file.readText() else http(BASE + name)?.also { body ->
-            if (sha256(body) == sha) {
-                dir.listFiles()?.filter { it.name.startsWith("$name.") }?.forEach { it.delete() }
-                file.writeText(body)
+        val dir = java.io.File(context.filesDir, "mugi_kb2").apply { mkdirs() }
+        fun verified(f: java.io.File, sha: String) = runCatching { f.readText() }.getOrNull()
+            ?.takeIf { sha256(it) == sha }?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) }.getOrNull() }?.takeIf { shapeOk(name, it) }
+        val sha = ((obj(index)?.get("files") as? kotlinx.serialization.json.JsonObject)?.get(name) as? kotlinx.serialization.json.JsonObject)
+            ?.get("sha256")?.jsonPrimitive?.contentOrNull
+        if (sha != null) {
+            val file = java.io.File(dir, "$name.$sha")
+            if (!file.exists()) http(BASE + name)?.let { body -> java.io.File(dir, "$name.$sha.tmp").apply { writeText(body) } }
+                ?.let { tmp -> if (verified(tmp, sha) != null) tmp.renameTo(file) else tmp.delete() }
+            verified(file, sha)?.let { el ->
+                dir.listFiles()?.filter { it.name.startsWith("$name.") && it.name != file.name }?.forEach { it.delete() }
+                parsed[name] = el
+                return el
             }
-        }) ?: return null
-        if (sha256(text) != sha) return null
-        return runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) }.getOrNull()?.also { parsed[name] = it }
+        }
+        // fall back to the last verified copy (file name carries its own sha256)
+        return dir.listFiles()?.filter { it.name.startsWith("$name.") && !it.name.endsWith(".tmp") }
+            ?.firstNotNullOfOrNull { f -> verified(f, f.name.removePrefix("$name.")) }?.also { parsed[name] = it }
     }
 
     /** Reviewed points where an anime adaptation stops in this book (reverse of Cinema's Story Bridge). */
@@ -518,10 +557,25 @@ object MugiKnowledge {
             )
         }
 
-    /** MangaUpdates' community-edited "the anime covers start – end" note for this book. */
+    /**
+     * MangaUpdates' community-edited "the anime covers start – end" note for this book, read from MangaUpdates
+     * itself (never republished by us): the series id comes from Wikidata (via the Knowledge Base); only that
+     * public id is sent; cached 7 days on the phone; credited on screen.
+     */
     fun coverage(context: Context, bookAniList: Int): Pair<String?, String?>? {
-        val o = (shard(context, "coverage.json") as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
-        val a = o["start"]?.jsonPrimitive?.contentOrNull; val b = o["end"]?.jsonPrimitive?.contentOrNull
+        val e = ((shard(context, "ids.json") as? kotlinx.serialization.json.JsonObject)?.get("manga") as? kotlinx.serialization.json.JsonObject)
+            ?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
+        val raw = (e["mu"] as? kotlinx.serialization.json.JsonArray)?.singleOrNull()?.jsonPrimitive?.contentOrNull?.trim() ?: return null
+        val mu = raw.toLongOrNull() ?: runCatching { raw.lowercase().toLong(36) }.getOrNull() ?: return null
+        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("mu_lookups", false)) return null
+        val now = System.currentTimeMillis()
+        val body = prefs.getString("mu_$mu", null)?.takeIf { now - prefs.getLong("mu_at_$mu", 0L) < 7 * 86_400_000L }
+            ?: http("https://api.mangaupdates.com/v1/series/$mu")?.also { prefs.edit().putString("mu_$mu", it).putLong("mu_at_$mu", now).apply() }
+            ?: prefs.getString("mu_$mu", null) ?: return null
+        val anime = runCatching { (kotlinx.serialization.json.Json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject)["anime"] as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+        val a = anime["start"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val b = anime["end"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
         return if (a == null && b == null) null else a to b
     }
 
