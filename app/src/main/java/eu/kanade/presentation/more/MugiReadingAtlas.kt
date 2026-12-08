@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,8 +83,10 @@ class MugiReadingAtlasScreen : Screen() {
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
         val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
+        // how the book was identified: only tracker-linked or confirmed books get Story tools with numbers
+        val trusted: Boolean = true, val source: String = "",
     )
-    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean)
+    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
     @Composable
     override fun Content() {
@@ -98,7 +101,14 @@ class MugiReadingAtlasScreen : Screen() {
         var result by remember { mutableStateOf<Result?>(null) }
         var tab by remember { mutableStateOf(0) }
 
-        LaunchedEffect(Unit) { result = withContext(Dispatchers.IO) { load(context) } }
+        // matches: phone-side evidence at once; the background check (if on) runs afterwards and the page reloads when it ends
+        val idProgress by MugiBookIdentity.progress.collectAsState()
+        val idChanged by MugiBookIdentity.changed.collectAsState()
+        var reloads by remember { mutableStateOf(0) }
+        LaunchedEffect(Unit) { MugiBookIdentity.startChecks(context) }
+        LaunchedEffect(idProgress.running) { if (!idProgress.running && idProgress.total > 0) reloads++ }
+        // also reloads after your confirmations/fixes (not on every step of the background check)
+        LaunchedEffect(reloads, if (idProgress.running) -1 else idChanged) { result = withContext(Dispatchers.IO) { load(context) } }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,14 +150,29 @@ class MugiReadingAtlasScreen : Screen() {
                         item {
                             Text(
                                 buildList {
-                                    add("From AniList, for books in your Library linked through Tracking.")
-                                    if (r.unlinked > 0) add("${r.unlinked} books aren't linked to AniList, so they're not included.")
+                                    add("From AniList, for books in your regular Library matched on this phone.")
                                     if (r.fromCache) add("Showing the saved copy (AniList couldn't be reached).")
                                     if (r.failed && !r.fromCache) add("Some books couldn't be loaded right now.")
                                 }.joinToString(" "),
                                 color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
+                            r.counts?.let { c ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(card)
+                                        .clickable(onClickLabel = "Review book matches") { navigator.push(MugiBookMatchesScreen()) }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "${c.matched} matched · ${c.toCheck} to check · ${c.unmatched} unmatched" +
+                                            if (idProgress.running) " · checking ${idProgress.done}/${idProgress.total}" else "",
+                                        color = text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                                    )
+                                    Text("Review", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                             eu.kanade.presentation.library.components.MugiRediscoverSettingRow()
+                            KbSourcesNote(muted, accent)
                         }
                         if (tab == 2) {
                             item {
@@ -199,8 +224,23 @@ class MugiReadingAtlasScreen : Screen() {
                                     "Adapted as: " + b.adaptations.joinToString(", "),
                                     color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
                                 )
-                                // Atlas expansion: Universe, Story Bridge, Story Memory, Plan for this book
-                                if (b.mangaId > 0) ReadingAtlasActions(b.mangaId, b.aniListId, b.title, b.works)
+                                if (!b.trusted) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(b.source, color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "Confirm", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Confirm ${b.title} is this AniList entry") {
+                                            MugiBookIdentity.confirm(context, b.mangaId, b.aniListId)
+                                        }.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    )
+                                    Text(
+                                        "Fix", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Fix the match for ${b.title}") {
+                                            navigator.push(MugiBookMatchesScreen(focus = b.mangaId))
+                                        }.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    )
+                                }
+                                // Atlas expansion: Universe, Story Bridge, Story Memory, Plan — only for books identified for sure
+                                if (b.mangaId > 0 && b.trusted) ReadingAtlasActions(b.mangaId, b.aniListId, b.title, b.works)
                             }
                         }
                     }
@@ -212,21 +252,19 @@ class MugiReadingAtlasScreen : Screen() {
     private val json = Json { ignoreUnknownKeys = true }
 
     private suspend fun load(context: Context): Result {
-        eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
-        // regular Library only: Secret Library books never leave the vault
-        val library = runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList())
-            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
-            .distinctBy { it.manga.id }
-        val getTracks = Injekt.get<GetTracks>()
+        // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
+        val all = MugiBookIdentity.matches(context)
+        val counts = MugiBookIdentity.counts(all)
         val linked = LinkedHashMap<Int, String>() // AniList id -> your title
         val mangaIds = HashMap<Int, Long>() // AniList id -> the book (local progress for the expansion pages)
-        var unlinked = 0
-        library.forEach { lm ->
-            val al = runCatching { getTracks.await(lm.manga.id) }.getOrDefault(emptyList())
-                .firstOrNull { it.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST && it.remoteId > 0 }
-            if (al == null) unlinked++ else { linked[al.remoteId.toInt()] = lm.manga.title; mangaIds[al.remoteId.toInt()] = lm.manga.id }
+        val trustOf = HashMap<Int, Pair<Boolean, String>>()
+        all.filter { it.usable }.forEach { m ->
+            val al = m.aniListId!!
+            if (al in linked && trustOf[al]?.first == true) return@forEach
+            linked[al] = m.title; mangaIds[al] = m.mangaId; trustOf[al] = m.trusted to m.source
         }
-        if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false)
+        val unlinked = all.size - linked.size
+        if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false, counts = counts)
         val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val media = HashMap<Int, JsonObject>()
@@ -303,9 +341,9 @@ class MugiReadingAtlasScreen : Screen() {
                 }
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
-            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id)
+            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id, trustOf[id]?.first ?: true, trustOf[id]?.second.orEmpty())
         }.sortedBy { it.title.lowercase() }
-        return Result(books, unlinked, fromCache, failed)
+        return Result(books, unlinked, fromCache, failed, counts)
     }
 
     private suspend fun fetch(ids: List<Int>): Map<Int, JsonObject> {

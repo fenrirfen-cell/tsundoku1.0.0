@@ -532,13 +532,20 @@ object MugiKnowledge {
         parsed[name]?.let { return it }
         val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        val accepted = prefs.getString("index", null)
-        val acceptedVersion = obj(accepted)?.get("version")?.jsonPrimitive?.intOrNull ?: 0
-        val index = if (accepted == null || now - prefs.getLong("index_at", 0L) > 12 * 3_600_000L) {
+        val saved = prefs.getString("index", null)
+        // the copy shipped inside the app (works offline from the first launch); a saved index replaces it only when newer
+        val bundled = bundledText(context, "index.json")
+        val savedVersion = obj(saved)?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val bundledVersion = obj(bundled)?.takeIf { indexOk(it) }?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val accepted = if (saved != null && savedVersion >= bundledVersion) saved else bundled ?: saved
+        val acceptedVersion = maxOf(savedVersion, bundledVersion)
+        val index = if (now - prefs.getLong("index_at", 0L) > 12 * 3_600_000L) {
             val fresh = http(BASE + "index.json")
             val fo = obj(fresh)
             prefs.edit().putLong("index_at", now).apply()
-            if (indexOk(fo) && fo!!["version"]!!.jsonPrimitive.intOrNull!! >= acceptedVersion) { prefs.edit().putString("index", fresh).apply(); fresh } else accepted
+            if (indexOk(fo) && fo!!["version"]!!.jsonPrimitive.intOrNull!! >= acceptedVersion) {
+                prefs.edit().putString("index", fresh).putLong("index_ok_at", now).apply(); fresh
+            } else accepted
         } else accepted
         val dir = java.io.File(context.filesDir, "mugi_kb2").apply { mkdirs() }
         fun verified(f: java.io.File, sha: String) = runCatching { f.readText() }.getOrNull()
@@ -549,16 +556,41 @@ object MugiKnowledge {
             val file = java.io.File(dir, "$name.$sha")
             if (!file.exists()) http(BASE + name)?.let { body -> java.io.File(dir, "$name.$sha.tmp").apply { writeText(body) } }
                 ?.let { tmp -> if (verified(tmp, sha) != null) tmp.renameTo(file) else tmp.delete() }
+            // the shipped copy, when it is this exact file
+            if (!file.exists()) bundledText(context, name)?.let { body -> java.io.File(dir, "$name.$sha.tmp").apply { writeText(body) } }
+                ?.let { tmp -> if (verified(tmp, sha) != null) tmp.renameTo(file) else tmp.delete() }
             verified(file, sha)?.let { el ->
                 dir.listFiles()?.filter { it.name.startsWith("$name.") && it.name != file.name }?.forEach { it.delete() }
                 parsed[name] = el
                 return el
             }
         }
-        // fall back to the last verified copy (file name carries its own sha256)
-        return dir.listFiles()?.filter { it.name.startsWith("$name.") && !it.name.endsWith(".tmp") }
-            ?.firstNotNullOfOrNull { f -> verified(f, f.name.removePrefix("$name.")) }?.also { parsed[name] = it }
+        // fall back to the last verified copy (file name carries its own sha256), then to the shipped copy
+        dir.listFiles()?.filter { it.name.startsWith("$name.") && !it.name.endsWith(".tmp") }
+            ?.firstNotNullOfOrNull { f -> verified(f, f.name.removePrefix("$name.")) }?.let { parsed[name] = it; return it }
+        val bSha = ((obj(bundled)?.get("files") as? kotlinx.serialization.json.JsonObject)?.get(name) as? kotlinx.serialization.json.JsonObject)
+            ?.get("sha256")?.jsonPrimitive?.contentOrNull ?: return null
+        return bundledText(context, name)?.takeIf { sha256(it) == bSha }
+            ?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) }.getOrNull() }?.takeIf { shapeOk(name, it) }
+            ?.also { parsed[name] = it }
     }
+
+    /** A file of the Knowledge Base copy shipped in the app (assets/mugi_kb/v1), or null. */
+    private fun bundledText(context: Context, name: String): String? =
+        runCatching { context.assets.open("mugi_kb/v1/$name").bufferedReader().use { it.readText() } }.getOrNull()
+
+    data class KbStatus(val version: Int, val updatedAt: Long?, val shipped: Boolean)
+
+    /** What the Library is using: the data version, when an update last succeeded (null = only the shipped copy). */
+    fun status(context: Context): KbStatus {
+        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
+        val savedVersion = obj(prefs.getString("index", null))?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val bundledVersion = obj(bundledText(context, "index.json"))?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        return KbStatus(maxOf(savedVersion, bundledVersion), prefs.getLong("index_ok_at", 0L).takeIf { it > 0 }, bundledVersion >= savedVersion)
+    }
+
+    const val ATTRIBUTION = "MugiVerse Knowledge Base: ids from Wikidata (CC0); work types and volume boundaries from " +
+        "dango-service/community-mapping (MIT, © 2026 community-mapping contributors)."
 
     /** Reviewed points where an anime adaptation stops in this book (reverse of Cinema's Story Bridge). */
     fun pointsForBook(context: Context, bookAniList: Int): List<StoryPoint> =
@@ -605,10 +637,67 @@ object MugiKnowledge {
         return map[bookAniList.toString()]?.jsonPrimitive?.contentOrNull?.lowercase()
     }
 
+    @Volatile private var trackerIndex: Pair<Map<Long, Int>, Map<Long, Int>>? = null
+
+    /**
+     * MyAnimeList and MangaUpdates ids → AniList id for manga, from the general Knowledge Base download (ids.json,
+     * Wikidata; plus malmap.json from Dango when present). Only one-to-one links are kept: an id that points to two
+     * AniList entries is left out rather than guessed.
+     */
+    fun mangaByTracker(context: Context): Pair<Map<Long, Int>, Map<Long, Int>> {
+        trackerIndex?.let { return it }
+        val mal = HashMap<Long, MutableSet<Int>>()
+        val mu = HashMap<Long, MutableSet<Int>>()
+        ((shard(context, "ids.json") as? kotlinx.serialization.json.JsonObject)?.get("manga") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
+            val al = k.toIntOrNull() ?: return@forEach
+            val o = v as? kotlinx.serialization.json.JsonObject ?: return@forEach
+            (o["mal"] as? kotlinx.serialization.json.JsonArray)?.forEach { e -> e.jsonPrimitive.contentOrNull?.toLongOrNull()?.let { mal.getOrPut(it) { HashSet() } += al } }
+            (o["mu"] as? kotlinx.serialization.json.JsonArray)?.forEach { e ->
+                val raw = e.jsonPrimitive.contentOrNull?.trim() ?: return@forEach
+                (raw.toLongOrNull() ?: runCatching { raw.lowercase().toLong(36) }.getOrNull())?.let { mu.getOrPut(it) { HashSet() } += al }
+            }
+        }
+        (shard(context, "malmap.json") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
+            val al = k.toIntOrNull() ?: return@forEach
+            (v as? kotlinx.serialization.json.JsonArray)?.forEach { e -> e.jsonPrimitive.contentOrNull?.toLongOrNull()?.let { mal.getOrPut(it) { HashSet() } += al } }
+        }
+        val out = mal.filterValues { it.size == 1 }.mapValues { it.value.first() } to mu.filterValues { it.size == 1 }.mapValues { it.value.first() }
+        if (out.first.isNotEmpty() || out.second.isNotEmpty()) trackerIndex = out
+        return out
+    }
+
     /** The volume a chapter is in (Dango community boundaries), or null when not known. */
     fun volumeOf(context: Context, bookAniList: Int, chapter: Double): Int? {
         val o = (shard(context, "volumes.json") as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
         return o.entries.mapNotNull { (v, last) -> v.toIntOrNull()?.let { it to (last.jsonPrimitive.intOrNull ?: return@mapNotNull null) } }
             .sortedBy { it.first }.firstOrNull { chapter <= it.second }?.first
+    }
+}
+
+
+/** Knowledge Base status and credits (version, last successful update, licences), for Reading Atlas and Book matches. */
+@Composable
+fun KbSourcesNote(muted: Color, accent: Color) {
+    val context = LocalContext.current
+    var st by remember { mutableStateOf<MugiKnowledge.KbStatus?>(null) }
+    var showLicence by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { st = withContext(Dispatchers.IO) { runCatching { MugiKnowledge.status(context) }.getOrNull() } }
+    val s = st ?: return
+    val fmt = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(
+            "Knowledge Base v${s.version} · " + (s.updatedAt?.let { "last updated " + fmt.format(java.util.Date(it)) } ?: "copy included with the app") +
+                ". " + MugiKnowledge.ATTRIBUTION,
+            color = muted, fontSize = 12.sp,
+        )
+        Text(
+            if (showLicence) "Hide licence" else "Show the MIT licence",
+            color = accent, fontSize = 12.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { showLicence = !showLicence }.padding(vertical = 10.dp),
+        )
+        if (showLicence) {
+            val text = remember { runCatching { context.assets.open("licenses/dango_community_mapping_MIT.txt").bufferedReader().use { it.readText() } }.getOrDefault("") }
+            Text(text, color = muted, fontSize = 11.sp)
+        }
     }
 }
