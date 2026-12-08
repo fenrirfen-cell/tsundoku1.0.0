@@ -574,9 +574,10 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
     val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
     val text = Color(0xFFF5F7FA)
     val divider = Color(0x33FFFFFF)
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 380.dp
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+    run {
+        Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (secret) "Secret Reading" else "Continue Reading",
                 color = if (secret) MugiLibraryAccent.Secret else text,

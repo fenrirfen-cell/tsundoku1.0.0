@@ -155,7 +155,7 @@ fun MugiHingedCover(
         val shape = RoundedCornerShape(8.dp)
         if (inPlace && (open || angle < -0.5f)) {
             // the stationary inside page, same bounds as the cover (never a duplicate cover)
-            MugiShelfPage(shelf, modern, roomy = maxHeight >= MugiShelfRoomyHeight, modifier = Modifier.matchParentSize().clip(shape))
+            MugiShelfPage(shelf, modern, roomy = maxHeight >= MugiShelfRoomyHeight, modifier = Modifier.matchParentSize().clip(shape), panelWidth = maxWidth)
         }
         // the real cover, hinged on its left edge; front art until -90°, then its reverse side
         Box(
@@ -480,14 +480,14 @@ private fun rememberShelfState(mangaId: Long, open: Boolean, close: () -> Unit):
 
 /** The inside page: approved Signature layout (charcoal paper in Modern, parchment in Voyage). */
 @Composable
-private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, modifier: Modifier) {
+private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, modifier: Modifier, panelWidth: Dp = 232.dp) {
     if (modern) {
         // Modern (refs 01 / 02): the Collections panel in the shared smoked glass, same footprint as the cover
         Box(modifier.mugiReadGlassPanelCompat(RoundedCornerShape(8.dp))) {
             Column(
                 Modifier.matchParentSize().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.Center,
-            ) { ShelfControls(shelf, modern, roomy) }
+            ) { ShelfControls(shelf, modern, roomy, panelWidth - 14.dp) }
         }
         return
     }
@@ -528,14 +528,12 @@ private fun Modifier.paperGrain(modern: Boolean): Modifier = drawWithCache {
 }
 
 @Composable
-private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean) {
-    if (!modern) { ShelfControlsBody(shelf, false, roomy, 14.sp); return }
+private fun ShelfControls(shelf: ShelfState, modern: Boolean, roomy: Boolean, panelWidth: Dp = 232.dp) {
     // Modern: labels sized to the panel so "My Library" / "Secret Library" stay on one line where
-    // they fit (they wrap only on very narrow panels, e.g. a Fold cover screen with large text)
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val size = if (maxWidth >= 150.dp) 14.sp else 13.sp
-        Column(Modifier.fillMaxWidth()) { ShelfControlsBody(shelf, true, roomy, size) }
-    }
+    // they fit (they wrap only on very narrow panels, e.g. a Fold cover screen with large text).
+    // The width comes from the caller: no BoxWithConstraints here (this also runs inside a menu,
+    // which measures intrinsics).
+    ShelfControlsBody(shelf, modern, roomy, if (!modern || panelWidth >= 150.dp) 14.sp else 13.sp)
 }
 
 @Composable

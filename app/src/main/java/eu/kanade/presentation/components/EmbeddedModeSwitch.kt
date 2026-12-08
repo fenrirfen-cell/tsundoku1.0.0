@@ -561,8 +561,10 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
     var more by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         // MugiVerse: the logo is the button for the same library menu
+        // vertically centred, so the Library logo sits exactly where Cinema's does
         if (label != null) Box(
             Modifier
+                .align(Alignment.CenterStart)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(enabled = entry != null, onClickLabel = "Library menu") { more = false; open = true },
         ) { label() } else
