@@ -33,6 +33,12 @@ object EmbeddedHost {
     @Volatile
     var openVoyage: ((Activity, String) -> Unit)? = null
 
+    /**
+     * Atlas expansion (Reading Atlas "Watch the adaptation"): opens an AniList anime's details page on
+     * the Cinema side. Args: activity, AniList id, MAL id, is a movie, title, cover. Null outside MugiVerse.
+     */
+    var openWatchTitle: ((Activity, Int, Int?, Boolean, String, String?) -> Unit)? = null
+
     fun voyage(context: android.content.Context, screen: String) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>().firstOrNull() ?: return

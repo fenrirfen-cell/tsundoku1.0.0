@@ -454,9 +454,15 @@ object MugiMetadata {
         for (t in tracks) {
             if (v.settled()) return
             when (t.trackerId) {
-                TrackerManager.ANILIST -> anilist(null, t.remoteId, novel).firstOrNull()?.let { h ->
+                TrackerManager.ANILIST -> {
+                    // MugiVerse Knowledge Base types.json (Dango community mapping, MIT): read from the verified local
+                    // copy once loaded; never overrides your own pick (resolve() returns manual picks first)
+                    knowledgeKind(t.remoteId)?.takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MugiVerse Knowledge Base") }
+                    if (v.settled()) return
+                    anilist(null, t.remoteId, novel).firstOrNull()?.let { h ->
                     ids.anilist = h.id; ids.mal = ids.mal ?: h.malId; ids.genres += h.genres; ids.year = ids.year ?: h.year; ids.longStrip = ids.longStrip || h.longStrip
                     alKind(h).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "AniList (tracked)") }
+                    }
                 }
                 1L -> tm.get(1L)?.takeIf { it.isLoggedIn }?.let { mal ->
                     gate("mal", 1_000).run { mal.search("id:${t.remoteId}") }?.firstOrNull()?.let { r ->
@@ -489,6 +495,18 @@ object MugiMetadata {
             }
         }
     }
+
+    /** The Knowledge Base kind for an AniList id (manga / manhwa / manhua / novel / oneshot), or null. */
+    private fun knowledgeKind(aniListId: Long): Kind? = runCatching {
+        val app = Injekt.get<android.app.Application>()
+        when (eu.kanade.presentation.more.MugiKnowledge.typeOf(app, aniListId.toInt())) {
+            "manga", "oneshot" -> Kind.MANGA
+            "manhwa" -> Kind.MANHWA
+            "manhua" -> Kind.MANHUA
+            "novel" -> Kind.NOVEL
+            else -> null
+        }
+    }.getOrNull()
 
     private class IdBag { var anilist: Long? = null; var mal: Long? = null; var mu: Long? = null; var baka: Long? = null; val genres = LinkedHashSet<String>(); var year: Int? = null; var longStrip = false }
 

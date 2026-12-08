@@ -164,6 +164,8 @@ internal fun MugiContinueReadingPager(
                 fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
+            // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
+            if (!secret) MugiRediscoverLink(if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
             MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
         }
         if (count == 0) {
@@ -576,8 +578,9 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
     val divider = Color(0x33FFFFFF)
     // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
-    run {
-        Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // title + refresh take what's left after the tools; the title shortens only if it must
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -610,6 +613,8 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
                 Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
             }
             Box(Modifier.width(1.dp).height(16.dp).background(divider))
+            // Smart Rediscovery (expansion): beside History on wide screens; regular Library only
+            if (!secret && wide) MugiRediscoverLink(ice)
             val scope = rememberCoroutineScope()
             Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
@@ -624,5 +629,7 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
                 Text("History ›", color = ice, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
         }
+        // phones / Fold cover: on its own short line under the row (only when there is something to rediscover)
+        if (!secret && !wide) Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) { MugiRediscoverLink(ice) }
     }
 }

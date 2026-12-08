@@ -1,0 +1,45 @@
+{
+ "attribution": {
+  "basedOn.json": "Wikidata (CC0 1.0)",
+  "continuations.json": "MugiVerse reviewed entries (CC0) with their own citations",
+  "episodes.json": "MugiVerse reviewed entries (CC0) with their own citations",
+  "ids.json": "Wikidata (CC0 1.0); MangaUpdates ids are Wikidata statements",
+  "placements.json": "MugiVerse reviewed entries (CC0) with their own citations",
+  "volumes.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)"
+ },
+ "files": {
+  "basedOn.json": {
+   "bytes": 39825,
+   "count": 2435,
+   "sha256": "c8534002bdfb3f7fc66db2695f8fb8053db539717d997ed7ebdda41b27d94cee"
+  },
+  "continuations.json": {
+   "bytes": 2,
+   "count": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "episodes.json": {
+   "bytes": 2,
+   "count": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "ids.json": {
+   "bytes": 1217097,
+   "count": 17230,
+   "sha256": "3e695828d6e24a0647251f05d7c3dbfb255a141bfc14e2707561928ddcf30926"
+  },
+  "placements.json": {
+   "bytes": 2,
+   "count": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "volumes.json": {
+   "bytes": 136694,
+   "count": 2811,
+   "sha256": "91bea363fcdbc30399701b428c15e403c6045c9f79f3c10b9db0239a8f50ae2a"
+  }
+ },
+ "generated": "2026-12-08T15:44:00Z",
+ "schema": 1,
+ "version": 4
+}

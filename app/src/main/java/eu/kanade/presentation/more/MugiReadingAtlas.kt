@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +81,14 @@ private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
 
 class MugiReadingAtlasScreen : Screen() {
     private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String)
-    private data class Book(val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>, val tracking: String? = null)
-    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean)
+    private data class Book(
+        val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
+        // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
+        val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
+        // how the book was identified: only tracker-linked or confirmed books get Story tools with numbers
+        val trusted: Boolean = true, val source: String = "",
+    )
+    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
     @Composable
     override fun Content() {
@@ -95,10 +102,15 @@ class MugiReadingAtlasScreen : Screen() {
         val accent = Color(0xFF7DD3FC)
         var result by remember { mutableStateOf<Result?>(null) }
         var tab by remember { mutableStateOf(0) }
-        // refresh: asks AniList again (otherwise the 1-day saved copy is used)
-        var refreshGen by remember { mutableStateOf(0) }
 
-        LaunchedEffect(refreshGen) { result = withContext(Dispatchers.IO) { load(context, force = refreshGen > 0) } }
+        // matches: phone-side evidence at once; the background check (if on) runs afterwards and the page reloads when it ends
+        val idProgress by MugiBookIdentity.progress.collectAsState()
+        val idChanged by MugiBookIdentity.changed.collectAsState()
+        var reloads by remember { mutableStateOf(0) }
+        LaunchedEffect(Unit) { MugiBookIdentity.startChecks(context) }
+        LaunchedEffect(idProgress.running) { if (!idProgress.running && idProgress.total > 0) reloads++ }
+        // also reloads after your confirmations/fixes (not on every step of the background check)
+        LaunchedEffect(reloads, if (idProgress.running) -1 else idChanged) { result = withContext(Dispatchers.IO) { load(context) } }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,13 +118,17 @@ class MugiReadingAtlasScreen : Screen() {
                     Text("←", color = text, fontSize = 24.sp)
                 }
                 Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Refresh from AniList") { result = null; refreshGen++ },
-                    contentAlignment = Alignment.Center,
-                ) { Text("↻", color = accent, fontSize = 22.sp) }
+                // Reading Assistant (until the Library header's Assistant tile calls it)
+                Text(
+                    "Ask", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(card)
+                        .clickable(onClickLabel = "Open Reading Assistant") { MugiReadingAssistant.open(context) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
+            MugiReadingAssistantHost()
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Main story", "Extras").forEachIndexed { i, l ->
+                listOf("Main story", "Extras", "Radar").forEachIndexed { i, l ->
                     val on = tab == i
                     Text(
                         l, color = if (on) Color(0xFF06222E) else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -125,22 +141,62 @@ class MugiReadingAtlasScreen : Screen() {
             when {
                 r == null -> Text("Looking at your Library…", color = muted, modifier = Modifier.padding(16.dp))
                 else -> {
-                    val books = r.books.filter { if (tab == 0) it.main.isNotEmpty() else it.extras.isNotEmpty() }
+                    val books = r.books.filter { if (tab == 0) it.main.isNotEmpty() else if (tab == 1) it.extras.isNotEmpty() else false }
+                    // Atlas expansion · Radar: what's announced or releasing around your regular-Library books (no reminders:
+                    // chapter alerts already come from library updates, so nothing is doubled)
+                    val radar = if (tab != 2) emptyList() else r.books.flatMap { b ->
+                        b.works.filter { it.status == "NOT_YET_RELEASED" || (!it.anime && it.status == "RELEASING" && (it.relation == "Sequel" || it.relation == "Side story" || it.relation == "Spin-off")) }
+                            .map { b.title to it }
+                    }.distinctBy { it.second.id }.sortedBy { (_, w) -> if (w.status == "RELEASING") "0" else (w.dateText ?: "9999") }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         item {
                             Text(
                                 buildList {
-                                    add("From AniList, for books in your Library linked through Tracking.")
-                                    if (r.unlinked > 0) add("${r.unlinked} books aren't linked to AniList, so they're not included.")
+                                    add("From AniList, for books in your regular Library matched on this phone.")
                                     if (r.fromCache) add("Showing the saved copy (AniList couldn't be reached).")
                                     if (r.failed && !r.fromCache) add("Some books couldn't be loaded right now.")
                                 }.joinToString(" "),
                                 color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
+                            r.counts?.let { c ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(card)
+                                        .clickable(onClickLabel = "Review book matches") { navigator.push(MugiBookMatchesScreen()) }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "${c.matched} matched · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
+                                            if (idProgress.running) " · checking ${idProgress.done}/${idProgress.total}" else "",
+                                        color = text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                                    )
+                                    Text("Review", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            eu.kanade.presentation.library.components.MugiRediscoverSettingRow()
+                            KbSourcesNote(muted, accent)
                         }
-                        if (books.isEmpty()) item {
+                        if (tab == 2) {
+                            item {
+                                Text(
+                                    "Announced and releasing works related to your books (AniList). Exact dates, months and years stay as AniList states them.",
+                                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                            if (radar.isEmpty()) item { Text("Nothing announced right now.", color = muted, modifier = Modifier.padding(16.dp)) }
+                            items(radar, key = { "radar-" + it.second.id }) { (book, w) -> ReadingRadarRow(book, w) }
+                        }
+                        if (books.isEmpty() && tab != 2) item {
+                            val pending = r.counts?.let { it.suggested + it.ambiguous + it.unmatched } ?: 0
                             Text(
-                                if (tab == 0) "Nothing missing from your main stories." else "No side stories or spin-offs to explore.",
+                                when {
+                                    // never claim "nothing missing" when part of the Library couldn't be looked at
+                                    r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
+                                    pending > 0 -> (if (tab == 0) "Nothing missing among your matched books." else "No side stories or spin-offs among your matched books.") +
+                                        " $pending of your books aren't matched yet, so they're not included."
+                                    tab == 0 -> "Nothing missing from your main stories."
+                                    else -> "No side stories or spin-offs to explore."
+                                },
                                 color = muted, modifier = Modifier.padding(16.dp),
                             )
                         }
@@ -150,7 +206,6 @@ class MugiReadingAtlasScreen : Screen() {
                                     .background(card).padding(12.dp),
                             ) {
                                 Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (b.tracking != null) Text("AniList · " + b.tracking, color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(6.dp))
                                 (if (tab == 0) b.main else b.extras).forEach { it ->
                                     Row(
@@ -179,6 +234,23 @@ class MugiReadingAtlasScreen : Screen() {
                                     "Adapted as: " + b.adaptations.joinToString(", "),
                                     color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
                                 )
+                                if (!b.trusted) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(b.source, color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "Confirm", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Confirm ${b.title} is this AniList entry") {
+                                            MugiBookIdentity.confirm(context, b.mangaId, b.aniListId)
+                                        }.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    )
+                                    Text(
+                                        "Fix", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Fix the match for ${b.title}") {
+                                            navigator.push(MugiBookMatchesScreen(focus = b.mangaId))
+                                        }.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    )
+                                }
+                                // Atlas expansion: Universe, Story Bridge, Story Memory, Plan — only for books identified for sure
+                                if (b.mangaId > 0 && b.trusted) ReadingAtlasActions(b.mangaId, b.aniListId, b.title, b.works)
                             }
                         }
                     }
@@ -187,56 +259,38 @@ class MugiReadingAtlasScreen : Screen() {
         }
     }
 
-    // (the parser lives outside the screen: screens are saved with the app's state when it goes to the
-    // background, and a Json instance can't be saved — keeping it here crashed the app on leaving it)
     private val json get() = MugiReadingAtlasJson
 
-    private fun statusName(s: Long): String = when (s) {
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.READING -> "Reading"
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.COMPLETED -> "Completed"
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.ON_HOLD -> "On hold"
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.DROPPED -> "Dropped"
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.PLAN_TO_READ -> "Plan to read"
-        eu.kanade.tachiyomi.data.track.anilist.Anilist.REREADING -> "Rereading"
-        else -> "Tracked"
-    }
-
-    private suspend fun load(context: Context, force: Boolean = false): Result {
-        eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
-        // regular Library only: Secret Library books never leave the vault
-        val library = runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList())
-            .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
-            .distinctBy { it.manga.id }
-        val getTracks = Injekt.get<GetTracks>()
+    private suspend fun load(context: Context): Result {
+        // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
+        val all = MugiBookIdentity.matches(context)
+        val counts = MugiBookIdentity.counts(all)
         val linked = LinkedHashMap<Int, String>() // AniList id -> your title
-        val trackingOf = HashMap<Int, String>() // AniList id -> your tracking status (from your tracker data)
-        var unlinked = 0
-        library.forEach { lm ->
-            val al = runCatching { getTracks.await(lm.manga.id) }.getOrDefault(emptyList())
-                .firstOrNull { it.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST && it.remoteId > 0 }
-            if (al == null) unlinked++ else {
-                linked[al.remoteId.toInt()] = lm.manga.title
-                val ch = al.lastChapterRead.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
-                trackingOf[al.remoteId.toInt()] = statusName(al.status) + (ch?.let { " · ch $it" } ?: "")
-            }
+        val mangaIds = HashMap<Int, Long>() // AniList id -> the book (local progress for the expansion pages)
+        val trustOf = HashMap<Int, Pair<Boolean, String>>()
+        all.filter { it.usable }.forEach { m ->
+            val al = m.aniListId!!
+            if (al in linked && trustOf[al]?.first == true) return@forEach
+            linked[al] = m.title; mangaIds[al] = m.mangaId; trustOf[al] = m.trusted to m.source
         }
-        if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false)
+        val unlinked = all.size - linked.size
+        if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false, counts = counts)
         val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val media = HashMap<Int, JsonObject>()
         var fromCache = false
         var failed = false
         linked.keys.chunked(25).forEach { batch ->
-            val fresh = !force && batch.all { (prefs.getLong("t$it", 0L) > now - 86_400_000L) && prefs.contains("m$it") }
+            val fresh = batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
             val loaded = if (fresh) null else runCatching { fetch(batch) }.getOrNull()
             if (loaded != null) {
                 val edit = prefs.edit()
-                loaded.forEach { (id, o) -> media[id] = o; edit.putString("m$id", o.toString()).putLong("t$id", now) }
+                loaded.forEach { (id, o) -> media[id] = o; edit.putString("v2m$id", o.toString()).putLong("v2t$id", now) }
                 edit.apply()
             } else {
                 if (!fresh) { failed = true; fromCache = true }
                 batch.forEach { id ->
-                    prefs.getString("m$id", null)?.let { runCatching { json.parseToJsonElement(it) as JsonObject }.getOrNull() }?.let { media[id] = it }
+                    (prefs.getString("v2m$id", null) ?: prefs.getString("m$id", null))?.let { runCatching { json.parseToJsonElement(it) as JsonObject }.getOrNull() }?.let { media[id] = it }
                 }
             }
         }
@@ -245,6 +299,7 @@ class MugiReadingAtlasScreen : Screen() {
         val books = linked.mapNotNull { (id, yourTitle) ->
             val o = media[id] ?: return@mapNotNull null
             val main = ArrayList<Item>(); val extras = ArrayList<Item>(); val adapt = ArrayList<String>()
+            val works = ArrayList<AtlasPlusWork>()
             ((o["relations"] as? JsonObject)?.get("edges") as? JsonArray).orEmpty().forEach { e ->
                 val eo = e as? JsonObject ?: return@forEach
                 val rel = eo["relationType"]?.jsonPrimitive?.contentOrNull ?: return@forEach
@@ -255,6 +310,32 @@ class MugiReadingAtlasScreen : Screen() {
                 val title = (n["title"] as? JsonObject)?.let { t ->
                     listOf("english", "romaji").firstNotNullOfOrNull { k -> t[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull }
                 } ?: return@forEach
+                run {
+                    // every stated work, with its status and date as AniList gives them (Atlas expansion)
+                    val d = n["startDate"] as? JsonObject
+                    fun num(k: String) = d?.get(k)?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
+                    val y = num("year"); val mo = num("month"); val dy = num("day")
+                    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+                    val dateText = when {
+                        y == null -> null
+                        mo != null && dy != null -> "%04d-%02d-%02d".format(y, mo, dy)
+                        mo != null -> "${months.getOrElse(mo - 1) { "" }} $y".trim()
+                        else -> y.toString()
+                    }
+                    val relLabel = when (rel) {
+                        "SEQUEL" -> "Sequel"; "PREQUEL" -> "Prequel"; "PARENT" -> "Main story"; "SIDE_STORY" -> "Side story"; "SPIN_OFF" -> "Spin-off"
+                        "ALTERNATIVE" -> "Alternative version"; "ADAPTATION" -> "Adaptation"; "SOURCE" -> "Source"; else -> null
+                    }
+                    if (relLabel != null && !(type == "MANGA" && nid in mine)) works += AtlasPlusWork(
+                        id = nid, malId = n["idMal"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull, title = title,
+                        cover = ((n["coverImage"] as? JsonObject)?.get("medium"))?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull,
+                        anime = type == "ANIME",
+                        format = n["format"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull?.lowercase()?.replace('_', ' ')?.replaceFirstChar { it.uppercase() },
+                        relation = relLabel, status = n["status"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull, dateText = dateText,
+                        units = n["episodes"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull?.let { "$it ep" }
+                            ?: n["chapters"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull?.let { "$it ch" },
+                    )
+                }
                 if (type == "ANIME") { if (rel == "ADAPTATION" || rel == "ALTERNATIVE") adapt += title; return@forEach }
                 if (type != "MANGA" || nid in mine) return@forEach
                 val item = Item(
@@ -269,15 +350,15 @@ class MugiReadingAtlasScreen : Screen() {
                     "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE" -> extras += item
                 }
             }
-            if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty()) null
-            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), trackingOf[id])
+            if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
+            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id, trustOf[id]?.first ?: true, trustOf[id]?.second.orEmpty())
         }.sortedBy { it.title.lowercase() }
-        return Result(books, unlinked, fromCache, failed)
+        return Result(books, unlinked, fromCache, failed, counts)
     }
 
     private suspend fun fetch(ids: List<Int>): Map<Int, JsonObject> {
         val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:MANGA){id relations{edges{relationType " +
-            "node{id type format isAdult title{romaji english} coverImage{medium} startDate{year}}}}}}}"
+            "node{id idMal type format status episodes chapters isAdult title{romaji english} coverImage{medium} startDate{year month day}}}}}}}"
         val body = buildJsonObject {
             put("query", q)
             put("variables", buildJsonObject { putJsonArray("ids") { ids.forEach { add(it) } } })

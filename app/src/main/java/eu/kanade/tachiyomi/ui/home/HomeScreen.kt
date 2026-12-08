@@ -334,6 +334,9 @@ object HomeScreen : Screen() {
                 onDispose { lifecycle.removeObserver(observer) }
             }
 
+            // Reading Assistant panel (opened by MugiReadingAssistant.open: header tile, Reading Atlas "Ask", Cinema hand-off)
+            eu.kanade.presentation.more.MugiReadingAssistantHost()
+
             BackHandler(enabled = tabNavigator.current != NovelsTab, onBack = goToNovelsTab)
 
             LaunchedEffect(Unit) {
