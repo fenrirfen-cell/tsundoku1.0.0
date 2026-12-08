@@ -33,4 +33,15 @@ class ReadRediscoverTest {
         assertTrue(picks.none { it.mangaId == 5L })
         assertEquals(listOf(2L, 3L), readRediscover(list, { it == 5L }, { it == 1L }, now).map { it.mangaId })
     }
+
+    @Test
+    fun `a forgotten favourite needs a high score, finishing alone never counts`() {
+        val finishedLongAgo = book(7, 50, 50, 300, 400)
+        val scoredLongAgo = book(8, 20, 50, 300, 400)
+        val scoredRecently = book(9, 20, 50, 20, 400)
+        val scores = mapOf(8L to 9.0, 9L to 9.0, 7L to 5.0)
+        val picks = readRediscover(listOf(finishedLongAgo, scoredLongAgo, scoredRecently), { false }, { false }, now, score = { scores[it] })
+        assertEquals("Forgotten favourite", picks.first { it.mangaId == 8L }.reason)
+        assertEquals(null, picks.firstOrNull { it.reason == "Forgotten favourite" && it.mangaId != 8L })
+    }
 }

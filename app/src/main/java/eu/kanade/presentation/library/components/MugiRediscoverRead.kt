@@ -77,6 +77,8 @@ fun readRediscover(
     hidden: (Long) -> Boolean,
     now: Long,
     limit: Int = 12,
+    /** Your highest tracker score for a book on a 0–10 scale (already on the phone), or null. */
+    score: (Long) -> Double? = { null },
 ): List<ReadRediscover> {
     val pool = library.filter { !isPrivate(it.manga.id) && !hidden(it.manga.id) && it.manga.favorite }.distinctBy { it.manga.id }
     val newChapters = pool.filter { it.readCount > 0 && it.unreadCount > 0 && it.lastRead > 0 && now - it.lastRead >= 14 * DAY && it.latestUpload > it.lastRead }
@@ -88,7 +90,19 @@ fun readRediscover(
     val saved = pool.filter { it.readCount == 0L && it.manga.dateAdded > 0 && now - it.manga.dateAdded >= 30 * DAY }
         .sortedBy { it.manga.dateAdded }
         .map { ReadRediscover(it.manga.id, it.manga.title, it.manga.thumbnailUrl, "Saved, not started", "Added ${ago(now, it.manga.dateAdded)}") }
-    return (newChapters + paused + saved).distinctBy { it.mangaId }.take(limit)
+    // forgotten favourites: you scored it 8+/10, then left it for 180+ days (finishing alone never counts)
+    val favourites = pool.filter { it.lastRead > 0 && now - it.lastRead >= 180 * DAY }
+        .mapNotNull { lm -> score(lm.manga.id)?.takeIf { it >= 8.0 }?.let { lm to it } }
+        .sortedWith(compareByDescending<Pair<LibraryManga, Double>> { it.second }.thenBy { it.first.lastRead })
+        .take(3)
+        .map { (lm, sc) ->
+            val done = lm.totalChapters > 0 && lm.readCount >= lm.totalChapters
+            ReadRediscover(
+                lm.manga.id, lm.manga.title, lm.manga.thumbnailUrl, "Forgotten favourite",
+                "You scored it ${if (sc % 1.0 == 0.0) sc.toInt() else sc}/10" + (if (done) " · finished" else "") + " · last read ${ago(now, lm.lastRead)}",
+            )
+        }
+    return (newChapters + favourites + paused + saved).distinctBy { it.mangaId }.take(limit)
 }
 
 private object RediscoverPrefs {
@@ -120,6 +134,16 @@ fun MugiRediscoverLink(color: Color) {
                     isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) },
                     hidden = { prefs.getLong("h$it", 0L) > now },
                     now = now,
+                    score = run {
+                        // tracker scores already synced to this phone, as 0–10 (no request is made)
+                        val tm = Injekt.get<eu.kanade.tachiyomi.data.track.TrackerManager>()
+                        val best = runCatching { Injekt.get<tachiyomi.domain.track.interactor.GetTracks>().awaitAll() }.getOrDefault(emptyList())
+                            .filter { it.score > 0 && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.mangaId) }
+                            .groupBy { it.mangaId }
+                            .mapValues { (_, ts) -> ts.mapNotNull { t -> tm.get(t.trackerId)?.let { tr -> runCatching { tr.get10PointScore(t) }.getOrNull() } }.maxOrNull() }
+                        val f: (Long) -> Double? = { id -> best[id] }
+                        f
+                    },
                 )
             }.getOrDefault(emptyList())
         }
