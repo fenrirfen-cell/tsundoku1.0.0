@@ -449,6 +449,14 @@ object HomeScreen : Screen() {
                     rootNavigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
                 }
             },
+            // Reading Atlas from the regular Library only: never while private books are shown
+            onAtlas = {
+                if (eu.kanade.tachiyomi.vault.Vault.unlocked.value || eu.kanade.tachiyomi.vault.Vault.secretView.value) {
+                    activity?.let { android.widget.Toast.makeText(it, "Hide private books to open Reading Atlas", android.widget.Toast.LENGTH_SHORT).show() }
+                } else {
+                    rootNavigator.push(eu.kanade.presentation.more.MugiReadingAtlasScreen())
+                }
+            },
         )
     }
 

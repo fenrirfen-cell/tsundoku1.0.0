@@ -207,6 +207,8 @@ fun ClearWaterReadBar(
     /** Silent Reveal: hold the compass ~1 s (Read library only). */
     holdReveal: Boolean = false,
     onHold: () -> Unit = {},
+    /** Modern: a compass tap opens Reading Atlas (null = the regular Library isn't in front, e.g. Secret). */
+    onAtlas: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -343,9 +345,11 @@ fun ClearWaterReadBar(
                                     dragging = true
                                     dir = if (dx < 0) 1 else -1
                                     // right goes back to Ani-Drama, left goes round to Watch
-                                    // (Aether, Modern: either way goes back to Cinema, where it was left)
-                                    val next = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema() else if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
-                                    target = next.takeIf { enter(it) }
+                                    // (Aether, Modern: a swipe to the right goes back to Cinema; left has
+                                    // nowhere to go, so it only bounces — no wraparound)
+                                    val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                                    val next = if (modernNow) aetherCinema() else if (dir == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH
+                                    target = next.takeIf { (!modernNow || dir == -1) && enter(it) }
                                     roll = ReadRoll(next, dir, closed = target == null)
                                     onPopoverChange(false)
                                 }
@@ -382,7 +386,14 @@ fun ClearWaterReadBar(
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .then(
                         if (modern) {
-                            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModernRead.Border, RoundedCornerShape(32.dp))
+                            // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
+                            Modifier.clip(RoundedCornerShape(32.dp))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE8262A34), Color(0xF2121419))))
+                                .border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
+                                    RoundedCornerShape(32.dp),
+                                )
                         } else Modifier,
                     )
                     .drawBehind {
@@ -441,10 +452,13 @@ fun ClearWaterReadBar(
                 to = to,
                 progress = p,
                 needleAngle = needle.value,
-                // Aether (Modern): until Atlas ships, a tap goes back to Cinema
+                // Aether (Modern): a tap opens Reading Atlas from the regular Library (Cinema's compass
+                // opens Cinema Atlas); elsewhere (e.g. the Secret Library) it goes back to Cinema as before
                 onTap = {
                     if (!busy) {
-                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema().let { c -> if (canEnter(c)) commit(c, if (c == MugiReadMode.WATCH) 1 else -1) }
+                        val atlas = onAtlas
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && atlas != null) atlas()
+                        else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema().let { c -> if (canEnter(c)) commit(c, if (c == MugiReadMode.WATCH) 1 else -1) }
                         else onPopoverChange(!popoverOpen)
                     }
                 },
@@ -652,8 +666,8 @@ private fun ReadEternalLens(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library. Tap to go back to Cinema" else "Mode compass, Read. Tap to choose a mode"
-                onClick(label = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Back to Cinema" else "Choose mode") { tap(); true }
+                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library. Tap to open Reading Atlas, swipe the island right for Cinema" else "Mode compass, Read. Tap to choose a mode"
+                onClick(label = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Open Reading Atlas" else "Choose mode") { tap(); true }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },
