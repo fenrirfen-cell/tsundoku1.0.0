@@ -58,11 +58,11 @@ fun CalenderHeader(
                 style = MaterialTheme.typography.titleLarge,
                 // MugiVerse: antique gold serif
                 fontFamily = if (mugi) eu.kanade.presentation.components.MugiPlayfair else null,
-                color = if (mugi) androidx.compose.ui.graphics.Color(0xFFF2D592) else androidx.compose.ui.graphics.Color.Unspecified,
+                color = if (mugi) mihon.feature.upcoming.MugiUpcoming.BrightGold else androidx.compose.ui.graphics.Color.Unspecified,
             )
         }
         Row {
-            val tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.ui.graphics.Color(0xFFD4AF65) else androidx.compose.material3.LocalContentColor.current
+            val tint = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) mihon.feature.upcoming.MugiUpcoming.Gold else androidx.compose.material3.LocalContentColor.current
             IconButton(onClick = onPreviousClick) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(MR.strings.upcoming_calendar_prev), tint = tint)
             }

@@ -88,8 +88,11 @@ import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
 import tachiyomi.presentation.core.util.collectAsState
 
-/** Fenrir red, the accent used across Fenrir Read. */
-val FenrirAccent = Color(0xFFFF4D57)
+/** The reader accent: ice blue in MugiVerse Modern, Fenrir red otherwise (Voyage unchanged). */
+val FenrirAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF7DD3FC) else Color(0xFFFF4D57)
+
+/** Text / icons on a filled reader accent: dark ink on ice blue, white on red. */
+val FenrirOnAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF06222E) else Color.White
 
 private val PanelText = Color.White
 private val PanelMuted = Color(0xFFB5B5C3)
@@ -369,7 +372,7 @@ fun FenrirChaptersSheet(
                             label = { Text("${numberLabel(from)}–${numberLabel(to)}") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = FenrirAccent,
-                                selectedLabelColor = Color.White,
+                                selectedLabelColor = FenrirOnAccent,
                             ),
                         )
                     }
@@ -477,7 +480,7 @@ private fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Uni
                 modifier = Modifier.weight(1f),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = FenrirAccent,
-                    selectedLabelColor = Color.White,
+                    selectedLabelColor = FenrirOnAccent,
                 ),
             )
         }
@@ -542,7 +545,7 @@ private fun ModeTabs(manga: Boolean) {
             ) {
                 Text(
                     label,
-                    color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (on) FenrirOnAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                 )
