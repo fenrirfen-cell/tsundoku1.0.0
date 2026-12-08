@@ -81,7 +81,7 @@ class MugiReadingAtlasScreen : Screen() {
     private data class Book(
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
-        val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(),
+        val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
     )
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean)
 
@@ -192,7 +192,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
                                 )
                                 // Atlas expansion: Universe, Story Bridge, Story Memory, Plan for this book
-                                if (b.mangaId > 0) ReadingAtlasActions(b.mangaId, b.title, b.works)
+                                if (b.mangaId > 0) ReadingAtlasActions(b.mangaId, b.aniListId, b.title, b.works)
                             }
                         }
                     }
@@ -295,7 +295,7 @@ class MugiReadingAtlasScreen : Screen() {
                 }
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
-            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id })
+            else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id)
         }.sortedBy { it.title.lowercase() }
         return Result(books, unlinked, fromCache, failed)
     }

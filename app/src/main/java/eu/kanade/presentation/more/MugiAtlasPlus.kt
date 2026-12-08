@@ -107,7 +107,7 @@ internal fun statusText(s: String?): String? = when (s) {
 
 /** The row of actions under a book in Reading Atlas. */
 @Composable
-fun ReadingAtlasActions(mangaId: Long, title: String, works: List<AtlasPlusWork>) {
+fun ReadingAtlasActions(mangaId: Long, aniListId: Int, title: String, works: List<AtlasPlusWork>) {
     var page by remember { mutableStateOf<PlusPage?>(null) }
     val anime = works.filter { it.anime }
     Row(
@@ -121,7 +121,7 @@ fun ReadingAtlasActions(mangaId: Long, title: String, works: List<AtlasPlusWork>
     }
     when (page) {
         PlusPage.UNIVERSE -> PlusUniverse(title, works) { page = null }
-        PlusPage.BRIDGE -> PlusBridge(mangaId, title, anime) { page = null }
+        PlusPage.BRIDGE -> PlusBridge(mangaId, aniListId, title, anime) { page = null }
         PlusPage.MEMORY -> PlusMemory(mangaId, title) { page = null }
         PlusPage.PLAN -> PlusPlan(mangaId, title) { page = null }
         null -> {}
@@ -238,9 +238,12 @@ private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -
 /* ───────────── Story Bridge: book → anime adaptation ───────────── */
 
 @Composable
-private fun PlusBridge(mangaId: Long, title: String, anime: List<AtlasPlusWork>, onBack: () -> Unit) {
+private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List<AtlasPlusWork>, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
+    // cited points where each adaptation stops in this book (MugiVerse Story Intelligence dataset, shared with Cinema)
+    var points by remember { mutableStateOf<List<StoryPoint>>(emptyList()) }
+    LaunchedEffect(aniListId) { points = withContext(Dispatchers.IO) { StoryPoints.forBook(context, aniListId) } }
     PlusPageFrame("Story Bridge", title, onBack) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             item { Text("Watch the adaptation", color = P.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(16.dp)) }
@@ -260,7 +263,14 @@ private fun PlusBridge(mangaId: Long, title: String, anime: List<AtlasPlusWork>,
                                 Text(w.title, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(listOfNotNull(w.relation, w.format, w.dateText, w.units, statusText(w.status)).joinToString(" · "), color = P.Muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(4.dp))
-                                Text(
+                                val point = points.firstOrNull { it.anime == w.id }
+                                if (point != null) {
+                                    Text(
+                                        "The anime covers up to " + listOfNotNull(point.volume?.let { "Vol. $it" }, point.chapter?.let { "Ch. $it" }).joinToString(", "),
+                                        color = P.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text("${point.confidence} · MugiVerse Story Intelligence · " + point.citations.firstOrNull().orEmpty(), color = P.Muted, fontSize = 10.sp, maxLines = 2)
+                                } else Text(
                                     "Adaptation found · continuation point unknown", color = P.Warn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, P.Warn.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
@@ -427,5 +437,37 @@ fun ReadingRadarRow(bookTitle: String, w: AtlasPlusWork) {
             onFind = { navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) },
             onWatch = if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null,
         )
+    }
+}
+
+/** One cited point: the anime [anime] (AniList) ends at this chapter of the book. */
+data class StoryPoint(val anime: Int, val afterEpisode: Int?, val chapter: String?, val volume: String?, val confidence: String, val citations: List<String>)
+
+/**
+ * Reading side of the MugiVerse Story Intelligence dataset (same file the Cinema side reads): cited points
+ * only, cached 1 day, saved copy when offline. Nothing about your Library is sent; only the public file is read.
+ */
+object StoryPoints {
+    private const val URL = "https://raw.githubusercontent.com/fenrirfen-cell/Mugiverse/read-mode/docs/story-intel/continuations.json"
+
+    suspend fun forBook(context: Context, aniListId: Int): List<StoryPoint> {
+        if (aniListId <= 0) return emptyList()
+        val prefs = context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val cached = prefs.getString("intel_body", null)
+        val body = if (cached != null && now - prefs.getLong("intel_at", 0L) < 86_400_000L) cached else runCatching {
+            Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client
+                .newCall(eu.kanade.tachiyomi.network.GET(URL)).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
+        }.getOrNull()?.also { prefs.edit().putString("intel_body", it).putLong("intel_at", now).apply() } ?: cached ?: return emptyList()
+        return runCatching {
+            val root = kotlinx.serialization.json.Json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject
+            (root["entries"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+                val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                fun s(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" }
+                val cites = (o["citations"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                if (s("continuesIn")?.toIntOrNull() != aniListId || cites.isEmpty()) return@mapNotNull null
+                StoryPoint(s("anilist")?.toIntOrNull() ?: return@mapNotNull null, s("afterEpisode")?.toIntOrNull(), s("chapter"), s("volume"), s("confidence") ?: "Community", cites)
+            }
+        }.getOrDefault(emptyList())
     }
 }
