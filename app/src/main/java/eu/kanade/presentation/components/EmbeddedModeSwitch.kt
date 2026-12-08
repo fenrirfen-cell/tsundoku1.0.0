@@ -984,9 +984,10 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact, width = tileW) {
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go()
             }
-            // Assistant: same place as Cinema's; the reading assistant isn't ready yet (user: "Coming soon")
-            MugiReadModernTile("Assistant", MugiReadAssistantIcon, narrow, compact = compact, width = tileW, stateText = "Coming soon") {
-                android.widget.Toast.makeText(ctx, "Reading Assistant — coming soon", android.widget.Toast.LENGTH_SHORT).show()
+            // Assistant: same place as Cinema's; opens the Reading Assistant (expansion). While Read is locked
+            // it asks to unlock first, like Log and Surprise.
+            MugiReadModernTile("Assistant", MugiReadAssistantIcon, narrow, compact = compact, width = tileW) {
+                val go = { eu.kanade.presentation.more.MugiReadingAssistant.open(ctx) }; if (guard != null) guard(go) else go()
             }
             MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow, compact = compact, width = tileW) {
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
