@@ -77,6 +77,8 @@ import uy.kohesive.injekt.api.get
  * - On demand only (this screen); batched (≤ 25 books per request); results cached 1 day on this
  *   device and shown from the cache when offline.
  */
+private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
+
 class MugiReadingAtlasScreen : Screen() {
     private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String)
     private data class Book(
@@ -164,7 +166,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "${c.matched} matched · ${c.toCheck} need review · ${c.unmatched} unmatched" +
+                                        "${c.matched} matched · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
                                             if (idProgress.running) " · checking ${idProgress.done}/${idProgress.total}" else "",
                                         color = text, fontSize = 13.sp, modifier = Modifier.weight(1f),
                                     )
@@ -185,8 +187,16 @@ class MugiReadingAtlasScreen : Screen() {
                             items(radar, key = { "radar-" + it.second.id }) { (book, w) -> ReadingRadarRow(book, w) }
                         }
                         if (books.isEmpty() && tab != 2) item {
+                            val pending = r.counts?.let { it.suggested + it.ambiguous + it.unmatched } ?: 0
                             Text(
-                                if (tab == 0) "Nothing missing from your main stories." else "No side stories or spin-offs to explore.",
+                                when {
+                                    // never claim "nothing missing" when part of the Library couldn't be looked at
+                                    r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
+                                    pending > 0 -> (if (tab == 0) "Nothing missing among your matched books." else "No side stories or spin-offs among your matched books.") +
+                                        " $pending of your books aren't matched yet, so they're not included."
+                                    tab == 0 -> "Nothing missing from your main stories."
+                                    else -> "No side stories or spin-offs to explore."
+                                },
                                 color = muted, modifier = Modifier.padding(16.dp),
                             )
                         }
@@ -249,7 +259,7 @@ class MugiReadingAtlasScreen : Screen() {
         }
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json get() = MugiReadingAtlasJson
 
     private suspend fun load(context: Context): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)

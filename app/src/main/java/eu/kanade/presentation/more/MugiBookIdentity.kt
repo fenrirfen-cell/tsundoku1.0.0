@@ -53,6 +53,9 @@ object MugiBookIdentity {
 
     enum class Status { LINKED, VERIFIED, SUGGESTED, UNSURE, UNMATCHED }
 
+    /** How a book was identified (for the redesign and for "where did this come from"). */
+    enum class Method { USER, TRACKER, KB_ID, SOURCE_ID, SMART_SORT, TITLE_MATCH, NONE }
+
     /** An AniList entry offered for a book: cover, format badge, authors and year tell a novel from its adaptations. */
     data class Choice(
         val aniListId: Int,
@@ -76,13 +79,16 @@ object MugiBookIdentity {
         val strong: Boolean = false,
         val cover: String? = null,
         val authors: String = "",
+        val method: Method = Method.NONE,
     ) {
         /** Story tools may show chapter/episode numbers only for these. */
         val trusted: Boolean get() = status == Status.LINKED
         val usable: Boolean get() = aniListId != null && (status == Status.LINKED || status == Status.VERIFIED)
     }
 
-    data class Counts(val matched: Int, val toCheck: Int, val unmatched: Int)
+    data class Counts(val matched: Int, val suggested: Int, val ambiguous: Int, val unmatched: Int) {
+        val toCheck: Int get() = suggested + ambiguous
+    }
 
     data class Progress(val running: Boolean, val done: Int, val total: Int)
 
@@ -133,6 +139,13 @@ object MugiBookIdentity {
 
     // ------------------------------------------------------------------ reading the matches (phone only, no network)
 
+    /** An AniList id the book's own source states (exactly one distinct anilist.co/manga link in its details or URL). */
+    internal fun sourceStatedId(lm: LibraryManga): Int? {
+        val text = listOfNotNull(lm.manga.description, lm.manga.url).joinToString(" ")
+        val ids = Regex("anilist\\.co/manga/(\\d+)").findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet()
+        return ids.singleOrNull()
+    }
+
     private fun rejected(context: Context, mangaId: Long): Set<Int> =
         prefs(context).getString("x$mangaId", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
 
@@ -180,19 +193,22 @@ object MugiBookIdentity {
             val al = mine.firstOrNull { it.trackerId == TrackerManager.ANILIST && it.remoteId > 0 }?.remoteId?.toInt()
             val viaMal = mine.firstOrNull { it.trackerId == 1L && it.remoteId > 0 }?.remoteId?.let { malMap[it] }
             val viaMu = mine.firstOrNull { it.trackerId == 7L && it.remoteId > 0 }?.remoteId?.let { muMap[it] }
+            val viaSource = sourceStatedId(lm)
             return when {
-                user == -1 -> Match(id, title, null, Status.UNMATCHED, "You chose none")
-                user > 0 -> Match(id, title, user, Status.LINKED, "Confirmed by you")
-                al != null -> Match(id, title, al, Status.LINKED, "From your AniList tracker")
-                viaMal != null -> Match(id, title, viaMal, Status.LINKED, "From your MyAnimeList tracker (via Wikidata/Dango ids)")
-                viaMu != null -> Match(id, title, viaMu, Status.LINKED, "From your MangaUpdates tracker (via Wikidata ids)")
+                user == -1 -> Match(id, title, null, Status.UNMATCHED, "You chose none", method = Method.USER)
+                user > 0 -> Match(id, title, user, Status.LINKED, "Confirmed by you", method = Method.USER)
+                al != null -> Match(id, title, al, Status.LINKED, "From your AniList tracker", method = Method.TRACKER)
+                viaMal != null -> Match(id, title, viaMal, Status.LINKED, "From your MyAnimeList tracker (exact id link via Wikidata/Dango)", method = Method.KB_ID)
+                viaMu != null -> Match(id, title, viaMu, Status.LINKED, "From your MangaUpdates tracker (exact id link via Wikidata)", method = Method.KB_ID)
+                viaSource != null -> Match(id, title, viaSource, Status.LINKED, "Stated by the book's source (one AniList link in its details)", method = Method.SOURCE_ID)
                 else -> stored(context, lm) ?: Match(id, title, null, Status.UNMATCHED, if (lookupsOn(context)) "Not checked yet" else "Not linked (AniList look-ups are off)")
             }
     }
 
     fun counts(all: List<Match>) = Counts(
         matched = all.count { it.usable },
-        toCheck = all.count { it.status == Status.SUGGESTED || it.status == Status.UNSURE },
+        suggested = all.count { it.status == Status.SUGGESTED },
+        ambiguous = all.count { it.status == Status.UNSURE },
         unmatched = all.count { it.status == Status.UNMATCHED },
     )
 
@@ -215,7 +231,8 @@ object MugiBookIdentity {
             )
         }.filter { it.aniListId !in no }
         if (al != null && al in no) return Match(lm.manga.id, lm.manga.title, null, if (choices.isEmpty()) Status.UNMATCHED else Status.UNSURE, "You said it isn't the suggested entry", choices)
-        return Match(lm.manga.id, lm.manga.title, al, status, o["why"]?.jsonPrimitive?.contentOrNull.orEmpty(), choices, strong = o["strong"]?.jsonPrimitive?.contentOrNull == "true")
+        val method = if (o["smart"]?.jsonPrimitive?.contentOrNull == "true") Method.SMART_SORT else Method.TITLE_MATCH
+        return Match(lm.manga.id, lm.manga.title, al, status, o["why"]?.jsonPrimitive?.contentOrNull.orEmpty(), choices, strong = o["strong"]?.jsonPrimitive?.contentOrNull == "true", method = method)
     }
 
     private fun needsCheck(context: Context, lm: LibraryManga, current: Match): Boolean {
@@ -280,6 +297,8 @@ object MugiBookIdentity {
             if (status == Status.SUGGESTED && best!!.second.reasons.contains("author matches") && best.second.reasons.none { it.contains("similar") }) put("strong", "true")
             put("why", why)
             put("at", System.currentTimeMillis().toString())
+            // the chosen entry is the one Smart Sort had saved (its evidence, checked again here)
+            if (best != null && best.first.id == smart) put("smart", "true")
             // the suggested entry is always among the choices, so the review screen can show its cover and details
             val offered = (listOfNotNull(best?.first?.takeIf { status == Status.SUGGESTED || status == Status.VERIFIED }) + choices).distinctBy { it.id }
             put("ch", buildJsonArray { offered.forEach { c -> add(choiceJson(c)) } })

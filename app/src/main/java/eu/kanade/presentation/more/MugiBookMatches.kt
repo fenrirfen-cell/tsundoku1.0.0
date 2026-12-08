@@ -120,7 +120,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text(
-                        "${c.matched} matched · ${c.toCheck} need review · ${c.unmatched} unmatched" +
+                        "${c.matched} matched · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
                             if (progress.running) " · checking ${progress.done}/${progress.total}" else "",
                         color = text, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
@@ -175,7 +175,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                     }
                 }
                 if (unsure.isNotEmpty()) {
-                    item { header("Pick one (${unsure.size})") }
+                    item { header("Ambiguous — pick one (${unsure.size})") }
                     items(order(unsure), key = { "u" + it.mangaId }) { m ->
                         MatchCard(card, text, muted, m, m.source) {
                             Column {
