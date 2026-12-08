@@ -1,5 +1,9 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
