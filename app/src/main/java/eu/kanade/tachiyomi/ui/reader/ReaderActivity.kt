@@ -50,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.graphics.Insets
@@ -167,6 +170,76 @@ class ReaderActivity : BaseActivity() {
         runCatching { startActivity(main) }
         finish()
         return true
+    }
+
+    private fun mugiLockedHere(): Boolean {
+        val vault = eu.kanade.tachiyomi.vault.Vault
+        val mangaId = intent.extras?.getLong("manga", -1L)?.takeIf { it > 0 }
+        return vault.readLocked() || (mangaId != null && vault.isHidden(mangaId))
+    }
+
+    private var mugiLockCover: android.view.View? = null
+    private var mugiAsking = false
+
+    /** A full cover over the reader while locked (nothing of the page shows), with Unlock / Library. */
+    private fun showMugiLockCover() {
+        if (mugiLockCover == null) {
+            val cover = androidx.compose.ui.platform.ComposeView(this).apply {
+                isClickable = true
+                isFocusable = true
+                setContent {
+                    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                    val accent = if (modern) ComposeColor(0xFF7DD3FC) else ComposeColor(0xFFE0B25A)
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier.background(ComposeColor(0xFF0D0F12))),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            androidx.compose.material3.Text("Library locked", color = ComposeColor(0xFFF5F7FA), fontSize = 20.sp)
+                            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(6.dp))
+                            androidx.compose.material3.Text("Unlock to keep reading where you were.", color = ComposeColor(0xFFB9BEC9), fontSize = 14.sp)
+                            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(18.dp))
+                            androidx.compose.material3.Button(
+                                onClick = { askMugiUnlock() },
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = ComposeColor(0xFF06222E)),
+                            ) { androidx.compose.material3.Text("Unlock") }
+                            androidx.compose.material3.TextButton(onClick = { leaveIfLockedByMugiPrivacy() }) {
+                                androidx.compose.material3.Text("Back to Library", color = ComposeColor(0xFFB9BEC9))
+                            }
+                        }
+                    }
+                }
+            }
+            (window.decorView as android.view.ViewGroup).addView(
+                cover,
+                android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            mugiLockCover = cover
+        }
+        askMugiUnlock()
+    }
+
+    private fun hideMugiLockCover() {
+        mugiLockCover?.let { (window.decorView as android.view.ViewGroup).removeView(it) }
+        mugiLockCover = null
+    }
+
+    private fun askMugiUnlock() {
+        if (mugiAsking) return
+        mugiAsking = true
+        lifecycleScope.launch {
+            val vault = eu.kanade.tachiyomi.vault.Vault
+            val err = runCatching {
+                if (vault.readLocked()) vault.unlockRead(this@ReaderActivity) else vault.unlock(this@ReaderActivity)
+            }.getOrElse { it.message ?: "Not unlocked" }
+            // a private book also needs the Secret Library open after the Library unlocks
+            val err2 = if (err == null && mugiLockedHere()) runCatching { vault.unlock(this@ReaderActivity) }.getOrElse { it.message } else null
+            mugiAsking = false
+            if (err == null && err2 == null && !mugiLockedHere()) {
+                hideMugiLockCover()
+                setMenuVisibility(viewModel.state.value.menuVisible)
+            }
+        }
     }
 
     companion object {
@@ -290,8 +363,9 @@ class ReaderActivity : BaseActivity() {
         runCatching { eu.kanade.presentation.library.components.FenrirFirstPage.cancelPending() }
 
         // MugiVerse privacy: a locked Read (Captain's Quarters) or a locked private book never
-        // opens straight into the reader, whatever link or notification led here.
-        if (leaveIfLockedByMugiPrivacy()) {
+        // opens straight into the reader, whatever link or notification led here. A reader that
+        // Android recreates (savedInstanceState) keeps its session and is covered instead (onResume).
+        if (savedInstanceState == null && leaveIfLockedByMugiPrivacy()) {
             closedByMugiPrivacy = true
             return
         }
@@ -751,8 +825,13 @@ class ReaderActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         eu.kanade.tachiyomi.vault.Vault.readerActive = true
-        // Read was locked again (e.g. after going to the background): close the book
-        if (closedByMugiPrivacy || leaveIfLockedByMugiPrivacy()) return
+        if (closedByMugiPrivacy) return
+        // reading is the Library side: back from the screen / another app, the timers apply here
+        eu.kanade.tachiyomi.vault.Vault.onReadEntered()
+        // Locked while away: cover the page and ask to unlock. The reader (chapter, page, scroll)
+        // stays exactly as it was underneath, so unlocking continues where you were.
+        if (mugiLockedHere()) { showMugiLockCover(); return }
+        hideMugiLockCover()
         lifecycleScope.launch { viewModel.restartReadTimerSynced() }
         setMenuVisibility(viewModel.state.value.menuVisible)
         if (readerPreferences.novelTtsBackgroundPlayback.get() &&

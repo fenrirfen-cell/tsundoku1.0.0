@@ -203,9 +203,20 @@ object Vault {
     val lockOnBackground = MutableStateFlow(true)
     val hideNotifications = MutableStateFlow(true)
 
-    /** Seconds in the background before Read locks again: 0 = immediately, -1 = only by hand. */
-    val lockTimeout = MutableStateFlow(120)
-    val timeoutChoices = listOf(0 to "Immediately", 30 to "After 30 seconds", 120 to "After 2 minutes", 300 to "After 5 minutes", -1 to "Manually only")
+    /**
+     * Auto-lock timers, in seconds away from the Library (0 = immediately, -1 = manually only).
+     * [lockTimeout] = the Library (Read) lock; [vaultTimeout] = the Secret Library. Independent.
+     * "Away" = screen off, another app, or Cinema; folding/unfolding is not leaving.
+     */
+    val lockTimeout = MutableStateFlow(300)
+    val vaultTimeout = MutableStateFlow(0)
+    val timeoutChoices = listOf(
+        0 to "Immediately", 60 to "After 1 minute", 300 to "After 5 minutes", 600 to "After 10 minutes",
+        900 to "After 15 minutes", 1800 to "After 30 minutes", 3600 to "After 1 hour", 7200 to "After 2 hours",
+        14400 to "After 4 hours", -1 to "Manually only",
+    )
+    /** Older saved values (30 s, 2 min) move to the next longer choice, never shorter. */
+    private fun normalizeTimeout(t: Int): Int = if (t < 0) -1 else timeoutChoices.map { it.first }.filter { it >= 0 }.sorted().firstOrNull { it >= t } ?: 14400
 
     /** Also lock when you briefly leave while a chapter is open (off: a quick app switch while reading doesn't ask again). */
     val lockWhileReading = MutableStateFlow(false)
@@ -232,7 +243,8 @@ object Vault {
             lockOnBackground.value = prefs.getBoolean("lock_on_background", true)
             hideNotifications.value = prefs.getBoolean("hide_notifications", true)
             // older installs only had "lock when leaving app" on / off
-            lockTimeout.value = if (prefs.contains("lock_timeout")) prefs.getInt("lock_timeout", 120) else if (lockOnBackground.value) 120 else -1
+            lockTimeout.value = normalizeTimeout(if (prefs.contains("lock_timeout")) prefs.getInt("lock_timeout", 120) else if (lockOnBackground.value) 120 else -1)
+            vaultTimeout.value = normalizeTimeout(prefs.getInt("vault_timeout", 0))
             lockWhileReading.value = prefs.getBoolean("lock_while_reading", false)
             switchWaits.value = prefs.getBoolean("switch_waits", false)
             collectorBooks.value = prefs.getBoolean("collector_books", true)
@@ -378,6 +390,10 @@ object Vault {
         lockOnBackground.value = seconds != -1
         prefs.edit().putInt("lock_timeout", seconds).putBoolean("lock_on_background", seconds != -1).apply()
     }
+    fun setVaultTimeout(seconds: Int) {
+        vaultTimeout.value = seconds
+        prefs.edit().putInt("vault_timeout", seconds).apply()
+    }
     fun setSwitchWaits(on: Boolean) { switchWaits.value = on; prefs.edit().putBoolean("switch_waits", on).apply() }
     fun setLockWhileReading(on: Boolean) { lockWhileReading.value = on; prefs.edit().putBoolean("lock_while_reading", on).apply() }
     fun setLockOnBackground(on: Boolean) { lockOnBackground.value = on; prefs.edit().putBoolean("lock_on_background", on).apply() }
@@ -402,60 +418,64 @@ object Vault {
         refresh()
     }
 
-    /**
-     * Leaving Read for Watch or Ani-Drama. With "Switching waits" on (and a timer set), Read stays
-     * open until the timer runs out; the Private Library always locks right away.
+    /*
+     * One rule for every way of leaving (screen off, another app, Cinema): note when you left, lock
+     * at once only for "Immediately", and on return lock each level whose own timer ran out.
+     * "Manually only" never locks by itself. Leaving again while away keeps the first time (the
+     * timer is never restarted). Each level (Library, Secret Library) uses its own timer.
      */
+    @Volatile private var awayAt = 0L
+    /** True while the Library (Read) side is the one in front (the reader counts as Read). */
+    @Volatile private var inRead = false
+
+    private fun markAway() {
+        if (awayAt == 0L) awayAt = now()
+        if (lockTimeout.value == 0) lockRead()
+        if (vaultTimeout.value == 0) lock()
+    }
+
+    private fun checkReturn() {
+        val at = awayAt
+        awayAt = 0L
+        if (at == 0L) return
+        val away = now() - at
+        val t = lockTimeout.value
+        if (t >= 0 && away >= t * 1000L) lockRead()
+        val v = vaultTimeout.value
+        if (v >= 0 && away >= v * 1000L) lock()
+    }
+
+    /** Leaving the Library for Cinema (Watch / Ani-Drama). */
     fun leaveRead() {
         ensureLoaded()
-        val t = lockTimeout.value
-        if (switchWaits.value && t != 0) {
-            switchedAt = android.os.SystemClock.elapsedRealtime()
-            lock()
-        } else {
-            lockRead()
-        }
+        inRead = false
+        markAway()
     }
 
-    /** Coming back to Read after a switch: locks if you were away longer than the timer. */
+    /** The Library is in front again (after Cinema, another app or the screen): apply the timers. */
     fun onReadEntered() {
         ensureLoaded()
-        val at = switchedAt
-        switchedAt = 0L
-        if (at == 0L) return
-        val t = lockTimeout.value
-        if (t < 0) return
-        if (android.os.SystemClock.elapsedRealtime() - at >= t * 1000L) lockRead()
+        inRead = true
+        checkReturn()
     }
 
-    /** Called when the whole app goes to the background. */
+    /** The whole app went to the background (another app, home screen). */
     fun onAppBackground() {
         ensureLoaded()
-        backgroundAt = android.os.SystemClock.elapsedRealtime()
-        if (effectiveTimeout() == 0) lockRead()
+        // in Cinema the Library is already "away" since the switch; keep that time
+        markAway()
     }
 
-    /** Called when MugiVerse comes back: locks if it was away longer than the chosen time. */
+    /** MugiVerse is back: only the Library side applies the timers now (Cinema does on entering). */
     fun onAppForeground() {
         ensureLoaded()
-        val at = backgroundAt
-        backgroundAt = 0L
-        if (at == 0L) return
-        val t = effectiveTimeout()
-        if (t < 0) return
-        if (android.os.SystemClock.elapsedRealtime() - at >= t * 1000L) lockRead()
+        if (inRead) checkReturn()
     }
 
-    /** The phone's screen turned off / locked: always locks (no timeout). */
+    /** The phone's screen turned off: the same timers (no separate rule). */
     fun onScreenOff() {
         ensureLoaded()
-        lockRead()
-    }
-
-    private fun effectiveTimeout(): Int {
-        val t = lockTimeout.value
-        // reading with "lock while reading" off: a quick switch away doesn't ask again
-        return if (t >= 0 && readerActive && !lockWhileReading.value) maxOf(t, 300) else t
+        markAway()
     }
 
     /** Whether notifications should leave out titles because Read itself is locked. */

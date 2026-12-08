@@ -727,6 +727,7 @@ class ReadPrivacySettingsScreen : Screen() {
         val lockAll by Vault.lockEntireRead.collectAsState()
         val protectVault by Vault.protectPrivateLibrary.collectAsState()
         val timeout by Vault.lockTimeout.collectAsState()
+        val vaultTimeoutNow by Vault.vaultTimeout.collectAsState()
         val lockReading by Vault.lockWhileReading.collectAsState()
         var timeoutMenu by remember { mutableStateOf(false) }
         val hideNotes by Vault.hideNotifications.collectAsState()
@@ -823,30 +824,37 @@ class ReadPrivacySettingsScreen : Screen() {
                 }
                 MPSection("Auto-lock")
                 MPCard {
-                    Box {
-                        MPValue(
-                            "Lock after leaving",
-                            if (switchWaits) "Locking the phone or restarting always locks Read" else "Switching worlds, locking the phone or restarting always locks Read",
-                            Vault.timeoutChoices.firstOrNull { it.first == timeout }?.second ?: "After 2 minutes",
-                            chevron = false,
-                        ) { timeoutMenu = true }
-                        DropdownMenu(expanded = timeoutMenu, onDismissRequest = { timeoutMenu = false }) {
-                            Vault.timeoutChoices.forEach { (secs, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        timeoutMenu = false
-                                        val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
-                                        guarded(rank(secs) > rank(timeout)) { Vault.setLockTimeout(secs) }
-                                    },
-                                )
+                    // two independent timers; screen off, another app and Cinema all count as leaving
+                    listOf(
+                        Triple("Library", "Locks the Library after you leave it (screen off, another app or Cinema)", true),
+                        Triple("Secret Library", "Hides the Secret Library after you leave it", false),
+                    ).forEachIndexed { i, (name, help, library) ->
+                        if (i > 0) MPDivider()
+                        var open by remember { mutableStateOf(false) }
+                        val current = if (library) timeout else vaultTimeoutNow
+                        Box {
+                            MPValue(
+                                "$name auto-lock", help,
+                                Vault.timeoutChoices.firstOrNull { it.first == current }?.second ?: "After 5 minutes",
+                                chevron = false,
+                            ) { open = true }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                Vault.timeoutChoices.forEach { (secs, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (secs == current) "✓ $label" else label, color = if (secs == current) MP.Accent else MP.Text) },
+                                        onClick = {
+                                            open = false
+                                            val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
+                                            // a longer (weaker) lock asks for the screen lock first
+                                            guarded(rank(secs) > rank(current)) {
+                                                if (library) Vault.setLockTimeout(secs) else Vault.setVaultTimeout(secs)
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
-                    MPDivider()
-                    MPSwitch("Switching worlds uses the timer", "Going to Watch or Ani-Drama keeps Read on the same auto-lock timer (private books still hide)", switchWaits) { on -> guarded(on) { Vault.setSwitchWaits(on) } }
-                    MPDivider()
-                    MPSwitch("Lock while reading", "Also lock when you briefly leave during a chapter", lockReading) { on -> guarded(!on) { Vault.setLockWhileReading(on) } }
                 }
                 MPSection("Reading")
                 MPCard {
@@ -922,44 +930,45 @@ class ReadPrivacySettingsScreen : Screen() {
                 SettingRow("Captain's Vault", "Ask to verify before private books show (unlocking Read doesn't show them)", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
                 Divider()
                 // when to lock again after leaving MugiVerse (making it later asks to unlock first)
-                Box {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { timeoutMenu = true }.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Lock after leaving", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text(if (Vault.switchWaits.value) "Locking the phone or restarting always locks" else "Switching to Watch or Ani-Drama, locking the phone or restarting always locks", color = Color(0xFFCBB892), fontSize = 13.sp)
-                        }
-                        Text(
-                            Vault.timeoutChoices.firstOrNull { it.first == timeout }?.second ?: "After 2 minutes",
-                            color = VaultColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        )
-                        Text(" ▾", color = VaultColors.Gold, fontSize = 13.sp)
-                    }
-                    DropdownMenu(expanded = timeoutMenu, onDismissRequest = { timeoutMenu = false }) {
-                        Vault.timeoutChoices.forEach { (secs, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    timeoutMenu = false
-                                    val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
-                                    guarded(rank(secs) > rank(timeout)) { Vault.setLockTimeout(secs) }
-                                },
+                // two independent timers; screen off, another app and Watch all count as leaving
+                listOf(true, false).forEachIndexed { i, library ->
+                    if (i > 0) Divider()
+                    var open by remember { mutableStateOf(false) }
+                    val current = if (library) timeout else vaultTimeoutNow
+                    Box {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { open = true }.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (library) "Library auto-lock" else "Secret Library auto-lock", color = Color(0xFFF2D592), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(
+                                    if (library) "After leaving the Library (screen off, another app or Watch)" else "Hides the Secret Library after you leave it",
+                                    color = Color(0xFFCBB892), fontSize = 13.sp,
+                                )
+                            }
+                            Text(
+                                Vault.timeoutChoices.firstOrNull { it.first == current }?.second ?: "After 5 minutes",
+                                color = VaultColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             )
+                            Text(" ▾", color = VaultColors.Gold, fontSize = 13.sp)
+                        }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            Vault.timeoutChoices.forEach { (secs, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        open = false
+                                        val rank = { t: Int -> if (t < 0) Int.MAX_VALUE else t }
+                                        guarded(rank(secs) > rank(current)) {
+                                            if (library) Vault.setLockTimeout(secs) else Vault.setVaultTimeout(secs)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-                Divider()
-                // switching worlds can wait for the timer too (so a quick trip to Watch doesn't lock Read)
-                val switchWaits by Vault.switchWaits.collectAsState()
-                SettingRow(
-                    "Switching worlds uses the timer",
-                    "Going to Watch or Ani-Drama keeps Read open until the time above runs out (Private Library still locks)",
-                    switchWaits,
-                ) { on -> guarded(on) { Vault.setSwitchWaits(on) } }
-                Divider()
-                SettingRow("Lock while reading", "Also lock when you briefly leave during a chapter (off: a quick app switch while reading won't ask again)", lockReading) { on -> guarded(!on) { Vault.setLockWhileReading(on) } }
                 Divider()
                 SettingRow("Hide private notifications", "No private titles in notifications (no Read titles at all while Read is locked)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
             }
