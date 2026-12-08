@@ -159,7 +159,7 @@ internal fun MugiContinueReadingPager(
             )
             Spacer(Modifier.weight(1f))
             // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
-            if (!secret && modern) MugiRediscoverLink(Color(0xFF7DD3FC))
+            if (!secret) MugiRediscoverLink(if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
             MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
         }
         if (count == 0) {
