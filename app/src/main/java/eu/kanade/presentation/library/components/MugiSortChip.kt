@@ -575,6 +575,7 @@ internal fun mugiSortLabel(t: LibrarySort.Type): String = label(t)
  * current sort ("⚙ Date added ▾", opens the existing Sort sheet); "36 books · 32 unread" under it.
  * Same filters, counts and sort as before — only the layout and material changed.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MugiModernFilterRow(
     category: Category,
@@ -616,70 +617,96 @@ internal fun MugiModernFilterRow(
     val text = Color(0xFFF5F7FA)
     val pill = RoundedCornerShape(50)
     val countLine = (if (books == 1) "1 book" else "$books books") + (if (unread > 0) " · $unread unread" else "")
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (chips.isNotEmpty()) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(chips.size) { i ->
-                        val c = chips[i]
-                        // 44 dp to tap, a 30 dp capsule to see
-                        Box(
-                            Modifier.heightIn(min = 44.dp).clip(pill)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Show ${c.label}", onClick = c.click),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.height(30.dp).clip(pill)
-                                    .then(if (c.on) Modifier.background(accent) else Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill))
-                                    .padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "${c.label} ${c.n}",
-                                    color = if (c.on) Color(0xFF06222E) else text,
-                                    fontSize = 13.sp, fontWeight = if (c.on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-                Box(Modifier.width(1.dp).height(20.dp).background(Color(0x33FFFFFF)))
-                Spacer(Modifier.width(8.dp))
-            } else {
-                // no filters in this folder: the counts take the left side of the same row
-                Text(
-                    countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp),
-                )
-            }
-            // the current sort, opening the existing Sort sheet
+    // Chips are never clipped: they sit on one row with the sort when everything fits (measured from
+    // the real text at the current font size), otherwise they wrap onto as many rows as needed and
+    // the sort moves to the counts line. Nothing scrolls sideways, so a category turn can't leave a
+    // chip half off screen.
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val chipStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    val sortLabel = label(sort.type)
+    val oneRow = remember(chips.map { "${it.label} ${it.n}" }, sortLabel, screenW, density.fontScale) {
+        with(density) {
+            val chipsW = chips.sumOf { measurer.measure("${it.label} ${it.n}", chipStyle).size.width.toDp().value.toDouble() + 24.0 + 6.0 }
+            val sortW = measurer.measure(sortLabel, chipStyle).size.width.toDp().value + 16 + 6 + 18 + 16 + 17
+            chipsW + sortW + 16 + 12 + 6 + 2 <= screenW.value
+        }
+    }
+    val chipView: @Composable (Chip) -> Unit = { c ->
+        // 40 dp to tap, a 30 dp capsule to see; the capsule grows with its text (never truncated)
+        Box(
+            Modifier.heightIn(min = 40.dp).clip(pill)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Show ${c.label}", onClick = c.click),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
-                Modifier.heightIn(min = 44.dp).clip(pill)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sort books") { sorting = true },
+                Modifier.heightIn(min = 30.dp).clip(pill)
+                    .then(if (c.on) Modifier.background(accent) else Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    Modifier.height(30.dp).clip(pill)
-                        .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
-                        .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill)
-                        .padding(start = 10.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Tune, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(label(sort.type), color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
-                }
+                Text(
+                    "${c.label} ${c.n}",
+                    color = if (c.on) Color(0xFF06222E) else text,
+                    fontSize = 13.sp, fontWeight = if (c.on) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1, softWrap = false,
+                )
             }
         }
-        if (chips.isNotEmpty()) {
-            Text(countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 16.dp, top = 0.dp, bottom = 2.dp))
+    }
+    val sortPill: @Composable () -> Unit = {
+        Box(
+            Modifier.heightIn(min = 40.dp).clip(pill)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sort books") { sorting = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier.heightIn(min = 30.dp).clip(pill)
+                    .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                    .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill)
+                    .padding(start = 10.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Tune, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(sortLabel, color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    val countText: @Composable (Modifier) -> Unit = { m ->
+        Text(countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = m)
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        when {
+            chips.isEmpty() -> Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // no filters in this folder: counts left, sort right
+                countText(Modifier.weight(1f))
+                sortPill()
+            }
+            oneRow -> {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        chips.forEach { chipView(it) }
+                    }
+                    Box(Modifier.width(1.dp).height(20.dp).background(Color(0x33FFFFFF)))
+                    Spacer(Modifier.width(6.dp))
+                    sortPill()
+                }
+                countText(Modifier.padding(start = 16.dp, bottom = 2.dp))
+            }
+            else -> {
+                // narrow screens / long names / large text: chips wrap, sort joins the counts line
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) { chips.forEach { chipView(it) } }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    countText(Modifier.weight(1f))
+                    sortPill()
+                }
+            }
         }
     }
     if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
