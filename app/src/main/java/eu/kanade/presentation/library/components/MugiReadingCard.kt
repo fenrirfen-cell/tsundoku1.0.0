@@ -158,6 +158,8 @@ internal fun MugiContinueReadingPager(
                 fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
+            // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
+            if (!secret && modern) MugiRediscoverLink(Color(0xFF7DD3FC))
             MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
         }
         if (count == 0) {
