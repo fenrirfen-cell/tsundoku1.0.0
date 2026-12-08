@@ -8,49 +8,65 @@ import org.junit.jupiter.api.Test
 class MugiRereadLogTest {
     private var t = 0L
     private fun session() = MugiRereadLog.Session { t }
+    private fun read(s: MugiRereadLog.Session, ch: Long, pages: Int, msPerPage: Long, already: Boolean = true): Int =
+        (0 until pages).count { i -> val r = s.onPage(ch, already, i, pages); t += msPerPage; r }
 
     @Test
     fun aReadChapterReadThroughAgainCountsOnce() {
         val s = session()
-        var hits = 0
-        for (i in 0 until 20) { t += 2_000; if (s.onPage(1, alreadyRead = true, pageIndex = i, pageCount = 20)) hits++ }
+        var hits = read(s, 1, 20, 2_000)
         // going back and forth at the end adds nothing
-        t += 2_000; if (s.onPage(1, true, 18, 20)) hits++
-        t += 2_000; if (s.onPage(1, true, 19, 20)) hits++
+        if (s.onPage(1, true, 18, 20)) hits++
+        t += 2_000
+        if (s.onPage(1, true, 19, 20)) hits++
         assertEquals(1, hits)
     }
 
     @Test
-    fun firstReadIsNotAReread() {
-        val s = session()
-        val hits = (0 until 20).count { t += 2_000; s.onPage(2, alreadyRead = false, pageIndex = it, pageCount = 20) }
-        assertEquals(0, hits)
+    fun fastReaderOfALongWebtoonChapterCounts() {
+        // 120 short strips at 400 ms each: 48 s, every strip looked at
+        assertEquals(1, read(session(), 2, 120, 400))
     }
 
     @Test
-    fun jumpingToTheEndOrRestoringIsNotAReread() {
+    fun fastReaderOfAShortChapterCounts() {
+        // 12 pages at 1 s
+        assertEquals(1, read(session(), 3, 12, 1_000))
+    }
+
+    @Test
+    fun firstReadIsNotAReread() {
+        assertEquals(0, read(session(), 4, 20, 2_000, already = false))
+    }
+
+    @Test
+    fun scrubbingJumpingAndRestoringAreNotRereads() {
+        assertEquals(0, read(session(), 5, 120, 30)) // slider scrub: 30 ms per page
         val s = session()
         t += 60_000
-        assertFalse(s.onPage(3, true, 19, 20)) // restored at the last page
+        assertFalse(s.onPage(6, true, 19, 20)) // restored at the last page
         val s2 = session()
-        assertFalse((0 until 20 step 5).any { t += 30_000; s2.onPage(4, true, it, 20) } || s2.onPage(4, true, 19, 20)) // skimmed
+        for (i in 0 until 20 step 5) { s2.onPage(7, true, i, 20); t += 30_000 }
+        assertFalse(s2.onPage(7, true, 19, 20)) // skimmed a quarter of the pages
     }
 
     @Test
-    fun tooFastIsNotAReread() {
-        val s = session()
-        assertFalse((0 until 40).any { t += 100; s.onPage(5, true, it, 40) })
+    fun tooQuickOverallIsNotAReread() {
+        assertEquals(0, read(session(), 8, 12, 300)) // 12 pages in 3.6 s
     }
 
     @Test
     fun novels() {
         val s = session()
-        assertFalse(s.onNovelProgress(6, true, 2))
-        t += 30_000; assertFalse(s.onNovelProgress(6, true, 50))
-        t += 40_000; assertTrue(s.onNovelProgress(6, true, 97))
-        assertFalse(s.onNovelProgress(6, true, 100))
-        val s2 = session()
-        t += 120_000; assertFalse(s2.onNovelProgress(7, true, 90)) // opened near the end
-        t += 120_000; assertFalse(s2.onNovelProgress(7, true, 100))
+        var hit = false
+        for (p in listOf(2, 12, 25, 38, 51, 64, 77, 88, 97)) { t += 8_000; hit = s.onNovelProgress(9, true, p) || hit }
+        assertTrue(hit)
+        assertFalse(s.onNovelProgress(9, true, 100)) // only once
+        val fling = session()
+        t += 40_000; fling.onNovelProgress(10, true, 3)
+        t += 40_000; assertFalse(fling.onNovelProgress(10, true, 100)) // flung to the end
+        val nearEnd = session()
+        t += 120_000; nearEnd.onNovelProgress(11, true, 90)
+        t += 120_000; assertFalse(nearEnd.onNovelProgress(11, true, 100)) // opened near the end
     }
 }

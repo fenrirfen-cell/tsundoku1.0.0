@@ -8,9 +8,12 @@ import android.content.Context
  *
  * A reread counts only when, in one reading session, a chapter that was ALREADY marked read when you opened it is read
  * through again:
- * - pictures: you reached its last page AND saw at least 80 % of its pages in this session AND spent at least one
- *   second per page (20 s minimum); a restored session starts a new count, so reopening at the end isn't a reread;
- * - novels: progress went from 15 % or less to 95 % or more in this session and took at least 60 s.
+ * - pictures: you reached its last page and actually looked at 80 % or more of its pages in this session. A page
+ *   counts as looked at when it stayed on screen for 250 ms or more — that keeps fast readers and long webtoon
+ *   chapters (many short strips) in, and drops scrubbing with the slider, jumping to the end and session restores
+ *   (a restored session starts a fresh count). The whole read must take at least 10 s.
+ * - novels (and text-to-speech): progress went from 15 % or less to 95 % or more in this session, passed through at
+ *   least 3 of the 10 %-steps between 20 % and 90 % (a fling to the bottom doesn't), and took at least 30 s.
  * - At most one reread per chapter in 12 hours (reopening, back-and-forth and session restores don't add more).
  * - Never in incognito, never for Secret Library books.
  */
@@ -20,8 +23,11 @@ object MugiRereadLog {
     class Session(private val now: () -> Long = System::currentTimeMillis) {
         private class Ch(val wasRead: Boolean, val started: Long) {
             val pages = HashSet<Int>()
+            var current = -1
+            var shownAt = 0L
             var minPercent = 101
             var maxPercent = -1
+            val steps = HashSet<Int>()
             var counted = false
         }
         private val chapters = HashMap<Long, Ch>()
@@ -32,12 +38,15 @@ object MugiRereadLog {
         /** A picture page was shown. Returns true once, when this becomes a genuine reread. */
         fun onPage(chapterId: Long, alreadyRead: Boolean, pageIndex: Int, pageCount: Int): Boolean {
             val c = ch(chapterId, alreadyRead)
-            if (!c.wasRead || c.counted || pageCount <= 0) return false
-            c.pages += pageIndex
+            if (!c.wasRead || c.counted || pageCount <= 1) return false
+            val t = now()
+            // the page shown before this one counts if it stayed on screen long enough to be looked at
+            if (c.current >= 0 && c.current != pageIndex && t - c.shownAt >= 250) c.pages += c.current
+            c.current = pageIndex
+            c.shownAt = t
             val atEnd = pageIndex == pageCount - 1
-            val seenEnough = c.pages.size >= maxOf(2, (pageCount * 0.8).toInt())
-            val tookTime = now() - c.started >= maxOf(20_000L, pageCount * 1_000L)
-            if (atEnd && seenEnough && tookTime) { c.counted = true; return true }
+            val looked = c.pages.size + (if (atEnd) 1 else 0) // the last page is being looked at now
+            if (atEnd && looked >= maxOf(2, (pageCount * 0.8).toInt()) && t - c.started >= 10_000L) { c.counted = true; return true }
             return false
         }
 
@@ -47,7 +56,8 @@ object MugiRereadLog {
             if (!c.wasRead || c.counted) return false
             c.minPercent = minOf(c.minPercent, percent)
             c.maxPercent = maxOf(c.maxPercent, percent)
-            if (c.minPercent <= 15 && c.maxPercent >= 95 && now() - c.started >= 60_000L) { c.counted = true; return true }
+            if (percent in 20..89) c.steps += percent / 10
+            if (c.minPercent <= 15 && c.maxPercent >= 95 && c.steps.size >= 3 && now() - c.started >= 30_000L) { c.counted = true; return true }
             return false
         }
     }
