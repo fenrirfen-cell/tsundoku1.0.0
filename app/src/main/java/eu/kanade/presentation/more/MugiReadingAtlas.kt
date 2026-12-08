@@ -2,6 +2,10 @@ package eu.kanade.presentation.more
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +68,7 @@ import kotlinx.serialization.json.add
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.track.interactor.GetTracks
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -87,6 +92,8 @@ class MugiReadingAtlasScreen : Screen() {
         val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
         // how the book was identified: only tracker-linked or confirmed books get Story tools with numbers
         val trusted: Boolean = true, val source: String = "",
+        // your own copy's cover (regular Library only), for the cards
+        val localCover: Any? = null,
     )
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
@@ -100,8 +107,18 @@ class MugiReadingAtlasScreen : Screen() {
         val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
         val accent = Color(0xFF7DD3FC)
+        val onAccent = Color(0xFF06222E)
+        val glassShape = RoundedCornerShape(18.dp)
+        // the same glass as Library / Cinema (Modern); Voyage keeps its flat card
+        fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = glassShape): Modifier =
+            if (modern) this.clip(shape).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+            else this.clip(shape).background(card)
         var result by remember { mutableStateOf<Result?>(null) }
         var tab by remember { mutableStateOf(0) }
+        var pathTab by remember { mutableStateOf(0) }
+        var refreshing by remember { mutableStateOf(false) }
+        var force by remember { mutableStateOf(0) }
 
         // matches: phone-side evidence at once; the background check (if on) runs afterwards and the page reloads when it ends
         val idProgress by MugiBookIdentity.progress.collectAsState()
@@ -109,125 +126,258 @@ class MugiReadingAtlasScreen : Screen() {
         var reloads by remember { mutableStateOf(0) }
         LaunchedEffect(Unit) { MugiBookIdentity.startChecks(context) }
         LaunchedEffect(idProgress.running) { if (!idProgress.running && idProgress.total > 0) reloads++ }
-        // also reloads after your confirmations/fixes (not on every step of the background check)
-        LaunchedEffect(reloads, if (idProgress.running) -1 else idChanged) { result = withContext(Dispatchers.IO) { load(context) } }
+        // also reloads after your confirmations/fixes (not on every step of the background check); ↻ skips the 1-day cache
+        LaunchedEffect(reloads, force, if (idProgress.running) -1 else idChanged) {
+            refreshing = true
+            // the saved copy stays on screen while the new one loads (no blank page)
+            result = withContext(Dispatchers.IO) { load(context, force = force > 0) }
+            refreshing = false
+        }
+        val find: (String) -> Unit = { t -> navigator.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(t)) }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
                     Text("←", color = text, fontSize = 24.sp)
                 }
-                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
-                // Reading Assistant (until the Library header's Assistant tile calls it)
+                Text("Reading Atlas", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !refreshing, onClickLabel = "Refresh Reading Atlas") { force++ },
+                    contentAlignment = Alignment.Center,
+                ) { Text("↻", color = if (refreshing) muted else text, fontSize = 22.sp) }
+                // Reading Assistant (the Library header's Assistant tile opens the same one)
                 Text(
                     "Ask", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(card)
+                    modifier = Modifier.padding(end = 8.dp).glass(RoundedCornerShape(50))
                         .clickable(onClickLabel = "Open Reading Assistant") { MugiReadingAssistant.open(context) }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
             MugiReadingAssistantHost()
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Main story", "Extras", "Radar").forEachIndexed { i, l ->
-                    val on = tab == i
-                    Text(
-                        l, color = if (on) Color(0xFF06222E) else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) accent else card)
-                            .clickable { tab = i }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+            if (refreshing && result != null) androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp), color = accent, trackColor = Color.Transparent,
+            )
+            // tabs: Discovery / Story Paths / Following
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(44.dp).glass(RoundedCornerShape(50)).padding(3.dp)) {
+                    listOf("Discovery", "Story Paths", "Following").forEachIndexed { i, l ->
+                        val on = tab == i
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) accent else Color.Transparent)
+                                .clickable(onClickLabel = l) { tab = i },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(l, color = if (on) onAccent else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+                    }
                 }
             }
             val r = result
-            when {
-                r == null -> Text("Looking at your Library…", color = muted, modifier = Modifier.padding(16.dp))
-                else -> {
-                    val books = r.books.filter { if (tab == 0) it.main.isNotEmpty() else if (tab == 1) it.extras.isNotEmpty() else false }
-                    // Atlas expansion · Radar: what's announced or releasing around your regular-Library books (no reminders:
-                    // chapter alerts already come from library updates, so nothing is doubled)
-                    val radar = if (tab != 2) emptyList() else r.books.flatMap { b ->
-                        b.works.filter { it.status == "NOT_YET_RELEASED" || (!it.anime && it.status == "RELEASING" && (it.relation == "Sequel" || it.relation == "Side story" || it.relation == "Spin-off")) }
-                            .map { b.title to it }
-                    }.distinctBy { it.second.id }.sortedBy { (_, w) -> if (w.status == "RELEASING") "0" else (w.dateText ?: "9999") }
-                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        item {
-                            Text(
-                                buildList {
-                                    add("From AniList, for books in your regular Library matched on this phone.")
-                                    if (r.fromCache) add("Showing the saved copy (AniList couldn't be reached).")
-                                    if (r.failed && !r.fromCache) add("Some books couldn't be loaded right now.")
-                                }.joinToString(" "),
-                                color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
-                            r.counts?.let { c ->
+            if (r == null) {
+                // first open, nothing saved yet: skeletons only where content is missing
+                Column(Modifier.padding(top = 8.dp)) {
+                    Text("Looking at your Library…", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    repeat(3) { i -> Box(Modifier.fillMaxWidth().height(if (i == 0) 180.dp else 96.dp).padding(horizontal = 14.dp, vertical = 6.dp).glass()) }
+                }
+                return@Column
+            }
+            val pending = r.counts?.let { it.suggested + it.ambiguous + it.unmatched } ?: 0
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                // status: offline / partial / matching progress, with Retry where it helps
+                item {
+                    val notes = buildList {
+                        if (r.fromCache) add("Offline · showing your last saved results.")
+                        if (r.failed && !r.fromCache) add("Some books couldn't be loaded right now.")
+                        if (idProgress.running) add("Identifying books ${idProgress.done}/${idProgress.total}…")
+                    }
+                    if (notes.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(notes.joinToString(" "), color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (r.failed) Text(
+                            "Retry", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !refreshing) { force++ }.padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                when (tab) {
+                    0 -> {
+                        // match summary (regular Library only) with the Review entry
+                        r.counts?.let { c ->
+                            item {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(card)
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass()
                                         .clickable(onClickLabel = "Review book matches") { navigator.push(MugiBookMatchesScreen()) }
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        .padding(horizontal = 6.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    listOf(
+                                        Triple(c.matched, "Matched", Color(0xFF4CD787)),
+                                        Triple(c.toCheck, "Needs review", Color(0xFFFFB547)),
+                                        Triple(c.unmatched, "Unmatched", muted),
+                                    ).forEach { (n, l, col) ->
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("$n", color = col, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                            Text(l, color = muted, fontSize = 12.sp, maxLines = 1)
+                                        }
+                                    }
                                     Text(
-                                        "${c.matched} matched · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
-                                            if (idProgress.running) " · checking ${idProgress.done}/${idProgress.total}" else "",
-                                        color = text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                                        "Review ›", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(end = 8.dp),
                                     )
-                                    Text("Review", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
+                        }
+                        val featured = r.books.firstOrNull { it.trusted && it.main.isNotEmpty() } ?: r.books.firstOrNull { it.main.isNotEmpty() || it.extras.isNotEmpty() }
+                        if (featured != null) item {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass().padding(12.dp)) {
+                                Box(Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(bg)) {
+                                    if (featured.localCover != null) AsyncImage(model = featured.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(featured.title, color = text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    // match provenance: how this book was identified
+                                    Text(featured.source.ifBlank { "From your AniList tracker" }, color = muted, fontSize = 12.sp, maxLines = 2)
+                                    val next = featured.main.firstOrNull { it.kind == "Sequel" } ?: featured.main.firstOrNull() ?: featured.extras.firstOrNull()
+                                    if (next != null) {
+                                        Text("Up next", color = muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                                        Text(listOfNotNull(next.title, next.kind.ifBlank { null }).joinToString(" · "), color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "Find", color = onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(accent)
+                                                .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next.title) }
+                                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        val discover = r.books.filter { it.main.isNotEmpty() || it.extras.isNotEmpty() || it.adaptations.isNotEmpty() }
+                        if (discover.isEmpty()) item {
+                            Text(
+                                when {
+                                    r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
+                                    r.counts?.matched == 0 -> "No books are matched yet. Review your matches to start discovering related stories."
+                                    pending > 0 -> "Nothing related among your matched books. $pending of your books aren't matched yet, so they're not included."
+                                    else -> "Nothing related to discover in your Library yet."
+                                },
+                                color = muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                        items(discover, key = { "d-" + it.title }) { b ->
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass().padding(vertical = 10.dp)) {
+                                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(bg)) {
+                                        if (b.localCover != null) AsyncImage(model = b.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(b.title, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            buildList {
+                                                b.main.count { it.kind == "Prequel" }.takeIf { it > 0 }?.let { add("$it prequel" + if (it > 1) "s" else "") }
+                                                b.main.count { it.kind == "Sequel" }.takeIf { it > 0 }?.let { add("$it sequel" + if (it > 1) "s" else "") }
+                                                b.extras.size.takeIf { it > 0 }?.let { add("$it side stor" + if (it > 1) "ies" else "y") }
+                                                b.adaptations.size.takeIf { it > 0 }?.let { add("$it adaptation" + if (it > 1) "s" else "") }
+                                            }.joinToString(" · "),
+                                            color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                val related = (b.main + b.extras).distinctBy { it.id }
+                                if (related.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) {
+                                    items(related, key = { it.id }) { it ->
+                                        Column(
+                                            Modifier.width(104.dp).clip(RoundedCornerShape(10.dp))
+                                                .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) },
+                                        ) {
+                                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(bg)) {
+                                                if (it.cover != null) AsyncImage(model = it.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                                if (it.kind.isNotBlank()) Text(
+                                                    it.kind, color = Color.White, fontSize = 10.sp, maxLines = 1,
+                                                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(50)).background(Color(0xCC0D0F12)).padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                            Text(it.title, color = text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                                            Text(listOfNotNull(it.format, it.year?.toString()).joinToString(" · "), color = muted, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                if (b.adaptations.isNotEmpty()) Text(
+                                    "Adapted as: " + b.adaptations.joinToString(", "),
+                                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                                )
+                            }
+                        }
+                        item {
+                            Text("From AniList, for books in your regular Library matched on this phone.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                             eu.kanade.presentation.library.components.MugiRediscoverSettingRow()
                             KbSourcesNote(muted, accent)
                         }
-                        if (tab == 2) {
-                            item {
-                                Text(
-                                    "Announced and releasing works related to your books (AniList). Exact dates, months and years stay as AniList states them.",
-                                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                )
+                    }
+                    1 -> {
+                        item {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Main story", "Extras").forEachIndexed { i, l ->
+                                    val on = pathTab == i
+                                    Text(
+                                        l, color = if (on) onAccent else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(50)).then(if (on) Modifier.background(accent) else Modifier.glass(RoundedCornerShape(50)))
+                                            .clickable(onClickLabel = l) { pathTab = i }.padding(horizontal = 16.dp, vertical = 9.dp),
+                                    )
+                                }
                             }
-                            if (radar.isEmpty()) item { Text("Nothing announced right now.", color = muted, modifier = Modifier.padding(16.dp)) }
-                            items(radar, key = { "radar-" + it.second.id }) { (book, w) -> ReadingRadarRow(book, w) }
+                            Text(
+                                if (pathTab == 0) "Prequels and sequels you don't have yet, as AniList links them." else "Side stories, spin-offs and alternative versions.",
+                                color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            )
                         }
-                        if (books.isEmpty() && tab != 2) item {
-                            val pending = r.counts?.let { it.suggested + it.ambiguous + it.unmatched } ?: 0
+                        val books = r.books.filter { if (pathTab == 0) it.main.isNotEmpty() else it.extras.isNotEmpty() }
+                        if (books.isEmpty()) item {
                             Text(
                                 when {
                                     // never claim "nothing missing" when part of the Library couldn't be looked at
                                     r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
-                                    pending > 0 -> (if (tab == 0) "Nothing missing among your matched books." else "No side stories or spin-offs among your matched books.") +
+                                    pending > 0 -> (if (pathTab == 0) "Nothing missing among your matched books." else "No side stories or spin-offs among your matched books.") +
                                         " $pending of your books aren't matched yet, so they're not included."
-                                    tab == 0 -> "Nothing missing from your main stories."
+                                    pathTab == 0 -> "Nothing missing from your main stories."
                                     else -> "No side stories or spin-offs to explore."
                                 },
                                 color = muted, modifier = Modifier.padding(16.dp),
                             )
                         }
-                        items(books, key = { it.title }) { b ->
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(card).padding(12.dp),
-                            ) {
-                                Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        items(books, key = { "p-" + it.title }) { b ->
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass().padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(bg)) {
+                                        if (b.localCover != null) AsyncImage(model = b.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
                                 Spacer(Modifier.height(6.dp))
-                                (if (tab == 0) b.main else b.extras).forEach { it ->
+                                val list = if (pathTab == 0) b.main else b.extras
+                                list.forEachIndexed { i, it ->
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                            .clickable(onClickLabel = "Find ${it.title} in your sources") {
-                                                navigator.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(it.title))
-                                            }
+                                            .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) }
                                             .padding(vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        Box(
+                                            Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, accent, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text("${i + 1}", color = text, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                        Spacer(Modifier.width(8.dp))
                                         Box(Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(6.dp)).background(bg)) {
                                             if (it.cover != null) AsyncImage(model = it.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         }
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(it.title, color = text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                listOfNotNull(it.kind, it.format, it.year?.toString()).joinToString(" · "),
-                                                color = muted, fontSize = 12.sp,
-                                            )
+                                            Text(listOfNotNull(it.kind.ifBlank { null }, it.format, it.year?.toString()).joinToString(" · "), color = muted, fontSize = 12.sp, maxLines = 1)
                                         }
-                                        Text("Find", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Find", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
                                     }
                                 }
                                 if (b.adaptations.isNotEmpty()) Text(
@@ -254,6 +404,32 @@ class MugiReadingAtlasScreen : Screen() {
                             }
                         }
                     }
+                    else -> {
+                        // Following · Release Radar: what's announced or releasing around your regular-Library books (no reminders:
+                        // chapter alerts already come from library updates, so nothing is doubled)
+                        val radar = r.books.flatMap { b ->
+                            b.works.filter { it.status == "NOT_YET_RELEASED" || (!it.anime && it.status == "RELEASING" && (it.relation == "Sequel" || it.relation == "Side story" || it.relation == "Spin-off")) }
+                                .map { b.title to it }
+                        }.distinctBy { it.second.id }.sortedBy { (_, w) -> if (w.status == "RELEASING") "0" else (w.dateText ?: "9999") }
+                        item {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                Text("Release Radar", color = text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Announced and releasing works related to your books (AniList). Exact dates, months and years stay as AniList states them.",
+                                    color = muted, fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        if (radar.isEmpty()) item {
+                            Text(
+                                if (r.books.isEmpty() && r.failed) "AniList couldn't be reached and there's no saved copy yet." else "Nothing announced right now.",
+                                color = muted, modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                        items(radar, key = { "radar-" + it.second.id }) { (book, w) ->
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).glass(RoundedCornerShape(14.dp))) { ReadingRadarRow(book, w) }
+                        }
+                    }
                 }
             }
         }
@@ -261,7 +437,7 @@ class MugiReadingAtlasScreen : Screen() {
 
     private val json get() = MugiReadingAtlasJson
 
-    private suspend fun load(context: Context): Result {
+    private suspend fun load(context: Context, force: Boolean = false): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
         val all = MugiBookIdentity.matches(context)
         val counts = MugiBookIdentity.counts(all)
@@ -281,7 +457,7 @@ class MugiReadingAtlasScreen : Screen() {
         var fromCache = false
         var failed = false
         linked.keys.chunked(25).forEach { batch ->
-            val fresh = batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
+            val fresh = !force && batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
             val loaded = if (fresh) null else runCatching { fetch(batch) }.getOrNull()
             if (loaded != null) {
                 val edit = prefs.edit()
@@ -352,7 +528,11 @@ class MugiReadingAtlasScreen : Screen() {
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
             else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id, trustOf[id]?.first ?: true, trustOf[id]?.second.orEmpty())
-        }.sortedBy { it.title.lowercase() }
+        }.sortedBy { it.title.lowercase() }.map { b ->
+            if (b.mangaId <= 0) b else b.copy(
+                localCover = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(b.mangaId)?.asMangaCover() }.getOrNull(),
+            )
+        }
         return Result(books, unlinked, fromCache, failed, counts)
     }
 
