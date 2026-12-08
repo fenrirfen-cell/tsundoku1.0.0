@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -273,10 +274,31 @@ private fun ReadingCard(
         modifier
             .fillMaxWidth()
             .then(
-                if (modern) Modifier.clip(shape).background(Color(0xFF20262E)).border(1.dp, if (LocalContinueSecret.current) MugiLibraryAccent.Secret.copy(alpha = 0.7f) else Color(0xFF3B4550), shape)
+                if (modern) Modifier.clip(shape).background(Color(0xFF20262E)).border(
+                    1.dp,
+                    if (LocalContinueSecret.current) androidx.compose.ui.graphics.SolidColor(MugiLibraryAccent.Secret.copy(alpha = 0.7f))
+                    else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF))),
+                    shape,
+                )
                 else Modifier,
             ),
     ) {
+        if (modern) {
+            // adaptive glass (Modern): this card's own cached cover, blurred and darkened behind crisp
+            // text (blur is skipped before Android 12; the tint keeps it readable). The Secret Library's
+            // card keeps a plain dark body, so private art never becomes a background.
+            if (!LocalContinueSecret.current) {
+                coil3.compose.AsyncImage(
+                    model = e.cover, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().blur(30.dp),
+                )
+            }
+            Box(
+                Modifier.matchParentSize().background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xD9101216), Color(0xE6101216))),
+                ),
+            )
+        }
         if (!modern) {
             Image(
                 painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),

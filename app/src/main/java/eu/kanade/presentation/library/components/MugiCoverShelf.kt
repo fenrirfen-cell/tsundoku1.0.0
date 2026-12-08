@@ -222,9 +222,11 @@ private fun CoverBack(modern: Boolean, modifier: Modifier) {
     Box(
         modifier
             .background(
-                if (modern) Brush.horizontalGradient(listOf(Color(0xFF1A2129), Color(0xFF242D36)))
+                // Modern: the cover's reverse as clear glass over a dark tint (ref 02); Voyage: leather
+                if (modern) Brush.horizontalGradient(listOf(Color(0xE61A2129), Color(0xCC2A3440)))
                 else Brush.horizontalGradient(listOf(Color(0xFF3A2010), Color(0xFF5A3418))),
             )
+            .then(if (modern) Modifier.border(1.dp, Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x10FFFFFF))), RoundedCornerShape(8.dp)) else Modifier)
             .padding(6.dp)
             .border(0.6.dp, if (modern) Color(0x3391A0AE) else Color(0x55D4AF65), RoundedCornerShape(5.dp)),
     )
@@ -441,14 +443,24 @@ private fun MugiShelfPage(shelf: ShelfState, modern: Boolean, roomy: Boolean, mo
         modifier
             .background(
                 if (modern) {
-                    Brush.horizontalGradient(0f to Color(0xFF11171E), 0.12f to Color(0xFF313C46), 0.25f to Color(0xFF29323B), 1f to MugiShelfColors.Page)
+                    // Modern Glass (ref 02): smoked glass page — dark translucent body, no paper grain
+                    Brush.verticalGradient(listOf(Color(0xEB222630), Color(0xF2171A20)))
                 } else {
                     Brush.horizontalGradient(listOf(Color(0xFFD9C49A), Color(0xFFEAD9B5)))
                 },
             )
-            .border(1.dp, if (modern) MugiShelfColors.Edge else Color(0xFFB89868), RoundedCornerShape(8.dp))
-            .paperGrain(modern),
+            .then(
+                if (modern) Modifier.border(1.dp, Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF))), RoundedCornerShape(8.dp))
+                else Modifier.border(1.dp, Color(0xFFB89868), RoundedCornerShape(8.dp)).paperGrain(false),
+            ),
     ) {
+        if (modern) {
+            // the glass hinge on the left edge, where the cover turns
+            Box(
+                Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight(0.96f)
+                    .background(Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x40FFFFFF)))),
+            )
+        }
         if (!modern) {
             Image(
                 painterResource(eu.kanade.tachiyomi.R.drawable.continue_reading_parchment),

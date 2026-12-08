@@ -511,6 +511,14 @@ fun ClearWaterReadBar(
             }
         }
     }
+    // Modern: the glass mode capsule under the compass (right light = Library); the light slides
+    // left with a swipe back to Cinema
+    if (modern) {
+        val toCinema = r != null && !r.closed && r.dir == -1
+        val lit = if (toCinema) (1f - p).coerceIn(0f, 1f) else 1f
+        Spacer(Modifier.height(5.dp))
+        MugiModeCapsule(lit)
+    }
     }
 }
 
@@ -825,5 +833,30 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
             androidx.compose.ui.res.painterResource(res), contentDescription = null,
             modifier = Modifier.size(34.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
+    }
+}
+
+
+/** The glass mode capsule (same as Cinema's): ≈50 × 12 dp, left bar = Cinema, right bar = Library. */
+@Composable
+internal fun MugiModeCapsule(lit: Float) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(lit, tween(240, easing = FastOutSlowInEasing), label = "modeCapsule")
+    val ice = Color(0xFF7DD3FC)
+    val off = Color(0xFF3A3F4A)
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .size(width = 50.dp, height = 12.dp)
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB222630), Color(0xF2171A20))))
+            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF))), shape)
+            .semantics { contentDescription = if (lit >= 0.5f) "Mode: Library" else "Mode: Cinema" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            listOf(1f - shown, shown).forEach { a ->
+                Box(Modifier.size(width = 16.dp, height = 4.dp).clip(shape).background(androidx.compose.ui.graphics.lerp(off, ice, a.coerceIn(0f, 1f))))
+            }
+        }
     }
 }
