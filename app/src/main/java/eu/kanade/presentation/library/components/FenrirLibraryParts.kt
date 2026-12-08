@@ -1656,6 +1656,8 @@ private fun FenrirRegularGridItem(
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 data = cover,
                 modifier = Modifier.matchParentSize(),
+                // same corners as the tile, so the Modern glass rim follows them
+                shape = shape,
             )
             // darker bottom so the progress line reads on any cover
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))

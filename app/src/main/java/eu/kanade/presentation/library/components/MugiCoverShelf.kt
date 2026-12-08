@@ -172,6 +172,7 @@ fun MugiHingedCover(
         ) {
             if (angle > -90f) {
                 eu.kanade.presentation.manga.components.MangaCover.Book(
+                    shape = shape,
                     modifier = Modifier.matchParentSize().then(
                         if (modern) Modifier.drawWithContent {
                             drawContent()
@@ -257,7 +258,7 @@ private fun CoverBack(modern: Boolean, coverData: Any?, modifier: Modifier) {
     if (modern) {
         // Modern (ref 02): the back of a clear glass cover — the art seen through it, dimmed, with the rim
         Box(modifier.clip(RoundedCornerShape(8.dp))) {
-            eu.kanade.presentation.manga.components.MangaCover.Book(modifier = Modifier.matchParentSize(), data = coverData, contentDescription = "")
+            eu.kanade.presentation.manga.components.MangaCover.Book(modifier = Modifier.matchParentSize(), data = coverData, contentDescription = "", shape = RoundedCornerShape(8.dp))
             Box(
                 Modifier.matchParentSize()
                     .background(Brush.horizontalGradient(listOf(Color(0xB3141820), Color(0x8C1A2029))))

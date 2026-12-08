@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import eu.kanade.presentation.components.mugiReadGlassCover
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
@@ -51,15 +52,15 @@ enum class MangaCover(val ratio: Float) {
             modifier = modifier
                 .aspectRatio(ratio)
                 .clip(shape)
-                // MugiVerse Modern: a clear protective edge (narrow static highlight; the art stays opaque)
+                // MugiVerse Modern: the shared clear glass cover (rim, inner depth rim, corner glint) on
+                // the artwork only — badges and progress drawn by the callers stay on top of it
                 .then(
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                        Modifier.border(
-                            1.dp,
-                            // the shared Modern glass rim (MugiReadGlass.PosterEdge): clear, brightest on top
-                            eu.kanade.presentation.components.MugiReadGlass.PosterEdge,
-                            shape,
-                        )
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val radius = (shape as? androidx.compose.foundation.shape.CornerBasedShape)
+                            ?.topStart?.toPx(androidx.compose.ui.geometry.Size(400f, 600f), density)
+                            ?.let { with(density) { it.toDp() } } ?: 4.dp
+                        Modifier.mugiReadGlassCover(enabled = true, radius = radius)
                     } else {
                         Modifier
                     },

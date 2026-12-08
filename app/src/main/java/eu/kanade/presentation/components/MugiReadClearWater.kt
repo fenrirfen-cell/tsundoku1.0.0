@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -172,6 +173,16 @@ internal object MugiReadGlass {
     )
     val TintEvenNoBlur: Brush = Brush.verticalGradient(
         0f to Color(0xB8101216), 1f to Color(0xCC101216),
+    )
+    /** Clear glass cover (owner's glass-cover reference): diagonal rim, inner rim and corner glint stops. */
+    val CoverRim = arrayOf(
+        0f to Color(0x9EFFFFFF), 0.24f to Color(0x4D7DD3FC), 0.55f to Color(0x29FFFFFF), 0.83f to Color(0x61000000), 1f to Color(0x5CFFFFFF),
+    )
+    val CoverInner = arrayOf(
+        0f to Color(0x33FFFFFF), 0.5f to Color(0x00FFFFFF), 1f to Color(0x42000000),
+    )
+    val CoverGlint = arrayOf(
+        0f to Color(0x24FFFFFF), 1f to Color(0x00FFFFFF),
     )
     // GLASS-TOKENS-END
 
@@ -948,6 +959,40 @@ internal fun MugiModeCapsule(lit: Float) {
                         .clip(shape)
                         .background(androidx.compose.ui.graphics.lerp(off, ice, t)),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Modern clear glass cover — adapted from the owner's ModernGlassCover.kt reference: a diagonal clear rim,
+ * a faint inner rim for depth and a short corner glint, drawn over the artwork only (badges and progress
+ * sit on top, outside this layer). Cached geometry and brushes; no blur, no extra image work. The colour
+ * stops are shared tokens (MugiReadGlass.CoverRim / CoverInner / CoverGlint), identical in Cinema and Library.
+ */
+internal fun androidx.compose.ui.Modifier.mugiReadGlassCover(enabled: Boolean, radius: androidx.compose.ui.unit.Dp): androidx.compose.ui.Modifier {
+    if (!enabled) return this
+    return this.clip(androidx.compose.foundation.shape.RoundedCornerShape(radius)).drawWithCache {
+        val w = size.width
+        val h = size.height
+        val r = radius.toPx().coerceIn(0f, minOf(w, h) / 2f)
+        val outer = 0.9.dp.toPx()
+        val innerW = 0.7.dp.toPx()
+        val inset = outer / 2f
+        val innerInset = 1.7.dp.toPx()
+        val diag = androidx.compose.ui.geometry.Offset(w, h)
+        val rim = androidx.compose.ui.graphics.Brush.linearGradient(*MugiReadGlass.CoverRim, start = androidx.compose.ui.geometry.Offset.Zero, end = diag)
+        val inner = androidx.compose.ui.graphics.Brush.linearGradient(*MugiReadGlass.CoverInner, start = androidx.compose.ui.geometry.Offset.Zero, end = diag)
+        val glintBrush = androidx.compose.ui.graphics.Brush.linearGradient(*MugiReadGlass.CoverGlint, start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(w * 0.31f, h * 0.19f))
+        val glint = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, h * 0.12f); lineTo(w * 0.20f, 0f); lineTo(w * 0.31f, 0f); lineTo(0f, h * 0.19f); close()
+        }
+        onDrawWithContent {
+            drawContent()
+            if (w > innerInset * 2 && h > innerInset * 2) {
+                drawPath(glint, glintBrush)
+                drawRoundRect(rim, topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = androidx.compose.ui.geometry.Size(w - 2 * inset, h - 2 * inset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - inset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(outer))
+                drawRoundRect(inner, topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset), size = androidx.compose.ui.geometry.Size(w - 2 * innerInset, h - 2 * innerInset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - innerInset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(innerW))
             }
         }
     }
