@@ -509,7 +509,14 @@ fun LibraryContent(
                             }
                         }
                         .onSizeChanged { if (!pagerState.isScrollInProgress && mugiContinue?.isNotEmpty() == true && it.height > mugiSlotMax.intValue) mugiSlotMax.intValue = it.height },
-                ) { val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue); val mugiContinue = shown.entries
+                ) {
+                // while the next category's queue loads (a few frames), keep the last loaded card instead of
+                // an empty slot, so switching categories never shows a blank gap (same library only)
+                val lastLoaded = remember(secretMode) { androidx.compose.runtime.mutableStateOf<MugiContinueShown?>(null) }
+                val loadedNow = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
+                if (mugiContinue != null) androidx.compose.runtime.SideEffect { lastLoaded.value = loadedNow }
+                val shown = if (mugiContinue == null) lastLoaded.value?.takeIf { it.secret == secretMode } ?: loadedNow else loadedNow
+                val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
                     if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
                         androidx.compose.material3.Text(

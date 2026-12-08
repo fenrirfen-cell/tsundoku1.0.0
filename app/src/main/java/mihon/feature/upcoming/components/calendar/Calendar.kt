@@ -69,8 +69,15 @@ fun Calendar(
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                        .background(MugiCalendarColors.Panel.copy(alpha = 0.85f))
-                        .border(1.dp, MugiCalendarColors.Gold.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .then(
+                            // Modern: the shared smoked glass panel; Voyage: walnut with a gold edge
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                                Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            } else {
+                                Modifier.background(MugiCalendarColors.Panel.copy(alpha = 0.85f))
+                                    .border(1.dp, MugiCalendarColors.Gold.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            },
+                        )
                         .padding(bottom = 6.dp)
                 } else {
                     Modifier

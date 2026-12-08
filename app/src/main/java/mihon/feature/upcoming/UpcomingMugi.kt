@@ -109,7 +109,11 @@ private fun Segmented(options: List<String>, selected: Int, mugi: Boolean, onSel
     Row(
         Modifier
             .clip(CircleShape)
-            .border(1.dp, accent.copy(alpha = 0.6f), CircleShape)
+            .then(
+                // Modern: a glass segmented capsule (filled ice blue with dark text when on)
+                if (mugi && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, CircleShape)
+                else Modifier.border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
+            )
             .padding(2.dp),
     ) {
         options.forEachIndexed { i, label ->

@@ -76,6 +76,8 @@ import uy.kohesive.injekt.api.get
  * - On demand only (this screen); batched (≤ 25 books per request); results cached 1 day on this
  *   device and shown from the cache when offline.
  */
+private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
+
 class MugiReadingAtlasScreen : Screen() {
     private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String)
     private data class Book(val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>, val tracking: String? = null)
@@ -185,7 +187,9 @@ class MugiReadingAtlasScreen : Screen() {
         }
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // (the parser lives outside the screen: screens are saved with the app's state when it goes to the
+    // background, and a Json instance can't be saved — keeping it here crashed the app on leaving it)
+    private val json get() = MugiReadingAtlasJson
 
     private fun statusName(s: Long): String = when (s) {
         eu.kanade.tachiyomi.data.track.anilist.Anilist.READING -> "Reading"

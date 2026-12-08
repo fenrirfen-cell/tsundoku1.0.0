@@ -1,5 +1,6 @@
 package eu.kanade.presentation.reader.appbars
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -87,7 +88,8 @@ fun ReaderAppBars(
         ) {
             ReaderTopBar(
                 modifier = Modifier
-                    .background(backgroundColor)
+                    // Modern: the shared smoked glass with a hairline rim; Voyage/others unchanged
+                    .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = true) else Modifier.background(backgroundColor))
                     .clickable(onClick = onClickTopAppBar),
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
@@ -163,7 +165,7 @@ fun ReaderAppBars(
                 ReaderBottomBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(backgroundColor)
+                        .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = false) else Modifier.background(backgroundColor))
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
                     readingMode = readingMode,
@@ -178,3 +180,13 @@ fun ReaderAppBars(
         }
     }
 }
+
+
+/** Modern reader bars: the shared glass body and a hairline on the edge facing the page. */
+private fun Modifier.mugiReaderGlassBar(top: Boolean): Modifier = this
+    .background(eu.kanade.presentation.components.MugiReadGlass.Island)
+    .drawWithContent {
+        drawContent()
+        val y = if (top) size.height - 0.5f else 0.5f
+        drawLine(androidx.compose.ui.graphics.Color(0x33FFFFFF), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 1f)
+    }

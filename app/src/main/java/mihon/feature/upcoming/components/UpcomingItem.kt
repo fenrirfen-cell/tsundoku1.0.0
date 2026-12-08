@@ -99,8 +99,11 @@ private fun MugiUpcomingItem(
         MangaCover.Book(
             modifier = Modifier
                 .fillMaxHeight()
-                .border(1.dp, gold, RoundedCornerShape(4.dp))
-                .padding(1.dp),
+                // Modern: the clear glass rim on the cover; Voyage: its gold frame
+                .then(
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier
+                    else Modifier.border(1.dp, gold, RoundedCornerShape(4.dp)).padding(1.dp),
+                ),
             data = upcoming.asMangaCover(),
         )
         Column(Modifier.weight(1f)) {

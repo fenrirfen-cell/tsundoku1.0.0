@@ -1,6 +1,7 @@
 ﻿package eu.kanade.presentation.reader.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -97,7 +98,10 @@ fun ChapterNavigator(
     val mainAxisPadding = if (isTabletUi) 24.dp else 8.dp
 
     // Match with toolbar background color set in ReaderActivity
-    val backgroundColor = MaterialTheme.colorScheme
+    val backgroundColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: the shared glass body (the rim is drawn on the page pill below)
+        eu.kanade.presentation.components.MugiReadGlass.Panel
+    } else MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
     val buttonColor = IconButtonDefaults.filledIconButtonColors(
@@ -191,6 +195,7 @@ fun HorizontalChapterNavigator(
                             .weight(1f)
                             .clip(RoundedCornerShape(24.dp))
                             .background(backgroundColor)
+                            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(24.dp)) else Modifier)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -274,6 +279,7 @@ fun VerticalChapterNavigator(
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(backgroundColor)
+                    .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(24.dp)) else Modifier)
                     .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
