@@ -181,16 +181,16 @@ object MugiReadingAssistant {
         aniListId = aniList, kbType = kbType,
     )
 
-    private suspend fun aniListOf(mangaId: Long): Int? = withContext(Dispatchers.IO) {
-        runCatching { Injekt.get<GetTracks>().await(mangaId) }.getOrDefault(emptyList())
-            .firstOrNull { it.trackerId == TrackerManager.ANILIST && it.remoteId > 0 }?.remoteId?.toInt()
+    /** The book's AniList id when it's identified for sure (tracker link, KB conversion, or confirmed / verified match). */
+    private suspend fun aniListOf(context: Context, mangaId: Long, trustedOnly: Boolean = false): Int? = withContext(Dispatchers.IO) {
+        runCatching { MugiBookIdentity.matches(context) }.getOrDefault(emptyList())
+            .firstOrNull { it.mangaId == mangaId && if (trustedOnly) it.trusted else it.usable }?.aniListId
     }
 
     /** Adds AniList links (one Tracking query) and Knowledge Base kinds (types.json, read once) for type questions. */
     private suspend fun withKinds(context: Context, books: List<AssistantBook>): List<AssistantBook> = withContext(Dispatchers.IO) {
-        val links = runCatching { Injekt.get<GetTracks>().awaitAll() }.getOrDefault(emptyList())
-            .filter { it.trackerId == TrackerManager.ANILIST && it.remoteId > 0 }
-            .associate { it.mangaId to it.remoteId.toInt() }
+        val links = runCatching { MugiBookIdentity.matches(context) }.getOrDefault(emptyList())
+            .filter { it.usable }.associate { it.mangaId to it.aniListId!! }
         books.map { b ->
             val al = links[b.mangaId]
             b.copy(aniListId = al, kbType = al?.let { runCatching { MugiKnowledge.typeOf(context, it) }.getOrNull() })
@@ -248,7 +248,7 @@ object MugiReadingAssistant {
             is ReadingCommand.Watch -> {
                 // watching belongs to Cinema: offer it, switch only on tap
                 val (book, miss) = pickBook(cmd.title)
-                val anime = book?.let { b -> aniListOf(b.mangaId)?.let { cachedRelations(context, it) } }
+                val anime = book?.let { b -> aniListOf(context, b.mangaId)?.let { cachedRelations(context, it) } }
                     ?.let { ReadingAssistantBrain.filterRelated(it, RelatedKind.ANIME) }.orEmpty()
                 when {
                     anime.isNotEmpty() && eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null -> AssistantMessage(
@@ -327,8 +327,8 @@ object MugiReadingAssistant {
             is ReadingCommand.Related -> {
                 val (book, miss) = pickBook(cmd.title)
                 if (miss != null) return miss
-                val al = aniListOf(book!!.mangaId)
-                    ?: return AssistantMessage(false, "${book.title} isn't linked to AniList in Tracking, so I can't see its sequels or adaptations. Link it once and open Reading Atlas.", rows = listOf(readRow(book)))
+                val al = aniListOf(context, book!!.mangaId)
+                    ?: return AssistantMessage(false, "${book.title} isn't matched to AniList yet, so I can't see its sequels or adaptations. Review it in Reading Atlas › Book matches.", rows = listOf(readRow(book)))
                 val rel = cachedRelations(context, al)
                     ?: return AssistantMessage(false, "Reading Atlas hasn't loaded ${book.title}'s connections yet. Open it once and ask again.", actions = listOf(AssistantAction.OpenAtlas("Open Reading Atlas")))
                 val picked = ReadingAssistantBrain.filterRelated(rel, cmd.kind)
@@ -366,10 +366,11 @@ object MugiReadingAssistant {
                 val title = cmd.title ?: return AssistantMessage(false, "Which book? For example \"${toolWord(cmd.tool)} Frieren\".")
                 val (book, miss) = pickBook(title)
                 if (miss != null) return miss
-                val al = aniListOf(book!!.mangaId)
+                // Story tools give chapter numbers: only for books linked by a tracker or confirmed by you
+                val al = aniListOf(context, book!!.mangaId, trustedOnly = true)
                 val rel = al?.let { cachedRelations(context, it) }.orEmpty()
                 if ((cmd.tool == ReadingTool.BRIDGE || cmd.tool == ReadingTool.UNIVERSE) && al == null) {
-                    return AssistantMessage(false, "${book.title} isn't linked to AniList in Tracking, so Story Bridge and Universe can't place it.")
+                    return AssistantMessage(false, "${book.title} isn't linked by a tracker or confirmed yet, so Story Bridge and Universe can't place it. Confirm it in Reading Atlas › Book matches.")
                 }
                 if (cmd.tool == ReadingTool.BRIDGE && rel.none { it.anime }) {
                     return AssistantMessage(false, "AniList lists no anime of ${book.title} in Reading Atlas' copy, so there's nothing to bridge.", actions = listOf(AssistantAction.OpenAtlas("Open Reading Atlas")))
