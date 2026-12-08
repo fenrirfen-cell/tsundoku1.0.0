@@ -357,7 +357,13 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
 
 /* ───────────── Story Memory (reading): where you stopped; no invented recap ───────────── */
 
-private data class ReadMemory(val lastRead: String?, val read: Int, val total: Int, val unreadAfter: Int, val volume: Int? = null)
+private data class ReadMemory(
+    val lastRead: String?, val read: Int, val total: Int, val unreadAfter: Int, val volume: Int? = null,
+    /** Volume summaries you may see: only volumes whose every chapter you've read (VolumeRecapRules). */
+    val recaps: List<MugiKnowledge.WikiVolume> = emptyList(),
+    val wikiPages: List<Pair<String, Long?>> = emptyList(),
+    val hiddenAfter: Int = 0,
+)
 
 @Composable
 private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () -> Unit) {
@@ -369,9 +375,22 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
             runCatching {
                 val chapters = Injekt.get<GetChaptersByMangaId>().await(mangaId).sortedBy { it.chapterNumber }
                 val last = chapters.filter { it.read }.maxByOrNull { it.chapterNumber }
+                // whole chapter numbers in your copy → read or not (half chapters like 10.5 don't decide a volume)
+                val byNumber = HashMap<Int, Boolean>()
+                chapters.filter { it.chapterNumber > 0 && it.chapterNumber % 1.0 == 0.0 }.forEach { c ->
+                    val n = c.chapterNumber.toInt(); byNumber[n] = (byNumber[n] ?: true) && c.read
+                }
+                val wiki = if (aniListId > 0 && last != null) MugiKnowledge.wikiVolumes(context, aniListId) else null
+                val finished = if (wiki == null) emptySet() else VolumeRecapRules.finishedVolumes(
+                    byNumber, MugiKnowledge.volumeBounds(context, aniListId),
+                    wiki.volumes.mapNotNull { v -> v.chapters?.let { v.volume to it } }.toMap(),
+                ).toSet()
                 ReadMemory(
                     last?.name, chapters.count { it.read }, chapters.size, chapters.count { !it.read && last != null && it.chapterNumber > last.chapterNumber },
                     last?.takeIf { aniListId > 0 && it.chapterNumber > 0 }?.let { MugiKnowledge.volumeOf(context, aniListId, it.chapterNumber) },
+                    recaps = wiki?.volumes.orEmpty().filter { it.volume in finished },
+                    wikiPages = wiki?.pages.orEmpty(),
+                    hiddenAfter = wiki?.volumes.orEmpty().count { it.volume !in finished },
                 )
             }.getOrNull()
         }
@@ -385,10 +404,32 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
             if (r?.volume != null) Text("That chapter is in volume ${r.volume} (Dango community mapping)", color = P.Muted, fontSize = 12.sp)
             Text("From this book's chapters on this phone; never changed here.", color = P.Muted, fontSize = 11.sp)
         }
-        PlusNote(
-            "Recap unavailable: no connected source gives chapter summaries, and Atlas never writes or guesses one. " +
-                "Characters aren't listed either (nothing limits them to what you've read).",
+        if (r != null && r.recaps.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                Text("Volume recaps", color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Only volumes whose every chapter you've read.", color = P.Muted, fontSize = 12.sp)
+                r.recaps.forEach { v ->
+                    Text("Volume ${v.volume}", color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                    Text(v.summary, color = P.Text, fontSize = 13.sp)
+                }
+                if (r.hiddenAfter > 0) Text("${r.hiddenAfter} more volume summaries are hidden until you've read them.", color = P.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                r.wikiPages.forEach { (t, rev) ->
+                    Text(
+                        "From Wikipedia: \"$t\" (CC BY-SA 4.0; markup removed). Open the article",
+                        color = P.Accent, fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                            uri.openUri("https://en.wikipedia.org/w/index.php?title=" + java.net.URLEncoder.encode(t.replace(' ', '_'), "UTF-8") + (rev?.let { "&oldid=$it" } ?: ""))
+                        }.padding(vertical = 8.dp),
+                    )
+                }
+                Text("Licence: creativecommons.org/licenses/by-sa/4.0", color = P.Muted, fontSize = 11.sp)
+            }
+        } else PlusNote(
+            if (r != null && r.hiddenAfter > 0) "Volume summaries appear once you've read every chapter of a volume (${r.hiddenAfter} hidden for now)."
+            else "Recap unavailable: no connected source gives a summary for this book yet, and Atlas never writes or guesses one.",
         )
+        PlusNote("Characters aren't listed: nothing limits them to what you've read, so they stay hidden rather than risk spoilers.")
         Row(Modifier.fillMaxWidth().padding(16.dp)) {
             PlusButton("Open the book", true, Modifier.fillMaxWidth()) { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(mangaId)) }
         }
@@ -664,6 +705,36 @@ object MugiKnowledge {
         val out = mal.filterValues { it.size == 1 }.mapValues { it.value.first() } to mu.filterValues { it.size == 1 }.mapValues { it.value.first() }
         if (out.first.isNotEmpty() || out.second.isNotEmpty()) trackerIndex = out
         return out
+    }
+
+    data class WikiVolume(val volume: Int, val summary: String, val chapters: IntRange?)
+    data class WikiVolumes(val volumes: List<WikiVolume>, val pages: List<Pair<String, Long?>>)
+
+    /**
+     * Wikipedia volume summaries for a book (CC BY-SA 4.0), from the general download: the file is one of 64
+     * buckets, so the request never names the title. Null when Wikipedia has none or the data isn't available.
+     */
+    fun wikiVolumes(context: Context, bookAniList: Int): WikiVolumes? {
+        val name = "wikivol-" + (bookAniList % 64).toString(16).padStart(2, '0') + ".json"
+        val e = (shard(context, name) as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
+        val vols = (e["volumes"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { v ->
+            val o = v as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            val n = o["v"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            val text = o["summary"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val ch = (o["ch"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.intOrNull }?.takeIf { it.size == 2 && it[0] <= it[1] }?.let { it[0]..it[1] }
+            WikiVolume(n, text, ch)
+        }
+        val pages = (e["pages"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { p ->
+            val o = p as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            (o["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null) to o["rev"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+        }
+        return WikiVolumes(vols, pages).takeIf { vols.isNotEmpty() }
+    }
+
+    /** Dango's volume → last chapter for a book (empty when unknown). */
+    fun volumeBounds(context: Context, bookAniList: Int): Map<Int, Int> {
+        val o = (shard(context, "volumes.json") as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return emptyMap()
+        return o.entries.mapNotNull { (v, last) -> v.toIntOrNull()?.let { k -> last.jsonPrimitive.intOrNull?.let { k to it } } }.toMap()
     }
 
     /** The volume a chapter is in (Dango community boundaries), or null when not known. */
