@@ -1,0 +1,431 @@
+package eu.kanade.presentation.more
+
+import android.app.Activity
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/*
+ * Atlas expansion on the Library side (inside Reading Atlas, regular Library only): Universe, Story Bridge,
+ * Story Memory and a reading Catch-Up Planner for one book. Everything comes from data Reading Atlas
+ * already has (AniList relations of books linked through Tracking) and the book's own chapters on this
+ * phone. Secret Library books never reach Reading Atlas, so they never reach these pages.
+ */
+
+/** One related work as AniList states it (Reading Atlas item, kept small). */
+data class AtlasPlusWork(
+    val id: Int,
+    val malId: Int?,
+    val title: String,
+    val cover: String?,
+    val anime: Boolean,
+    val format: String?,
+    /** Sequel, Prequel, Side story, Spin-off, Adaptation, Alternative version … */
+    val relation: String,
+    val status: String?,
+    /** As stated: "2027", "Mar 2027", "2027-03-14". */
+    val dateText: String?,
+    val units: String?,
+)
+
+private object P {
+    val Bg = Color(0xFF0D0F12)
+    val Text = Color(0xFFF5F7FA)
+    val Muted = Color(0xFFB9BEC9)
+    val Border = Color(0xFF2E323D)
+    val Accent = Color(0xFF7DD3FC)
+    val OnAccent = Color(0xFF06222E)
+    val Warn = Color(0xFFFFB547)
+    val Glass = Brush.verticalGradient(listOf(Color(0xE8232731), Color(0xF0141619)))
+    val Edge = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)))
+}
+
+private enum class PlusPage { UNIVERSE, BRIDGE, MEMORY, PLAN }
+
+internal fun statusText(s: String?): String? = when (s) {
+    "FINISHED" -> "Finished"; "RELEASING" -> "Releasing"; "NOT_YET_RELEASED" -> "Not released yet"
+    "CANCELLED" -> "Cancelled"; "HIATUS" -> "On hiatus"; else -> null
+}
+
+/** The row of actions under a book in Reading Atlas. */
+@Composable
+fun ReadingAtlasActions(mangaId: Long, title: String, works: List<AtlasPlusWork>) {
+    var page by remember { mutableStateOf<PlusPage?>(null) }
+    val anime = works.filter { it.anime }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PlusChip("Universe") { page = PlusPage.UNIVERSE }
+        if (anime.isNotEmpty()) PlusChip("Story Bridge") { page = PlusPage.BRIDGE }
+        PlusChip("Story Memory") { page = PlusPage.MEMORY }
+        PlusChip("Plan") { page = PlusPage.PLAN }
+    }
+    when (page) {
+        PlusPage.UNIVERSE -> PlusUniverse(title, works) { page = null }
+        PlusPage.BRIDGE -> PlusBridge(mangaId, title, anime) { page = null }
+        PlusPage.MEMORY -> PlusMemory(mangaId, title) { page = null }
+        PlusPage.PLAN -> PlusPlan(mangaId, title) { page = null }
+        null -> {}
+    }
+}
+
+@Composable
+private fun PlusChip(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        label, color = P.Text, fontSize = 12.sp, maxLines = 1,
+        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(shape).background(P.Glass).border(1.dp, P.Edge, shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun PlusPageFrame(title: String, subtitle: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(P.Bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                    Text("←", color = P.Text, fontSize = 24.sp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = P.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
+                    Text(subtitle, color = P.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 720.dp).fillMaxSize(), content = content)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlusNote(text: String, color: Color = P.Muted) {
+    Text(text, color = color, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+@Composable
+private fun PlusButton(label: String, filled: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier.defaultMinSize(minHeight = 48.dp).clip(shape)
+            .then(if (filled) Modifier.background(if (enabled) P.Accent else P.Accent.copy(alpha = 0.35f)) else Modifier.border(1.dp, P.Accent.copy(alpha = 0.7f), shape))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (filled) P.OnAccent else P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+private fun Context.activity(): Activity? = generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+
+/** Opens an anime's details page in Cinema (public AniList id only; nothing about the book goes along). */
+private fun watch(context: Context, w: AtlasPlusWork) {
+    val a = context.activity() ?: return
+    eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(a, w.id, w.malId, w.format == "Movie", w.title, w.cover)
+}
+
+@Composable
+private fun WorkRow(w: AtlasPlusWork, onFind: () -> Unit, onWatch: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(8.dp)).background(P.Glass)) {
+            if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(w.title, color = P.Text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(w.relation, if (w.anime) "Anime" else null, w.format, w.dateText, w.units, statusText(w.status)).distinct().joinToString(" · "), color = P.Muted, fontSize = 11.sp, maxLines = 2)
+        }
+        val (label, action) = if (w.anime) "Watch" to onWatch else "Find" to onFind
+        if (action != null) Text(
+            label, color = P.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "$label ${w.title}", onClick = action).padding(12.dp),
+        )
+    }
+}
+
+/* ───────────── Universe (reading side): this book's related works, grouped ───────────── */
+
+@Composable
+private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -> Unit) {
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    val context = LocalContext.current
+    PlusPageFrame("Universe", title, onBack) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            val groups = listOf(
+                "Story" to works.filter { !it.anime && (it.relation == "Sequel" || it.relation == "Prequel" || it.relation == "Main story") },
+                "Side stories & spin-offs" to works.filter { !it.anime && (it.relation == "Side story" || it.relation == "Spin-off") },
+                "Other versions" to works.filter { !it.anime && it.relation == "Alternative version" },
+                "Adaptations" to works.filter { it.anime },
+            ).filter { it.second.isNotEmpty() }
+            item {
+                PlusNote("From AniList relations (one source). A relationship list isn't a reading order. Find searches your sources; Watch opens it in Cinema.")
+            }
+            if (groups.isEmpty()) item { PlusNote("AniList lists no related works for this book.") }
+            groups.forEach { (name, list) ->
+                item(key = "g-$name") { Text(name, color = P.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)) }
+                list.forEach { w ->
+                    item(key = "w-${w.id}") {
+                        WorkRow(
+                            w,
+                            onFind = { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) },
+                            onWatch = if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ───────────── Story Bridge: book → anime adaptation ───────────── */
+
+@Composable
+private fun PlusBridge(mangaId: Long, title: String, anime: List<AtlasPlusWork>, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
+    PlusPageFrame("Story Bridge", title, onBack) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            item { Text("Watch the adaptation", color = P.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(16.dp)) }
+            anime.forEach { w ->
+                item(key = "b-${w.id}") {
+                    val key = "note_${mangaId}_${w.id}"
+                    var note by remember { mutableStateOf(prefs.getString(key, null)) }
+                    var editing by remember { mutableStateOf(false) }
+                    var draft by remember { mutableStateOf(note ?: "") }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(Modifier.size(72.dp, 104.dp).clip(RoundedCornerShape(10.dp)).background(P.Bg)) {
+                                if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(w.title, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(listOfNotNull(w.relation, w.format, w.dateText, w.units, statusText(w.status)).joinToString(" · "), color = P.Muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Adaptation found · continuation point unknown", color = P.Warn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, P.Warn.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        if (note != null && !editing) {
+                            Text("Your note (not from a source): $note", color = P.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text("Doesn't change any progress", color = P.Muted, fontSize = 11.sp)
+                        }
+                        if (editing) OutlinedTextField(
+                            value = draft, onValueChange = { draft = it.take(120) }, singleLine = true,
+                            label = { Text("Where the anime picks up (e.g. Season 2, Ep 1)") },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = P.Text, unfocusedTextColor = P.Text, focusedBorderColor = P.Accent, unfocusedBorderColor = P.Border,
+                                focusedLabelColor = P.Accent, unfocusedLabelColor = P.Muted, cursorColor = P.Accent,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (editing) {
+                                PlusButton("Save note", true, Modifier.weight(1f), enabled = draft.isNotBlank()) {
+                                    prefs.edit().putString(key, draft.trim()).apply(); note = draft.trim(); editing = false
+                                }
+                                PlusButton("Cancel", false, Modifier.weight(1f)) { editing = false }
+                            } else {
+                                PlusButton("Watch the adaptation", true, Modifier.weight(1f), enabled = eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) { watch(context, w) }
+                                PlusButton(if (note == null) "Add your note" else "Edit note", false, Modifier.weight(1f)) { draft = note ?: ""; editing = true }
+                            }
+                        }
+                        if (note != null && !editing) Text(
+                            "Remove note", color = P.Muted, fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { prefs.edit().remove(key).apply(); note = null }.padding(8.dp),
+                        )
+                    }
+                }
+            }
+            if (anime.size > 1) item { PlusNote("Several adaptations exist: they can cover different parts, cut or reorder material, or add original episodes.") }
+            item {
+                PlusNote(
+                    "Links: AniList relations · Community (one source). No chapter-to-episode point is shown: that needs independent, " +
+                        "credible evidence, and none is connected. Opening the anime sends only its public AniList id to Cinema.",
+                )
+            }
+        }
+    }
+}
+
+/* ───────────── Story Memory (reading): where you stopped; no invented recap ───────────── */
+
+private data class ReadMemory(val lastRead: String?, val read: Int, val total: Int, val unreadAfter: Int)
+
+@Composable
+private fun PlusMemory(mangaId: Long, title: String, onBack: () -> Unit) {
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    var m by remember { mutableStateOf<ReadMemory?>(null) }
+    LaunchedEffect(mangaId) {
+        m = withContext(Dispatchers.IO) {
+            runCatching {
+                val chapters = Injekt.get<GetChaptersByMangaId>().await(mangaId).sortedBy { it.chapterNumber }
+                val last = chapters.filter { it.read }.maxByOrNull { it.chapterNumber }
+                ReadMemory(last?.name, chapters.count { it.read }, chapters.size, chapters.count { !it.read && last != null && it.chapterNumber > last.chapterNumber })
+            }.getOrNull()
+        }
+    }
+    PlusPageFrame("Story Memory", title, onBack) {
+        val r = m
+        Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Text("Your progress", color = P.Muted, fontSize = 12.sp)
+            Text(r?.lastRead?.let { "Last chapter read: $it" } ?: "No chapters read yet", color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (r != null && r.total > 0) Text("${r.read} of ${r.total} chapters read · ${r.unreadAfter} after where you stopped", color = P.Muted, fontSize = 12.sp)
+            Text("From this book's chapters on this phone; never changed here.", color = P.Muted, fontSize = 11.sp)
+        }
+        PlusNote(
+            "Recap unavailable: no connected source gives chapter summaries, and Atlas never writes or guesses one. " +
+                "Characters aren't listed either (nothing limits them to what you've read).",
+        )
+        Row(Modifier.fillMaxWidth().padding(16.dp)) {
+            PlusButton("Open the book", true, Modifier.fillMaxWidth()) { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(mangaId)) }
+        }
+    }
+}
+
+/* ───────────── reading Catch-Up Planner: your own minutes per chapter, labelled as an estimate ───────────── */
+
+@Composable
+private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
+    var unread by remember { mutableStateOf<Int?>(null) }
+    var isNovel by remember { mutableStateOf(false) }
+    LaunchedEffect(mangaId) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val lm = Injekt.get<GetLibraryManga>().await().firstOrNull { it.manga.id == mangaId }
+                unread = lm?.let { (it.totalChapters - it.readCount).toInt().coerceAtLeast(0) }
+                isNovel = lm?.manga?.isNovel == true
+            }
+        }
+    }
+    var perChapter by remember { mutableIntStateOf(prefs.getInt("plan_ch_$mangaId", -1)) }
+    var perDay by remember { mutableIntStateOf(prefs.getInt("plan_day_$mangaId", 30)) }
+    val chapterMin = if (perChapter > 0) perChapter else if (isNovel) 12 else 5
+    PlusPageFrame("Catch-Up Planner", title, onBack) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            item {
+                PlanStepper("Time per day", "$perDay min", { perDay = (perDay - 5).coerceAtLeast(5); prefs.edit().putInt("plan_day_$mangaId", perDay).apply() }) {
+                    perDay = (perDay + 5).coerceAtMost(600); prefs.edit().putInt("plan_day_$mangaId", perDay).apply()
+                }
+                PlanStepper("Your estimate per chapter", "$chapterMin min", { perChapter = (chapterMin - 1).coerceAtLeast(1); prefs.edit().putInt("plan_ch_$mangaId", perChapter).apply() }) {
+                    perChapter = (chapterMin + 1).coerceAtMost(120); prefs.edit().putInt("plan_ch_$mangaId", perChapter).apply()
+                }
+            }
+            item {
+                val u = unread
+                val text = when {
+                    u == null -> "Looking at the book…"
+                    u == 0 -> "You're caught up on the chapters this phone knows about."
+                    chapterMin > perDay -> "One chapter (your estimate: $chapterMin min) is longer than $perDay min a day. Raise your daily time to plan it."
+                    else -> {
+                        val perDayCh = perDay / chapterMin
+                        val days = (u + perDayCh - 1) / perDayCh
+                        val total = u * chapterMin
+                        val finish = java.time.LocalDate.now().plusDays((days - 1).toLong())
+                        "$u unread chapters × $chapterMin min = about ${total / 60} h ${total % 60} m. At $perDayCh ${if (perDayCh == 1) "chapter" else "chapters"} " +
+                            "($perDay min) a day that's $days ${if (days == 1) "day" else "days"}, finishing ${finish.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)}, ${finish.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)} ${finish.dayOfMonth}."
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                    Text(text, color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                PlusNote(
+                    "Minutes per chapter are your own estimate (no source records reading length); change it to match how you read. " +
+                        "A plan never marks chapters read. New chapters that arrive later aren't included until they show up in the book.",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanStepper(title: String, value: String, minus: () -> Unit, plus: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = P.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Box(Modifier.size(48.dp).clip(CircleShape).border(1.dp, P.Border, CircleShape).clickable(role = Role.Button, onClickLabel = "Less", onClick = minus).semantics { contentDescription = "Less: $title" }, contentAlignment = Alignment.Center) {
+            Text("−", color = P.Text, fontSize = 20.sp)
+        }
+        Text(value, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(80.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.size(48.dp).clip(CircleShape).border(1.dp, P.Border, CircleShape).clickable(role = Role.Button, onClickLabel = "More", onClick = plus).semantics { contentDescription = "More: $title" }, contentAlignment = Alignment.Center) {
+            Text("+", color = P.Text, fontSize = 20.sp)
+        }
+    }
+}
+
+/* ───────────── Reading Radar row (in Reading Atlas) ───────────── */
+
+@Composable
+fun ReadingRadarRow(bookTitle: String, w: AtlasPlusWork) {
+    val context = LocalContext.current
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    Column {
+        Text(bookTitle, color = P.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        WorkRow(
+            w,
+            onFind = { navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) },
+            onWatch = if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null,
+        )
+    }
+}
