@@ -735,6 +735,8 @@ class ReaderViewModel @JvmOverloads constructor(
      * read, update tracking services, enqueue downloaded chapter deletion, and updating the active chapter if this
      * [page]'s chapter is different from the currently active.
      */
+    private val rereadSession = eu.kanade.presentation.more.MugiRereadLog.Session()
+
     fun onPageSelected(page: ReaderPage) {
         // InsertPage doesn't change page progress
         if (page is InsertPage) {
@@ -743,6 +745,15 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+
+        // MugiVerse: genuine rereads (an already-read chapter read through again), local, per profile
+        if (!incognitoMode) {
+            val mid = manga?.id
+            val cid = selectedChapter.chapter.id
+            if (mid != null && cid != null && rereadSession.onPage(cid, selectedChapter.chapter.read, page.index, pages.size)) {
+                runCatching { eu.kanade.presentation.more.MugiRereadLog.record(Injekt.get<Application>(), mid, cid) }
+            }
+        }
 
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {
@@ -800,6 +811,13 @@ class ReaderViewModel @JvmOverloads constructor(
         val selectedChapter = page.chapter
 
         if (incognitoMode) return
+
+        // MugiVerse: a genuine novel reread (from the start to the end again, in this session)
+        val rMid = manga?.id
+        val rCid = selectedChapter.chapter.id
+        if (rMid != null && rCid != null && rereadSession.onNovelProgress(rCid, selectedChapter.chapter.read, progressPercentage.coerceIn(0, 100))) {
+            runCatching { eu.kanade.presentation.more.MugiRereadLog.record(Injekt.get<Application>(), rMid, rCid) }
+        }
 
         viewModelScope.launchNonCancellable {
             // Serialize saves so concurrent calls don't race each other and save
