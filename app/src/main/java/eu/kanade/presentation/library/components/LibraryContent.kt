@@ -433,7 +433,16 @@ fun LibraryContent(
             // Modern: a compact pair of buttons.
             val mugiAny = eu.kanade.tachiyomi.EmbeddedHost.isMugi
             var quickSources by remember { mutableStateOf(false) }
-            if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+                // Modern (approved ref 01): no separate "Library" row; Refresh, Sources and History sit on
+                // the Continue Reading heading row
+                MugiContinueUtilityRow(
+                    secret = secretMode,
+                    onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
+                    onSources = { quickSources = true },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
                     onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
@@ -511,6 +520,7 @@ fun LibraryContent(
                         )
                     }
                     if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
+                        showHeading = !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
                         categoryKey = shown.categoryId,
                         loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
@@ -621,16 +631,20 @@ fun LibraryContent(
         // Modern Glass (Option D): the compact header once the expanded header (shortcuts, Continue
         // Reading, category rail, chips) has scrolled away; gone again when the page returns to the top
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && categories.isNotEmpty()) {
-            val compact by androidx.compose.runtime.remember(scrollHeader, pagerState) {
+            // it takes over as soon as what's left of the expanded header is no taller than the bar
+            // itself (no gap between the two states, nothing scrolling bare under the status bar)
+            val barPx = with(density) { 56.dp.toPx() }
+            val compact by androidx.compose.runtime.remember(scrollHeader, pagerState, barPx) {
                 androidx.compose.runtime.derivedStateOf {
                     val h = scrollHeader.heightPx
-                    h > 0 && scrollHeader.offsetFor(pagerState.currentPage) <= -0.96f * h
+                    h > 0 && h + scrollHeader.offsetFor(pagerState.currentPage) <= barPx
                 }
             }
+            // opaque throughout: it unrolls from the top instead of fading, so covers never show through
             androidx.compose.animation.AnimatedVisibility(
                 visible = compact && searchQuery.isNullOrEmpty() && selection.isEmpty(),
-                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(160), expandFrom = androidx.compose.ui.Alignment.Top),
+                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(140), shrinkTowards = androidx.compose.ui.Alignment.Top),
                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart),
             ) {
                 MugiCompactLibraryBar(

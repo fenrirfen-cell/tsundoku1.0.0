@@ -56,7 +56,8 @@ enum class MangaCover(val ratio: Float) {
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         Modifier.border(
                             1.dp,
-                            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF))),
+                            // the shared Modern glass rim (MugiReadGlass.PosterEdge): clear, brightest on top
+                            eu.kanade.presentation.components.MugiReadGlass.PosterEdge,
                             shape,
                         )
                     } else {

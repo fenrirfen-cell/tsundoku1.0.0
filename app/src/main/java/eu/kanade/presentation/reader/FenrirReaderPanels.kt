@@ -101,7 +101,17 @@ private val PanelMuted = Color(0xFFB5B5C3)
  * Glass look for the reader's floating panel (same family as the home island): a see-through
  * dark tint, a soft sheen on the top half and a light rim that fades down the sides.
  */
-fun Modifier.fenrirReaderGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(30.dp)): Modifier = this
+fun Modifier.fenrirReaderGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(30.dp)): Modifier =
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: the shared Liquid Glass (same body, reflection and rim as the islands and menus)
+        this
+            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+            .clip(shape)
+            .background(eu.kanade.presentation.components.MugiReadGlass.Island)
+            .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+    } else fenrirReaderGlassClassic(shape)
+
+private fun Modifier.fenrirReaderGlassClassic(shape: androidx.compose.ui.graphics.Shape): Modifier = this
     .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
     .clip(shape)
     .background(Color(0xFF1E1E26).copy(alpha = 0.86f))
@@ -203,7 +213,7 @@ fun FenrirNovelBottomPanel(
                     expanded = menu,
                     onDismissRequest = { menu = false },
                     shape = RoundedCornerShape(22.dp),
-                    containerColor = Color(0xFF1C1C22),
+                    containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFF1C1C22),
                     border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
                 ) {
                     DropdownMenuItem(

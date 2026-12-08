@@ -138,7 +138,7 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
             Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF191D23) else Color(0x66140B05)))
+                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0x66140B05))))
                 .border(1.dp, MugiScreenColors.Gold, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -157,7 +157,7 @@ fun MugiReadChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .heightIn(min = 36.dp)
             .widthIn(min = 64.dp)
             .clip(shape)
-            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF191D23) else Color(0xFF231509))
+            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0xFF231509)))
             .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -200,7 +200,7 @@ fun MugiReadSegmented(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .height(48.dp)
             .clip(shape)
-            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF191D23) else Color(0xFF1E120A))
+            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0xFF1E120A)))
             .border(1.dp, MugiScreenColors.Gold.copy(alpha = 0.85f), shape),
     ) {
         labels.forEachIndexed { i, label ->
@@ -349,7 +349,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF191D23), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Smoke else Brush.verticalGradient(listOf(Color(0xFF3A2412), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
             .border(1.dp, MugiScreenColors.DarkGold, RoundedCornerShape(14.dp)),
     ) {
         listOfNotNull(

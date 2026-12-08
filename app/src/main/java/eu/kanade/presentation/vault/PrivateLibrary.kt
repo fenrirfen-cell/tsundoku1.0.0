@@ -1812,7 +1812,7 @@ fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
         val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
         Box(
             Modifier.fillMaxWidth(0.82f).heightIn(max = maxOf(maxH, 260.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF191D23)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(20.dp)).padding(18.dp),
+                .background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(20.dp)).padding(18.dp),
         ) {
             Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss), contentAlignment = Alignment.Center) {
                 Text("✕", color = Color(0xFFF5F7FA), fontSize = 18.sp)

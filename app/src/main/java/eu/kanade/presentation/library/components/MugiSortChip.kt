@@ -1,6 +1,12 @@
 package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -467,7 +473,7 @@ internal fun MugiCompactLibraryBar(
     var sorting by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val books = countFor(category)
-    Box(modifier.fillMaxWidth().background(Color(0xF70D0F12))) {
+    Box(modifier.fillMaxWidth().background(Color(0xFF0D0F12))) {
         Row(
             Modifier
                 .widthIn(max = 720.dp)
@@ -500,7 +506,8 @@ internal fun MugiCompactLibraryBar(
                 androidx.compose.material3.DropdownMenu(
                     expanded = menu,
                     onDismissRequest = { menu = false },
-                    modifier = Modifier.widthIn(min = 232.dp, max = 300.dp).heightIn(max = 420.dp),
+                    modifier = Modifier.widthIn(min = 240.dp, max = 320.dp).heightIn(max = 440.dp),
+                    offset = androidx.compose.ui.unit.DpOffset(4.dp, 4.dp),
                     shape = RoundedCornerShape(14.dp),
                     containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
                     border = androidx.compose.foundation.BorderStroke(1.dp, glassEdge),
@@ -519,7 +526,7 @@ internal fun MugiCompactLibraryBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                if (c.isSystemCategory) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.MenuBook,
+                                mugiCategoryIcon(c),
                                 contentDescription = null, tint = if (on) accent else muted, modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(12.dp))
@@ -540,11 +547,154 @@ internal fun MugiCompactLibraryBar(
                     .padding(start = 12.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Tune, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(label(sort.type), color = text, fontSize = 14.sp, maxLines = 1, softWrap = false)
             }
         }
     }
     if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
+}
+
+
+/** The sort a folder shows right now (Secret Library keeps its own, never the regular one's). */
+@Composable
+internal fun mugiCurrentSort(category: Category, secret: Boolean): LibrarySort {
+    val secretSorts by eu.kanade.tachiyomi.vault.MugiSecretSort.sorts.collectAsState()
+    return if (secret) {
+        secretSorts.size // read so a Secret sort change recomposes
+        eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort)
+    } else category.sort
+}
+
+internal fun mugiSortLabel(t: LibrarySort.Type): String = label(t)
+
+/**
+ * Modern Library filter row (approved refs 01 / 09): compact glass capsules for the folder's
+ * kinds (Light novel / Web novel…) and origins (All · Korean · Japanese…), a thin divider, and the
+ * current sort ("⚙ Date added ▾", opens the existing Sort sheet); "36 books · 32 unread" under it.
+ * Same filters, counts and sort as before — only the layout and material changed.
+ */
+@Composable
+internal fun MugiModernFilterRow(
+    category: Category,
+    chipItems: List<eu.kanade.tachiyomi.ui.library.LibraryItem>,
+    books: Int,
+    unread: Int,
+    secret: Boolean,
+) {
+    val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
+    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val novelKinds = listOf(
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL,
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL,
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.TRADITIONAL,
+    )
+    val novelCounts = remember(chipItems, version) {
+        chipItems.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.takeIf { k -> k in novelKinds }?.label }.groupingBy { it }.eachCount()
+    }
+    val countryCounts = remember(chipItems, version) {
+        chipItems.mapNotNull { MugiCollections.kindOf(it.libraryManga.manga)?.country }.groupingBy { it }.eachCount()
+    }
+    val novelPicked = MugiCollections.novelChip[category.id]
+    val countryPicked = MugiCollections.countryChip[category.id]
+    val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
+    // (label, count, selected, onClick)
+    data class Chip(val label: String, val n: Int, val on: Boolean, val click: () -> Unit)
+    val chips = buildList {
+        if (novelCounts.size >= 2 || novelPicked != null) {
+            add(Chip("All", chipItems.size, novelPicked == null) { MugiCollections.novelChip.remove(category.id) })
+            novelKinds.map { it.label }.forEach { k -> novelCounts[k]?.let { n -> add(Chip(words[k] ?: k, n, novelPicked == k) { MugiCollections.novelChip[category.id] = k }) } }
+        }
+        if (countryCounts.size >= 2 || countryPicked != null) {
+            add(Chip("All", chipItems.size, countryPicked == null) { MugiCollections.countryChip.remove(category.id) })
+            listOf("Korean", "Chinese", "Japanese").forEach { c -> countryCounts[c]?.let { n -> add(Chip(c, n, countryPicked == c) { MugiCollections.countryChip[category.id] = c }) } }
+        }
+    }
+    var sorting by remember { mutableStateOf(false) }
+    val sort = mugiCurrentSort(category, secret)
+    val text = Color(0xFFF5F7FA)
+    val pill = RoundedCornerShape(50)
+    val countLine = (if (books == 1) "1 book" else "$books books") + (if (unread > 0) " · $unread unread" else "")
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (chips.isNotEmpty()) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(chips.size) { i ->
+                        val c = chips[i]
+                        // 44 dp to tap, a 30 dp capsule to see
+                        Box(
+                            Modifier.heightIn(min = 44.dp).clip(pill)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Show ${c.label}", onClick = c.click),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.height(30.dp).clip(pill)
+                                    .then(if (c.on) Modifier.background(accent) else Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill))
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${c.label} ${c.n}",
+                                    color = if (c.on) Color(0xFF06222E) else text,
+                                    fontSize = 13.sp, fontWeight = if (c.on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.width(1.dp).height(20.dp).background(Color(0x33FFFFFF)))
+                Spacer(Modifier.width(8.dp))
+            } else {
+                // no filters in this folder: the counts take the left side of the same row
+                Text(
+                    countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                )
+            }
+            // the current sort, opening the existing Sort sheet
+            Box(
+                Modifier.heightIn(min = 44.dp).clip(pill)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Sort books") { sorting = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier.height(30.dp).clip(pill)
+                        .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                        .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, pill)
+                        .padding(start = 10.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Tune, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(label(sort.type), color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        if (chips.isNotEmpty()) {
+            Text(countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 16.dp, top = 0.dp, bottom = 2.dp))
+        }
+    }
+    if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
+}
+
+
+/** An icon per kind of category (approved Option D popover); custom names get a plain shelf. */
+internal fun mugiCategoryIcon(c: Category): androidx.compose.ui.graphics.vector.ImageVector {
+    if (c.isSystemCategory) return Icons.Outlined.GridView
+    val n = c.name.lowercase()
+    return when {
+        "web novel" in n || "webnovel" in n -> Icons.Outlined.Description
+        "novel" in n -> Icons.AutoMirrored.Outlined.Article
+        "webtoon" in n -> Icons.Outlined.ViewAgenda
+        "manga" in n || "manhwa" in n || "manhua" in n || "comic" in n -> Icons.AutoMirrored.Outlined.MenuBook
+        else -> Icons.Outlined.CollectionsBookmark
+    }
 }
