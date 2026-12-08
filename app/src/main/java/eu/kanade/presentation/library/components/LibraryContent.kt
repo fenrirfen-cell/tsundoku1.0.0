@@ -618,6 +618,31 @@ fun LibraryContent(
       }
       }
 
+        // Modern Glass (Option D): the compact header once the expanded header (shortcuts, Continue
+        // Reading, category rail, chips) has scrolled away; gone again when the page returns to the top
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && categories.isNotEmpty()) {
+            val compact by androidx.compose.runtime.remember(scrollHeader, pagerState) {
+                androidx.compose.runtime.derivedStateOf {
+                    val h = scrollHeader.heightPx
+                    h > 0 && scrollHeader.offsetFor(pagerState.currentPage) <= -0.96f * h
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = compact && searchQuery.isNullOrEmpty() && selection.isEmpty(),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart),
+            ) {
+                MugiCompactLibraryBar(
+                    categories = categories,
+                    current = pagerState.currentPage,
+                    countFor = { getItemsForCategory(it).size },
+                    secret = secretMode,
+                    onPick = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex), animationSpec = MugiShelfTurnSpec) } },
+                )
+            }
+        }
+
         if (isQueryRunning && selection.isEmpty()) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().align(androidx.compose.ui.Alignment.BottomCenter),
