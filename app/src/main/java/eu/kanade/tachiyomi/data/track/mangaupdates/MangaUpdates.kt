@@ -38,6 +38,10 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
 
     private val api by lazy { MangaUpdatesApi(interceptor, client) }
 
+    /** Your reading lists, read only (book identification). Empty when you aren't signed in. */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> =
+        if (isLoggedIn) api.readOnlyList() else emptyList()
+
     override fun getLogo(): Int = R.drawable.brand_mangaupdates
 
     override fun getStatusList(): List<Long> {

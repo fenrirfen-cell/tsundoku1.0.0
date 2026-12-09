@@ -51,11 +51,17 @@ class MugiWorkInfoTest {
         // relations that aren't story works are left out
         assertFalse(titles.any { it.first == "Some Character Book" })
         // the anime: only the one AniList lists under the same MyAnimeList id, with its exact AniList id
-        val anime = i.related.filter { it.anime }
+        val anime = i.related.filter { it.anime && it.aniListId != null }
         assertEquals(1, anime.size)
         assertEquals(151807, anime.single().aniListId)
         assertEquals("2024-01-07", anime.single().dateText)
         assertEquals("12 ep", anime.single().units)
+        // an anime only MyAnimeList lists: its exact MyAnimeList id, no AniList id, nothing else made up
+        val malOnly = i.related.single { it.anime && it.aniListId == null }
+        assertEquals(99999L, malOnly.malId)
+        assertEquals("Unmapped Anime", malOnly.title)
+        assertEquals(null, malOnly.status)
+        assertEquals(null, malOnly.dateText)
     }
 
     @Test

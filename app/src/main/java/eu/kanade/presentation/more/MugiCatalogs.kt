@@ -249,6 +249,8 @@ object MugiCatalogs {
      * [novel] = only novels / only comics / both.
      */
     suspend fun anilistText(search: String?, id: Long?, novel: Boolean?, idMal: Long? = null): String? {
+        // only real ids reach AniList (another catalog's id, or a list key, never does)
+        if ((id != null && id <= 0) || (idMal != null && idMal <= 0) || (search == null && id == null && idMal == null)) return null
         val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
         val q = "query(\$s:String,\$id:Int,\$mal:Int){Page(perPage:8){media(search:\$s,id:\$id,idMal:\$mal,type:MANGA$fmt){id idMal format countryOfOrigin " +
             "title{romaji english native} synonyms genres tags{name} startDate{year} coverImage{medium} " +
@@ -416,10 +418,10 @@ object MugiCatalogs {
      * right show. One request for all of a book's adaptations.
      */
     suspend fun aniListAnimeByMal(malIds: List<Long>): List<JsonObject> {
-        if (malIds.isEmpty()) return emptyList()
+        if (malIds.none { it > 0 }) return emptyList()
         val q = "query(\$ids:[Int]){Page(perPage:25){media(idMal_in:\$ids,type:ANIME){id idMal format status episodes " +
             "title{romaji english native} startDate{year month day} coverImage{medium}}}}"
-        val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { put("ids", buildJsonArray { malIds.sorted().forEach { add(it) } }) }) }.toString()
+        val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { put("ids", buildJsonArray { malIds.filter { it > 0 }.sorted().forEach { add(it) } }) }) }.toString()
         val text = cached("al|$body", 14) {
             paced("anilist", 2_400) {
                 client.newCall(

@@ -211,6 +211,39 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
         }
     }
 
+    /** Your manga library, read only (book identification): Kitsu ids with their MyAnimeList / AniList mappings. */
+    suspend fun readOnlyList(userId: String): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> = withIOContext {
+        fun kotlinx.serialization.json.JsonElement?.o() = this as? kotlinx.serialization.json.JsonObject
+        fun kotlinx.serialization.json.JsonElement?.a() = (this as? kotlinx.serialization.json.JsonArray).orEmpty()
+        fun kotlinx.serialization.json.JsonElement?.s() = (this as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.takeIf { it.isNotBlank() }
+        val out = ArrayList<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry>()
+        var url: String? = "${BASE_URL}library-entries?filter%5Buser_id%5D=$userId&filter%5Bkind%5D=manga&include=manga,manga.mappings&page%5Blimit%5D=200"
+        var pages = 0
+        while (url != null && pages++ < 20) {
+            val root = authClient.newCall(GET(url)).awaitSuccess().use { kotlinx.serialization.json.Json.parseToJsonElement(it.body.string()) }.o()
+            val included = root?.get("included").a().mapNotNull { it.o() }
+            val mappings = included.filter { it["type"].s() == "mappings" }.associateBy { it["id"].s() }
+            included.filter { it["type"].s() == "manga" }.forEach { m ->
+                val id = m["id"].s() ?: return@forEach
+                val at = m["attributes"].o()
+                val ids = linkedMapOf("kt" to id)
+                m["relationships"].o()?.get("mappings").o()?.get("data").a().forEach { r ->
+                    val ma = mappings[r.o()?.get("id").s()]?.get("attributes").o() ?: return@forEach
+                    val ext = ma["externalId"].s() ?: return@forEach
+                    when (ma["externalSite"].s()) { "myanimelist/manga" -> ids["mal"] = ext; "anilist/manga" -> ids["al"] = ext }
+                }
+                out += eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry(
+                    "Kitsu", ids,
+                    (listOfNotNull(at?.get("canonicalTitle").s()) + at?.get("titles").o()?.values?.mapNotNull { it.s() }.orEmpty() +
+                        at?.get("abbreviatedTitles").a().mapNotNull { it.s() }).distinct(),
+                    at?.get("subtype").s(),
+                )
+            }
+            url = root?.get("links").o()?.get("next").s()
+        }
+        out.distinctBy { it.ids["kt"] }
+    }
+
     suspend fun login(username: String, password: String): KitsuOAuth {
         return withIOContext {
             val formBody: RequestBody = FormBody.Builder()

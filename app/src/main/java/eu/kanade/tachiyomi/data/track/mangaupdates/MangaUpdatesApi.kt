@@ -43,6 +43,37 @@ class MangaUpdatesApi(
             .build()
     }
 
+    /**
+     * Your reading lists (reading, wish, complete, unfinished, on hold), read only (book identification). Nothing is
+     * written. At most 10 pages of 100 per list.
+     */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> {
+        fun kotlinx.serialization.json.JsonElement?.o() = this as? kotlinx.serialization.json.JsonObject
+        fun kotlinx.serialization.json.JsonElement?.a() = (this as? kotlinx.serialization.json.JsonArray).orEmpty()
+        fun kotlinx.serialization.json.JsonElement?.s() = (this as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.takeIf { it.isNotBlank() }
+        val out = ArrayList<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry>()
+        for (list in 0..4) {
+            for (page in 1..10) {
+                val body = buildJsonObject { put("page", page); put("perpage", 100) }
+                val root = authClient.newCall(
+                    POST("$BASE_URL/v1/lists/$list/search", body = body.toString().toRequestBody("application/json".toMediaType())),
+                ).awaitSuccess().use { Json.parseToJsonElement(it.body.string()) }.o()
+                val results = root?.get("results").a()
+                results.forEach { r ->
+                    val ro = r.o()
+                    val series = ro?.get("record").o()?.get("series").o()
+                    val meta = ro?.get("metadata").o()?.get("series").o()
+                    val id = series?.get("id").s() ?: return@forEach
+                    out += eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry(
+                        "MangaUpdates", mapOf("mu" to id), listOfNotNull(series?.get("title").s()?.htmlDecode()), meta?.get("type").s(),
+                    )
+                }
+                if (results.size < 100) break
+            }
+        }
+        return out.distinctBy { it.ids["mu"] }
+    }
+
     suspend fun getSeriesListItem(track: Track): Pair<MUListItem, MURating?> {
         val listItem = with(json) {
             authClient.newCall(GET("$BASE_URL/v1/lists/series/${track.remote_id}"))

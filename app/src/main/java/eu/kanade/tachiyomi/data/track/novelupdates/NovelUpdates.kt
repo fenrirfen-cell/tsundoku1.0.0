@@ -405,6 +405,28 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
      * Get all available custom reading lists for the user.
      * Scrapes the reading list page to find all lists.
      */
+    /**
+     * Your reading lists, read only (book identification), from the reading-list pages your existing login opens.
+     * Best effort: Novel Updates has no API; a blocked page (Cloudflare) simply gives nothing. One page every 3 s.
+     */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> {
+        if (!isLoggedIn) return emptyList()
+        val lists = getAvailableReadingLists().map { it.first }.ifEmpty { listOf("0", "1", "2", "3", "4") }.take(12)
+        val out = LinkedHashMap<String, eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry>()
+        for ((i, list) in lists.withIndex()) {
+            if (i > 0) kotlinx.coroutines.delay(3_000)
+            runCatching {
+                val doc = client.newCall(GET("$baseUrl/reading-list/?list=$list", getAuthHeaders())).awaitSuccess().asJsoup()
+                doc.select("a[href*=/series/]").forEach { a ->
+                    val path = Regex("""novelupdates\.com(/series/[^/?#]+/?)""").find(a.absUrl("href"))?.groupValues?.get(1) ?: return@forEach
+                    val name = a.text().trim().takeIf { it.length >= 2 } ?: return@forEach
+                    out.putIfAbsent(path, eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry("Novel Updates", mapOf("nu" to path), listOf(name), "Novel"))
+                }
+            }
+        }
+        return out.values.toList()
+    }
+
     suspend fun getAvailableReadingLists(): List<Pair<String, String>> {
         return try {
             val response = client.newCall(

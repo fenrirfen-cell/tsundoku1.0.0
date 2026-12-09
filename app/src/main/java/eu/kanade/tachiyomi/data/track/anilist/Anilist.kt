@@ -36,6 +36,10 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
 
     private val api by lazy { AnilistApi(client, interceptor) }
 
+    /** Your manga list, read only (book identification). Empty when you aren't signed in. */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> =
+        if (isLoggedIn) getUsername().toIntOrNull()?.let { api.readOnlyList(it) }.orEmpty() else emptyList()
+
     override val supportsReadingDates: Boolean = true
 
     override val supportsPrivateTracking: Boolean = true

@@ -210,6 +210,28 @@ class MyAnimeListApi(
         }
     }
 
+    /**
+     * Your whole manga list, read only (the same pages "find in my list" reads), for book identification. Nothing is
+     * written. At most 20 pages of 250.
+     */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> = withIOContext {
+        val out = ArrayList<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry>()
+        var offset = 0
+        for (page in 0 until 20) {
+            val result = getListPage(offset)
+            result.data.forEach { item ->
+                val t = parseSearchItem(item.node)
+                out += eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry(
+                    "MyAnimeList", mapOf("mal" to t.remote_id.toString()),
+                    (listOf(t.title) + t.synonyms).filter { it.isNotBlank() }.distinct(), t.publishing_type,
+                )
+            }
+            if (result.paging.next.isNullOrBlank()) break
+            offset += LIST_PAGINATION_AMOUNT
+        }
+        out
+    }
+
     private suspend fun getListPage(offset: Int): MALSearchResult {
         return withIOContext {
             val urlBuilder = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
