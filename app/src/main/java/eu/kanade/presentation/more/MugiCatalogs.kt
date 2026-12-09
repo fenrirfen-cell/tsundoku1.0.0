@@ -121,6 +121,12 @@ object MugiCatalogs {
         }
     }.getOrDefault(emptyList())
 
+    /** The catalog's last request failed (it's asked last until it answers again). */
+    fun lastFailed(provider: String): Boolean {
+        val host = hostNames.entries.firstOrNull { it.value == provider }?.key ?: return false
+        return runCatching { stats().getInt("$host.streak", 0) > 0 }.getOrDefault(false)
+    }
+
     /**
      * A catalog that failed 4 times in a row is left alone for 6 hours (it isn't asked, so it can't hold books up or
      * waste requests); it's tried again after that.
