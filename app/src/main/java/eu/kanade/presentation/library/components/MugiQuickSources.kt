@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import eu.kanade.presentation.components.mugiReadGlassPanel
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,9 +147,11 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     .widthIn(max = 460.dp)
                     .fillMaxWidth(0.92f)
                     .heightIn(max = limit)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(bg)
-                    .border(1.dp, line, RoundedCornerShape(18.dp))
+                    // Modern: smoked glass dialog; Voyage: walnut panel
+                    .then(
+                        if (modern) Modifier.mugiReadGlassPanel(RoundedCornerShape(22.dp))
+                        else Modifier.clip(RoundedCornerShape(18.dp)).background(bg).border(1.dp, line, RoundedCornerShape(18.dp)),
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +168,8 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 }
                 // Manga | Novels
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).border(1.dp, line, RoundedCornerShape(50)),
+                    if (modern) Modifier.fillMaxWidth().mugiReadGlassPanel(RoundedCornerShape(16.dp)).padding(2.dp)
+                    else Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).border(1.dp, line, RoundedCornerShape(50)),
                 ) {
                     listOf(false to "Manga", true to "Novels").forEach { (isNovel, label) ->
                         val on = novels == isNovel
@@ -174,12 +178,14 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                                 .background(if (on) accent else Color.Transparent)
                                 .clickable(role = Role.Tab, onClickLabel = label) { query = ""; MugiRecentSources.setNovels(isNovel) },
                             contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (on) Color.Black else text, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                        ) { Text(label, color = if (on) eu.kanade.presentation.components.MugiBrowse.OnIce else text, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
                     }
                 }
                 Spacer(Modifier.size(8.dp))
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        .then(if (modern) Modifier.mugiReadGlassPanel(RoundedCornerShape(14.dp)) else Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)))
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
@@ -197,7 +203,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 val checking by MugiSourceHealth.checking
                 // the list takes all the room left between the search and the footer (never squeezed to nothing)
                 LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    var firstHeader = true
+                    // Modern: the compact health summary on top (counts, last check, refresh) instead of the link + footer
+                    var firstHeader = !modern
+                    if (modern) item(key = "health") { eu.kanade.presentation.browse.MugiSourceHealthSummary(all.map { it.id }, "Sources health") }
                     fun section(title: String) {
                         val withCheck = firstHeader
                         firstHeader = false
@@ -223,7 +231,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         if (matching.isEmpty()) item { Text("No matching sources", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp)) }
                         items(matching, key = { "m-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                     } else {
-                        if (favorites.isNotEmpty()) section("Pinned")
+                        if (favorites.isNotEmpty()) section(if (modern) "Pinned sources" else "Pinned")
                         items(favorites, key = { "f-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
                         if (recent.isNotEmpty()) section("Recently used")
                         items(recent, key = { "r-${it.id}" }) { s -> SourceLine(s, text, muted, accent, onOpen = { open(s) }, onPin = { Injekt.get<ToggleSourcePin>().await(s) }) }
@@ -239,7 +247,7 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 }
                 // when the last check was (or that there wasn't one), small
                 val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
-                Text(
+                if (!modern) Text(
                     when {
                         checking -> "Checking sources…"
                         lastAt == null -> "Not checked yet"
@@ -249,14 +257,14 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 )
                 // compact actions side by side
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAction("All sources →", accent, Modifier.weight(1f)) {
+                    QuickAction(if (modern) "All sources" else "All sources →", if (modern) text else accent, Modifier.weight(1f)) {
                         onDismiss()
                         scope.launch {
                             eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
                             eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
                         }
                     }
-                    QuickAction("Manage extensions", muted, Modifier.weight(1f)) {
+                    QuickAction("Manage extensions", if (modern) accent else muted, Modifier.weight(1f)) {
                         onDismiss()
                         scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
                     }
@@ -285,32 +293,39 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
     val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0x66C9954D)
     val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
     val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val statusOf = eu.kanade.presentation.browse.rememberMugiSourceStatus()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (modern) Modifier.mugiReadGlassPanel(RoundedCornerShape(16.dp)) else Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, line, RoundedCornerShape(14.dp)))
             .clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen)
             .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // the extension's own icon (its first letter when it has none)
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)), contentAlignment = Alignment.Center) {
+        val icon: @Composable () -> Unit = {
             if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize())
             else Text(s.name.take(1).uppercase(), color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
+        if (modern) eu.kanade.presentation.components.MugiSourceIconGlass(icon, 44.dp)
+        else Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, color = text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.lang.uppercase(), color = muted, fontSize = 13.sp, maxLines = 1)
         }
         // status: text and dot (never colour alone); tap it for the detail
-        HealthPill(health, text, muted)
+        if (modern) eu.kanade.presentation.browse.MugiSourceStatusText(statusOf(s.id)) else HealthPill(health, text, muted)
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = if (pinned) "Unpin" else "Pin", onClick = onPin),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (pinned) "Unpin" else "Pin", tint = if (pinned) accent else muted, modifier = Modifier.size(22.dp))
         }
-        Box(Modifier.width(1.dp).height(28.dp).background(line))
-        Box(
+        if (!modern) Box(Modifier.width(1.dp).height(28.dp).background(line))
+        // Modern: the whole row opens the source; a slim chevron instead of a second 48dp button
+        if (modern) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = text, modifier = Modifier.padding(end = 4.dp).size(22.dp))
+        else Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open ${s.name}", onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open ${s.name}", tint = text, modifier = Modifier.size(26.dp)) }

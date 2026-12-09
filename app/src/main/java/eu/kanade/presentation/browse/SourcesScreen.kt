@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import eu.kanade.presentation.browse.components.BaseSourceItem
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
@@ -108,6 +109,7 @@ fun SourcesScreen(
             }
             var editOrder by remember { mutableStateOf(false) }
             var addPin by remember { mutableStateOf(false) }
+            val statusOf = rememberMugiSourceStatus()
             if (editOrder) FenrirPinOrderDialog(pinned = pinned, onDismiss = { editOrder = false })
             if (addPin) FenrirAddPinDialog(unpinned = unpinned, onPin = { onClickPin(it) }, onDismiss = { addPin = false })
 
@@ -126,7 +128,13 @@ fun SourcesScreen(
                     val allSources = remember(state.items) {
                         state.items.mapNotNull { (it as? SourceUiModel.Item)?.source }.distinctBy { it.id }
                     }
-                    FenrirCheckSourcesCard(allSources)
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                        // Modern: compact health summary (counts, last check, refresh) from the existing checks
+                        LaunchedEffect(Unit) { FenrirReadHealth.checkIfDue() }
+                        MugiSourceHealthSummary(allSources.map { it.id }, "Sources health", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                    } else {
+                        FenrirCheckSourcesCard(allSources)
+                    }
                 }
                 item(key = "fenrir-pinned", contentType = "pinned") {
                     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
@@ -164,6 +172,11 @@ fun SourcesScreen(
                                     },
                                     statusDot = fenrirReadHealthColor(source.id),
                                     modifier = m,
+                                    status = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                                        { MugiSourceStatusText(statusOf(source.id)) }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
                         }
@@ -220,6 +233,7 @@ fun SourcesScreen(
                         is SourceUiModel.Item -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                             MugiSourceItem(
                                 modifier = Modifier.animateItem(),
+                                status = statusOf(model.source.id),
                                 source = model.source,
                                 hasDefaultPreset = model.hasDefaultPreset,
                                 groupSection = model.sectionKey.ifEmpty { null },
@@ -265,6 +279,7 @@ private fun SourceHeader(
 @Composable
 private fun MugiSourceItem(
     source: Source,
+    status: MugiSourceStatusUi.Ui,
     hasDefaultPreset: Boolean,
     groupSection: String?,
     onClickItem: (Source, Listing) -> Unit,
@@ -285,6 +300,8 @@ private fun MugiSourceItem(
             null
         },
         modifier = modifier,
+        subtitle = source.lang.uppercase(),
+        status = { MugiSourceStatusText(status) },
     ) {
         if (hasDefaultPreset) {
             IconButton(onClick = { onClickItem(source, Listing.Search(query = null, filters = FilterList())) }) {

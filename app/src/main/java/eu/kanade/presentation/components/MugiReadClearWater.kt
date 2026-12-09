@@ -184,6 +184,14 @@ internal object MugiReadGlass {
     val CoverGlint = arrayOf(
         0f to Color(0x24FFFFFF), 1f to Color(0x00FFFFFF),
     )
+    /** Frosted glass (Continue cards, featured discovery): lighter and a little clearer than smoke, no blur. */
+    val Frost: Brush = Brush.verticalGradient(
+        0f to Color(0xD93B4250), 0.45f to Color(0xE0272C36), 1f to Color(0xEB1A1E26),
+    )
+    /** Frost's soft top light (drawn over the body). */
+    val FrostSheen: Brush = Brush.verticalGradient(
+        0f to Color(0x1FFFFFFF), 0.35f to Color(0x00FFFFFF),
+    )
     // GLASS-TOKENS-END
 
     val blur: Boolean get() = android.os.Build.VERSION.SDK_INT >= 31
@@ -210,6 +218,10 @@ internal object MugiReadGlass {
 /** Smoked glass on any shape: body with reflection + clear rim (same as Cinema's mugiGlassPanel). */
 internal fun Modifier.mugiReadGlassPanel(shape: androidx.compose.ui.graphics.Shape): Modifier =
     this.clip(shape).background(MugiReadGlass.Smoke).border(1.dp, MugiReadGlass.Edge, shape)
+
+/** Frosted glass (Continue cards, featured discovery panels): lighter body, soft top light, the same clear rim. */
+internal fun Modifier.mugiReadFrostPanel(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.clip(shape).background(MugiReadGlass.Frost).background(MugiReadGlass.FrostSheen).border(1.dp, MugiReadGlass.Edge, shape)
 
 /** Clear protective edge over opaque artwork (same as Cinema's mugiCoverEdge). */
 internal fun Modifier.mugiReadCoverEdge(radius: androidx.compose.ui.unit.Dp): Modifier =
