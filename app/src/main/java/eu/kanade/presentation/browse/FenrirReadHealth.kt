@@ -162,6 +162,10 @@ object FenrirReadHealth {
             // automatically paused sources get their recovery check here too (the Library calls this when it opens)
             eu.kanade.presentation.library.components.MugiSourceHealth.recoverPausedIfDue()
         }
+        // book identification in the background (new or changed books only; waits a minute and steps aside while you read)
+        runCatching {
+            eu.kanade.presentation.more.MugiBookIdentity.startChecks(Injekt.get<android.app.Application>(), startAfterMs = 60_000)
+        }
         // MugiVerse: no automatic checks; "Check sources" runs one when you ask
         return
         @Suppress("UNREACHABLE_CODE")

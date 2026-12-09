@@ -292,6 +292,9 @@ class MyAnimeListApi(
     companion object {
         private const val CLIENT_ID = "d0464a21fd4f1ee11cd033ed3b476946"
 
+        /** The app's registered client id, for public (no sign-in) catalog look-ups. */
+        const val PUBLIC_CLIENT_ID = CLIENT_ID
+
         private const val BASE_OAUTH_URL = "https://myanimelist.net/v1/oauth2"
         private const val BASE_API_URL = "https://api.myanimelist.net/v2"
         private const val REDIRECT_URL = "tsundoku://myanimelist-auth"

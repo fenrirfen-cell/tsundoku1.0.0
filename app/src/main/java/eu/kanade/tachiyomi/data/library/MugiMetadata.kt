@@ -285,42 +285,21 @@ object MugiMetadata {
 
     // ---- polite, rate-limited network ---------------------------------------------------------
 
-    private class Gate(val gapMs: Long) {
-        val lock = Mutex(); var last = 0L; var pausedUntil = 0L
-        suspend fun <T> run(block: suspend () -> T): T? = lock.withLock {
-            val wait = last + gapMs - System.currentTimeMillis()
-            if (wait > 0) delay(wait)
-            try {
-                withTimeoutOrNull(10_000) { block() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // "too many requests": leave that service alone for a minute, as its terms ask
-                val code = (e as? eu.kanade.tachiyomi.network.HttpException)?.code
-                if (code == 429 || code == 412) pausedUntil = System.currentTimeMillis() + 60_000
-                null // a failed or blocked service just gives no answer
-            } finally {
-                last = maxOf(System.currentTimeMillis(), pausedUntil - gapMs)
-            }
-        }
+    /** One pace per service for the whole app: shared with book identification ([eu.kanade.presentation.more.MugiCatalogs.paced]). */
+    private class Gate(val name: String, val gapMs: Long) {
+        suspend fun <T> run(block: suspend () -> T): T? = eu.kanade.presentation.more.MugiCatalogs.paced(name, gapMs, block)
     }
     private val gates = HashMap<String, Gate>()
-    private fun gate(name: String, gap: Long) = synchronized(gates) { gates.getOrPut(name) { Gate(gap) } }
+    private fun gate(name: String, gap: Long) = synchronized(gates) { gates.getOrPut(name) { Gate(name, gap) } }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private data class AlHit(val id: Long, val malId: Long?, val format: String, val country: String, val names: List<String>, val genres: List<String>, val year: Int?, val longStrip: Boolean = false)
 
     /** AniList's public API: no sign-in, so it works for everyone; it also gives the country. */
-    private suspend fun anilist(search: String?, id: Long?, novel: Boolean): List<AlHit> = gate("anilist", 2_200).run {
-        val q = "query(\$s:String,\$id:Int){Page(perPage:8){media(search:\$s,id:\$id,type:MANGA," +
-            (if (novel) "format_in:[NOVEL]" else "format_not_in:[NOVEL]") +
-            "){id idMal format countryOfOrigin title{romaji english native} synonyms genres startDate{year} tags{name}}}}"
-        val body = buildJsonObject {
-            put("query", q)
-            put("variables", buildJsonObject { if (search != null) put("s", search); if (id != null) put("id", id) })
-        }.toString().toRequestBody("application/json".toMediaType())
-        val text = Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use { it.body.string() }
+    private suspend fun anilist(search: String?, id: Long?, novel: Boolean): List<AlHit> = runCatching {
+        // the same question book identification asks: one shared, cached answer
+        val text = eu.kanade.presentation.more.MugiCatalogs.anilistText(search, id, novel) ?: return emptyList()
         val media = ((json.parseToJsonElement(text) as JsonObject)["data"] as JsonObject)["Page"].let { it as JsonObject }["media"] as JsonArray
         media.mapNotNull { m ->
             val o = m as? JsonObject ?: return@mapNotNull null
@@ -338,7 +317,7 @@ object MugiMetadata {
                 longStrip = (o["tags"] as? JsonArray)?.any { t -> ((t as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull).equals("Long Strip", true) } == true,
             )
         }
-    } ?: emptyList()
+    }.getOrDefault(emptyList())
 
     // ---- other versions (the same story as a manga, webtoon or novel), from AniList -------------
 
@@ -476,8 +455,9 @@ object MugiMetadata {
                         kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaBaka (tracked)") }
                     }
                 }
-                7L -> tm.get(7L)?.let { mu ->
-                    val hits = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(t.title) else mu.search(t.title) }.orEmpty()
+                7L -> run {
+                    // public search: works without a MangaUpdates account (the tracker's own search needs one)
+                    val hits = eu.kanade.presentation.more.MugiCatalogs.mangaUpdatesAsTracks(t.title, novel)
                     hits.firstOrNull { it.remote_id == t.remoteId }?.let { r ->
                         ids.mu = t.remoteId
                         kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, 1.5, "MangaUpdates (tracked)") }
@@ -494,6 +474,15 @@ object MugiMetadata {
                 else -> Unit
             }
         }
+    }
+
+    /** The type of the work book identification verified for this book (catalogs agreed; never a guess). */
+    private fun identityEvidence(manga: Manga, v: Votes) {
+        val k = runCatching {
+            eu.kanade.presentation.more.MugiBookIdentity.identifiedKind(Injekt.get<android.app.Application>(), manga.id)
+        }.getOrNull() ?: return
+        val kind = when (k) { "MANGA", "ONESHOT" -> Kind.MANGA; "MANHWA" -> Kind.MANHWA; "MANHUA" -> Kind.MANHUA; "NOVEL" -> Kind.NOVEL; else -> null }
+        kind?.takeIf { fits(it, manga.isNovel) }?.let { v.add(it, 1.5, "Book identification") }
     }
 
     /** The Knowledge Base kind for an AniList id (manga / manhwa / manhua / novel / oneshot), or null. */
@@ -569,8 +558,8 @@ object MugiMetadata {
             }
         }
         // 2) MangaUpdates (public)
-        if (!v.settled() && ids.mu == null) tm.get(7L)?.let { mu ->
-            val hits = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(title) else mu.search(title) }.orEmpty()
+        if (!v.settled() && ids.mu == null) run {
+            val hits = eu.kanade.presentation.more.MugiCatalogs.mangaUpdatesAsTracks(title, novel)
             pick(ours, hits, novel)?.let { (r, m) ->
                 ids.mu = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates") }
@@ -611,8 +600,8 @@ object MugiMetadata {
                     ids.anilist = top.first.id; ids.mal = ids.mal ?: top.first.malId; ids.longStrip = ids.longStrip || top.first.longStrip
                     alKind(top.first).takeIf { fits(it, novel) }?.let { v.add(it, top.second, "AniList (other name)") }
                 }
-                tm.get(7L)?.let { mu ->
-                    val mh = gate("mangaupdates", 1_500).run { if (novel) mu.searchNovels(alt) else mu.search(alt) }.orEmpty()
+                run {
+                    val mh = eu.kanade.presentation.more.MugiCatalogs.mangaUpdatesAsTracks(alt, novel)
                     pick(ours, mh, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates (other name)") } }
                 }
             }
@@ -669,6 +658,7 @@ object MugiMetadata {
         // a clear format tag from the source is enough on its own: no network
         val sourceOnly = v.best()?.value ?: 0.0
         if (!(sourceOnly >= 1.0 && v.share() == 1.0)) {
+            identityEvidence(manga, v)
             trackedEvidence(manga, v, ids)
             searchEvidence(manga, v, ids)
             pluginEvidence(manga, v)

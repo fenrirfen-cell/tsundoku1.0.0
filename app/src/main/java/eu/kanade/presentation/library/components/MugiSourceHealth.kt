@@ -182,7 +182,8 @@ object MugiSourceHealth {
     /** A search calls this when it starts. */
     fun searchStarted() { lastSearchAt = System.currentTimeMillis() }
 
-    private fun busy(): Boolean = readers.get() > 0 || System.currentTimeMillis() - lastSearchAt < 60_000L
+    /** Reading or a search in the last minute: background work (source checks, book identification) waits. */
+    fun busy(): Boolean = readers.get() > 0 || System.currentTimeMillis() - lastSearchAt < 60_000L
 
     // ---------------------------------------------------------------- storage
 
