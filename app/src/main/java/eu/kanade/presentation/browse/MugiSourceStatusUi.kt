@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,33 +56,32 @@ object MugiSourceStatusUi {
     }
 
     fun of(i: MugiSourceHealth.Info, now: Long = System.currentTimeMillis()): Ui {
-        val H = MugiSourceHealth.Health
         val color = Color(MugiSourceHealth.color(i.health))
         val lines = buildList {
             when {
-                i.health == H.MANUALLY_DISABLED -> add("Manually disabled")
+                i.health == MugiSourceHealth.Health.MANUALLY_DISABLED -> add("Manually disabled")
                 i.autoPaused -> add("Auto-disabled")
                 i.needsLogin -> add("Skipped in searches for now")
             }
-            i.lastAttemptAt?.let { add("Checked ${ago(it, now)}" + if (i.stale && i.health != H.CHECKING) " · stale" else "") }
+            i.lastAttemptAt?.let { add("Checked ${ago(it, now)}" + if (i.stale && i.health != MugiSourceHealth.Health.CHECKING) " · stale" else "") }
             if (i.lastSuccessAt != null && i.lastSuccessAt != i.lastAttemptAt) add("Last worked ${ago(i.lastSuccessAt, now)}")
-            if (isEmpty()) add(if (i.health == H.CHECKING) "Checking now…" else "Not checked yet")
+            if (isEmpty()) add(if (i.health == MugiSourceHealth.Health.CHECKING) "Checking now…" else "Not checked yet")
         }
         val kind = when {
-            i.health == H.MANUALLY_DISABLED -> Kind.DISABLED
-            i.health == H.CHECKING -> Kind.CHECKING
+            i.health == MugiSourceHealth.Health.MANUALLY_DISABLED -> Kind.DISABLED
+            i.health == MugiSourceHealth.Health.CHECKING -> Kind.CHECKING
             i.autoPaused -> Kind.AUTO_DISABLED
-            i.health == H.AUTH_REQUIRED || i.needsLogin -> Kind.LOGIN
-            i.health == H.NEVER_CHECKED -> Kind.NEVER
+            i.health == MugiSourceHealth.Health.AUTH_REQUIRED || i.needsLogin -> Kind.LOGIN
+            i.health == MugiSourceHealth.Health.NEVER_CHECKED -> Kind.NEVER
             i.stale -> Kind.STALE
-            i.health == H.ONLINE || i.health == H.SLOW -> Kind.ONLINE
+            i.health == MugiSourceHealth.Health.ONLINE || i.health == MugiSourceHealth.Health.SLOW -> Kind.ONLINE
             i.health.temporary -> Kind.TEMPORARY
             else -> Kind.OFFLINE
         }
         // the shared labels; a stale result keeps its status and says it's stale (owner's "Stale" wording)
         val label = when {
             kind == Kind.STALE -> "Stale"
-            i.health == H.AUTH_REQUIRED -> "Sign-in needed"
+            i.health == MugiSourceHealth.Health.AUTH_REQUIRED -> "Sign-in needed"
             else -> i.health.label
         }
         val dot = if (kind == Kind.STALE) Color(0xFFFFC94D) else color
