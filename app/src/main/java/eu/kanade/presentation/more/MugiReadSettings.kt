@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.ui.semantics.heading
+import eu.kanade.presentation.components.mugiReadGlassPanel
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.animation.core.animateFloatAsState
@@ -215,7 +217,10 @@ fun MugiReadSettingsHome(
             }
         }
         // App Style: Modern or Voyage for the whole app (same setting as in Watch's Settings)
-        if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) item(key = "app-style") {
+        if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) item(key = "app-style") {
+            // Modern: heading and description first, then the two looks beneath (nothing overlaps)
+            MugiAppStyleCard("Choose the look and feel of your Library.", Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
+        } else if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) item(key = "app-style") {
             GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
                 val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -528,7 +533,8 @@ private fun QuickSwitch(title: String, icon: ImageVector, checked: Boolean, onCh
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = C.SwitchOn,
-                checkedThumbColor = Color(0xFFFFF2D6),
+                // Modern: ice-white thumb on the ice track (never gold); Voyage keeps its cream
+                checkedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5FBFF) else Color(0xFFFFF2D6),
                 checkedBorderColor = C.SwitchOn,
                 uncheckedTrackColor = C.SwitchOff,
                 uncheckedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFCDB58A),
@@ -573,5 +579,60 @@ private fun MugiReadFooter() {
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * App Style (Modern): "App style" and its description, then Modern and Voyage side by side beneath.
+ * Modern selected (ice blue, dark label, check); Voyage locked with Coming soon while the lock is on.
+ * Same setting as Cinema's (EmbeddedHost.setMugiModern).
+ */
+@Composable
+fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val locked = eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier.fillMaxWidth().mugiReadGlassPanel(shape).padding(12.dp)) {
+        Text("App style", color = Color(0xFFF5F7FA), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+        Text(description, color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(true, false).forEach { value ->
+                val on = modern == value
+                val disabled = !value && locked
+                val tile = RoundedCornerShape(16.dp)
+                Box(
+                    Modifier.weight(1f).heightIn(min = 96.dp)
+                        .then(if (on) Modifier.clip(tile).background(Color(0xFF7DD3FC)) else Modifier.mugiReadGlassPanel(tile))
+                        .clickable(enabled = !disabled && !on, role = Role.RadioButton, onClickLabel = if (value) "Modern" else "Voyage") {
+                            eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value)
+                        }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = when {
+                                disabled -> "Voyage, locked, coming soon"
+                                on -> (if (value) "Modern" else "Voyage") + ", selected"
+                                else -> if (value) "Modern" else "Voyage"
+                            }
+                        }
+                        .padding(10.dp),
+                ) {
+                    if (on) Box(
+                        Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Color(0xFF06222E)),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✓", color = Color(0xFF7DD3FC), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    if (disabled) Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFB9BEC9), modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            if (value) Icons.Outlined.Layers else Icons.Outlined.Explore, contentDescription = null,
+                            tint = if (on) Color(0xFF06222E) else if (disabled) Color(0xFFB9BEC9) else Color(0xFFF5F7FA), modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            if (value) "Modern" else "Voyage", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            color = if (on) Color(0xFF06222E) else if (disabled) Color(0xFFB9BEC9) else Color(0xFFF5F7FA),
+                        )
+                        if (disabled) Text("Coming soon", color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@
 
 package eu.kanade.presentation.updates
 
+import eu.kanade.presentation.components.mugiReadGlassPanel
 import uy.kohesive.injekt.api.get
 import eu.kanade.presentation.components.mugiCoverBorder
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,16 +86,19 @@ internal fun LazyListScope.updatesLastUpdatedItem(
                     }
                 }
             }
+            val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
             Text(
-                text = if (lastUpdated <= 0L) {
-                    "Not checked yet$next"
-                } else {
-                    stringResource(MR.strings.updates_last_update_info, relativeTimeSpanString(lastUpdated)) + next
+                text = when {
+                    lastUpdated <= 0L -> "Not checked yet$next"
+                    // Modern: the exact date and time of the last library check, then how long ago
+                    modernNow -> "Last updated: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                        .format(java.util.Date(lastUpdated)) + " (" + relativeTimeSpanString(lastUpdated) + ")" + next
+                    else -> stringResource(MR.strings.updates_last_update_info, relativeTimeSpanString(lastUpdated)) + next
                 },
-                fontStyle = FontStyle.Italic,
-                fontFamily = eu.kanade.presentation.components.MugiPlayfair,
-                fontSize = 15.sp,
-                color = eu.kanade.presentation.components.MugiScreenColors.Ivory,
+                fontStyle = if (modernNow) FontStyle.Normal else FontStyle.Italic,
+                fontFamily = if (modernNow) null else eu.kanade.presentation.components.MugiPlayfair,
+                fontSize = if (modernNow) 14.sp else 15.sp,
+                color = if (modernNow) androidx.compose.ui.graphics.Color(0xFFB9BEC9) else eu.kanade.presentation.components.MugiScreenColors.Ivory,
                 modifier = Modifier
                     .animateItem(fadeInSpec = null, fadeOutSpec = null)
                     .padding(horizontal = 18.dp, vertical = 6.dp),
@@ -145,6 +149,12 @@ internal fun LazyListScope.updatesUiItems(
                 eu.kanade.presentation.components.MugiParchmentDate(
                     relativeDateText(item.date),
                     Modifier.animateItem(),
+                    // Modern: the exact date beside "Yesterday" / "Today"
+                    detail = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                        item.date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+                    } else {
+                        null
+                    },
                 )
             } else {
                 ListGroupHeader(
@@ -328,10 +338,13 @@ private fun MugiUpdateRow(
     val c = eu.kanade.presentation.components.MugiScreenColors
     val alpha = if (update.read) 0.6f else 1f
     val isNew = !update.read && System.currentTimeMillis() - update.dateFetch < 24L * 60 * 60 * 1000
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     Column(modifier.selectedBackground(selected)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // Modern: each chapter is a smoked-glass card; the cover is clear glass (MangaCover)
+                .then(if (modern) Modifier.padding(horizontal = 12.dp, vertical = 4.dp).mugiReadGlassPanel(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) else Modifier)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -339,11 +352,11 @@ private fun MugiUpdateRow(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
                 )
-                .padding(start = 16.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+                .padding(start = if (modern) 8.dp else 16.dp, end = 8.dp, top = if (modern) 8.dp else 9.dp, bottom = if (modern) 8.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MangaCover.Book(
-                modifier = Modifier.width(54.dp).mugiCoverBorderCompat(),
+                modifier = Modifier.width(if (modern) 64.dp else 54.dp).then(if (modern) Modifier else Modifier.mugiCoverBorderCompat()),
                 data = update.coverData,
                 onClick = onClickCover,
             )
@@ -352,9 +365,9 @@ private fun MugiUpdateRow(
                 Text(
                     update.mangaTitle,
                     color = c.Ivory.copy(alpha = alpha),
-                    fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+                    fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = if (modern) 16.sp else 15.sp,
                     lineHeight = 18.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -372,7 +385,7 @@ private fun MugiUpdateRow(
                     Text(
                         update.chapterName,
                         color = c.Secondary.copy(alpha = alpha),
-                        fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+                        fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -388,13 +401,16 @@ private fun MugiUpdateRow(
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                // Modern: the download control on a small smoked-glass square; Voyage: gold ring
                 Box(
                     Modifier
-                        .size(38.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .border(1.dp, c.Gold, androidx.compose.foundation.shape.CircleShape),
+                        .size(40.dp)
+                        .then(
+                            if (modern) Modifier.mugiReadGlassPanel(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            else Modifier.clip(androidx.compose.foundation.shape.CircleShape).border(1.dp, c.Gold, androidx.compose.foundation.shape.CircleShape),
+                        ),
                 )
-                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides c.Gold) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides if (modern) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else c.Gold) {
                     ChapterDownloadIndicator(
                         enabled = onDownloadChapter != null,
                         downloadStateProvider = downloadStateProvider,
@@ -404,7 +420,7 @@ private fun MugiUpdateRow(
                 }
             }
         }
-        eu.kanade.presentation.components.MugiRowSeparator(start = 82.dp)
+        if (!modern) eu.kanade.presentation.components.MugiRowSeparator(start = 82.dp)
     }
 }
 

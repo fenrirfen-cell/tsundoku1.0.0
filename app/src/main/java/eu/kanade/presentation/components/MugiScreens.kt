@@ -134,15 +134,22 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
         Box(
             Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .then(if (filled) Modifier.background(MugiScreenColors.GoldGradient) else Modifier.then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0x66140B05))))
-                .border(1.dp, MugiScreenColors.Gold, CircleShape),
+                .size(if (modernNow) 42.dp else 38.dp)
+                .then(
+                    when {
+                        // Modern: rounded smoked-glass control (filled = ice with dark icon)
+                        modernNow && filled -> Modifier.clip(RoundedCornerShape(13.dp)).background(Color(0xFF7DD3FC))
+                        modernNow -> Modifier.mugiReadGlassPanel(RoundedCornerShape(13.dp))
+                        filled -> Modifier.clip(CircleShape).background(MugiScreenColors.GoldGradient).border(1.dp, MugiScreenColors.Gold, CircleShape)
+                        else -> Modifier.clip(CircleShape).background(Color(0x66140B05)).border(1.dp, MugiScreenColors.Gold, CircleShape)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = if (filled) MugiScreenColors.DarkBrown else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = if (filled) (if (modernNow) Color(0xFF06222E) else MugiScreenColors.DarkBrown) else if (modernNow) Color(0xFFF5F7FA) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -150,24 +157,24 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
 /** All | Manga | Novels chips: antique gold with dark brown letters when picked. */
 @Composable
 fun MugiReadChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 18.dp else 8.dp)
+    val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val shape = RoundedCornerShape(if (modernNow) 18.dp else 8.dp)
     val a by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "mugiReadChip")
     Box(
         Modifier
             .heightIn(min = 36.dp)
             .widthIn(min = 64.dp)
-            .clip(shape)
-            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0xFF231509)))
+            .then(if (modernNow) Modifier.mugiReadGlassPanel(shape) else Modifier.clip(shape).background(Color(0xFF231509)))
             .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
-            .border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape)
+            .then(if (modernNow) Modifier else Modifier.border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = if (selected) MugiScreenColors.DarkBrown else MugiScreenColors.Ivory,
-            fontFamily = MugiPlayfair,
+            color = if (selected) (if (modernNow) Color(0xFF06222E) else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory,
+            fontFamily = if (modernNow) null else MugiPlayfair,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 15.sp,
             maxLines = 1,
@@ -199,9 +206,10 @@ fun MugiReadSegmented(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .height(48.dp)
-            .clip(shape)
-            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke) else Modifier.background(Color(0xFF1E120A)))
-            .border(1.dp, MugiScreenColors.Gold.copy(alpha = 0.85f), shape),
+            .then(
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReadGlassPanel(shape).padding(2.dp)
+                else Modifier.clip(shape).background(Color(0xFF1E120A)).border(1.dp, MugiScreenColors.Gold.copy(alpha = 0.85f), shape),
+            ),
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
@@ -216,12 +224,13 @@ fun MugiReadSegmented(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                val tint = if (on) MugiScreenColors.DarkBrown else MugiScreenColors.Ivory
-                icons.getOrNull(i)?.let {
+                val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                val tint = if (on) (if (modernNow) Color(0xFF06222E) else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory
+                icons.getOrNull(i)?.takeIf { !modernNow }?.let {
                     Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(label, color = tint, fontFamily = MugiPlayfair, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, fontSize = 16.sp, maxLines = 1)
+                Text(label, color = tint, fontFamily = if (modernNow) null else MugiPlayfair, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, fontSize = 16.sp, maxLines = 1)
             }
         }
     }
@@ -231,7 +240,11 @@ fun MugiReadSegmented(
 @Composable
 fun MugiNewBadge(modifier: Modifier = Modifier) {
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        Text("New", color = Color(0xFFB9BEC9), fontSize = 13.sp, modifier = modifier)
+        // Modern: small ice pill with dark text
+        Text(
+            "New", color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = modifier.clip(RoundedCornerShape(50)).background(Color(0xFF7DD3FC)).padding(horizontal = 8.dp, vertical = 1.dp),
+        )
         return
     }
     val shape = RoundedCornerShape(5.dp)
@@ -250,13 +263,17 @@ fun MugiNewBadge(modifier: Modifier = Modifier) {
 
 /** A date written on the parchment strip, with a thin gold line to the edge. */
 @Composable
-fun MugiParchmentDate(text: String, modifier: Modifier = Modifier) {
+fun MugiParchmentDate(text: String, modifier: Modifier = Modifier, detail: String? = null) {
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        // Modern: a grey band with the day in bold (reference 06)
-        Box(
+        // Modern: the day in bold on a slim smoked-glass header, the full date on the right when given
+        Row(
             modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)).padding(horizontal = 14.dp, vertical = 8.dp),
-        ) { Text(text, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1) }
+                .mugiReadGlassPanel(RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            if (detail != null && detail != text) Text(detail, color = Color(0xFFB9BEC9), fontSize = 13.sp, maxLines = 1)
+        }
         return
     }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

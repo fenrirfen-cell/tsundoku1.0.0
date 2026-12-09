@@ -31,6 +31,16 @@ fun SwitchPreferenceWidget(
                 checked = checked,
                 onCheckedChange = null,
                 modifier = Modifier.padding(start = TrailingWidgetBuffer),
+                // MugiVerse Modern: ice-white thumb on the ice track (the theme's onPrimary is dark ink for buttons)
+                colors = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = androidx.compose.ui.graphics.Color(0xFFF5FBFF),
+                        checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+                        checkedBorderColor = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+                    )
+                } else {
+                    androidx.compose.material3.SwitchDefaults.colors()
+                },
             )
         },
         onPreferenceClick = { onCheckedChanged(!checked) },
