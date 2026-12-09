@@ -61,9 +61,26 @@ object MugiSourceHealth {
     fun describe(i: Info, now: Long = System.currentTimeMillis()): String = buildString {
         append(i.health.label)
         if (i.autoPaused && i.health != Health.MANUALLY_DISABLED) append(" · paused")
+        if (i.needsLogin && !i.autoPaused && i.health != Health.MANUALLY_DISABLED) append(" · skipped in searches for now")
         if (i.stale && i.health != Health.CHECKING) append(" · stale")
         i.lastAttemptAt?.let { append(" · checked ").append(ago(now, it)) }
         if (i.lastSuccessAt != null && i.lastSuccessAt != i.lastAttemptAt) append(" · last worked ").append(ago(now, i.lastSuccessAt))
+    }
+
+    /** What you can do about it, in plain words (same wording as Cinema's FenrirSourceHealth.advice). Null = nothing to do. */
+    fun advice(i: Info): String? = when {
+        i.health == Health.MANUALLY_DISABLED -> null
+        i.health == Health.AUTH_REQUIRED || i.needsLogin ->
+            "This source needs you to sign in or pass a verification. Open it, use WebView to sign in or complete the " +
+                "check, then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
+                "back on its own as soon as it answers."
+        i.autoPaused ->
+            "Skipped in searches after repeated errors. It's retried automatically and comes back as soon as it works; " +
+                "updating the extension often fixes it."
+        i.health == Health.RATE_LIMITED -> "The site asked to slow down. Nothing to do: it's tried again later."
+        i.health == Health.TIMED_OUT || i.health == Health.NO_CONNECTION ->
+            "Couldn't reach it last time. Usually your connection or a short outage; it doesn't count against the source."
+        else -> null
     }
 
     private fun ago(now: Long, at: Long): String {
@@ -110,6 +127,8 @@ object MugiSourceHealth {
         val autoPaused: Boolean,
         /** the status the last attempt found, even when the source is now Checking or manually disabled */
         val lastStatus: Health?,
+        /** held back from searches because it needs a login / verification (not broken, not turned off) */
+        val needsLogin: Boolean = false,
     )
 
     data class Progress(val running: Boolean, val done: Int, val total: Int, val background: Boolean)
@@ -203,11 +222,11 @@ object MugiSourceHealth {
     /** Everything a screen needs for one source, consistent everywhere. */
     fun info(id: Long, now: Long = System.currentTimeMillis()): Info {
         val r = results.value[id]
-        return infoFrom(id, r, manuallyDisabled(id), id in inFlight.value, MugiSourcePause.isPaused(id, now), now)
+        return infoFrom(id, r, manuallyDisabled(id), id in inFlight.value, MugiSourcePause.isPaused(id, now), now, MugiSourcePause.needsLogin(id, now))
     }
 
     /** Pure (tested): which status a screen shows. Manual off wins, then Checking, then the last attempt. */
-    internal fun infoFrom(id: Long, r: Result?, manual: Boolean, checkingNow: Boolean, paused: Boolean, now: Long): Info {
+    internal fun infoFrom(id: Long, r: Result?, manual: Boolean, checkingNow: Boolean, paused: Boolean, now: Long, needsLogin: Boolean = false): Info {
         val shown = when {
             manual -> Health.MANUALLY_DISABLED
             checkingNow -> Health.CHECKING
@@ -217,7 +236,7 @@ object MugiSourceHealth {
         return Info(
             id, shown, stale = r?.isStale(now) == true, lastAttemptAt = r?.at, lastSuccessAt = r?.lastOk?.takeIf { it > 0 },
             ms = r?.ms, error = r?.error, failuresInARow = r?.fails ?: 0, temporaryInARow = r?.temp ?: 0,
-            autoPaused = paused, lastStatus = r?.status,
+            autoPaused = paused, lastStatus = r?.status, needsLogin = needsLogin,
         )
     }
 
@@ -235,7 +254,7 @@ object MugiSourceHealth {
             error is java.net.UnknownHostException || error is java.net.ConnectException || error is java.net.NoRouteToHostException ->
                 Health.NO_CONNECTION to "No connection or site not found"
             code == 429 || "too many requests" in msg -> Health.RATE_LIMITED to "Too many requests"
-            code == 401 || code == 407 || "cloudflare" in msg || "login" in msg || "log in" in msg ->
+            code == 401 || code == 403 || code == 407 || MugiSourcePause.authRule(msg) ->
                 Health.AUTH_REQUIRED to if ("cloudflare" in msg) "Needs verification in WebView" else "Needs login"
             // a short, safe type only (never the message, which can hold links or names)
             else -> Health.UNAVAILABLE to (code?.let { "HTTP $it" } ?: error::class.simpleName ?: "Error")
@@ -250,6 +269,8 @@ object MugiSourceHealth {
     internal fun merge(prev: Result?, status: Health, ms: Long, at: Long, error: String?): Result = when {
         status == Health.ONLINE || status == Health.SLOW -> Result(status, ms, at, null, 0, at, ms, 0)
         status.temporary -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, (prev?.temp ?: 0) + 1)
+        // needs a login: not a genuine failure, so the failure count is left as it was
+        status == Health.AUTH_REQUIRED -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, prev?.temp ?: 0)
         else -> Result(status, ms, at, error, (prev?.fails ?: 0) + 1, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, 0)
     }
 
@@ -296,7 +317,7 @@ object MugiSourceHealth {
         val p = prefs() ?: return
         val now = System.currentTimeMillis()
         if (now - p.getLong("_recover", 0L) < BACKGROUND_EVERY_MS) return
-        val paused = MugiSourcePause.pausedIds(now).filter { !manuallyDisabled(it) }
+        val paused = MugiSourcePause.skippedIds(now).filter { !manuallyDisabled(it) }
         if (paused.isEmpty()) return
         p.edit().putLong("_recover", now).apply()
         job = scope.launch { quietStart(); run(paused, background = true) }
@@ -366,6 +387,7 @@ object MugiSourceHealth {
             outcomes.forEach { (id, o) ->
                 when {
                     o.first.first == Health.ONLINE || o.first.first == Health.SLOW -> MugiSourcePause.recordSuccess(id)
+                    o.first.first == Health.AUTH_REQUIRED -> MugiSourcePause.recordNeedsLogin(id)
                     !o.first.first.temporary -> o.second?.let { MugiSourcePause.recordFailure(id, it) }
                 }
             }

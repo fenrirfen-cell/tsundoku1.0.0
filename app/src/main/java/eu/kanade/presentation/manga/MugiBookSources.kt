@@ -364,7 +364,8 @@ private fun sourceHealth(sourceId: Long): Pair<String, Color>? {
             (it.health.label + if (it.stale) " · stale" else "") to when (it.health) {
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.ONLINE -> MugiBook.Online
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.SLOW -> MugiBook.Warn
-                eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE, eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED -> MugiBook.Down
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> MugiBook.Down
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED -> MugiBook.Warn // needs a login, not broken
                 else -> Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it.health))
             }
         }

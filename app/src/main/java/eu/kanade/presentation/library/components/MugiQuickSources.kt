@@ -345,6 +345,7 @@ private fun HealthPill(health: MugiSourceHealth.Info, text: Color, muted: Color)
                     health.error?.let { append("\n").append(it) }
                     health.ms?.let { append("\nLast check took ${it / 100 / 10.0}s") }
                     if (health.failuresInARow > 0) append("\nFailed ${health.failuresInARow} checks in a row")
+                    MugiSourceHealth.advice(health)?.let { append("\n\n").append(it) }
                     append("\nShows the last check only, not every title.")
                 },
                 color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

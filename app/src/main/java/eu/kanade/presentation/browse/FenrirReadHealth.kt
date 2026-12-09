@@ -101,8 +101,8 @@ object FenrirReadHealth {
                     when (r.status) {
                         eu.kanade.presentation.library.components.MugiSourceHealth.Health.ONLINE -> map[id] = Status.Working
                         eu.kanade.presentation.library.components.MugiSourceHealth.Health.SLOW -> map[id] = Status.Slow
-                        eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE, eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED -> map[id] = Status.Broken
-                        else -> Unit // temporary problems: shown through MugiSourceHealth.info, not as broken
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> map[id] = Status.Broken
+                        else -> Unit // temporary problems and login prompts: shown through MugiSourceHealth.info, never as broken
                     }
                 }
                 flying.forEach { map[it] = Status.Checking }

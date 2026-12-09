@@ -113,9 +113,10 @@ abstract class SearchViewModel(
 
         val filter = extensionFilter
         if (filter.isNullOrEmpty()) {
-            // MugiVerse: broken sources are paused until they work again (skipped = faster search)
+            // MugiVerse: broken sources are paused until they work again, and sources that need a login are held back
+            // for a few hours (skipped = faster search; neither is turned off)
             if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return enabledSources
-            val paused = eu.kanade.presentation.library.components.MugiSourcePause.pausedIds()
+            val paused = eu.kanade.presentation.library.components.MugiSourcePause.skippedIds()
             return if (paused.isEmpty()) enabledSources else enabledSources.filter { it.id !in paused }
         }
 

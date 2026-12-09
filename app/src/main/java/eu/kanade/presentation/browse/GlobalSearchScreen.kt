@@ -94,14 +94,19 @@ fun GlobalSearchScreen(
 @Composable
 private fun MugiPausedSourcesRow(onRetry: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val v = eu.kanade.presentation.library.components.MugiSourcePause.version.value
-    val n = eu.kanade.presentation.library.components.MugiSourcePause.pausedIds().size
+    val broken = eu.kanade.presentation.library.components.MugiSourcePause.pausedIds()
+    val login = eu.kanade.presentation.library.components.MugiSourcePause.needsLoginIds() - broken
+    val n = broken.size + login.size
     if (n == 0) return
     androidx.compose.foundation.layout.Row(
         androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
         Text(
-            if (n == 1) "1 source paused (not working right now)" else "$n sources paused (not working right now)",
+            listOfNotNull(
+                broken.size.takeIf { it > 0 }?.let { if (it == 1) "1 source paused (not working right now)" else "$it sources paused (not working right now)" },
+                login.size.takeIf { it > 0 }?.let { if (it == 1) "1 skipped: needs a login (open it in WebView)" else "$it skipped: need a login (open them in WebView)" },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = androidx.compose.ui.Modifier.weight(1f),

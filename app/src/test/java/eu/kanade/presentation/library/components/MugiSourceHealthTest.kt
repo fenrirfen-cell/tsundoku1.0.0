@@ -17,6 +17,7 @@ class MugiSourceHealthTest {
         assertEquals(Health.RATE_LIMITED, MugiSourceHealth.classify(100, Exception("HTTP error 429"), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 401"), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, java.io.IOException("Failed to bypass Cloudflare"), false).first)
+        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, eu.kanade.tachiyomi.network.HttpException(403), false).first)
         assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, IllegalStateException("ReferenceError"), false).first)
         assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, Exception("HTTP error 404"), false).first)
         assertEquals(Health.ONLINE, MugiSourceHealth.classify(500, null, false).first)
@@ -65,5 +66,17 @@ class MugiSourceHealthTest {
         assertEquals(Health.NEVER_CHECKED, never.health)
         assertNull(never.lastAttemptAt)
         assertFalse(never.stale)
+    }
+
+    @Test
+    fun loginPromptsAreNotGenuineFailuresAndGetAdvice() {
+        val broken = MugiSourceHealth.merge(null, Health.UNAVAILABLE, 100, 1_000, "HTTP 500")
+        assertEquals(1, broken.fails)
+        val auth = MugiSourceHealth.merge(broken, Health.AUTH_REQUIRED, 100, 2_000, "Needs login")
+        assertEquals(1, auth.fails) // left as it was: a login prompt never counts
+        val i = MugiSourceHealth.infoFrom(9, auth, false, false, false, 2_000, needsLogin = true)
+        assertTrue(MugiSourceHealth.advice(i)!!.contains("sign in"))
+        assertTrue(MugiSourceHealth.describe(i, 2_000).contains("skipped in searches"))
+        assertNull(MugiSourceHealth.advice(MugiSourceHealth.infoFrom(9, auth, true, false, false, 2_000, needsLogin = true)))
     }
 }
