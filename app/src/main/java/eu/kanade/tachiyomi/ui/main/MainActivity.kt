@@ -631,7 +631,27 @@ class MainActivity : BaseActivity() {
             }
             INTENT_SEARCH -> {
                 val query = intent.getStringExtra(INTENT_SEARCH_QUERY)
-                if (!query.isNullOrEmpty()) {
+                // Cinema Atlas "Find in Library" with exact catalog ids ("al:1,mal:2"): your identified book opens
+                // directly; otherwise the usual search below
+                val mugiIds = intent.getStringExtra("mugi_ids")?.split(',')?.mapNotNull { p ->
+                    p.split(':', limit = 2).takeIf { it.size == 2 && it[1].isNotBlank() }?.let { it[0] to it[1] }
+                }?.toMap().orEmpty()
+                if (mugiIds.isNotEmpty() && !query.isNullOrEmpty()) {
+                    val filter = intent.getStringExtra(INTENT_SEARCH_FILTER)
+                    lifecycleScope.launch {
+                        val id = runCatching {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                eu.kanade.presentation.more.MugiBookIdentity.bookForIds(this@MainActivity, mugiIds)
+                            }
+                        }.getOrNull()
+                        navigator.popUntilRoot()
+                        when {
+                            id != null -> navigator.push(MangaScreen(id))
+                            filter != null && isNovelExtensionPackage(filter) -> navigator.push(NovelGlobalSearchScreen(query, filter))
+                            else -> navigator.push(GlobalSearchScreen(query, filter))
+                        }
+                    }
+                } else if (!query.isNullOrEmpty()) {
                     val filter = intent.getStringExtra(INTENT_SEARCH_FILTER)
                     navigator.popUntilRoot()
                     if (filter != null && isNovelExtensionPackage(filter)) {

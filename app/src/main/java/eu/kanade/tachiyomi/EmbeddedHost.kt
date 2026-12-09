@@ -39,6 +39,12 @@ object EmbeddedHost {
      */
     var openWatchTitle: ((Activity, Int, Int?, Boolean, String, String?) -> Unit)? = null
 
+    /**
+     * Same, for an anime AniList doesn't list: opens it by its exact catalog ids ("mal", "kitsu", "tmdbTv", "imdb").
+     * Args: activity, ids, is a movie, title, cover. Null outside MugiVerse (then there's no Watch button).
+     */
+    var openWatchIds: ((Activity, Map<String, String>, Boolean, String, String?) -> Unit)? = null
+
     fun voyage(context: android.content.Context, screen: String) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>().firstOrNull() ?: return

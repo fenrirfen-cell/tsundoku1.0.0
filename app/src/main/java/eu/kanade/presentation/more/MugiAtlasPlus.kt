@@ -217,11 +217,17 @@ private fun PlusButton(label: String, filled: Boolean, modifier: Modifier = Modi
 
 private fun Context.activity(): Activity? = generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
-/** Opens an anime's details page in Cinema (public AniList id only; nothing about the book goes along). */
+/** Opens an anime's details page in Cinema by its exact public ids (AniList, or MyAnimeList when AniList lacks it); nothing about the book goes along. */
 private fun watch(context: Context, w: AtlasPlusWork) {
     val a = context.activity() ?: return
-    val al = w.aniListId ?: return // only a real AniList id opens Cinema
-    eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(a, al, w.malId, w.format == "Movie", w.title, w.cover)
+    val al = w.aniListId
+    if (al != null) {
+        eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(a, al, w.malId, w.format == "Movie", w.title, w.cover)
+        return
+    }
+    // not on AniList: only an exact catalog id (never a title search, never the list key)
+    val ids = listOfNotNull(w.ref.takeIf { it.startsWith("mal:") }?.let { "mal" to it.removePrefix("mal:") } ?: w.malId?.let { "mal" to it.toString() }).toMap()
+    if (ids.isNotEmpty()) eu.kanade.tachiyomi.EmbeddedHost.openWatchIds?.invoke(a, ids, w.format == "Movie", w.title, w.cover)
 }
 
 @Composable

@@ -158,6 +158,20 @@ object MugiWorkInfo {
                 units = a.s("episodes")?.let { "$it ep" }, provider = "MyAnimeList + AniList",
             )
         }
+        // anime MyAnimeList relates to this work but AniList doesn't list: kept with its exact MyAnimeList id only
+        // (Cinema opens it through its MyAnimeList / Kitsu ids); format, status and dates unknown, left empty
+        val onAniList = anime.mapNotNull { it.s("idMal")?.toLongOrNull() }.toSet()
+        mal?.get("related_anime").arr().forEach { r ->
+            val ro = r.obj() ?: return@forEach
+            val n = ro["node"].obj() ?: return@forEach
+            val malId = n.s("id")?.toLongOrNull() ?: return@forEach
+            if (malId in onAniList) return@forEach
+            val rel = relationLabel(ro.s("relation_type"))?.let { if (it == "Source") "Adaptation" else it } ?: "Adaptation"
+            related += Related(
+                title = n.s("title") ?: return@forEach, relation = rel, anime = true, malId = malId,
+                cover = n["main_picture"].obj().s("medium"), provider = "MyAnimeList",
+            )
+        }
         // MangaUpdates: related series not already listed (by name)
         mu?.get("related_series").arr().forEach { r ->
             val ro = r.obj() ?: return@forEach

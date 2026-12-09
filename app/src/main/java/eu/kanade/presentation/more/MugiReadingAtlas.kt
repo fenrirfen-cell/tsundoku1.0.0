@@ -615,12 +615,16 @@ class MugiReadingAtlasScreen : Screen() {
         info.related.forEach { r ->
             if (r.anime) {
                 if (r.relation == "Adaptation" || r.relation == "Alternative version") adapt += r.title
-                r.aniListId?.let { al ->
-                    works += AtlasPlusWork(
-                        id = al, malId = r.malId?.toInt(), title = r.title, cover = r.cover, anime = true, format = r.format,
-                        relation = r.relation, status = r.status, dateText = r.dateText, units = r.units,
-                    )
-                }
+                val al = r.aniListId
+                if (al != null) works += AtlasPlusWork(
+                    id = al, malId = r.malId?.toInt(), title = r.title, cover = r.cover, anime = true, format = r.format,
+                    relation = r.relation, status = r.status, dateText = r.dateText, units = r.units,
+                )
+                // not on AniList: its exact MyAnimeList id (Cinema opens it by MyAnimeList / Kitsu id)
+                else if (r.malId != null) works += AtlasPlusWork(
+                    id = localId(r), malId = r.malId.toInt(), title = r.title, cover = r.cover, anime = true, format = r.format,
+                    relation = r.relation, status = r.status, dateText = r.dateText, units = r.units, ref = "mal:${r.malId}",
+                )
                 return@forEach
             }
             val id = localId(r)

@@ -348,6 +348,20 @@ object MugiBookIdentity {
     private fun kindLabel(lm: LibraryManga): String =
         MugiMetadata.cached(lm.manga.id)?.kind?.label ?: if (lm.manga.isNovel) "Novels (type not sorted)" else "Comics (type not sorted)"
 
+    /**
+     * Cinema → Library: the one regular-Library book identified as this work (exact ids such as "al", "mal", "mu";
+     * identified books only). Null when none or more than one book has those ids, so the caller falls back to search.
+     * Secret Library books are never returned.
+     */
+    suspend fun bookForIds(context: Context, ids: Map<String, String>): Long? {
+        val want = ids.filterValues { it.isNotBlank() && it != "0" }
+        if (want.isEmpty()) return null
+        val hits = matches(context).filter { m ->
+            m.identified && want.any { (k, v) -> m.ids[k] == v || (k == "al" && m.aniListId?.toString() == v) }
+        }.map { it.mangaId }.distinct()
+        return hits.singleOrNull()
+    }
+
     /** Every regular-Library book with its match. Reads only what's saved on the phone. */
     suspend fun matches(context: Context): List<Match> = withContext(Dispatchers.IO) {
         purge(context)
