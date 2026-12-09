@@ -126,7 +126,7 @@ class BookIdentitySafeguardsTest {
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2(null, script = BookMatchRules.Script.HANGUL))
         assertEquals(listOf("MyAnimeList", "AniList"), first2(null, script = BookMatchRules.Script.KANA))
         // every catalog is still a fallback; one whose last request failed goes last
-        val all = MugiBookIdentity.providerOrder("MANGA", false, BookMatchRules.Script.LATIN) { it == "MyAnimeList" }
+        val all = MugiBookIdentity.providerOrder("MANGA", false, BookMatchRules.Script.LATIN, failing = { it == "MyAnimeList" })
         assertEquals("AniList", all.first())
         assertEquals("MyAnimeList", all.last())
         assertEquals(8, all.size)
