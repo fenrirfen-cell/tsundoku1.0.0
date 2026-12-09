@@ -493,7 +493,8 @@ fun LibraryContent(
                 // Continue Reading keeps one height in each library: the tallest card shown so far, so
                 // a loading, empty or shorter card never moves the rail (separate for Secret)
                 // per library and per width: folding/unfolding (or rotating) never keeps a taller card's height
-                val mugiSlotMax = remember(secretMode, maxWidth) { androidx.compose.runtime.mutableIntStateOf(0) }
+                val mugiWindowWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val mugiSlotMax = remember(secretMode, mugiWindowWidth) { androidx.compose.runtime.mutableIntStateOf(0) }
                 // the slot keeps the card height only while a category's queue is still loading (no
                 // blank gap, no jump); a category with nothing to continue shrinks instead of pushing
                 // the library down with empty space (the header column above eases the height change)
