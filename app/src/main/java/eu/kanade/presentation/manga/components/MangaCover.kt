@@ -31,6 +31,8 @@ enum class MangaCover(val ratio: Float) {
         contentDescription: String = "",
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
+        /** Modern clear-glass edge; off for blurred backdrops and for covers inside drawn book frames. */
+        glass: Boolean = true,
     ) {
         // MugiVerse (library shelves and Continue Reading only): covers appear without the 300 ms cross-fade. While shelves turn and Continue
         // Reading changes category, a re-shown cover cross-faded from its placeholder looked like a
@@ -55,7 +57,8 @@ enum class MangaCover(val ratio: Float) {
                 // MugiVerse Modern: the shared clear glass cover (rim, inner depth rim, corner glint) on
                 // the artwork only — badges and progress drawn by the callers stay on top of it
                 .then(
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    // one edge per cover, at the cover's own corner (callers pass their corner as `shape`)
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && glass && shape != androidx.compose.ui.graphics.RectangleShape) {
                         val density = androidx.compose.ui.platform.LocalDensity.current
                         val radius = (shape as? androidx.compose.foundation.shape.CornerBasedShape)
                             ?.topStart?.toPx(androidx.compose.ui.geometry.Size(400f, 600f), density)

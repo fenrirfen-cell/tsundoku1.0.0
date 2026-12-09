@@ -152,7 +152,7 @@ fun FenrirMyBooksCard() {
             Text("${books.size} imported · offline", color = Color(0xFFC9C9D2), fontSize = 12.sp)
         }
         books.take(3).forEach { b ->
-            MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.padding(start = 4.dp).width(26.dp).clip(RoundedCornerShape(5.dp)))
+            MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.padding(start = 4.dp).width(26.dp), shape = RoundedCornerShape(5.dp))
         }
     }
 }
@@ -239,7 +239,7 @@ class FenrirMyBooksScreen : Screen() {
 private fun BookTile(b: LibraryManga, volumes: String?, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick)) {
         Box {
-            MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
+            MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
             FenrirRatingBadge(b.manga.title, b.manga.isNovel, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Text(b.manga.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))

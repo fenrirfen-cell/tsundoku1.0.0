@@ -461,11 +461,14 @@ internal fun FenrirContinueReadingCard(
             modifier = Modifier.matchParentSize()
                 .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(26.dp) else Modifier)
                 .graphicsLayer { alpha = 0.85f },
+            // blurred background art: no cover edge or reflection
+            glass = false,
         )
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0x8C0A0A0E), 1f to Color(0xB30A0A0E))))
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             MangaCover.Book(
-                modifier = Modifier.width(80.dp).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.width(80.dp),
+                shape = RoundedCornerShape(10.dp),
                 data = manga.manga.asMangaCover(),
                 onClick = onClickCover,
             )
@@ -1085,7 +1088,7 @@ fun FenrirSourceDownChip(books: List<LibraryManga>, onOpenBook: (Long) -> Unit) 
                             Column(Modifier.width(76.dp).clickable { open = false; onOpenBook(m.manga.id) }) {
                                 MangaCover.Book(
                                     data = m.manga.asMangaCover(),
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
+                                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
                                 )
                                 Text(m.manga.title, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                             }

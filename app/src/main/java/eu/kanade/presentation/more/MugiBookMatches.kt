@@ -493,7 +493,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
                         color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                KbSourcesNote(muted, accent)
+                MugiDataSourcesSection(text, muted, accent)
                 IdentityReport(text, muted, accent)
             }
         }

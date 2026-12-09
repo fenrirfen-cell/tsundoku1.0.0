@@ -407,7 +407,7 @@ private fun MugiHistoryRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             eu.kanade.presentation.manga.components.MangaCover.Book(
-                modifier = Modifier.width(86.dp).then(Modifier.mugiCoverBorder()),
+                modifier = Modifier.width(86.dp).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier else Modifier.mugiCoverBorder()), shape = RoundedCornerShape(10.dp),
                 data = entry.coverData,
                 onClick = onOpen,
             )
@@ -477,7 +477,7 @@ private fun HistoryCoverCard(
     Column(modifier.combinedClickable(onClick = onResume, onLongClick = onDelete)) {
         Box {
             eu.kanade.presentation.manga.components.MangaCover.Book(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                 data = entry.coverData,
                 onClick = onOpen,
             )
