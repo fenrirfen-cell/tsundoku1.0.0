@@ -219,7 +219,8 @@ class MugiReadingAtlasScreen : Screen() {
                                     val waiting = if (idProgress.running) (idProgress.total - idProgress.done).coerceAtLeast(0) else 0
                                     Row(Modifier.fillMaxWidth()) {
                                         listOf(
-                                            Triple(c.matched, "Matched", Color(0xFF4CD787)),
+                                            Triple((c.matched - c.sourceOnly).coerceAtLeast(0), "Matched", Color(0xFF4CD787)),
+                                            Triple(c.sourceOnly, "Source only", Color(0xFF9FD3EF)),
                                             Triple(c.toCheck, "Uncertain", Color(0xFFFFB547)),
                                             Triple(waiting, "Pending", accent),
                                             // while the check runs, "not found" isn't final yet
@@ -524,8 +525,11 @@ class MugiReadingAtlasScreen : Screen() {
                 val nid = n["id"]?.jsonPrimitive?.intOrNull ?: return@forEach
                 if (n["isAdult"]?.jsonPrimitive?.contentOrNull == "true") return@forEach
                 val type = n["type"]?.jsonPrimitive?.contentOrNull
+                // the work's name in the book's own language / script where the catalog has it (BookMatchRules.displayName):
+                // English stays English, Korean stays Korean; English, then romaji, when nothing is closer
                 val title = (n["title"] as? JsonObject)?.let { t ->
-                    listOf("english", "romaji").firstNotNullOfOrNull { k -> t[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull }
+                    val names = listOf("english", "romaji", "native").mapNotNull { k -> t[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull }
+                    BookMatchRules.displayName(BookMatchRules.Local(title = yourTitle), names).ifBlank { names.firstOrNull() ?: "" }.ifBlank { null }
                 } ?: return@forEach
                 run {
                     // every stated work, with its status and date as AniList gives them (Atlas expansion)
@@ -589,7 +593,7 @@ class MugiReadingAtlasScreen : Screen() {
 
     private suspend fun fetch(ids: List<Int>): Map<Int, JsonObject> {
         val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:MANGA){id relations{edges{relationType " +
-            "node{id idMal type format status episodes chapters isAdult title{romaji english} coverImage{medium} startDate{year month day}}}}}}}"
+            "node{id idMal type format status episodes chapters isAdult title{romaji english native} coverImage{medium} startDate{year month day}}}}}}}"
         val body = buildJsonObject {
             put("query", q)
             put("variables", buildJsonObject { putJsonArray("ids") { ids.forEach { add(it) } } })
