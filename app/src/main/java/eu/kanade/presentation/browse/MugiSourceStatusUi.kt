@@ -61,7 +61,7 @@ object MugiSourceStatusUi {
             when {
                 i.health == MugiSourceHealth.Health.MANUALLY_DISABLED -> add("Manually disabled")
                 i.autoPaused -> add("Auto-disabled")
-                i.needsLogin -> add("Skipped in searches for now")
+                i.needsLogin -> add("Skipped in searches for a while")
             }
             i.lastAttemptAt?.let { add("Checked ${ago(it, now)}" + if (i.stale && i.health != MugiSourceHealth.Health.CHECKING) " · stale" else "") }
             if (i.lastSuccessAt != null && i.lastSuccessAt != i.lastAttemptAt) add("Last worked ${ago(i.lastSuccessAt, now)}")
@@ -71,19 +71,17 @@ object MugiSourceStatusUi {
             i.health == MugiSourceHealth.Health.MANUALLY_DISABLED -> Kind.DISABLED
             i.health == MugiSourceHealth.Health.CHECKING -> Kind.CHECKING
             i.autoPaused -> Kind.AUTO_DISABLED
-            i.health == MugiSourceHealth.Health.AUTH_REQUIRED || i.health == MugiSourceHealth.Health.ACCESS_BLOCKED || i.needsLogin -> Kind.LOGIN
+            i.health == MugiSourceHealth.Health.AUTH_REQUIRED || i.health == MugiSourceHealth.Health.VERIFICATION_REQUIRED ||
+                i.health == MugiSourceHealth.Health.ACCESS_BLOCKED || i.needsLogin -> Kind.LOGIN
             i.health == MugiSourceHealth.Health.NEVER_CHECKED -> Kind.NEVER
             i.stale -> Kind.STALE
             i.health == MugiSourceHealth.Health.ONLINE || i.health == MugiSourceHealth.Health.SLOW -> Kind.ONLINE
             i.health.temporary -> Kind.TEMPORARY
             else -> Kind.OFFLINE
         }
-        // the shared labels; a stale result keeps its status and says it's stale (owner's "Stale" wording)
-        val label = when {
-            kind == Kind.STALE -> "Stale"
-            i.health == MugiSourceHealth.Health.AUTH_REQUIRED -> "Sign-in needed"
-            else -> i.health.label
-        }
+        // the shared labels as they are (Authentication required, Verification required, Access blocked, …);
+        // a stale result keeps its status, with an amber dot and "stale" next to its time
+        val label = i.health.label
         val dot = if (kind == Kind.STALE) Color(0xFFFFC94D) else color
         return Ui(kind, label, dot, lines.joinToString("\n"), MugiSourceHealth.advice(i))
     }
@@ -110,7 +108,7 @@ fun MugiSourceStatusText(ui: MugiSourceStatusUi.Ui, modifier: Modifier = Modifie
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ui.color))
                 Spacer(Modifier.width(6.dp))
-                Text(ui.label, color = Color(0xFFF5F7FA), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ui.label, color = Color(0xFFF5F7FA), fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (ui.advice != null) Text(" ⓘ", color = Color(0xFFB9BEC9), fontSize = 12.sp)
             }
             Text(ui.detail, color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -160,7 +158,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
                 buildList {
                     add("$online Online"); add("$offline Offline")
                     if (stale > 0) add("$stale Stale")
-                    if (login > 0) add("$login Sign-in")
+                    if (login > 0) add("$login need access")
                     if (never > 0 && online + offline + stale == 0) add("$never not checked")
                 }.joinToString(" • "),
                 color = Color(0xFFD5D9E0), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -168,6 +166,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
             Text(
                 when {
                     progress.running && !progress.background -> "Checking ${progress.done}/${progress.total}…"
+                    progress.running -> "Refreshing old results in the background (${progress.done}/${progress.total})…"
                     last != null -> "Last checked ${MugiSourceStatusUi.ago(last)}" + if (outage) " · last check hit a connection problem, earlier results kept" else ""
                     else -> "Not checked yet"
                 },
