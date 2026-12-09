@@ -137,7 +137,8 @@ object MugiWorkInfo {
             val ro = r.obj() ?: return@forEach
             val rel = relationLabel(ro.s("relation_type")) ?: return@forEach
             val name = ro.s("related_series_name") ?: return@forEach
-            if (related.any { BookMatchRules.similarity(it.title, name) >= 0.95 }) return@forEach
+            // the same book already listed by MyAnimeList (books only; "(Novel)" and other bracketed notes count)
+            if (related.any { !it.anime && sameName(it.title, name) }) return@forEach
             related += Related(title = name, relation = rel, anime = false, muId = ro.s("related_series_id"), provider = "MangaUpdates")
         }
         val mbPub = mb?.get("published").obj()
@@ -155,11 +156,16 @@ object MugiWorkInfo {
             publishers = mu?.get("publishers").arr().mapNotNull { p -> p.obj()?.takeIf { it.s("type") == "Original" }.s("publisher_name") }.distinct().take(4),
             cover = mal?.get("main_picture").obj().s("medium") ?: mb?.get("cover").obj()?.get("x250").obj().s("x1")
                 ?: mu?.get("image").obj()?.get("url").obj().s("original"),
-            related = related.distinctBy { (if (it.anime) "a" else "m") + BookMatchRules.compact(it.title) },
+            related = related.distinctBy { (if (it.anime) "a" else "m") + it.title.lowercase() },
             animeNote = mu?.get("anime").obj()?.let { a -> listOfNotNull(a.s("start"), a.s("end")).joinToString(" → ").ifBlank { null } },
             providers = providers,
             at = System.currentTimeMillis(),
         )
+    }
+
+    private fun sameName(a: String, b: String): Boolean {
+        fun k(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD).lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        return k(a) == k(b)
     }
 
     /** The catalogs' relation names → the Atlas' labels (relations that aren't story works are left out). */
