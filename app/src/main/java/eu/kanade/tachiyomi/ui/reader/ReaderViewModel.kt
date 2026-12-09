@@ -307,6 +307,8 @@ class ReaderViewModel @JvmOverloads constructor(
     private val historyMutex = Mutex()
 
     init {
+        // source-health background checks step aside while you read
+        eu.kanade.presentation.library.components.MugiSourceHealth.readerOpened()
         // To save state
         state.map { it.viewerChapters?.currChapter }
             .distinctUntilChanged()
@@ -366,6 +368,7 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
+        eu.kanade.presentation.library.components.MugiSourceHealth.readerClosed()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()

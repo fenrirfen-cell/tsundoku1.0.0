@@ -18,34 +18,99 @@ import uy.kohesive.injekt.api.get
 
 /**
  * Source Health — ONE store for the whole Library side: the Library's Sources popup, Browse → Discover,
- * Browse → Sources, the extension list and the book page all read the same results.
+ * Browse → Sources, extension management and the book page all read [info] (or the flows below).
  *
- * A check asks each installed source for the first page of its normal Popular list, a few at a time, with the
- * usual timeout. It shows what happened then, not a promise that every title works. Kept per source (on this
- * phone): status, time taken, when it was checked, a short error type, failures in a row and the last success —
- * no titles, links or account details.
+ * A check asks a source for the first page of its normal Popular list, with the usual timeout. Kept per source (on
+ * this phone): the most recent check ATTEMPT (status, time, how long, a short error type) and, separately, the last
+ * SUCCESSFUL check; real failures in a row and temporary problems in a row. No titles, links or account details.
  *
- * - Manual: [checkAll] (results stay when you leave the screen; [cancel] stops it).
- * - Background: [refreshStaleIfDue] re-checks only results older than a day, when a sources screen opens, at most
- *   every 6 hours, two at a time with a pause between, only with a connection — never at app start, during a
- *   search or while reading or playing (it's never called from those paths).
- * - Temporary problems never count as a source failure: no connection, timeouts and "too many requests" (HTTP 429)
- *   are recorded as Offline / Rate limited, and a run where most sources fail with network errors is treated as an
- *   internet outage and thrown away (the previous results stay).
- * - Automatic pausing of genuinely broken sources and resuming them when they work again stays in
- *   [MugiSourcePause] (searches and checks both feed it). It never touches sources you turned off yourself, your
- *   pins or your order.
+ * - Statuses ([Health]): Online · Slow · Checking · Timed out · No connection · Rate limited · Authentication required
+ *   · Unavailable · Manually disabled · Never checked. Old results are never hidden: they keep their status, with
+ *   [Info.stale] and their real time.
+ * - Timeouts, no connection and rate limits are temporary: they never count as failures and never pause a source.
+ *   A run where most sources can't be reached is treated as an internet outage and thrown away (last results stay).
+ * - Automatic pausing of genuinely broken sources (and resuming when they work) stays in [MugiSourcePause]. It never
+ *   touches sources you turned off yourself ([Health.MANUALLY_DISABLED] is read from your settings, never changed),
+ *   your pins or your order.
+ * - Background: [refreshStaleIfDue] (old results, when a sources screen opens) and [recoverPausedIfDue] (paused
+ *   sources, when the Library opens — no need to open Sources). Both wait until nothing is being read or searched,
+ *   use a validated connection only, one or two at a time, and stop as soon as you start reading or searching.
  */
 object MugiSourceHealth {
-    enum class Status(val label: String) {
-        WORKING("Working"), SLOW("Slow"), UNAVAILABLE("Unavailable"), OFFLINE("Offline"),
-        RATE_LIMITED("Rate limited"), NOT_CHECKED("Not checked"),
+    /** Colour for a status (shared so every screen agrees). */
+    fun color(h: Health): Long = when (h) {
+        Health.ONLINE -> 0xFF4CC27A
+        Health.SLOW -> 0xFFFFBE32
+        Health.CHECKING -> 0xFF7DD3FC
+        Health.TIMED_OUT, Health.NO_CONNECTION, Health.RATE_LIMITED -> 0xFFB39DDB
+        Health.AUTH_REQUIRED -> 0xFFFF9F43
+        Health.UNAVAILABLE -> 0xFFE5484D
+        Health.MANUALLY_DISABLED, Health.NEVER_CHECKED -> 0xFF8A8F99
     }
 
-    /** [fails] = Unavailable results in a row; [lastOk] = when it last worked (0 = never seen working). */
-    data class Result(val status: Status, val ms: Long, val at: Long, val error: String? = null, val fails: Int = 0, val lastOk: Long = 0) {
+    /** The most telling status among several sources (an extension with many languages): real problems first. */
+    fun combined(ids: List<Long>): Health? {
+        val hs = ids.map { info(it).health }.filter { it != Health.NEVER_CHECKED }
+        if (hs.isEmpty()) return null
+        val order = listOf(Health.CHECKING, Health.UNAVAILABLE, Health.AUTH_REQUIRED, Health.SLOW, Health.ONLINE,
+            Health.RATE_LIMITED, Health.TIMED_OUT, Health.NO_CONNECTION, Health.MANUALLY_DISABLED)
+        return order.firstOrNull { it in hs }
+    }
+
+    /** "Online · checked 3 h ago", "Timed out · stale · checked 2 d ago", … */
+    fun describe(i: Info, now: Long = System.currentTimeMillis()): String = buildString {
+        append(i.health.label)
+        if (i.autoPaused && i.health != Health.MANUALLY_DISABLED) append(" · paused")
+        if (i.stale && i.health != Health.CHECKING) append(" · stale")
+        i.lastAttemptAt?.let { append(" · checked ").append(ago(now, it)) }
+        if (i.lastSuccessAt != null && i.lastSuccessAt != i.lastAttemptAt) append(" · last worked ").append(ago(now, i.lastSuccessAt))
+    }
+
+    private fun ago(now: Long, at: Long): String {
+        val m = ((now - at) / 60_000).coerceAtLeast(0)
+        return when {
+            m < 1 -> "just now"
+            m < 60 -> "${m} min ago"
+            m < 48 * 60 -> "${m / 60} h ago"
+            else -> "${m / (24 * 60)} d ago"
+        }
+    }
+
+    enum class Health(val label: String, val temporary: Boolean = false) {
+        ONLINE("Online"), SLOW("Slow"), CHECKING("Checking"),
+        TIMED_OUT("Timed out", true), NO_CONNECTION("No connection", true), RATE_LIMITED("Rate limited", true),
+        AUTH_REQUIRED("Authentication required"), UNAVAILABLE("Unavailable"),
+        MANUALLY_DISABLED("Manually disabled"), NEVER_CHECKED("Never checked"),
+    }
+
+    /**
+     * One source's saved results. [status]/[at]/[ms]/[error] = the most recent attempt; [lastOk]/[lastOkMs] = the last
+     * successful check (0 = never); [fails] = real failures in a row; [temp] = temporary problems in a row.
+     */
+    data class Result(
+        val status: Health, val ms: Long, val at: Long, val error: String? = null,
+        val fails: Int = 0, val lastOk: Long = 0, val lastOkMs: Long = 0, val temp: Int = 0,
+    ) {
         fun isStale(now: Long = System.currentTimeMillis()) = now - at >= STALE_MS
     }
+
+    /** What every screen shows for a source. */
+    data class Info(
+        val id: Long,
+        val health: Health,
+        /** the result is older than a day (still shown, with its real time) */
+        val stale: Boolean,
+        val lastAttemptAt: Long?,
+        val lastSuccessAt: Long?,
+        val ms: Long?,
+        val error: String?,
+        val failuresInARow: Int,
+        val temporaryInARow: Int,
+        /** paused automatically after real failures (skipped in searches until it works again) */
+        val autoPaused: Boolean,
+        /** the status the last attempt found, even when the source is now Checking or manually disabled */
+        val lastStatus: Health?,
+    )
 
     data class Progress(val running: Boolean, val done: Int, val total: Int, val background: Boolean)
 
@@ -61,85 +126,131 @@ object MugiSourceHealth {
     val checking = mutableStateOf(false)
     val progress = mutableStateOf(Progress(false, 0, 0, false))
 
-    /** When the last complete check finished (manual or background), or null. */
+    /** When the last complete manual check finished, or null. */
     val lastFullCheck = mutableStateOf(prefs()?.getLong("_last", 0L)?.takeIf { it > 0 })
 
-    /** The last run was thrown away because the internet seemed to be down (shown as a note, not a failure). */
-    val lastRunWasOutage = mutableStateOf(false)
+    /** The last run was thrown away because the internet seemed to be down (kept across restarts). */
+    val lastRunWasOutage = mutableStateOf(prefs()?.getBoolean("_outage", false) == true)
+
+    /** Sources being checked right now. */
+    val inFlight = mutableStateOf<Set<Long>>(emptySet())
 
     /** The same data as flows, for code that collects instead of reading Compose state. */
     val resultsFlow = kotlinx.coroutines.flow.MutableStateFlow(results.value)
     val progressFlow = kotlinx.coroutines.flow.MutableStateFlow(progress.value)
+    val inFlightFlow = kotlinx.coroutines.flow.MutableStateFlow<Set<Long>>(emptySet())
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private var job: kotlinx.coroutines.Job? = null
 
+    // ---------------------------------------------------------------- "busy": reading and searching come first
+
+    private val readers = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastSearchAt = 0L
+
+    /** The reader calls these (open / close). */
+    fun readerOpened() { readers.incrementAndGet() }
+    fun readerClosed() { readers.updateAndGet { maxOf(0, it - 1) } }
+
+    /** A search calls this when it starts. */
+    fun searchStarted() { lastSearchAt = System.currentTimeMillis() }
+
+    private fun busy(): Boolean = readers.get() > 0 || System.currentTimeMillis() - lastSearchAt < 60_000L
+
+    // ---------------------------------------------------------------- storage
+
     private fun load(): Map<Long, Result> = prefs()?.all.orEmpty().mapNotNull { (k, v) ->
         val id = k.toLongOrNull() ?: return@mapNotNull null
         val p = (v as? String)?.split('|') ?: return@mapNotNull null
-        val st = runCatching { Status.valueOf(p[0]) }.getOrNull() ?: return@mapNotNull null
+        val error = p.getOrNull(3)?.ifBlank { null }
+        // older saves used WORKING / OFFLINE / NOT_CHECKED
+        val st = when (p[0]) {
+            "WORKING" -> Health.ONLINE
+            "OFFLINE" -> if (error == "Timed out") Health.TIMED_OUT else Health.NO_CONNECTION
+            "NOT_CHECKED" -> return@mapNotNull null
+            else -> runCatching { Health.valueOf(p[0]) }.getOrNull() ?: return@mapNotNull null
+        }
         id to Result(
-            st, p.getOrNull(1)?.toLongOrNull() ?: 0, p.getOrNull(2)?.toLongOrNull() ?: 0, p.getOrNull(3)?.ifBlank { null },
+            st, p.getOrNull(1)?.toLongOrNull() ?: 0, p.getOrNull(2)?.toLongOrNull() ?: 0, error,
             p.getOrNull(4)?.toIntOrNull() ?: 0, p.getOrNull(5)?.toLongOrNull() ?: 0,
+            p.getOrNull(6)?.toLongOrNull() ?: 0, p.getOrNull(7)?.toIntOrNull() ?: 0,
         )
     }.toMap()
 
-    /** The last result, or null (Not checked) when there is none or it's more than a day old. */
-    fun of(id: Long): Result? = results.value[id]?.takeIf { !it.isStale() }
-
-    /** The last result even when it's old (callers show its age with [Result.at]). */
-    fun latest(id: Long): Result? = results.value[id]
-
-    private fun publish(map: Map<Long, Result>) {
-        results.value = map
-        resultsFlow.value = map
-    }
-
-    private fun setProgress(p: Progress) {
-        progress.value = p
-        progressFlow.value = p
-        checking.value = p.running
-    }
-
     private fun persist(changed: Map<Long, Result>) {
         prefs()?.edit()?.apply {
-            changed.forEach { (id, r) -> putString(id.toString(), "${r.status.name}|${r.ms}|${r.at}|${r.error.orEmpty()}|${r.fails}|${r.lastOk}") }
+            changed.forEach { (id, r) ->
+                putString(id.toString(), "${r.status.name}|${r.ms}|${r.at}|${r.error.orEmpty()}|${r.fails}|${r.lastOk}|${r.lastOkMs}|${r.temp}")
+            }
         }?.apply()
     }
 
-    /** One source's outcome (pure; unit-tested). [error] null = it answered. */
-    internal fun classify(ms: Long, error: Throwable?, timedOut: Boolean): Pair<Status, String?> = when {
-        timedOut -> Status.OFFLINE to "Timed out"
-        error == null -> (if (ms > SLOW_MS) Status.SLOW else Status.WORKING) to null
-        error is java.net.UnknownHostException -> Status.OFFLINE to "No connection or site not found"
-        error is java.net.ConnectException || error is java.net.SocketTimeoutException || error is java.io.InterruptedIOException ->
-            Status.OFFLINE to "Couldn't connect"
-        is429(error) -> Status.RATE_LIMITED to "Too many requests"
-        // a short, safe type only (never the message, which can hold links or names)
-        else -> Status.UNAVAILABLE to (error::class.simpleName ?: "Error")
+    private fun publish(map: Map<Long, Result>) { results.value = map; resultsFlow.value = map }
+    private fun setInFlight(ids: Set<Long>) { inFlight.value = ids; inFlightFlow.value = ids }
+    private fun setProgress(p: Progress) { progress.value = p; progressFlow.value = p; checking.value = p.running }
+    private fun setOutage(on: Boolean) { lastRunWasOutage.value = on; prefs()?.edit()?.putBoolean("_outage", on)?.apply() }
+
+    // ---------------------------------------------------------------- reading
+
+    /** The last result, old or not (never hidden). */
+    fun of(id: Long): Result? = results.value[id]
+    fun latest(id: Long): Result? = results.value[id]
+
+    private fun manuallyDisabled(id: Long): Boolean = runCatching {
+        id.toString() in Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().disabledSources.get()
+    }.getOrDefault(false)
+
+    /** Everything a screen needs for one source, consistent everywhere. */
+    fun info(id: Long, now: Long = System.currentTimeMillis()): Info {
+        val r = results.value[id]
+        return infoFrom(id, r, manuallyDisabled(id), id in inFlight.value, MugiSourcePause.isPaused(id, now), now)
     }
 
-    private fun is429(e: Throwable): Boolean =
-        (e as? eu.kanade.tachiyomi.network.HttpException)?.code == 429 || "http error 429" in (e.message ?: "").lowercase()
+    /** Pure (tested): which status a screen shows. Manual off wins, then Checking, then the last attempt. */
+    internal fun infoFrom(id: Long, r: Result?, manual: Boolean, checkingNow: Boolean, paused: Boolean, now: Long): Info {
+        val shown = when {
+            manual -> Health.MANUALLY_DISABLED
+            checkingNow -> Health.CHECKING
+            r == null -> Health.NEVER_CHECKED
+            else -> r.status
+        }
+        return Info(
+            id, shown, stale = r?.isStale(now) == true, lastAttemptAt = r?.at, lastSuccessAt = r?.lastOk?.takeIf { it > 0 },
+            ms = r?.ms, error = r?.error, failuresInARow = r?.fails ?: 0, temporaryInARow = r?.temp ?: 0,
+            autoPaused = paused, lastStatus = r?.status,
+        )
+    }
 
-    /**
-     * A run where most answers were network problems looks like your internet, not the sources (pure; tested):
-     * at least 3 sources checked and 80 % or more of them Offline.
-     */
-    internal fun looksLikeOutage(statuses: List<Status>): Boolean =
-        statuses.size >= 3 && statuses.count { it == Status.OFFLINE } * 10 >= statuses.size * 8
+    // ---------------------------------------------------------------- rules (pure, unit-tested)
 
-    /** Merges a new outcome with the previous result (pure; tested): keeps failures-in-a-row and the last success. */
-    internal fun merge(prev: Result?, status: Status, ms: Long, at: Long, error: String?): Result = when {
-        status == Status.WORKING || status == Status.SLOW -> Result(status, ms, at, null, 0, at)
-        status == Status.UNAVAILABLE -> Result(status, ms, at, error, (prev?.fails ?: 0) + 1, prev?.lastOk ?: 0)
-        // unreachable in two checks in a row while other sources answered (outage runs are never recorded):
-        // that's this source, not your connection
-        status == Status.OFFLINE && prev?.status == Status.OFFLINE -> Result(Status.UNAVAILABLE, ms, at, "Not reachable in two checks", prev.fails + 1, prev.lastOk)
-        // already unavailable and now unreachable: stays unavailable, not counted again
-        status == Status.OFFLINE && prev?.status == Status.UNAVAILABLE -> prev.copy(at = at, ms = ms)
-        // temporary: not a failure, the failure count stays as it was
-        else -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0)
+    /** One source's outcome. [error] null and not [timedOut] = it answered. */
+    internal fun classify(ms: Long, error: Throwable?, timedOut: Boolean): Pair<Health, String?> {
+        if (timedOut) return Health.TIMED_OUT to "Timed out"
+        if (error == null) return (if (ms > SLOW_MS) Health.SLOW else Health.ONLINE) to null
+        val msg = (error.message ?: "").lowercase()
+        val code = (error as? eu.kanade.tachiyomi.network.HttpException)?.code
+            ?: Regex("""http error (\d{3})""").find(msg)?.groupValues?.get(1)?.toIntOrNull()
+        return when {
+            error is java.net.SocketTimeoutException || error is java.io.InterruptedIOException -> Health.TIMED_OUT to "Timed out"
+            error is java.net.UnknownHostException || error is java.net.ConnectException || error is java.net.NoRouteToHostException ->
+                Health.NO_CONNECTION to "No connection or site not found"
+            code == 429 || "too many requests" in msg -> Health.RATE_LIMITED to "Too many requests"
+            code == 401 || code == 407 || "cloudflare" in msg || "login" in msg || "log in" in msg ->
+                Health.AUTH_REQUIRED to if ("cloudflare" in msg) "Needs verification in WebView" else "Needs login"
+            // a short, safe type only (never the message, which can hold links or names)
+            else -> Health.UNAVAILABLE to (code?.let { "HTTP $it" } ?: error::class.simpleName ?: "Error")
+        }
+    }
+
+    /** A run where most sources couldn't be reached looks like your internet: 3+ sources, 80 %+ temporary. */
+    internal fun looksLikeOutage(statuses: List<Health>): Boolean =
+        statuses.size >= 3 && statuses.count { it.temporary } * 10 >= statuses.size * 8
+
+    /** Merges a new attempt into the saved result: the last success is kept separately, temporary never counts. */
+    internal fun merge(prev: Result?, status: Health, ms: Long, at: Long, error: String?): Result = when {
+        status == Health.ONLINE || status == Health.SLOW -> Result(status, ms, at, null, 0, at, ms, 0)
+        status.temporary -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, (prev?.temp ?: 0) + 1)
+        else -> Result(status, ms, at, error, (prev?.fails ?: 0) + 1, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, 0)
     }
 
     private fun online(): Boolean = runCatching {
@@ -148,7 +259,9 @@ object MugiSourceHealth {
         caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }.getOrDefault(true)
 
-    /** Checks the given installed sources now (manual "Check sources"). Leaving the screen doesn't stop it. */
+    // ---------------------------------------------------------------- checks
+
+    /** Manual "Check sources". Leaving the screen doesn't stop it. */
     fun checkAll(ids: List<Long>) {
         if (checking.value || ids.isEmpty()) return
         job = scope.launch { run(ids.distinct(), background = false) }
@@ -162,36 +275,60 @@ object MugiSourceHealth {
 
     fun cancel() { job?.cancel() }
 
-    /**
-     * Background refresh of old results (only those older than a day) for the given sources. Call it when a sources
-     * screen opens. At most every 6 hours, only with a working connection, two at a time.
-     */
+    /** Old results (> 1 day) of these sources, in the background. Call when a sources screen opens. At most every 6 h. */
     fun refreshStaleIfDue(ids: List<Long>) {
         if (checking.value) return
         val p = prefs() ?: return
         val now = System.currentTimeMillis()
         if (now - p.getLong("_bg", 0L) < BACKGROUND_EVERY_MS) return
-        val stale = ids.distinct().filter { results.value[it]?.isStale(now) != false }
-        if (stale.isEmpty() || !online()) return
+        val stale = ids.distinct().filter { !manuallyDisabled(it) && results.value[it]?.isStale(now) != false }
+        if (stale.isEmpty()) return
         p.edit().putLong("_bg", now).apply()
-        job = scope.launch { run(stale, background = true) }
+        job = scope.launch { quietStart(); run(stale, background = true) }
+    }
+
+    /**
+     * Automatically paused sources get a recovery check without you opening Sources (call when the Library opens; at
+     * most every 6 h). A source that works is resumed by [MugiSourcePause]. Sources you turned off are never touched.
+     */
+    fun recoverPausedIfDue() {
+        if (checking.value) return
+        val p = prefs() ?: return
+        val now = System.currentTimeMillis()
+        if (now - p.getLong("_recover", 0L) < BACKGROUND_EVERY_MS) return
+        val paused = MugiSourcePause.pausedIds(now).filter { !manuallyDisabled(it) }
+        if (paused.isEmpty()) return
+        p.edit().putLong("_recover", now).apply()
+        job = scope.launch { quietStart(); run(paused, background = true) }
+    }
+
+    /** Background work waits for a quiet moment: nothing being read or searched, and a working connection. */
+    private suspend fun quietStart() {
+        kotlinx.coroutines.delay(30_000)
+        var waited = 0
+        while ((busy() || !online()) && waited < 20) { kotlinx.coroutines.delay(60_000); waited++ }
+        if (busy() || !online()) throw kotlinx.coroutines.CancellationException("not a quiet moment")
     }
 
     private suspend fun run(ids: List<Long>, background: Boolean) {
+        if (checking.value) return
         if (!online()) {
-            lastRunWasOutage.value = true
+            setOutage(true)
             return
         }
         setProgress(Progress(true, 0, ids.size, background))
+        setInFlight(ids.toSet())
         val done = java.util.concurrent.atomic.AtomicInteger(0)
-        val outcomes = java.util.concurrent.ConcurrentHashMap<Long, Pair<Triple<Status, Long, String?>, Throwable?>>()
+        val outcomes = java.util.concurrent.ConcurrentHashMap<Long, Pair<Triple<Health, Long, String?>, Throwable?>>()
         try {
             val manager = Injekt.get<SourceManager>()
-            val gate = Semaphore(if (background) 2 else 3)
+            val gate = Semaphore(if (background) 1 else 3)
             coroutineScope {
                 ids.map { id ->
                     async(Dispatchers.IO) {
                         gate.withPermit {
+                            // background work steps aside when you start reading or searching
+                            if (background && busy()) return@withPermit
                             val source = manager.get(id) as? CatalogueSource
                             if (source != null) {
                                 val start = System.currentTimeMillis()
@@ -207,31 +344,29 @@ object MugiSourceHealth {
                                     error = e
                                 }
                                 val ms = System.currentTimeMillis() - start
-                                val (st, err) = classify(ms, error, timedOut)
-                                outcomes[id] = Triple(st, ms, err) to error
-                                if (background) kotlinx.coroutines.delay(300)
+                                outcomes[id] = classify(ms, error, timedOut).let { Triple(it.first, ms, it.second) } to error
+                                if (background) kotlinx.coroutines.delay(1_000)
                             }
+                            setInFlight(inFlight.value - id)
                             setProgress(Progress(true, done.incrementAndGet(), ids.size, background))
                         }
                     }
                 }.awaitAll()
             }
-            val statuses = outcomes.values.map { it.first.first }
-            if (looksLikeOutage(statuses)) {
+            if (looksLikeOutage(outcomes.values.map { it.first.first })) {
                 // your internet, not the sources: keep the previous results, change nothing
-                lastRunWasOutage.value = true
+                setOutage(true)
                 return
             }
-            lastRunWasOutage.value = false
+            setOutage(false)
             val now = System.currentTimeMillis()
             val prev = results.value
             val changed = outcomes.mapValues { (id, o) -> merge(prev[id], o.first.first, o.first.second, now, o.first.third) }
-            // feed automatic pausing / resuming (genuine faults only; never your own on/off choices)
+            // feed automatic pausing / resuming (genuine faults only; the existing rule decides; never your own choices)
             outcomes.forEach { (id, o) ->
-                when (o.first.first) {
-                    Status.WORKING, Status.SLOW -> MugiSourcePause.recordSuccess(id)
-                    Status.UNAVAILABLE -> o.second?.let { MugiSourcePause.recordFailure(id, it) }
-                    else -> Unit
+                when {
+                    o.first.first == Health.ONLINE || o.first.first == Health.SLOW -> MugiSourcePause.recordSuccess(id)
+                    !o.first.first.temporary -> o.second?.let { MugiSourcePause.recordFailure(id, it) }
                 }
             }
             withContext(Dispatchers.Main) { publish(prev + changed) }
@@ -241,6 +376,7 @@ object MugiSourceHealth {
                 prefs()?.edit()?.putLong("_last", now)?.apply()
             }
         } finally {
+            setInFlight(emptySet())
             setProgress(Progress(false, done.get(), ids.size, background))
         }
     }

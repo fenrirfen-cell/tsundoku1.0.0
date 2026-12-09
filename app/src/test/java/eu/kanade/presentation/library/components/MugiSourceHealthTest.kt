@@ -1,50 +1,69 @@
 package eu.kanade.presentation.library.components
 
-import eu.kanade.presentation.library.components.MugiSourceHealth.Status
+import eu.kanade.presentation.library.components.MugiSourceHealth.Health
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MugiSourceHealthTest {
     @Test
-    fun networkProblemsAndRateLimitsAreTemporary() {
-        assertEquals(Status.OFFLINE, MugiSourceHealth.classify(100, java.net.UnknownHostException("x"), false).first)
-        assertEquals(Status.OFFLINE, MugiSourceHealth.classify(100, java.net.SocketTimeoutException(), false).first)
-        assertEquals(Status.OFFLINE, MugiSourceHealth.classify(20_000, null, true).first)
-        assertEquals(Status.RATE_LIMITED, MugiSourceHealth.classify(100, Exception("HTTP error 429"), false).first)
-        assertEquals(Status.UNAVAILABLE, MugiSourceHealth.classify(100, IllegalStateException("ReferenceError"), false).first)
-        assertEquals(Status.WORKING, MugiSourceHealth.classify(500, null, false).first)
-        assertEquals(Status.SLOW, MugiSourceHealth.classify(5_000, null, false).first)
+    fun eachKindOfProblemHasItsOwnStatus() {
+        assertEquals(Health.TIMED_OUT, MugiSourceHealth.classify(20_000, null, true).first)
+        assertEquals(Health.TIMED_OUT, MugiSourceHealth.classify(100, java.net.SocketTimeoutException(), false).first)
+        assertEquals(Health.NO_CONNECTION, MugiSourceHealth.classify(100, java.net.UnknownHostException("x"), false).first)
+        assertEquals(Health.NO_CONNECTION, MugiSourceHealth.classify(100, java.net.ConnectException(), false).first)
+        assertEquals(Health.RATE_LIMITED, MugiSourceHealth.classify(100, Exception("HTTP error 429"), false).first)
+        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 401"), false).first)
+        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, java.io.IOException("Failed to bypass Cloudflare"), false).first)
+        assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, IllegalStateException("ReferenceError"), false).first)
+        assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, Exception("HTTP error 404"), false).first)
+        assertEquals(Health.ONLINE, MugiSourceHealth.classify(500, null, false).first)
+        assertEquals(Health.SLOW, MugiSourceHealth.classify(5_000, null, false).first)
     }
 
     @Test
-    fun mostlyOfflineIsAnOutage() {
-        assertTrue(MugiSourceHealth.looksLikeOutage(List(9) { Status.OFFLINE } + Status.WORKING))
-        assertFalse(MugiSourceHealth.looksLikeOutage(List(5) { Status.OFFLINE } + List(5) { Status.WORKING }))
-        assertFalse(MugiSourceHealth.looksLikeOutage(listOf(Status.OFFLINE, Status.OFFLINE))) // too few to tell
+    fun mostlyUnreachableIsAnOutage() {
+        assertTrue(MugiSourceHealth.looksLikeOutage(List(5) { Health.NO_CONNECTION } + List(4) { Health.TIMED_OUT } + Health.ONLINE))
+        assertFalse(MugiSourceHealth.looksLikeOutage(List(5) { Health.TIMED_OUT } + List(5) { Health.ONLINE }))
+        assertFalse(MugiSourceHealth.looksLikeOutage(List(9) { Health.UNAVAILABLE } + Health.ONLINE)) // real failures aren't an outage
+        assertFalse(MugiSourceHealth.looksLikeOutage(listOf(Health.TIMED_OUT, Health.TIMED_OUT)))
     }
 
     @Test
-    fun failuresInARowAndLastSuccess() {
-        val ok = MugiSourceHealth.merge(null, Status.WORKING, 300, 1_000, null)
+    fun lastSuccessAndLastAttemptAreKeptApart() {
+        val ok = MugiSourceHealth.merge(null, Health.ONLINE, 300, 1_000, null)
         assertEquals(1_000, ok.lastOk)
-        val f1 = MugiSourceHealth.merge(ok, Status.UNAVAILABLE, 300, 2_000, "Parse")
-        val f2 = MugiSourceHealth.merge(f1, Status.UNAVAILABLE, 300, 3_000, "Parse")
+        val f1 = MugiSourceHealth.merge(ok, Health.UNAVAILABLE, 300, 2_000, "Parse")
+        val f2 = MugiSourceHealth.merge(f1, Health.UNAVAILABLE, 300, 3_000, "Parse")
         assertEquals(2, f2.fails)
+        assertEquals(3_000, f2.at)
         assertEquals(1_000, f2.lastOk)
-        // a rate limit or one offline answer doesn't add a failure
-        assertEquals(2, MugiSourceHealth.merge(f2, Status.RATE_LIMITED, 300, 4_000, null).fails)
-        assertEquals(0, MugiSourceHealth.merge(MugiSourceHealth.merge(null, Status.WORKING, 1, 1, null), Status.OFFLINE, 1, 2, "x").fails)
-        // working again resets
-        assertEquals(0, MugiSourceHealth.merge(f2, Status.SLOW, 4_000, 5_000, null).fails)
+        // timeouts, no connection and rate limits never count as failures, however many in a row
+        var t = f2
+        repeat(5) { t = MugiSourceHealth.merge(t, Health.TIMED_OUT, 20_000, 4_000L + it, "Timed out") }
+        assertEquals(Health.TIMED_OUT, t.status)
+        assertEquals(2, t.fails)
+        assertEquals(5, t.temp)
+        assertEquals(1_000, t.lastOk)
+        val back = MugiSourceHealth.merge(t, Health.SLOW, 4_000, 9_000, null)
+        assertEquals(0, back.fails); assertEquals(0, back.temp); assertEquals(9_000, back.lastOk)
     }
 
     @Test
-    fun unreachableTwiceWhileOthersAnswerIsUnavailable() {
-        val first = MugiSourceHealth.merge(null, Status.OFFLINE, 20_000, 1_000, "Timed out")
-        assertEquals(Status.OFFLINE, first.status)
-        val second = MugiSourceHealth.merge(first, Status.OFFLINE, 20_000, 2_000, "Timed out")
-        assertEquals(Status.UNAVAILABLE, second.status)
+    fun oldResultsStayVisibleAndManualOffWins() {
+        val day = 24 * 60 * 60 * 1000L
+        val old = MugiSourceHealth.Result(Health.ONLINE, 300, 1_000, lastOk = 1_000)
+        val i = MugiSourceHealth.infoFrom(7, old, manual = false, checkingNow = false, paused = false, now = 1_000 + 3 * day)
+        assertEquals(Health.ONLINE, i.health)
+        assertTrue(i.stale)
+        assertEquals(1_000L, i.lastAttemptAt)
+        assertEquals(Health.MANUALLY_DISABLED, MugiSourceHealth.infoFrom(7, old, manual = true, checkingNow = true, paused = true, now = 2_000).health)
+        assertEquals(Health.CHECKING, MugiSourceHealth.infoFrom(7, old, manual = false, checkingNow = true, paused = false, now = 2_000).health)
+        val never = MugiSourceHealth.infoFrom(8, null, false, false, false, 2_000)
+        assertEquals(Health.NEVER_CHECKED, never.health)
+        assertNull(never.lastAttemptAt)
+        assertFalse(never.stale)
     }
 }

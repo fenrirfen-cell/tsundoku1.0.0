@@ -146,6 +146,8 @@ abstract class SearchViewModel(
     }
 
     fun search() {
+        // source-health background checks step aside while you search
+        eu.kanade.presentation.library.components.MugiSourceHealth.searchStarted()
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
 

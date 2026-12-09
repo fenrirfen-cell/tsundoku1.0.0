@@ -362,15 +362,9 @@ private fun ExtensionItem(
                 )
                 // Fenrir: health dot from the daily source check (green working, yellow slow, red off).
                 if (extension is Extension.Installed) {
-                    val healthStatus by FenrirReadHealth.status.collectAsState()
-                    val healthOff by FenrirReadHealth.turnedOff.collectAsState()
+                    // one dot for the extension from the shared source-health store (most telling status of its sources)
                     val ids = extension.sources.map { it.id }
-                    val dot = when {
-                        ids.any { id -> healthOff.any { it.id == id } } -> androidx.compose.ui.graphics.Color(0xFFFF4D57)
-                        ids.any { healthStatus[it] == FenrirReadHealth.Status.Slow } -> androidx.compose.ui.graphics.Color(0xFFFFB547)
-                        ids.any { healthStatus[it] == FenrirReadHealth.Status.Working } -> androidx.compose.ui.graphics.Color(0xFF4CD787)
-                        else -> null
-                    }
+                    val dot = eu.kanade.presentation.library.components.MugiSourceHealth.combined(ids)?.let { androidx.compose.ui.graphics.Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it)) }
                     if (dot != null) {
                         Box(
                             Modifier
