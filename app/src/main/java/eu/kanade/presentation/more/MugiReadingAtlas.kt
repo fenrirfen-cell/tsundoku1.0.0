@@ -69,6 +69,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.asMangaCover
+import eu.kanade.presentation.components.mugiReadFrostPanel
+import eu.kanade.presentation.components.mugiReadGlassCover
 import tachiyomi.domain.track.interactor.GetTracks
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -94,6 +96,8 @@ class MugiReadingAtlasScreen : Screen() {
         val trusted: Boolean = true, val source: String = "",
         // your own copy's cover (regular Library only), for the cards
         val localCover: Any? = null,
+        // your own AniList tracking for this book ("Reading · ch 42"), from the tracker data on this phone
+        val tracking: String? = null,
     )
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
@@ -226,15 +230,20 @@ class MugiReadingAtlasScreen : Screen() {
                         }
                         val featured = r.books.firstOrNull { it.trusted && it.main.isNotEmpty() } ?: r.books.firstOrNull { it.main.isNotEmpty() || it.extras.isNotEmpty() }
                         if (featured != null) item {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass().padding(12.dp)) {
+                            // featured discovery card: frosted glass (Modern)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .then(if (modern) Modifier.mugiReadFrostPanel(glassShape) else Modifier.glass()).padding(12.dp),
+                            ) {
                                 Box(Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(bg)) {
-                                    if (featured.localCover != null) AsyncImage(model = featured.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    if (featured.localCover != null) AsyncImage(model = featured.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiReadGlassCover(modern, 12.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(featured.title, color = text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     // match provenance: how this book was identified
                                     Text(featured.source.ifBlank { "From your AniList tracker" }, color = muted, fontSize = 12.sp, maxLines = 2)
+                                    featured.tracking?.let { Text("AniList · $it", color = accent, fontSize = 12.sp, maxLines = 1) }
                                     val next = featured.main.firstOrNull { it.kind == "Sequel" } ?: featured.main.firstOrNull() ?: featured.extras.firstOrNull()
                                     if (next != null) {
                                         Text("Up next", color = muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
@@ -270,6 +279,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(b.title, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        b.tracking?.let { Text("AniList · $it", color = accent, fontSize = 12.sp, maxLines = 1) }
                                         Text(
                                             buildList {
                                                 b.main.count { it.kind == "Prequel" }.takeIf { it > 0 }?.let { add("$it prequel" + if (it > 1) "s" else "") }
@@ -353,7 +363,10 @@ class MugiReadingAtlasScreen : Screen() {
                                         if (b.localCover != null) AsyncImage(model = b.localCover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                     }
                                     Spacer(Modifier.width(10.dp))
-                                    Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(b.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        b.tracking?.let { Text("AniList · $it", color = accent, fontSize = 12.sp, maxLines = 1) }
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 val list = if (pathTab == 0) b.main else b.extras
@@ -436,6 +449,16 @@ class MugiReadingAtlasScreen : Screen() {
     }
 
     private val json get() = MugiReadingAtlasJson
+
+    private fun statusName(s: Long): String = when (s) {
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.READING -> "Reading"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.COMPLETED -> "Completed"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.ON_HOLD -> "On hold"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.DROPPED -> "Dropped"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.PLAN_TO_READ -> "Plan to read"
+        eu.kanade.tachiyomi.data.track.anilist.Anilist.REREADING -> "Rereading"
+        else -> "Tracked"
+    }
 
     private suspend fun load(context: Context, force: Boolean = false): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
@@ -528,7 +551,17 @@ class MugiReadingAtlasScreen : Screen() {
             }
             if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) null
             else Book(yourTitle, null, main.distinctBy { it.id }, extras.distinctBy { it.id }, adapt.distinct().take(3), mangaIds[id] ?: -1L, works.distinctBy { it.id }, id, trustOf[id]?.first ?: true, trustOf[id]?.second.orEmpty())
-        }.sortedBy { it.title.lowercase() }.map { b ->
+        }.sortedBy { it.title.lowercase() }.let { list ->
+            // tracking status per book (regular Library only: these books already passed the Secret Library filter)
+            val tracks = runCatching { Injekt.get<GetTracks>().awaitAll() }.getOrDefault(emptyList())
+                .filter { it.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST }
+                .associateBy { it.mangaId }
+            list.map { b ->
+                val t = tracks[b.mangaId] ?: return@map b
+                val ch = t.lastChapterRead.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+                b.copy(tracking = statusName(t.status) + (ch?.let { " · ch $it" } ?: ""))
+            }
+        }.map { b ->
             if (b.mangaId <= 0) b else b.copy(
                 localCover = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(b.mangaId)?.asMangaCover() }.getOrNull(),
             )

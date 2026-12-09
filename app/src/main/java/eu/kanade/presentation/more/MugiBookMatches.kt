@@ -1,6 +1,12 @@
 package eu.kanade.presentation.more
 
 import androidx.compose.foundation.background
+import eu.kanade.presentation.components.mugiReadGlassCover
+import eu.kanade.presentation.components.mugiReadGlassPanel
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +69,16 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
 
     @Composable
     override fun Content() {
+        // Modern: the approved Atlas review page (Suggested / Ambiguous / Unmatched); Voyage keeps the plain page
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            MugiBookMatchesModern(focus)
+            return
+        }
+        ContentPlain()
+    }
+
+    @Composable
+    private fun ContentPlain() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern || !eu.kanade.tachiyomi.EmbeddedHost.isMugi
@@ -272,6 +288,273 @@ private fun ChoiceRow(c: MugiBookIdentity.Choice, text: Color, muted: Color, acc
         if (onChoose != null && c.aniListId > 0) Text(
             "Choose", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Choose ${c.title}") { onChoose() }.padding(horizontal = 10.dp, vertical = 12.dp),
+        )
+    }
+}
+
+/**
+ * Modern review page (Atlas mockup 02): summary, Suggested / Ambiguous / Unmatched tabs, your book beside the
+ * AniList entry with format, author, year and the evidence; Confirm / Not this / Correct. Same functions as the
+ * plain page; bulk confirm only for strong, unambiguous suggestions. Secret Library books never appear here.
+ */
+@Composable
+private fun MugiBookMatchesModern(focus: Long?) {
+    val navigator = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val bg = Color(0xFF0D0F12)
+    val text = Color(0xFFF5F7FA)
+    val muted = Color(0xFFB9BEC9)
+    val accent = Color(0xFF7DD3FC)
+    val onAccent = Color(0xFF06222E)
+    val changed by MugiBookIdentity.changed.collectAsState()
+    val progress by MugiBookIdentity.progress.collectAsState()
+    var all by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
+    var lookups by remember { mutableStateOf(MugiBookIdentity.lookupsOn(context)) }
+    val links = remember { mutableStateMapOf<Long, String>() }
+    val found = remember { mutableStateMapOf<Long, List<MugiBookIdentity.Choice>>() }
+    val correcting = remember { mutableStateMapOf<Long, Boolean>() }
+    var tab by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(if (progress.running) -1 else changed) { all = withContext(Dispatchers.IO) { MugiBookIdentity.matches(context) } }
+    val glass = RoundedCornerShape(18.dp)
+
+    @Composable
+    fun Btn(label: String, a11y: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+        Box(
+            modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                .then(if (primary) Modifier.background(accent) else Modifier.mugiReadGlassPanel(RoundedCornerShape(12.dp)))
+                .clickable(role = Role.Button, onClickLabel = a11y, onClick = onClick).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = if (primary) onAccent else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+
+    @Composable
+    fun SearchBox(m: MugiBookIdentity.Match) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            OutlinedTextField(
+                value = links[m.mangaId] ?: m.title, onValueChange = { links[m.mangaId] = it }, singleLine = true,
+                label = { Text("Search AniList, or paste an AniList link") }, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = text, unfocusedTextColor = text, focusedBorderColor = accent, unfocusedBorderColor = Color(0x40FFFFFF),
+                    focusedLabelColor = accent, unfocusedLabelColor = muted, cursorColor = accent,
+                ),
+            )
+            Btn("Search", "Search AniList for ${m.title}", primary = false, modifier = Modifier.padding(top = 6.dp)) {
+                val q = links[m.mangaId] ?: m.title
+                val id = if (q.contains("anilist.co")) MugiBookIdentity.parseAniListLink(q) else null
+                if (id != null) MugiBookIdentity.confirm(context, m.mangaId, id)
+                else scope.launch { found[m.mangaId] = MugiBookIdentity.manualSearch(context, m.mangaId, q) }
+            }
+            found[m.mangaId]?.let { res ->
+                if (res.isEmpty()) Text("Nothing found.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                res.forEach { ch -> ModernChoice(ch, text, muted, accent, onAccent) { MugiBookIdentity.confirm(context, m.mangaId, ch.aniListId) } }
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars).imePadding(),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
+                Text("←", color = text, fontSize = 24.sp)
+            }
+            Text("Review matches", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+        }
+        val list = all
+        if (list == null) {
+            Text("Looking at your Library…", color = muted, modifier = Modifier.padding(16.dp))
+            repeat(2) { Box(Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 14.dp, vertical = 6.dp).mugiReadGlassPanel(glass)) }
+            return@Column
+        }
+        val c = MugiBookIdentity.counts(list)
+        val order: (List<MugiBookIdentity.Match>) -> List<MugiBookIdentity.Match> = { l -> l.sortedBy { if (it.mangaId == focus) "" else it.title.lowercase() } }
+        val suggested = order(list.filter { it.status == MugiBookIdentity.Status.SUGGESTED })
+        val unsure = order(list.filter { it.status == MugiBookIdentity.Status.UNSURE })
+        val unmatched = order(list.filter { it.status == MugiBookIdentity.Status.UNMATCHED })
+        val auto = order(list.filter { it.status == MugiBookIdentity.Status.VERIFIED })
+        LaunchedEffect(focus, list.isNotEmpty()) {
+            // a "Fix" from the Atlas opens on the tab that holds that book
+            if (focus != null) tab = when (list.firstOrNull { it.mangaId == focus }?.status) {
+                MugiBookIdentity.Status.UNSURE -> 1
+                MugiBookIdentity.Status.UNMATCHED -> 2
+                else -> 0
+            }
+        }
+        // summary
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).mugiReadGlassPanel(glass).padding(vertical = 12.dp)) {
+            listOf(Triple(c.matched, "Matched", Color(0xFF4CD787)), Triple(c.toCheck, "Needs review", Color(0xFFFFB547)), Triple(c.unmatched, "Unmatched", muted)).forEach { (n, l, col) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$n", color = col, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(l, color = muted, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+        if (progress.running) Text("Identifying books ${progress.done}/${progress.total}…", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+        // tabs
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).height(44.dp).mugiReadGlassPanel(RoundedCornerShape(50)).padding(3.dp)) {
+            listOf("Suggested" to suggested.size + auto.size, "Ambiguous" to unsure.size, "Unmatched" to unmatched.size).forEachIndexed { i, (l, n) ->
+                val on = tab == i
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) accent else Color.Transparent)
+                        .clickable(role = Role.Tab, onClickLabel = l) { tab = i },
+                    contentAlignment = Alignment.Center,
+                ) { Text("$l $n", color = if (on) onAccent else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+            }
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            when (tab) {
+                0 -> {
+                    val strong = suggested.filter { it.strong }
+                    if (strong.isNotEmpty()) item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Strong, unambiguous matches only", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Btn("Confirm ${strong.size} strong", "Confirm ${strong.size} strong suggested matches", primary = true) { MugiBookIdentity.confirmAll(context, strong) }
+                        }
+                    }
+                    if (suggested.isEmpty() && auto.isEmpty()) item { Text("Nothing to review here.", color = muted, modifier = Modifier.padding(16.dp)) }
+                    items(suggested, key = { "s" + it.mangaId }) { m ->
+                        ModernMatchCard(m, (if (m.strong) "Strong · " else "Check · ") + m.source, text, muted, accent, onAccent, glass) {
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Btn("Confirm", "Confirm the match for ${m.title}", true, Modifier.weight(1f)) { MugiBookIdentity.confirm(context, m.mangaId, m.aniListId!!) }
+                                Btn("Not this", "This isn't ${m.title}", false, Modifier.weight(1f)) { MugiBookIdentity.reject(context, m.mangaId, m.aniListId!!) }
+                                Btn("Correct", "Pick the right entry for ${m.title}", false, Modifier.weight(1f)) { correcting[m.mangaId] = !(correcting[m.mangaId] ?: false) }
+                            }
+                            if (correcting[m.mangaId] == true) SearchBox(m)
+                        }
+                    }
+                    if (auto.isNotEmpty()) item {
+                        Text("Matched by title and author (${auto.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
+                    }
+                    items(auto, key = { "a" + it.mangaId }) { m ->
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass) {
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Btn("Confirm", "Confirm the match for ${m.title}", true, Modifier.weight(1f)) { MugiBookIdentity.confirm(context, m.mangaId, m.aniListId!!) }
+                                Btn("Not this", "This isn't ${m.title}", false, Modifier.weight(1f)) { MugiBookIdentity.reject(context, m.mangaId, m.aniListId!!) }
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    if (unsure.isEmpty()) item { Text("No ambiguous books.", color = muted, modifier = Modifier.padding(16.dp)) }
+                    items(unsure, key = { "u" + it.mangaId }) { m ->
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = false) {
+                            Text("Pick the right entry", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            m.choices.forEach { ch -> ModernChoice(ch, text, muted, accent, onAccent) { MugiBookIdentity.confirm(context, m.mangaId, ch.aniListId) } }
+                            Btn("None of these", "None of these is ${m.title}", false, Modifier.padding(top = 8.dp).fillMaxWidth()) { MugiBookIdentity.markNone(context, m.mangaId) }
+                        }
+                    }
+                }
+                else -> {
+                    if (unmatched.isEmpty()) item { Text("Every book has a match.", color = muted, modifier = Modifier.padding(16.dp)) }
+                    items(unmatched, key = { "n" + it.mangaId }) { m ->
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = false) { SearchBox(m) }
+                    }
+                }
+            }
+            // about matching: the lookup setting and where data comes from
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).mugiReadGlassPanel(glass).padding(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Switch) { lookups = !lookups; MugiBookIdentity.setLookups(context, lookups); if (lookups) MugiBookIdentity.startChecks(context) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Look up unmatched books on AniList", color = text, fontSize = 14.sp)
+                            Text("Sends only a book's title to AniList's public catalog (no account, no history). Off: only your trackers and data on this phone are used.", color = muted, fontSize = 12.sp)
+                        }
+                        Switch(checked = lookups, onCheckedChange = null)
+                    }
+                    Text(
+                        "A title alone never counts as a match: authors, format, year and similar entries are compared too. A novel and its comic are different works. " +
+                            "Story tools show chapter numbers only for books linked by a tracker or confirmed by you.",
+                        color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                KbSourcesNote(muted, accent)
+            }
+        }
+    }
+}
+
+/** Your book beside the suggested AniList entry, with the evidence. */
+@Composable
+private fun ModernMatchCard(
+    m: MugiBookIdentity.Match, evidence: String, text: Color, muted: Color, accent: Color, onAccent: Color,
+    shape: androidx.compose.ui.graphics.Shape, showCandidate: Boolean = true, actions: @Composable () -> Unit,
+) {
+    val cand = if (showCandidate) m.choices.firstOrNull { it.aniListId == m.aniListId } else null
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).mugiReadGlassPanel(shape).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text("Your book", color = muted, fontSize = 11.sp)
+                Row(Modifier.padding(top = 4.dp)) {
+                    Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 8.dp)) {
+                        if (m.cover != null) AsyncImage(model = m.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.title, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (m.authors.isNotBlank()) Text(m.authors, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (cand != null) {
+                Text("→", color = muted, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 30.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("AniList", color = muted, fontSize = 11.sp)
+                    Row(Modifier.padding(top = 4.dp)) {
+                        Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 8.dp)) {
+                            if (cand.cover != null) AsyncImage(model = cand.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(cand.title, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            FormatLine(cand, muted, accent)
+                        }
+                    }
+                }
+            }
+        }
+        if (evidence.isNotBlank()) Text(evidence, color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        actions()
+    }
+}
+
+@Composable
+private fun FormatLine(c: MugiBookIdentity.Choice, muted: Color, accent: Color) {
+    Column {
+        if (c.format.isNotBlank()) Text(
+            c.format, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        val facts = listOfNotNull(c.authors.takeIf { it.isNotBlank() }, c.year?.toString()).joinToString(" · ")
+        if (facts.isNotBlank()) Text(facts, color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** One possible AniList entry with Choose. */
+@Composable
+private fun ModernChoice(c: MugiBookIdentity.Choice, text: Color, muted: Color, accent: Color, onAccent: Color, onChoose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).mugiReadGlassPanel(RoundedCornerShape(12.dp)).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 6.dp)) {
+            if (c.cover != null) AsyncImage(model = c.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.title, color = text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FormatLine(c, muted, accent)
+        }
+        if (c.aniListId > 0) Text(
+            "Choose", color = onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
+                .clickable(role = Role.Button, onClickLabel = "Choose ${c.title}", onClick = onChoose).padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }

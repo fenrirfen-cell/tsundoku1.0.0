@@ -289,9 +289,8 @@ private fun ReadingCard(
             // Secret Library is unlocked, where its cover is already on screen.)
             eu.kanade.presentation.components.MugiReadGlass.ArtBackdrop(e.cover, Modifier.matchParentSize())
             Box(
-                Modifier.matchParentSize().background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.35f to Color.Transparent),
-                ).border(
+                // frosted material: the shared soft top light (same token as Continue Watching)
+                Modifier.matchParentSize().background(eu.kanade.presentation.components.MugiReadGlass.FrostSheen).border(
                     1.dp,
                     if (LocalContinueSecret.current) androidx.compose.ui.graphics.SolidColor(MugiLibraryAccent.Secret.copy(alpha = 0.7f))
                     else eu.kanade.presentation.components.MugiReadGlass.Edge,
