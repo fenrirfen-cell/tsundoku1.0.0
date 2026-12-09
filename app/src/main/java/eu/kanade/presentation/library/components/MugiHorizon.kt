@@ -124,7 +124,8 @@ internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolea
         // the whole shelf turns as one collection round a curve (see mugiCurvedTurn), always
         // fully opaque; the pager moves it across, so outgoing and incoming turn on one progress
         val d = (page - (state.currentPage + state.currentPageOffsetFraction)).coerceIn(-1f, 1f)
-        if (d == 0f) return@graphicsLayer
+        // at rest (and for the neighbours waiting fully off screen) no 3D transform at all
+        if (d == 0f || kotlin.math.abs(d) >= 0.999f) return@graphicsLayer
         mugiCurvedTurn(d, size.width)
     }
 

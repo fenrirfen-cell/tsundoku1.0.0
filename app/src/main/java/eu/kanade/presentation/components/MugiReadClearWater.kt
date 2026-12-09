@@ -195,11 +195,11 @@ internal object MugiReadGlass {
     )
     /** Island glass (premium smoked): a fully opaque deep body, so nothing behind can show through. */
     val IslandBody: Brush = Brush.verticalGradient(
-        0f to Color(0xFF242832), 0.45f to Color(0xFF191C23), 1f to Color(0xFF111318),
+        0f to Color(0xFF1F232B), 0.45f to Color(0xFF171A20), 1f to Color(0xFF0F1115),
     )
     /** Island top reflection: a soft sheen over the upper part (drawn over the body). */
     val IslandSheen: Brush = Brush.verticalGradient(
-        0f to Color(0x1FFFFFFF), 0.42f to Color(0x05FFFFFF), 0.55f to Color(0x00FFFFFF),
+        0f to Color(0x17FFFFFF), 0.42f to Color(0x04FFFFFF), 0.55f to Color(0x00FFFFFF),
     )
     /** Island inner shade: the lower part darkens, for thickness. */
     val IslandShade: Brush = Brush.verticalGradient(
@@ -215,7 +215,7 @@ internal object MugiReadGlass {
     )
     /** Restrained ice light around the compass well (top centre). */
     val IslandLensGlow = arrayOf(
-        0f to Color(0x267DD3FC), 0.6f to Color(0x0A7DD3FC), 1f to Color(0x007DD3FC),
+        0f to Color(0x2E7DD3FC), 0.6f to Color(0x0D7DD3FC), 1f to Color(0x007DD3FC),
     )
     /** Floating shadow colour under the island. */
     val IslandShadow = Color(0xFF000000)
@@ -1047,7 +1047,20 @@ internal fun androidx.compose.ui.Modifier.mugiReadGlassCover(enabled: Boolean, r
 fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui.unit.Dp = 32.dp): androidx.compose.ui.Modifier {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
     return this
-        .shadow(14.dp, shape, clip = false, ambientColor = MugiReadGlass.IslandShadow.copy(alpha = 0.55f), spotColor = MugiReadGlass.IslandShadow.copy(alpha = 0.7f))
+        // soft floating shadow, drawn (a few widening, fading rounded layers below the pill) rather than an
+        // elevation shadow: identical on every device and GPU, and cheap
+        .drawBehind {
+            val r = radius.toPx()
+            for (i in 1..5) {
+                val spread = i * 2.4.dp.toPx()
+                drawRoundRect(
+                    MugiReadGlass.IslandShadow.copy(alpha = 0.10f - i * 0.015f),
+                    topLeft = androidx.compose.ui.geometry.Offset(-spread * 0.6f, spread * 0.5f),
+                    size = androidx.compose.ui.geometry.Size(size.width + spread * 1.2f, size.height + spread * 0.6f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + spread),
+                )
+            }
+        }
         .clip(shape)
         .background(MugiReadGlass.IslandBody)
         .drawWithCache {
