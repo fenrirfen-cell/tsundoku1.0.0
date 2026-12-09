@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 object MugiBookIdentity {
 
     /** Bump when the matching rules change: books checked by older rules are checked again in the background. */
-    private const val ENGINE = 3
+    private const val ENGINE = 4
 
     enum class Status { LINKED, VERIFIED, STRONG, SUGGESTED, UNSURE, UNMATCHED, SOURCE_ONLY }
 
@@ -155,6 +155,7 @@ object MugiBookIdentity {
     // ------------------------------------------------------------------ your decisions
 
     fun confirm(context: Context, mangaId: Long, aniListId: Int) {
+        if (aniListId <= 0) return // only real AniList ids
         prefs(context).edit().putInt("u$mangaId", aniListId).remove("x$mangaId").remove("c$mangaId").remove("r$mangaId").apply()
         _changed.value++
     }
@@ -455,7 +456,7 @@ object MugiBookIdentity {
         )
     }
 
-    private fun needsCheck(context: Context, lm: LibraryManga, current: Match, kbVersion: Int): Boolean {
+    private fun needsCheck(context: Context, lm: LibraryManga, current: Match, kbVersion: Int, listsChanged: Boolean = false): Boolean {
         if (prefs(context).getInt("u${lm.manga.id}", 0) != 0) return false
         val o = record(context, lm.manga.id)
         if (current.status == Status.LINKED) {
@@ -468,6 +469,11 @@ object MugiBookIdentity {
         o ?: return true
         if (o.s("fp") != BookMatchRules.fingerprint(localOf(lm), MugiMetadata.cached(lm.manga.id)?.anilistId)) return true
         if (o.s("v")?.toIntOrNull() != ENGINE) return true
+        // your tracker lists changed: books still uncertain, unmatched or source-only are checked again when a list
+        // entry could be them (offline test first)
+        if (listsChanged && !current.identified && current.status != Status.LINKED &&
+            runCatching { MugiTrackerLists.candidates(context, localOf(lm)).isNotEmpty() }.getOrDefault(false)
+        ) return true
         val at = o.s("at")?.toLongOrNull() ?: 0L
         val age = System.currentTimeMillis() - at
         return when (current.status) {
@@ -495,7 +501,9 @@ object MugiBookIdentity {
             delay(startAfterMs)
             val all = runCatching { matches(app) }.getOrDefault(emptyList()).associateBy { it.mangaId }
             val kb = runCatching { MugiKnowledge.status(app).version }.getOrDefault(0)
-            val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb) } == true }
+            // your tracker lists (read only, at most once a day, not in incognito)
+            val listsChanged = runCatching { MugiTrackerLists.refreshIfDue(app) }.getOrDefault(false)
+            val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb, listsChanged) } == true }
             if (todo.isEmpty()) { enrich(app); return@launch }
             _progress.value = Progress(true, 0, todo.size)
             todo.forEachIndexed { i, lm ->
@@ -640,6 +648,9 @@ object MugiBookIdentity {
 
         // cheapest first: 1) the Knowledge Base's multilingual title index (on the phone, no request)
         pool += runCatching { MugiKnowledge.titleCandidates(context, listOf(local.title) + local.altTitles) }.getOrDefault(emptyList())
+        //    and your own tracker lists (read only, on the phone; checked by the same rules — a list entry is never
+        //    accepted on its own name alone unless it's an exact, specific title with nothing competing)
+        pool += runCatching { MugiTrackerLists.candidates(context, local) }.getOrDefault(emptyList())
         // 2) Smart Sort's saved ids, fetched by id (one cached request each; no new search)
         info?.anilistId?.let { take("AniList", MugiCatalogs.anilist(null, it, novel)) }
         if (info?.anilistId == null) info?.malId?.let { take("AniList", MugiCatalogs.anilist(null, null, novel, idMal = it)) }
@@ -888,6 +899,11 @@ object MugiBookIdentity {
             sb.append("\nDidn't answer on a book's last check\n")
             unreachable.entries.sortedByDescending { it.value }.forEach { (p, n) -> sb.append("  $p: $n books\n") }
         }
+        val (listsAt, listCounts) = MugiTrackerLists.status(context)
+        sb.append("\nYour tracker lists (read only): ")
+        sb.append(if (listsAt == 0L) "not read (sign into a tracker to use them)" else listCounts.entries.joinToString { "${it.key} ${it.value}" } + " (updated ${fmt.format(java.util.Date(listsAt))})")
+        if (MugiTrackerLists.incognito()) sb.append(" · paused in incognito")
+        sb.append("\n")
         sb.append("\nProviders (live look-ups / showing text & art / Knowledge Base bundling)\n")
         MugiCatalogs.registry.forEach { p -> sb.append("  ${p.name}: ${p.live.label} / ${p.display.label} / ${p.bundle.label}\n") }
         sb.append("\n").append(MugiCatalogs.CREDIT)

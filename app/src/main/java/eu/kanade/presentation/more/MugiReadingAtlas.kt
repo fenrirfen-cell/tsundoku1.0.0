@@ -88,7 +88,8 @@ import uy.kohesive.injekt.api.get
 private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
 
 class MugiReadingAtlasScreen : Screen() {
-    private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String)
+    // id: AniList id, or a negative list key for works AniList doesn't list; ref: the work with its catalog ("al:1", "mal:2", "mu:…")
+    private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String, val ref: String = if (id > 0) "al:$id" else "")
     private data class Book(
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
@@ -607,7 +608,9 @@ class MugiReadingAtlasScreen : Screen() {
      * Watch button. Story tools: exact links only, like every other book.
      */
     private fun bookFromCatalogs(m: MugiBookIdentity.Match, info: MugiWorkInfo.Info): Book? {
-        fun localId(r: MugiWorkInfo.Related) = -(((r.malId?.toString() ?: r.muId ?: r.title).hashCode() and 0x3fffffff) + 1)
+        fun refOf(r: MugiWorkInfo.Related) = r.malId?.let { "mal:$it" } ?: r.muId?.let { "mu:$it" } ?: "title:${r.title}"
+        // a list key only (negative: can never be an AniList id); the identity is refOf()
+        fun localId(r: MugiWorkInfo.Related) = -((refOf(r).hashCode() and 0x3fffffff) + 1)
         val main = ArrayList<Item>(); val extras = ArrayList<Item>(); val adapt = ArrayList<String>(); val works = ArrayList<AtlasPlusWork>()
         info.related.forEach { r ->
             if (r.anime) {
@@ -623,9 +626,9 @@ class MugiReadingAtlasScreen : Screen() {
             val id = localId(r)
             works += AtlasPlusWork(
                 id = id, malId = null, title = r.title, cover = r.cover, anime = false, format = r.format,
-                relation = r.relation, status = r.status, dateText = r.dateText, units = r.units,
+                relation = r.relation, status = r.status, dateText = r.dateText, units = r.units, ref = refOf(r),
             )
-            val item = Item(id = id, title = r.title, format = r.format, cover = r.cover, year = r.dateText?.take(4)?.toIntOrNull(), kind = if (r.relation == "Main story" || r.relation == "Source") "" else r.relation)
+            val item = Item(id = id, title = r.title, format = r.format, cover = r.cover, year = r.dateText?.take(4)?.toIntOrNull(), kind = if (r.relation == "Main story" || r.relation == "Source") "" else r.relation, ref = refOf(r))
             when (r.relation) {
                 "Sequel", "Prequel" -> main += item
                 "Side story", "Spin-off", "Alternative version" -> extras += item
@@ -641,6 +644,8 @@ class MugiReadingAtlasScreen : Screen() {
     }
 
     private suspend fun fetch(ids: List<Int>): Map<Int, JsonObject> {
+        if (ids.any { it <= 0 }) return fetch(ids.filter { it > 0 }) // only real AniList ids are ever sent
+        if (ids.isEmpty()) return emptyMap()
         val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:MANGA){id relations{edges{relationType " +
             "node{id idMal type format status episodes chapters isAdult title{romaji english native} coverImage{medium} startDate{year month day}}}}}}}"
         val body = buildJsonObject {

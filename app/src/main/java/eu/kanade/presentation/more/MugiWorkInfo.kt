@@ -61,6 +61,32 @@ object MugiWorkInfo {
         val at: Long = 0L,
     )
 
+    /**
+     * Artwork for a work's header, with what to fall back on. Only images a permitted catalog actually returned are
+     * used (never generated, never guessed): a banner only comes from AniList (books without AniList have none),
+     * otherwise the catalog cover, otherwise your own copy's cover; with none of these, [placeholder] is true and the
+     * UI shows its plain placeholder. [blurBackground] says the background is a cover used as a blurred backdrop, not a
+     * real banner.
+     */
+    data class Artwork(val banner: String?, val cover: String?, val blurBackground: Boolean, val placeholder: Boolean, val credit: String?)
+
+    fun artwork(aniListBanner: String?, info: Info?, ownCover: String?): Artwork {
+        val banner = aniListBanner?.takeIf { it.startsWith("https://") }
+        val catalogCover = info?.cover?.takeIf { it.startsWith("https://") }
+        val cover = catalogCover ?: ownCover?.takeIf { it.isNotBlank() }
+        return Artwork(
+            banner = banner,
+            cover = cover,
+            blurBackground = banner == null && cover != null,
+            placeholder = banner == null && cover == null,
+            credit = when {
+                banner != null -> "AniList"
+                catalogCover != null -> info?.providers?.firstOrNull()
+                else -> null
+            },
+        )
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private fun prefs(context: Context) = context.getSharedPreferences("mugi_work_info", Context.MODE_PRIVATE)
     private const val FRESH_MS = 14L * 86_400_000L

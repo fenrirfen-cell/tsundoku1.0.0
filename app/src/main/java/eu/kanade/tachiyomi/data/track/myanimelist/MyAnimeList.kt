@@ -34,6 +34,10 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     private val interceptor by lazy { MyAnimeListInterceptor(this) }
     private val api by lazy { MyAnimeListApi(id, client, interceptor) }
 
+    /** Your manga list, read only (book identification). Empty when you aren't signed in. */
+    suspend fun readOnlyList(): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> =
+        if (isLoggedIn) api.readOnlyList() else emptyList()
+
     override val supportsReadingDates: Boolean = true
 
     override fun getLogo() = R.drawable.brand_myanimelist

@@ -357,6 +357,31 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
         return ALOAuth(token, "Bearer", System.currentTimeMillis() + 31536000000, 31536000000)
     }
 
+    /** Your whole manga list, read only (book identification): AniList and MyAnimeList ids, names, format, origin. */
+    suspend fun readOnlyList(userId: Int): List<eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry> = withIOContext {
+        val query = "query(\$id:Int){MediaListCollection(userId:\$id,type:MANGA){lists{entries{media{" +
+            "id idMal format countryOfOrigin title{romaji english native} synonyms}}}}}"
+        val payload = buildJsonObject {
+            put("query", query)
+            putJsonObject("variables") { put("id", userId) }
+        }
+        val text = authClient.newCall(POST(API_URL, body = payload.toString().toRequestBody(jsonMime))).awaitSuccess().use { it.body.string() }
+        fun kotlinx.serialization.json.JsonElement?.o() = this as? JsonObject
+        fun kotlinx.serialization.json.JsonElement?.a() = (this as? kotlinx.serialization.json.JsonArray).orEmpty()
+        fun kotlinx.serialization.json.JsonElement?.s() = (this as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
+        val root = Json.parseToJsonElement(text).o()?.get("data").o()?.get("MediaListCollection").o()
+        root?.get("lists").a().flatMap { it.o()?.get("entries").a() }.mapNotNull { e ->
+            val m = e.o()?.get("media").o() ?: return@mapNotNull null
+            val id = m["id"].s() ?: return@mapNotNull null
+            val t = m["title"].o()
+            eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry(
+                "AniList", listOfNotNull("al" to id, m["idMal"].s()?.let { "mal" to it }).toMap(),
+                (listOfNotNull(t?.get("english").s(), t?.get("romaji").s(), t?.get("native").s()) + m["synonyms"].a().mapNotNull { it.s() }).distinct(),
+                if (m["format"].s() == "NOVEL") "Novel" else m["countryOfOrigin"].s() ?: m["format"].s(),
+            )
+        }.distinctBy { it.ids["al"] }
+    }
+
     suspend fun getCurrentUser(): ALUserViewerData {
         return withIOContext {
             val query = """

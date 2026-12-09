@@ -90,7 +90,15 @@ data class AtlasPlusWork(
     /** As stated: "2027", "Mar 2027", "2027-03-14". */
     val dateText: String?,
     val units: String?,
-)
+    /**
+     * The work's identity with its catalog: "al:123" (AniList), "mal:…", "mu:…". [id] is only a list key for works
+     * AniList doesn't list (negative); use [aniListId] for anything that talks to AniList.
+     */
+    val ref: String = if (id > 0) "al:$id" else "",
+) {
+    /** The AniList id, or null when the work isn't on AniList — never pass [id] itself to AniList. */
+    val aniListId: Int? get() = id.takeIf { it > 0 && (ref.isEmpty() || ref.startsWith("al:")) }
+}
 
 private object P {
     val Bg = Color(0xFF0D0F12)
@@ -212,7 +220,8 @@ private fun Context.activity(): Activity? = generateSequence(this) { (it as? and
 /** Opens an anime's details page in Cinema (public AniList id only; nothing about the book goes along). */
 private fun watch(context: Context, w: AtlasPlusWork) {
     val a = context.activity() ?: return
-    eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(a, w.id, w.malId, w.format == "Movie", w.title, w.cover)
+    val al = w.aniListId ?: return // only a real AniList id opens Cinema
+    eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(a, al, w.malId, w.format == "Movie", w.title, w.cover)
 }
 
 @Composable
@@ -751,7 +760,7 @@ object MugiKnowledge {
 
     /** Reviewed points where an anime adaptation stops in this book (reverse of Cinema's Story Bridge). */
     fun pointsForBook(context: Context, bookAniList: Int): List<StoryPoint> =
-        ((shard(context, "continuations.json") as? kotlinx.serialization.json.JsonArray).orEmpty()).mapNotNull { e ->
+        if (bookAniList <= 0) emptyList() else ((shard(context, "continuations.json") as? kotlinx.serialization.json.JsonArray).orEmpty()).mapNotNull { e ->
             val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
             fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull
             val cites = (o["citations"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }
@@ -768,6 +777,7 @@ object MugiKnowledge {
      * public id is sent; cached 7 days on the phone; credited on screen.
      */
     fun coverage(context: Context, bookAniList: Int): Pair<String?, String?>? {
+        if (bookAniList <= 0) return null // only real AniList ids (books without AniList have none)
         val e = ((shard(context, "ids.json") as? kotlinx.serialization.json.JsonObject)?.get("manga") as? kotlinx.serialization.json.JsonObject)
             ?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
         val raw = (e["mu"] as? kotlinx.serialization.json.JsonArray)?.singleOrNull()?.jsonPrimitive?.contentOrNull?.trim() ?: return null
@@ -861,6 +871,7 @@ object MugiKnowledge {
      * buckets, so the request never names the title. Null when Wikipedia has none or the data isn't available.
      */
     fun wikiVolumes(context: Context, bookAniList: Int): WikiVolumes? {
+        if (bookAniList <= 0) return null // only real AniList ids: never a made-up shard name
         val name = "wikivol-" + (bookAniList % 64).toString(16).padStart(2, '0') + ".json"
         val e = (shard(context, name) as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
         val vols = (e["volumes"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { v ->
@@ -879,12 +890,14 @@ object MugiKnowledge {
 
     /** Dango's volume → last chapter for a book (empty when unknown). */
     fun volumeBounds(context: Context, bookAniList: Int): Map<Int, Int> {
+        if (bookAniList <= 0) return emptyMap()
         val o = (shard(context, "volumes.json") as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return emptyMap()
         return o.entries.mapNotNull { (v, last) -> v.toIntOrNull()?.let { k -> last.jsonPrimitive.intOrNull?.let { k to it } } }.toMap()
     }
 
     /** The volume a chapter is in (Dango community boundaries), or null when not known. */
     fun volumeOf(context: Context, bookAniList: Int, chapter: Double): Int? {
+        if (bookAniList <= 0) return null
         val o = (shard(context, "volumes.json") as? kotlinx.serialization.json.JsonObject)?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
         return o.entries.mapNotNull { (v, last) -> v.toIntOrNull()?.let { it to (last.jsonPrimitive.intOrNull ?: return@mapNotNull null) } }
             .sortedBy { it.first }.firstOrNull { chapter <= it.second }?.first
