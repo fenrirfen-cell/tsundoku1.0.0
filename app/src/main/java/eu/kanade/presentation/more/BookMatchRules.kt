@@ -262,7 +262,9 @@ object BookMatchRules {
             "manhua" in t || t in setOf("cn", "tw", "hk") -> "MANHUA"
             "novel" in t -> "NOVEL"
             "one shot" in t || t == "oneshot" -> "ONESHOT"
-            t == "manga" || t == "doujinshi" || t == "jp" -> "MANGA"
+            // a fan-made doujinshi is never the work it's based on
+            "doujin" in t -> "DOUJINSHI"
+            t == "manga" || t == "jp" -> "MANGA"
             else -> null
         }
     }
@@ -287,6 +289,7 @@ object BookMatchRules {
     /** 0 = fits, 1 = comic origin differs from a guessed kind (keep for review), 2 = never (novel vs comic, or your own kind differs). */
     fun formatCheck(local: Local, c: Candidate): Int {
         val localNovel = local.isNovel || local.kind == "NOVEL"
+        if (c.kind == "DOUJINSHI") return 2
         val known = c.format != null || c.kind != null
         if (known && isNovelEntry(c) != localNovel) return 2
         if (localNovel) return 0

@@ -99,6 +99,8 @@ class MugiReadingAtlasScreen : Screen() {
         val localCover: Any? = null,
         // your own AniList tracking for this book ("Reading · ch 42"), from the tracker data on this phone
         val tracking: String? = null,
+        // the work's ids in every catalog (books AniList doesn't list are confirmed by these)
+        val ids: Map<String, String> = emptyMap(),
     )
     private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
@@ -416,8 +418,10 @@ class MugiReadingAtlasScreen : Screen() {
                                     Text(b.source, color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                     Text(
                                         "Confirm", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Confirm ${b.title} is this AniList entry") {
-                                            MugiBookIdentity.confirm(context, b.mangaId, b.aniListId)
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Confirm ${b.title} is this entry") {
+                                            // books AniList doesn't list are confirmed by their other catalogs' ids
+                                            if (b.aniListId > 0) MugiBookIdentity.confirm(context, b.mangaId, b.aniListId)
+                                            else MugiBookIdentity.confirmIds(context, b.mangaId, b.ids)
                                         }.padding(horizontal = 10.dp, vertical = 12.dp),
                                     )
                                     Text(
@@ -491,8 +495,14 @@ class MugiReadingAtlasScreen : Screen() {
             if (al in linked && trustOf[al]?.first == true) return@forEach
             linked[al] = m.title; mangaIds[al] = m.mangaId; trustOf[al] = m.trusted to m.source
         }
-        val unlinked = all.size - linked.size
-        if (linked.isEmpty()) return Result(emptyList(), unlinked, fromCache = false, failed = false, counts = counts)
+        // books identified in other catalogs but not on AniList: their story information from those catalogs
+        // (MugiWorkInfo, fetched in the background after identification; read from the phone here, never waited for)
+        val elsewhere = all.filter { it.identified && it.aniListId == null }.mapNotNull { m ->
+            val info = MugiWorkInfo.cached(context, m.mangaId) ?: return@mapNotNull null
+            bookFromCatalogs(m, info)
+        }
+        val unlinked = all.size - linked.size - elsewhere.size
+        if (linked.isEmpty()) return Result(elsewhere.sortedBy { it.title.lowercase() }, unlinked, fromCache = false, failed = false, counts = counts)
         val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val media = HashMap<Int, JsonObject>()
@@ -588,7 +598,46 @@ class MugiReadingAtlasScreen : Screen() {
                 localCover = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(b.mangaId)?.asMangaCover() }.getOrNull(),
             )
         }
-        return Result(books, unlinked, fromCache, failed, counts)
+        return Result((books + elsewhere).sortedBy { it.title.lowercase() }, unlinked, fromCache, failed, counts)
+    }
+
+    /**
+     * A book AniList doesn't list, from the other catalogs' information (exact ids only; nothing invented). Related
+     * manga get a private negative id (never an AniList id); anime adaptations keep their exact AniList id, or no
+     * Watch button. Story tools: exact links only, like every other book.
+     */
+    private fun bookFromCatalogs(m: MugiBookIdentity.Match, info: MugiWorkInfo.Info): Book? {
+        fun localId(r: MugiWorkInfo.Related) = -(((r.malId?.toString() ?: r.muId ?: r.title).hashCode() and 0x3fffffff) + 1)
+        val main = ArrayList<Item>(); val extras = ArrayList<Item>(); val adapt = ArrayList<String>(); val works = ArrayList<AtlasPlusWork>()
+        info.related.forEach { r ->
+            if (r.anime) {
+                if (r.relation == "Adaptation" || r.relation == "Alternative version") adapt += r.title
+                r.aniListId?.let { al ->
+                    works += AtlasPlusWork(
+                        id = al, malId = r.malId?.toInt(), title = r.title, cover = r.cover, anime = true, format = r.format,
+                        relation = r.relation, status = r.status, dateText = r.dateText, units = r.units,
+                    )
+                }
+                return@forEach
+            }
+            val id = localId(r)
+            works += AtlasPlusWork(
+                id = id, malId = null, title = r.title, cover = r.cover, anime = false, format = r.format,
+                relation = r.relation, status = r.status, dateText = r.dateText, units = r.units,
+            )
+            val item = Item(id = id, title = r.title, format = r.format, cover = r.cover, year = r.dateText?.take(4)?.toIntOrNull(), kind = if (r.relation == "Main story" || r.relation == "Source") "" else r.relation)
+            when (r.relation) {
+                "Sequel", "Prequel" -> main += item
+                "Side story", "Spin-off", "Alternative version" -> extras += item
+            }
+        }
+        if (main.isEmpty() && extras.isEmpty() && adapt.isEmpty() && works.isEmpty()) return null
+        val credit = "Story details from " + info.providers.joinToString(", ")
+        return Book(
+            title = m.title, cover = info.cover, main = main.distinctBy { it.id }, extras = extras.distinctBy { it.id }, adaptations = adapt.distinct().take(3),
+            mangaId = m.mangaId, works = works.distinctBy { it.id }, aniListId = 0, trusted = m.status == MugiBookIdentity.Status.LINKED,
+            source = m.source + " · " + credit, ids = m.ids,
+        )
     }
 
     private suspend fun fetch(ids: List<Int>): Map<Int, JsonObject> {
