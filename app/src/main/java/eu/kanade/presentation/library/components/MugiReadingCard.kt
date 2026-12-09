@@ -313,7 +313,9 @@ private fun ReadingCard(
                 onOpenChange = onShelf,
                 onCoverClick = onResume,
                 contentDescription = "${e.title}, resume",
-                modifier = Modifier.weight(45f),
+                // capped on wide screens (unfolded Fold, tablet) so the card stays compact and the shelf
+                // header below isn't pushed under the island
+                modifier = Modifier.weight(45f).widthIn(max = 190.dp),
             )
             Column(Modifier.weight(55f)) {
                 // source ⌄ (compact; 48 dp to touch)
