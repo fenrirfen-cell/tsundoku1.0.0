@@ -633,7 +633,7 @@ object MugiKnowledge {
     const val ATTRIBUTION = "MugiVerse Knowledge Base: ids from Wikidata (CC0); work types, volume boundaries and " +
         "MyAnimeList links from dango-service/community-mapping (MIT, © 2026 community-mapping contributors); anime ids and " +
         "episode counts from anime-offline-database (ODbL v1.0, its own file); volume summaries from Wikipedia (CC BY-SA 4.0, " +
-        "its own files; each recap names its article)."
+        "its own files; each recap names its article); multilingual titles and authors from Wikidata (CC0)."
 
     /** Reviewed points where an anime adaptation stops in this book (reverse of Cinema's Story Bridge). */
     fun pointsForBook(context: Context, bookAniList: Int): List<StoryPoint> =

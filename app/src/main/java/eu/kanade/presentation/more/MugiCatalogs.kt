@@ -68,18 +68,69 @@ object MugiCatalogs {
             val wait = g.last + gapMs - now
             if (wait > 0) delay(wait)
             try {
-                withTimeoutOrNull(15_000) { block() }
+                val r = withTimeoutOrNull(15_000) { block() }
+                if (r == null) note(host, false, "timed out") else note(host, true, null)
+                r
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 val code = (e as? eu.kanade.tachiyomi.network.HttpException)?.code
                 if (code == 429 || code == 412) g.pausedUntil = System.currentTimeMillis() + if (host == "mangadex") 600_000 else 60_000
                 if (code == 403 && host == "mangadex") g.pausedUntil = System.currentTimeMillis() + 3_600_000
+                note(host, false, code?.let { "HTTP $it" } ?: e::class.simpleName ?: "error")
                 null
             } finally {
                 g.last = System.currentTimeMillis()
             }
         }
+    }
+
+    // ------------------------------------------------------------------ availability (for the report; no titles)
+
+    /** One catalog's recent health: answers and failures (counts and times only, never what was asked). */
+    data class Availability(val name: String, val ok: Int, val failed: Int, val failStreak: Int, val lastOkAt: Long, val lastFailAt: Long, val lastError: String?)
+
+    private val hostNames = mapOf(
+        "anilist" to "AniList", "mangaupdates" to "MangaUpdates", "mangabaka" to "MangaBaka", "mangadex" to "MangaDex",
+        "mal" to "MyAnimeList", "kitsu" to "Kitsu", "shikimori" to "Shikimori", "bangumi" to "Bangumi", "ranobedb" to "RanobeDB",
+    )
+
+    private fun stats() = app().getSharedPreferences("mugi_catalogs", Context.MODE_PRIVATE)
+
+    private fun note(host: String, ok: Boolean, error: String?) {
+        if (host !in hostNames) return
+        runCatching {
+            val p = stats()
+            val now = System.currentTimeMillis()
+            p.edit().apply {
+                if (ok) {
+                    putInt("$host.ok", p.getInt("$host.ok", 0) + 1); putInt("$host.streak", 0); putLong("$host.okAt", now)
+                } else {
+                    putInt("$host.fail", p.getInt("$host.fail", 0) + 1); putInt("$host.streak", p.getInt("$host.streak", 0) + 1)
+                    putLong("$host.failAt", now); putString("$host.err", error)
+                }
+            }.apply()
+        }
+    }
+
+    /** Every catalog's availability, for the matching report. */
+    fun availability(): List<Availability> = runCatching {
+        val p = stats()
+        hostNames.map { (h, name) ->
+            Availability(name, p.getInt("$h.ok", 0), p.getInt("$h.fail", 0), p.getInt("$h.streak", 0), p.getLong("$h.okAt", 0), p.getLong("$h.failAt", 0), p.getString("$h.err", null))
+        }
+    }.getOrDefault(emptyList())
+
+    /**
+     * A catalog that failed 4 times in a row is left alone for 6 hours (it isn't asked, so it can't hold books up or
+     * waste requests); it's tried again after that.
+     */
+    fun available(provider: String): Boolean {
+        val host = hostNames.entries.firstOrNull { it.value == provider }?.key ?: return true
+        return runCatching {
+            val p = stats()
+            !(p.getInt("$host.streak", 0) >= 4 && System.currentTimeMillis() - p.getLong("$host.failAt", 0) < 6 * 3_600_000L)
+        }.getOrDefault(true)
     }
 
     // ------------------------------------------------------------------ shared cache (titles only as hashes)
