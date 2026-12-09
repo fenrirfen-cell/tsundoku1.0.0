@@ -71,7 +71,7 @@ object MugiSourceStatusUi {
             i.health == MugiSourceHealth.Health.MANUALLY_DISABLED -> Kind.DISABLED
             i.health == MugiSourceHealth.Health.CHECKING -> Kind.CHECKING
             i.autoPaused -> Kind.AUTO_DISABLED
-            i.health == MugiSourceHealth.Health.AUTH_REQUIRED || i.needsLogin -> Kind.LOGIN
+            i.health == MugiSourceHealth.Health.AUTH_REQUIRED || i.health == MugiSourceHealth.Health.ACCESS_BLOCKED || i.needsLogin -> Kind.LOGIN
             i.health == MugiSourceHealth.Health.NEVER_CHECKED -> Kind.NEVER
             i.stale -> Kind.STALE
             i.health == MugiSourceHealth.Health.ONLINE || i.health == MugiSourceHealth.Health.SLOW -> Kind.ONLINE
