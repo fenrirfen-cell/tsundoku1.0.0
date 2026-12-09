@@ -1,5 +1,7 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
@@ -45,8 +47,11 @@ enum class MangaCover(val ratio: Float) {
         } else {
             data
         }
+        // the glass edge and glint only on real artwork: a placeholder or missing cover stays a clean plain tile
+        var artLoaded by androidx.compose.runtime.remember(data) { androidx.compose.runtime.mutableStateOf(false) }
         AsyncImage(
             model = model,
+            onState = { artLoaded = it is coil3.compose.AsyncImagePainter.State.Success },
             placeholder = ColorPainter(CoverPlaceholderColor),
             error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
             fallback = rememberResourceBitmapPainter(id = R.drawable.cover_default),
@@ -58,7 +63,7 @@ enum class MangaCover(val ratio: Float) {
                 // the artwork only — badges and progress drawn by the callers stay on top of it
                 .then(
                     // one edge per cover, at the cover's own corner (callers pass their corner as `shape`)
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && glass && shape != androidx.compose.ui.graphics.RectangleShape) {
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && glass && artLoaded && shape != androidx.compose.ui.graphics.RectangleShape) {
                         val density = androidx.compose.ui.platform.LocalDensity.current
                         val radius = (shape as? androidx.compose.foundation.shape.CornerBasedShape)
                             ?.topStart?.toPx(androidx.compose.ui.geometry.Size(400f, 600f), density)
