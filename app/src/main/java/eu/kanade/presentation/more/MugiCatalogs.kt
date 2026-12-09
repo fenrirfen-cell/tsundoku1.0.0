@@ -44,6 +44,50 @@ object MugiCatalogs {
     /** What one catalog answered: its entries, and whether it answered at all ([ok] = false: try again later). */
     data class Outcome(val hits: List<Candidate>, val ok: Boolean)
 
+    // ------------------------------------------------------------------ provider registry (what each service allows)
+
+    enum class Permit(val label: String) { YES("Yes"), PENDING("Pending"), NO("No"), NOT_APPLICABLE("—") }
+
+    /**
+     * One metadata provider: what it's used for, how it's reached, and what its terms allow. [live] = look-ups from the
+     * phone; [display] = showing its text / artwork in the app; [cache] = keeping answers on the phone; [bundle] =
+     * putting its data into the Knowledge Base (offline redistribution). [signIn] = what an optional sign-in through the
+     * app's existing tracker or reading-source login adds. Shown in the report; the redesign can show it too.
+     */
+    data class Provider(
+        val name: String, val access: String, val live: Permit, val display: Permit, val cache: String, val bundle: Permit,
+        val signIn: String, val note: String,
+    )
+
+    val registry: List<Provider> = listOf(
+        Provider("AniList", "public GraphQL API, no key", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "your lists (read-only); same catalog", "Free for non-commercial use; 30 requests/min while degraded (we pace ~25/min)."),
+        Provider("MyAnimeList", "official API v2 with the app's client id", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "your manga list (read-only)", "Client-side storage only as long as reasonably necessary; no distributing or publishing its data."),
+        Provider("MangaUpdates", "public API v1", Permit.YES, Permit.YES, "14–30 days", Permit.NO,
+            "your reading lists (read-only)", "No published limits: paced 1 request / 1.5 s."),
+        Provider("MangaBaka", "public API", Permit.YES, Permit.YES, "14–30 days", Permit.NO,
+            "your library (read-only)", "Data CC BY-NC-SA 4.0 with credit; search 30/min, look-ups 120/min; bulk use via its database download."),
+        Provider("MangaDex", "public API", Permit.YES, Permit.YES, "14–30 days", Permit.NO,
+            "nothing extra for metadata", "Non-profit; credit MangaDex; no ads or paid services; honest User-Agent; ~5 requests/s max."),
+        Provider("Kitsu", "public read-only API", Permit.YES, Permit.PENDING, "14 days", Permit.NO,
+            "your library (read-only)", "Used to cross-check ids only; reuse terms for showing its text or images not found (pending)."),
+        Provider("Shikimori", "public API", Permit.YES, Permit.PENDING, "14 days", Permit.NO,
+            "your lists (read-only)", "Ids are MyAnimeList ids; used to cross-check only; display terms not confirmed."),
+        Provider("Bangumi", "public API v0", Permit.YES, Permit.PENDING, "14 days", Permit.NO,
+            "adult (R18) entries in search; your collections", "Chinese / Japanese names; asked only for CJK titles; display terms not confirmed."),
+        Provider("RanobeDB", "public API (the app's tracker client)", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "your lists (read-only)", "Light novels."),
+        Provider("Novel Updates", "no API; the installed Novel Updates reading-source plugin and tracker", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
+            "your reading list (existing tracker login)", "No public API; terms not retrievable. Only through your installed plugin, paced, never past Cloudflare or logins (awaiting approval)."),
+        Provider("Webnovel", "no API; the book's own reading source", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
+            "locked chapters only (not metadata)", "No public API; a book read from Webnovel already carries its details (source-only identity)."),
+        Provider("Royal Road", "no API; the book's own reading source", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
+            "your follows (not needed for metadata)", "No public API (an official one was declined); a book read from Royal Road already carries its details."),
+        Provider("Wikidata (Knowledge Base)", "offline, in the app", Permit.YES, Permit.YES, "bundled", Permit.YES,
+            "—", "CC0: names, authors, years, ids."),
+    )
+
     const val CREDIT = "Book details from AniList, MangaUpdates, MangaBaka, MangaDex, MyAnimeList, Kitsu, Shikimori, Bangumi and RanobeDB " +
         "(public catalogs, no account needed). MangaDex data is used under its API policy: credit to MangaDex."
 

@@ -111,20 +111,19 @@ class BookIdentitySafeguardsTest {
 
     @Test
     fun catalogsAreAskedInTheOrderThatSuitsTheFormat() {
-        val S = BookMatchRules.Script
-        fun first2(kind: String?, novel: Boolean = false, script: BookMatchRules.Script = S.LATIN) =
+        fun first2(kind: String?, novel: Boolean = false, script: BookMatchRules.Script = BookMatchRules.Script.LATIN) =
             MugiBookIdentity.providerOrder(kind, novel, script).take(2)
         assertEquals(listOf("MyAnimeList", "AniList"), first2("MANGA"))
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2("MANHWA"))
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2("WEBTOON"))
-        assertEquals(listOf("MangaUpdates", "MangaBaka", "MangaDex"), MugiBookIdentity.providerOrder("MANHUA", false, S.LATIN).take(3))
-        assertEquals(listOf("RanobeDB", "MyAnimeList", "AniList"), MugiBookIdentity.providerOrder("LIGHT_NOVEL", true, S.LATIN).take(3))
+        assertEquals(listOf("MangaUpdates", "MangaBaka", "MangaDex"), MugiBookIdentity.providerOrder("MANHUA", false, BookMatchRules.Script.LATIN).take(3))
+        assertEquals(listOf("RanobeDB", "MyAnimeList", "AniList"), MugiBookIdentity.providerOrder("LIGHT_NOVEL", true, BookMatchRules.Script.LATIN).take(3))
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2("WEB_NOVEL", novel = true))
         // without Smart Sort's type, the title's script decides
-        assertEquals(listOf("MangaUpdates", "MangaBaka"), first2(null, script = S.HANGUL))
-        assertEquals(listOf("MyAnimeList", "AniList"), first2(null, script = S.KANA))
+        assertEquals(listOf("MangaUpdates", "MangaBaka"), first2(null, script = BookMatchRules.Script.HANGUL))
+        assertEquals(listOf("MyAnimeList", "AniList"), first2(null, script = BookMatchRules.Script.KANA))
         // every catalog is still a fallback; one whose last request failed goes last
-        val all = MugiBookIdentity.providerOrder("MANGA", false, S.LATIN) { it == "MyAnimeList" }
+        val all = MugiBookIdentity.providerOrder("MANGA", false, BookMatchRules.Script.LATIN) { it == "MyAnimeList" }
         assertEquals("AniList", all.first())
         assertEquals("MyAnimeList", all.last())
         assertEquals(8, all.size)
