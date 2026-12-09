@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.layout.aspectRatio
 import eu.kanade.presentation.components.mugiReadGlassCover
 import androidx.compose.ui.draw.drawWithCache
 import android.app.Activity
@@ -247,23 +248,80 @@ private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -
                 "Other versions" to works.filter { !it.anime && it.relation == "Alternative version" },
                 "Adaptations" to works.filter { it.anime },
             ).filter { it.second.isNotEmpty() }
-            item {
-                PlusNote("From AniList relations (one source). A relationship list isn't a reading order. Find searches your sources; Watch opens it in Cinema.")
-            }
+            item { PlusHero(works.firstOrNull { it.cover != null }?.cover, title, "${works.size} related ${if (works.size == 1) "work" else "works"} in this universe") }
+            item { PlusLegend() }
             if (groups.isEmpty()) item { PlusNote("AniList lists no related works for this book.") }
             groups.forEach { (name, list) ->
-                item(key = "g-$name") { Text(name, color = P.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)) }
-                list.forEach { w ->
-                    item(key = "w-${w.id}") {
-                        WorkRow(
-                            w,
-                            onFind = { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) },
-                            onWatch = if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null,
-                        )
+                item(key = "g-$name") {
+                    Text("$name (${list.size})", color = P.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(list.size, key = { "w-${list[it].id}" }) { i ->
+                            val w = list[i]
+                            val action: (() -> Unit)? = if (w.anime) {
+                                if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null
+                            } else ({ onBack(); navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) })
+                            PlusArtCard(w, action)
+                        }
                     }
                 }
             }
+            item { PlusNote("From AniList relations (one source). A relationship list isn't a reading order. Tap a book to find it in your sources; an anime opens in Cinema.") }
         }
+    }
+}
+
+/** Kit hero: the artwork band with the title over it (public catalog art only). */
+@Composable
+private fun PlusHero(art: String?, title: String, subtitle: String) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(150.dp).plusGlass(radius = 22.dp, frosted = true)) {
+        if (art != null) AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color(0xF20D0F12))))
+        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Color(0xFFD5D9E0), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun relColor(rel: String, anime: Boolean): Color = when {
+    anime -> Color(0xFF85E5AD)
+    rel == "Main story" -> Color(0xFF6EE7C8)
+    rel == "Sequel" -> Color(0xFFB9A4FF)
+    rel == "Prequel" -> Color(0xFFD7A8FF)
+    else -> Color(0xFFFFCF86)
+}
+
+@Composable
+private fun PlusLegend() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).plusGlass(radius = 16.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("Main story" to false, "Sequel" to false, "Prequel" to false, "Adaptation" to true, "Extras" to false).forEach { (l, a) ->
+            Box(Modifier.size(9.dp).clip(CircleShape).background(relColor(l, a)))
+            Text(" $l   ", color = P.Text, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Kit node card: artwork, relation badge, title over a soft fade; Find (book) or Watch (anime). */
+@Composable
+private fun PlusArtCard(w: AtlasPlusWork, onClick: (() -> Unit)?) {
+    Column(Modifier.width(118.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.70f).plusGlass(radius = 14.dp)
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = (if (w.anime) "Watch " else "Find ") + w.title, onClick = onClick) else Modifier),
+        ) {
+            if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().mugiReadGlassCover(true, 14.dp))
+            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xE6121519))))
+            Text(
+                if (w.anime) "Adaptation" else w.relation, color = Color(0xFF0E1216), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(relColor(w.relation, w.anime)).padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+            Text(
+                if (w.anime) "Watch" else "Find", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+            )
+        }
+        Text(w.title, color = P.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        Text(listOfNotNull(w.format, w.dateText?.take(4), statusText(w.status)).joinToString(" · "), color = P.Muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -287,7 +345,17 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
     }
     PlusPageFrame("Story Bridge", title, onBack) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            item { Text("Watch the adaptation", color = P.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(16.dp)) }
+            item { PlusHero(anime.firstOrNull { it.cover != null }?.cover, title, "From the book to its adaptations") }
+            item {
+                Text("Adaptation comparison", color = P.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(anime.size, key = { "c-${anime[it].id}" }) { i ->
+                        val w = anime[i]
+                        PlusArtCard(w, if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null)
+                    }
+                }
+            }
+            item { Text("Where to pick up", color = P.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp)) }
             anime.forEach { w ->
                 item(key = "b-${w.id}") {
                     val key = "note_${mangaId}_${w.id}"
@@ -471,11 +539,16 @@ private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
     val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
     var unread by remember { mutableStateOf<Int?>(null) }
     var isNovel by remember { mutableStateOf(false) }
+    var cover by remember { mutableStateOf<String?>(null) }
+    var readCount by remember { mutableStateOf(0) }
     LaunchedEffect(mangaId) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val lm = Injekt.get<GetLibraryManga>().await().firstOrNull { it.manga.id == mangaId }
                 unread = lm?.let { (it.totalChapters - it.readCount).toInt().coerceAtLeast(0) }
+                readCount = lm?.readCount?.toInt() ?: 0
+                // the book's own cover only if it's a web address (never a local file path in this view)
+                cover = lm?.manga?.thumbnailUrl?.takeIf { it.startsWith("http") }
                 isNovel = lm?.manga?.isNovel == true
             }
         }
@@ -485,6 +558,20 @@ private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
     val chapterMin = if (perChapter > 0) perChapter else if (isNovel) 12 else 5
     PlusPageFrame("Catch-Up Planner", title, onBack) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            item {
+                val u = unread
+                PlusHero(cover, title, if (u == null) "Looking at the book…" else "$u unread · $readCount read")
+                if (u != null && u + readCount > 0) {
+                    val f = readCount.toFloat() / (u + readCount)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF39434D))) {
+                            Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(P.Accent))
+                        }
+                        Text("  ${(f * 100).toInt()}%", color = P.Text, fontSize = 13.sp)
+                    }
+                }
+                Text("Your goal", color = P.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp))
+            }
             item {
                 PlanStepper("Time per day", "$perDay min", { perDay = (perDay - 5).coerceAtLeast(5); prefs.edit().putInt("plan_day_$mangaId", perDay).apply() }) {
                     perDay = (perDay + 5).coerceAtMost(600); prefs.edit().putInt("plan_day_$mangaId", perDay).apply()
