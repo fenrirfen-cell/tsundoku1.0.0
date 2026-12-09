@@ -86,8 +86,12 @@ fun LibraryPager(
         // MugiVerse: the next shelf is laid out before it turns in (no blank frames mid-turn)
         beyondViewportPageCount = if (mugi) 1 else 0,
     ) { page ->
-        if (page !in ((state.currentPage - 1)..(state.currentPage + 1))) {
-            // To make sure only one offscreen page is being composed
+        // Only the shelf in view and its neighbours are composed (a limited cache, never the whole
+        // Library). MugiVerse also keeps the shelf being turned TO, so a two-step jump from the
+        // Horizon rail never shows an empty page on the way.
+        val near = page in ((state.currentPage - 1)..(state.currentPage + 1))
+        val nearTarget = mugi && page in ((state.targetPage - 1)..(state.targetPage + 1))
+        if (!near && !nearTarget) {
             return@HorizontalPager
         }
         // Fenrir: revolving bookcase. Each category is one side of a box that turns as you switch.

@@ -129,18 +129,18 @@ internal fun Modifier.mugiShelfTurn(state: PagerState, page: Int, reduce: Boolea
     }
 
 /**
- * One step of the curved turn: the shelf rides round the outside of a drum instead of sliding
- * flat. It faces away by up to 34° with a close camera (strong perspective), moves along the
- * curve (sin) instead of a straight line, and sinks back a little as it goes round (cos), fully
+ * One step of the curved turn: the outgoing and incoming shelves stay joined along their shared edge,
+ * like two faces of one drum, so no empty gap opens between them. Each face turns away (up to 34°,
+ * close camera) and sinks back a little around that joined edge; the pager does the moving. Fully
  * opaque. Shared by the shelf and Continue Reading so both turn on one progress.
  */
 internal fun androidx.compose.ui.graphics.GraphicsLayerScope.mugiCurvedTurn(d: Float, width: Float) {
     val a = d * (Math.PI.toFloat() / 2f)
+    // pivot on the edge this face shares with its neighbour: incoming (d > 0) its left edge, outgoing its right
+    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (d > 0f) 0f else 1f, 0.5f)
     rotationY = 34f * d
     cameraDistance = 9f * density
-    // pager already moves the shelf d*width; the curve adds the difference to sin(a)*width
-    translationX = (kotlin.math.sin(a) - d) * width * 0.9f
-    val s = 1f - 0.10f * (1f - kotlin.math.cos(a))
+    val s = 1f - 0.08f * (1f - kotlin.math.cos(a))
     scaleX = s
     scaleY = s
 }

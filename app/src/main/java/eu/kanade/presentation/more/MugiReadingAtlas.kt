@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.layout.heightIn
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
@@ -131,7 +132,8 @@ class MugiReadingAtlasScreen : Screen() {
         LaunchedEffect(Unit) { MugiBookIdentity.startChecks(context) }
         LaunchedEffect(idProgress.running) { if (!idProgress.running && idProgress.total > 0) reloads++ }
         // also reloads after your confirmations/fixes (not on every step of the background check); ↻ skips the 1-day cache
-        LaunchedEffect(reloads, force, if (idProgress.running) -1 else idChanged) {
+        // progressive: while books are being identified the tabs fill in every 10 books (cached lookups, no repeats)
+        LaunchedEffect(reloads, force, if (idProgress.running) -(1 + idProgress.done / 10) else idChanged) {
             refreshing = true
             // the saved copy stays on screen while the new one loads (no blank page)
             result = withContext(Dispatchers.IO) { load(context, force = force > 0) }
@@ -190,7 +192,6 @@ class MugiReadingAtlasScreen : Screen() {
                     val notes = buildList {
                         if (r.fromCache) add("Offline · showing your last saved results.")
                         if (r.failed && !r.fromCache) add("Some books couldn't be loaded right now.")
-                        if (idProgress.running) add("Identifying books ${idProgress.done}/${idProgress.total}…")
                     }
                     if (notes.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(notes.joinToString(" "), color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -202,28 +203,39 @@ class MugiReadingAtlasScreen : Screen() {
                 }
                 when (tab) {
                     0 -> {
-                        // match summary (regular Library only) with the Review entry
+                        // identification status (regular Library only): progress, then four honest states.
+                        // Fixing a match is optional — a small link, not the point of the page.
                         r.counts?.let { c ->
                             item {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass()
-                                        .clickable(onClickLabel = "Review book matches") { navigator.push(MugiBookMatchesScreen()) }
-                                        .padding(horizontal = 6.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    listOf(
-                                        Triple(c.matched, "Matched", Color(0xFF4CD787)),
-                                        Triple(c.toCheck, "Needs review", Color(0xFFFFB547)),
-                                        Triple(c.unmatched, "Unmatched", muted),
-                                    ).forEach { (n, l, col) ->
-                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("$n", color = col, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                            Text(l, color = muted, fontSize = 12.sp, maxLines = 1)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                    if (idProgress.running && idProgress.total > 0) {
+                                        Text("Identifying ${idProgress.done} of ${idProgress.total} books…", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = { idProgress.done.toFloat() / idProgress.total },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).height(4.dp).clip(RoundedCornerShape(50)),
+                                            color = accent, trackColor = Color(0x26FFFFFF), drawStopIndicator = {},
+                                        )
+                                    }
+                                    val waiting = if (idProgress.running) (idProgress.total - idProgress.done).coerceAtLeast(0) else 0
+                                    Row(Modifier.fillMaxWidth()) {
+                                        listOf(
+                                            Triple(c.matched, "Matched", Color(0xFF4CD787)),
+                                            Triple(c.toCheck, "Uncertain", Color(0xFFFFB547)),
+                                            Triple(waiting, "Pending", accent),
+                                            // while the check runs, "not found" isn't final yet
+                                            Triple((c.unmatched - waiting).coerceAtLeast(0), if (idProgress.running) "Not found yet" else "Not found", muted),
+                                        ).forEach { (n, l, col) ->
+                                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("$n", color = col, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                                Text(l, color = muted, fontSize = 11.sp, maxLines = 1)
+                                            }
                                         }
                                     }
-                                    Text(
-                                        "Review ›", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(end = 8.dp),
+                                    if (c.toCheck + c.unmatched > 0) Text(
+                                        "Fix a match (optional) ›", color = accent, fontSize = 13.sp,
+                                        modifier = Modifier.align(Alignment.End).padding(top = 4.dp).clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClickLabel = "Fix a book match") { navigator.push(MugiBookMatchesScreen()) }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
                                     )
                                 }
                             }
@@ -263,6 +275,7 @@ class MugiReadingAtlasScreen : Screen() {
                             Text(
                                 when {
                                     r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
+                                    idProgress.running -> "Still identifying ${(idProgress.total - idProgress.done).coerceAtLeast(0)} books — related stories appear here as they're matched."
                                     r.counts?.matched == 0 -> "No books are matched yet. Review your matches to start discovering related stories."
                                     pending > 0 -> "Nothing related among your matched books. $pending of your books aren't matched yet, so they're not included."
                                     else -> "Nothing related to discover in your Library yet."
@@ -322,7 +335,7 @@ class MugiReadingAtlasScreen : Screen() {
                         item {
                             Text("From AniList, for books in your regular Library matched on this phone.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                             eu.kanade.presentation.library.components.MugiRediscoverSettingRow()
-                            KbSourcesNote(muted, accent)
+                            MugiDataSourcesSection(text, muted, accent)
                         }
                     }
                     1 -> {
@@ -348,6 +361,7 @@ class MugiReadingAtlasScreen : Screen() {
                                 when {
                                     // never claim "nothing missing" when part of the Library couldn't be looked at
                                     r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet, so nothing can be shown."
+                                    idProgress.running -> "Still identifying ${(idProgress.total - idProgress.done).coerceAtLeast(0)} books — paths appear here as they're matched."
                                     pending > 0 -> (if (pathTab == 0) "Nothing missing among your matched books." else "No side stories or spin-offs among your matched books.") +
                                         " $pending of your books aren't matched yet, so they're not included."
                                     pathTab == 0 -> "Nothing missing from your main stories."
@@ -435,7 +449,11 @@ class MugiReadingAtlasScreen : Screen() {
                         }
                         if (radar.isEmpty()) item {
                             Text(
-                                if (r.books.isEmpty() && r.failed) "AniList couldn't be reached and there's no saved copy yet." else "Nothing announced right now.",
+                                when {
+                                    r.books.isEmpty() && r.failed -> "AniList couldn't be reached and there's no saved copy yet."
+                                    idProgress.running -> "Still identifying books — announcements appear here as they're matched."
+                                    else -> "Nothing announced right now."
+                                },
                                 color = muted, modifier = Modifier.padding(16.dp),
                             )
                         }
@@ -579,5 +597,29 @@ class MugiReadingAtlasScreen : Screen() {
         val text = Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use { it.body.string() }
         val arr = (((json.parseToJsonElement(text) as JsonObject)["data"] as JsonObject)["Page"] as JsonObject)["media"] as JsonArray
         return arr.mapNotNull { m -> (m as? JsonObject)?.let { o -> o["id"]?.jsonPrimitive?.intOrNull?.let { it to o } } }.toMap()
+    }
+}
+
+/**
+ * "Data sources & licences": one short visible line with the sources, expanding to the full Knowledge
+ * Base note and every licence (required attribution kept, just out of the way).
+ */
+@Composable
+internal fun MugiDataSourcesSection(text: Color, muted: Color, accent: Color) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = if (open) "Hide data sources and licences" else "Show data sources and licences") { open = !open }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Data sources & licences", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("AniList and the MugiVerse Knowledge Base (open data, see licences)", color = muted, fontSize = 12.sp, maxLines = 2)
+            }
+            Text(if (open) "▴" else "▾", color = accent, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+        if (open) KbSourcesNote(muted, accent)
     }
 }

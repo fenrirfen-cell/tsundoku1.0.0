@@ -650,26 +650,28 @@ fun LibraryContent(
             // it takes over as soon as what's left of the expanded header is no taller than the bar
             // itself (no gap between the two states, nothing scrolling bare under the status bar)
             val barPx = with(density) { 56.dp.toPx() }
-            val compact by androidx.compose.runtime.remember(scrollHeader, pagerState, barPx) {
+            // how much of the expanded header is still on screen (0 = all scrolled away)
+            val remaining by androidx.compose.runtime.remember(scrollHeader, pagerState) {
                 androidx.compose.runtime.derivedStateOf {
                     val h = scrollHeader.heightPx
-                    h > 0 && h + scrollHeader.offsetFor(pagerState.currentPage) <= barPx
+                    if (h <= 0) Float.MAX_VALUE else (h + scrollHeader.offsetFor(pagerState.currentPage)).coerceAtLeast(0f)
                 }
             }
-            // opaque throughout: it unrolls from the top instead of fading, so covers never show through
-            androidx.compose.animation.AnimatedVisibility(
-                visible = compact && searchQuery.isNullOrEmpty() && selection.isEmpty(),
-                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(160), expandFrom = androidx.compose.ui.Alignment.Top),
-                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(140), shrinkTowards = androidx.compose.ui.Alignment.Top),
-                modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart),
-            ) {
-                MugiCompactLibraryBar(
-                    categories = categories,
-                    current = pagerState.currentPage,
-                    countFor = { getItemsForCategory(it).size },
-                    secret = secretMode,
-                    onPick = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex), animationSpec = MugiShelfTurnSpec) } },
-                )
+            // scroll-linked, not a timed pop: the bar slides down exactly as the expanded header's last
+            // part scrolls up, its bottom edge on the header's bottom edge (no gap, no overlap, no jump)
+            if (remaining < barPx && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+                Box(
+                    Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
+                        .graphicsLayer { translationY = -remaining.coerceIn(0f, barPx) },
+                ) {
+                    MugiCompactLibraryBar(
+                        categories = categories,
+                        current = pagerState.currentPage,
+                        countFor = { getItemsForCategory(it).size },
+                        secret = secretMode,
+                        onPick = { i -> scope.launch { pagerState.animateScrollToPage(i.coerceIn(0, categories.lastIndex), animationSpec = MugiShelfTurnSpec) } },
+                    )
+                }
             }
         }
 

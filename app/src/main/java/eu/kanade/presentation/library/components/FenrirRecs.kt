@@ -382,7 +382,7 @@ fun FenrirRecRowView(row: FenrirRecRow, onOpen: (FenrirRec) -> Unit) {
                 Column(Modifier.width(104.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpen(rec) }) {
                     Box {
                         MangaCover.Book(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                             data = tachiyomi.domain.manga.model.MangaCover(
                                 mangaId = -1L,
                                 sourceId = rec.sourceId,

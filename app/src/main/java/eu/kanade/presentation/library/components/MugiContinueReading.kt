@@ -519,7 +519,7 @@ private fun ContinueSeeAll(
                     items(shown, key = { it.mangaId }) { e ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             eu.kanade.presentation.manga.components.MangaCover.Book(
-                                modifier = Modifier.width(44.dp).clip(RoundedCornerShape(6.dp)),
+                                modifier = Modifier.width(44.dp), shape = RoundedCornerShape(6.dp),
                                 data = e.cover,
                                 onClick = { onResume(e) },
                             )
