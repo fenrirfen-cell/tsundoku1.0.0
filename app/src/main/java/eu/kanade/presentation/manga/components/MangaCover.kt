@@ -51,7 +51,8 @@ enum class MangaCover(val ratio: Float) {
         var artLoaded by androidx.compose.runtime.remember(data) { androidx.compose.runtime.mutableStateOf(false) }
         AsyncImage(
             model = model,
-            onState = { artLoaded = it is coil3.compose.AsyncImagePainter.State.Success },
+            onSuccess = { artLoaded = true },
+            onError = { artLoaded = false },
             placeholder = ColorPainter(CoverPlaceholderColor),
             error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
             fallback = rememberResourceBitmapPainter(id = R.drawable.cover_default),
