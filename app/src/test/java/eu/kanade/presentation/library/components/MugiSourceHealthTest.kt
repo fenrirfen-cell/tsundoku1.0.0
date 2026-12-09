@@ -16,7 +16,9 @@ class MugiSourceHealthTest {
         assertEquals(Health.NO_CONNECTION, MugiSourceHealth.classify(100, java.net.ConnectException(), false).first)
         assertEquals(Health.RATE_LIMITED, MugiSourceHealth.classify(100, Exception("HTTP error 429"), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 401"), false).first)
-        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, java.io.IOException("Failed to bypass Cloudflare"), false).first)
+        assertEquals(Health.VERIFICATION_REQUIRED, MugiSourceHealth.classify(100, java.io.IOException("Failed to bypass Cloudflare"), false).first)
+        assertEquals(Health.VERIFICATION_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 403: captcha"), false).first)
+        assertEquals(0, MugiSourceHealth.merge(null, Health.VERIFICATION_REQUIRED, 100, 1_000, null).fails)
         // a bare 403 only says "refused": Access blocked (still not broken); with login words it's a login
         assertEquals(Health.ACCESS_BLOCKED, MugiSourceHealth.classify(100, eu.kanade.tachiyomi.network.HttpException(403), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 403: log in required"), false).first)

@@ -105,7 +105,7 @@ private fun MugiPausedSourcesRow(onRetry: () -> Unit) {
         Text(
             listOfNotNull(
                 broken.size.takeIf { it > 0 }?.let { if (it == 1) "1 source paused (not working right now)" else "$it sources paused (not working right now)" },
-                login.size.takeIf { it > 0 }?.let { if (it == 1) "1 skipped: needs a login (open it in WebView)" else "$it skipped: need a login (open them in WebView)" },
+                login.size.takeIf { it > 0 }?.let { if (it == 1) "1 skipped for now: needs a login or check (open it in WebView)" else "$it skipped for now: need a login or check (open them in WebView)" },
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
