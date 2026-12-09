@@ -74,13 +74,17 @@ internal class InfinityShelf(val state: PagerState, val page: Int, val enabled: 
 
 internal val LocalInfinityShelf = compositionLocalOf<InfinityShelf?> { null }
 
-/** Puts a grid book on the Infinity Shelf orbit of its page (no effect at rest or with reduced motion). */
+/**
+ * Puts a grid book on the shelf turn: while the whole shelf turns as one drum ([mugiShelfTurn]),
+ * each book also turns slightly on its own spine ([bookTurnYaw]), so books rotate instead of just
+ * sliding sideways. Flat at rest and with reduced motion; draw-phase only (no recomposition, no
+ * image reload), fully opaque (no dark overlay).
+ */
 @Composable
 internal fun Modifier.mugiInfinityShelf(): Modifier {
     val shelf = LocalInfinityShelf.current ?: return this
     if (!shelf.enabled) return this
     val geo = remember { FloatArray(2) { Float.NaN } } // [centre x in the grid, width]
-    val camera = LocalDensity.current.density
     return this
         .onPlaced { c ->
             geo[0] = c.positionInParent().x + c.size.width / 2f
@@ -90,27 +94,14 @@ internal fun Modifier.mugiInfinityShelf(): Modifier {
             val st = shelf.state
             val d = shelf.page - (st.currentPage + st.currentPageOffsetFraction)
             val vw = st.layoutInfo.pageSize.toFloat()
-            if (d == 0f || abs(d) > 1.05f || vw <= 0f || geo[0].isNaN()) {
-                translationX = 0f; translationY = 0f; rotationY = 0f; scaleX = 1f; scaleY = 1f
+            if (d == 0f || abs(d) >= 0.999f || vw <= 0f || geo[0].isNaN()) {
+                rotationY = 0f
                 return@graphicsLayer
             }
-            val off = geo[0] - vw / 2f
-            val cols = (vw / geo[1].coerceAtLeast(1f)).toInt().coerceIn(1, 12)
-            val pose = shelfPoseAt(d, off, cols, vw)
-            // the pager already moves the page by d page-widths: keep only the orbit's difference
-            translationX = pose.x - off - d * (vw + st.layoutInfo.pageSpacing)
-            translationY = pose.y
-            rotationY = -pose.yaw
-            val s = projectedScale(pose, vw * 2.2f)
-            scaleX = s
-            scaleY = s
-            cameraDistance = 14f * camera
-        }
-        .drawWithContent {
-            drawContent()
-            val st = shelf.state
-            val d = abs(shelf.page - (st.currentPage + st.currentPageOffsetFraction)).coerceIn(0f, 1f)
-            if (d > 0.01f) drawRect(Color.Black.copy(alpha = 0.14f * d))
+            val rel = ((geo[0] - vw / 2f) / (vw / 2f)).coerceIn(-1f, 1f)
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+            rotationY = bookTurnYaw(d, rel)
+            cameraDistance = 12f * density
         }
 }
 

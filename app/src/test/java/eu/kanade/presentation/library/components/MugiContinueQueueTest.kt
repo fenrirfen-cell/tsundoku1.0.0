@@ -55,24 +55,38 @@ class MugiContinueDedupTest {
 
 class MugiContinueBelongsTest {
     @Test
-    fun `All takes every book`() {
-        assertTrue(continueBelongs(categoryId = null, saved = false, memberIds = emptyList(), sorterCategoryId = null))
-        assertTrue(continueBelongs(categoryId = null, saved = true, memberIds = listOf(4), sorterCategoryId = null))
+    fun `All takes every eligible book, saved or not`() {
+        assertTrue(continueBelongs(categoryId = null, saved = false, memberIds = emptyList()))
+        assertTrue(continueBelongs(categoryId = null, saved = true, memberIds = listOf(4)))
     }
 
     @Test
-    fun `saved books follow real membership, manual moves included`() {
-        assertTrue(continueBelongs(categoryId = 4, saved = true, memberIds = listOf(4, 9), sorterCategoryId = 7))
-        assertFalse(continueBelongs(categoryId = 7, saved = true, memberIds = listOf(4), sorterCategoryId = 7))
+    fun `a category shows only books assigned to it, manual moves included`() {
+        val novels = 4L
+        val manga = 7L
+        assertTrue(continueBelongs(categoryId = novels, saved = true, memberIds = listOf(novels, 9)))
+        // a manga (assigned to Manga) never appears under Novels, and the other way round
+        assertFalse(continueBelongs(categoryId = novels, saved = true, memberIds = listOf(manga)))
+        assertFalse(continueBelongs(categoryId = manga, saved = true, memberIds = listOf(novels)))
         // no category = Default
-        assertTrue(continueBelongs(categoryId = 0, saved = true, memberIds = emptyList(), sorterCategoryId = null))
+        assertTrue(continueBelongs(categoryId = 0, saved = true, memberIds = emptyList()))
+        assertFalse(continueBelongs(categoryId = novels, saved = true, memberIds = emptyList()))
     }
 
     @Test
-    fun `unsaved books go where the sorter files them, nowhere else when unsure`() {
-        assertTrue(continueBelongs(categoryId = 7, saved = false, memberIds = emptyList(), sorterCategoryId = 7))
-        assertFalse(continueBelongs(categoryId = 8, saved = false, memberIds = emptyList(), sorterCategoryId = 7))
-        assertFalse(continueBelongs(categoryId = 8, saved = false, memberIds = emptyList(), sorterCategoryId = null))
+    fun `books read but not saved have no category, so only All shows them`() {
+        for (cat in listOf(0L, 3L, 4L, 7L)) assertFalse(continueBelongs(categoryId = cat, saved = false, memberIds = emptyList()))
+        assertTrue(continueBelongs(categoryId = null, saved = false, memberIds = emptyList()))
+    }
+
+    @Test
+    fun `the All view is no categories, one page, or your own category named All`() {
+        fun cat(id: Long, name: String) = tachiyomi.domain.category.model.Category(id = id, name = name, order = id, flags = 0L)
+        assertTrue(continueIsAllView(null, 3))
+        assertTrue(continueIsAllView(cat(4, "Novels"), 1))
+        assertTrue(continueIsAllView(cat(2, " all "), 4))
+        assertFalse(continueIsAllView(cat(4, "Novels"), 4))
+        assertFalse(continueIsAllView(cat(0, "All"), 4)) // the system Default page keeps its own membership
     }
 }
 
@@ -86,10 +100,4 @@ class MugiContinueDaysTest {
         assertTrue(continueFinished(read = 80, total = 80, status = 5)) // cancelled
     }
 
-    @Test
-    fun `sorter not sure means Uncategorized (or the first tab), not hidden`() {
-        assertTrue(continueBelongs(categoryId = 0, saved = false, memberIds = emptyList(), sorterCategoryId = null, unsureCategoryId = 0))
-        assertFalse(continueBelongs(categoryId = 3, saved = false, memberIds = emptyList(), sorterCategoryId = null, unsureCategoryId = 0))
-        assertTrue(continueBelongs(categoryId = 3, saved = false, memberIds = emptyList(), sorterCategoryId = 3, unsureCategoryId = 0))
-    }
 }

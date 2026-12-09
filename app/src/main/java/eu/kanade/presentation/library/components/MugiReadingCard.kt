@@ -211,6 +211,9 @@ internal fun MugiContinueReadingPager(
                     )
                 }
             }
+            // Modern: the dots row keeps its place even for a single book, so categories with one
+            // book and with many have the same height (no jump when switching)
+            if (count == 1 && modern) Spacer(Modifier.height(26.dp))
             if (count > 1) {
                 val visible = minOf(count, 7)
                 val start = (pager.currentPage - visible / 2).coerceIn(0, (count - visible).coerceAtLeast(0))
@@ -232,8 +235,8 @@ internal fun MugiContinueReadingPager(
                 }
             }
         }
-        // Rediscover (approved): a compact glass row right under the card, above the categories; regular Library only
-        if (modern && !secret) MugiRediscoverLink(Color(0xFF7DD3FC), row = true)
+        // Rediscover (approved row) is placed by the Library right under this card, so it stays even
+        // when Continue Reading is empty (LibraryContent)
     }
     chaptersFor?.let { e ->
         MugiChapterPicker(
@@ -310,7 +313,10 @@ private fun ReadingCard(
         // Modern: compact (about a third shorter): a smaller cover, tighter rows; on wide screens (unfolded Fold,
         // tablet) the actions move to the right so the card is one short horizontal band
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = modern && maxWidth >= 560.dp
+        // the compact horizontal band: wide cards, and every card on a wide window (unfolded Fold,
+        // tablet, landscape), even with large text or display size
+        val windowWide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+        val wide = modern && (maxWidth >= 520.dp || windowWide)
         Row(Modifier.fillMaxWidth().padding(if (modern) 10.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top) {
             // large cover: 45% of the card, full art, hinged on its spine (bookmark lower right)
             MugiHingedCover(
@@ -339,7 +345,8 @@ private fun ReadingCard(
                 }
                 Text(
                     e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
-                    maxLines = if (modern) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    // Modern: always two lines' room, so a short or long title never changes the card height
+                    maxLines = if (modern) 2 else 3, minLines = if (modern) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 // chapter count ⌄ → the real chapter list
                 Row(

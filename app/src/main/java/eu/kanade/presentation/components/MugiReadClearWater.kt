@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -944,6 +945,20 @@ fun RowScope.LockedReadTab(label: String, icon: androidx.compose.ui.graphics.vec
 /** How tall the Read island bar really is right now (0 until it has been measured). */
 object MugiReadBarSpace {
     val height = androidx.compose.runtime.mutableStateOf(0.dp)
+}
+
+/**
+ * Bottom space a scrolling Library page needs so its last row, counts and controls clear the
+ * floating island: the island's measured height (it already includes the phone's navigation bar
+ * and the island's own margin) plus a small gap. Before the island has been measured, a safe
+ * estimate (104 dp + navigation bar) is used.
+ */
+@Composable
+fun mugiIslandBottomInset(gap: androidx.compose.ui.unit.Dp = 12.dp): androidx.compose.ui.unit.Dp {
+    val measured = MugiReadBarSpace.height.value
+    if (measured > 0.dp) return measured + gap
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return 104.dp + nav
 }
 
 

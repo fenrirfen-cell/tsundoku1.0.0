@@ -129,6 +129,13 @@ fun readRediscover(
     return (newChapters + favourites + paused + saved).distinctBy { it.mangaId }.take(limit)
 }
 
+/** Last Rediscover list per profile (regular Library only; private books are never in it). */
+private object RediscoverCache {
+    private val map = HashMap<Any, List<ReadRediscover>>()
+    @Synchronized fun get(profile: Any): List<ReadRediscover> = map[profile].orEmpty()
+    @Synchronized fun put(profile: Any, items: List<ReadRediscover>) { map[profile] = items }
+}
+
 private object RediscoverPrefs {
     fun of(context: Context) = context.getSharedPreferences(
         "mugi_rediscover_read_" + eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context), Context.MODE_PRIVATE,
@@ -145,7 +152,10 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false) {
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
     var version by remember { mutableIntStateOf(0) }
-    var items by remember { mutableStateOf<List<ReadRediscover>>(emptyList()) }
+    // the last result for this profile shows at once (no row popping in and out when the Library
+    // recomposes or you come back to it); a fresh, local-only result replaces it
+    val profile = remember { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }
+    var items by remember { mutableStateOf(RediscoverCache.get(profile)) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(version, off) {
         if (off) return@LaunchedEffect
@@ -176,6 +186,7 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false) {
                 )
             }.getOrDefault(emptyList())
         }
+        RediscoverCache.put(profile, items)
     }
     if (off || items.isEmpty()) return
     if (row) {
