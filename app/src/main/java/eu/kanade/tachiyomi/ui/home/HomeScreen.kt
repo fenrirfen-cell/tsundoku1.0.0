@@ -238,6 +238,9 @@ object HomeScreen : Screen() {
                                 // Library, History and Updates leave room for the island themselves, so they
                                 // run right behind it (no dark band); other pages still end above it
                                 val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab)
+                                val islandInset = if (behindIsland) {
+                                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (90.dp * islandShown)
+                                } else 0.dp
                                 val pad = if (behindIsland) {
                                     0.dp
                                 } else if (mugi) {
@@ -249,6 +252,7 @@ object HomeScreen : Screen() {
                                 } else {
                                     0.dp
                                 }
+                                androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalMugiIslandInset provides islandInset) {
                                 Box(Modifier.fillMaxSize()) {
                                     if (mugi) {
                                         Box(
@@ -286,6 +290,7 @@ object HomeScreen : Screen() {
                                             },
                                         ),
                                     ) { it.Content() }
+                                }
                                 }
                             }
                         }

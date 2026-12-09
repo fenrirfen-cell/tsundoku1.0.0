@@ -1088,3 +1088,11 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
             }
         }
 }
+
+/**
+ * Space the floating island takes at the bottom (island + system navigation bar), for pages that scroll behind it
+ * (Library, History, Updates): scrolling content ends this far above the bottom so nothing stays under the island,
+ * on every screen size. 0 where there is no island.
+ */
+val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+

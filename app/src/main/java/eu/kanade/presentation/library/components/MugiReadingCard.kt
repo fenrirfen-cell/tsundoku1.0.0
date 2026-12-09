@@ -119,7 +119,11 @@ internal fun MugiContinueReadingPager(
     val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
     val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret.also { viewState.generation }
-    if (entries.isEmpty() && !(unlocked && secret)) return
+    if (entries.isEmpty() && !(unlocked && secret)) {
+        // nothing to continue: Rediscover still shows when it has eligible stories (regular Library, Modern)
+        if (!secret && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiRediscoverLink(Color(0xFF7DD3FC), row = true)
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
@@ -175,6 +179,8 @@ internal fun MugiContinueReadingPager(
                 color = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A), fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
+            // Rediscover depends on its own eligible stories, not on Continue Reading having books
+            if (modern && !secret) MugiRediscoverLink(Color(0xFF7DD3FC), row = true)
             return@Column
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {

@@ -66,8 +66,8 @@ internal fun LazyLibraryGrid(
         // Fenrir: keep the last shelf's titles clear of the glass island at the bottom.
         val islandPad = if (header != null || eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                // the page itself already ends above the island (Read home), so only a little air here
-                12.dp
+                // Library runs behind the floating island: end the content above it (island + navigation bar)
+                eu.kanade.presentation.components.LocalMugiIslandInset.current + 12.dp
             } else {
                 92.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             }
