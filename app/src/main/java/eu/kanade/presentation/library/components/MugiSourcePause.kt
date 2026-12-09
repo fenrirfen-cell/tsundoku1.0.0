@@ -111,6 +111,12 @@ object MugiSourcePause {
         if ("referenceerror" in m || "typeerror" in m || "syntaxerror" in m || "is not defined" in m) return false
         val http = Regex("""http error (\d{3})""").find(m)?.groupValues?.get(1)?.toIntOrNull()
         if (http != null && authCode(http)) return true
+        return loginWords(m)
+    }
+
+    /** Words that clearly mean a login or verification (a bare 403 without them is "Access blocked"). */
+    fun loginWords(message: String): Boolean {
+        val m = message.lowercase()
         return "cloudflare" in m || "captcha" in m || "login" in m || "log in" in m || "sign in" in m ||
             "unauthorized" in m || "verify you are human" in m
     }
