@@ -680,6 +680,36 @@ object MugiKnowledge {
         return map[bookAniList.toString()]?.jsonPrimitive?.contentOrNull?.lowercase()
     }
 
+    @Volatile private var titleIndex: Pair<Map<String, List<Int>>, Map<Int, BookMatchRules.Candidate>>? = null
+
+    /**
+     * Works whose name is exactly one of [titles] (ignoring case, accents, spacing and punctuation; any language), from
+     * the Knowledge Base's multilingual title and author index (titles.json, Wikidata CC0) when the app has it.
+     * Offline; nothing is sent anywhere.
+     */
+    fun titleCandidates(context: Context, titles: List<String>): List<BookMatchRules.Candidate> {
+        val (index, works) = titleIndex ?: run {
+            val o = shard(context, "titles.json") as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+            val w = (o["works"] as? kotlinx.serialization.json.JsonObject) ?: return emptyList()
+            val idx = HashMap<String, MutableList<Int>>()
+            val ws = HashMap<Int, BookMatchRules.Candidate>()
+            w.forEach { (k, v) ->
+                val al = k.toIntOrNull() ?: return@forEach
+                val e = v as? kotlinx.serialization.json.JsonObject ?: return@forEach
+                fun list(key: String) = (e[key] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+                val names = list("n")
+                ws[al] = BookMatchRules.Candidate(
+                    id = al, names = names, format = null, staff = list("a"),
+                    kind = BookMatchRules.kindOf(e["k"]?.jsonPrimitive?.contentOrNull), year = e["y"]?.jsonPrimitive?.intOrNull,
+                    ids = mapOf("al" to al.toString()), providers = listOf("Knowledge Base"),
+                )
+                names.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.toSet().forEach { idx.getOrPut(it) { ArrayList() } += al }
+            }
+            (idx as Map<String, List<Int>> to ws as Map<Int, BookMatchRules.Candidate>).also { titleIndex = it }
+        }
+        return titles.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.flatMap { index[it].orEmpty() }.distinct().mapNotNull { works[it] }
+    }
+
     @Volatile private var trackerIndex: Pair<Map<Long, Int>, Map<Long, Int>>? = null
 
     /**

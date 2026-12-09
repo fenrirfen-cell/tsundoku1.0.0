@@ -130,20 +130,22 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
             val suggested = list.filter { it.status == MugiBookIdentity.Status.SUGGESTED }
             val unsure = list.filter { it.status == MugiBookIdentity.Status.UNSURE }
             val unmatched = list.filter { it.status == MugiBookIdentity.Status.UNMATCHED }
-            val auto = list.filter { it.status == MugiBookIdentity.Status.VERIFIED }
+            val auto = list.filter { it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG }
+            val sourceOnly = list.filter { it.status == MugiBookIdentity.Status.SOURCE_ONLY }
             val order: (List<MugiBookIdentity.Match>) -> List<MugiBookIdentity.Match> = { l -> l.sortedBy { if (it.mangaId == focus) "" else it.title.lowercase() } }
 
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text(
-                        "${c.matched} matched · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
+                        "${c.matched} matched" + (if (c.sourceOnly > 0) " (${c.sourceOnly} source-only)" else "") +
+                            " · ${c.suggested} suggested · ${c.ambiguous} ambiguous · ${c.unmatched} unmatched" +
                             if (progress.running) " · checking ${progress.done}/${progress.total}" else "",
                         color = text, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                     Text(
-                        "Matched on this phone from your trackers, the Knowledge Base and your books' details. A title alone never " +
-                            "counts as a match: authors, format, year and similar entries are compared too. Story tools show " +
-                            "chapter numbers only for books linked by a tracker or confirmed by you.",
+                        "Identified automatically from your trackers, your books' own details, Smart Sort, the Knowledge Base and " +
+                            "public catalogs. Authors, format and similar entries are compared too; you're only asked when it's " +
+                            "genuinely unclear. Story tools show chapter numbers only for exact links (trackers, source links) or your own choice.",
                         color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                     Row(
@@ -153,15 +155,16 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Look up unmatched books on AniList", color = text, fontSize = 14.sp)
+                            Text("Look up books in public catalogs", color = text, fontSize = 14.sp)
                             Text(
-                                "Sends only a book's title to AniList's public catalog (no account, no history). Off: only your trackers and data on this phone are used.",
+                                "Sends only a book's title (or a catalog id) to public catalogs — AniList, MangaUpdates, MangaBaka, MangaDex and others — with no account and no history. Off: only your trackers and data on this phone are used.",
                                 color = muted, fontSize = 12.sp,
                             )
                         }
                         Switch(checked = lookups, onCheckedChange = null)
                     }
                     KbSourcesNote(muted, accent)
+                IdentityReport(text, muted, accent)
                 }
                 if (suggested.isNotEmpty()) {
                     val strong = suggested.filter { it.strong }
@@ -229,18 +232,24 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                     }
                 }
                 if (auto.isNotEmpty()) {
-                    item { header("Matched by title and author (${auto.size})") }
+                    item { header("Identified automatically (${auto.size})") }
                     items(order(auto), key = { "a" + it.mangaId }) { m ->
                         MatchCard(card, text, muted, m, m.source) {
                             Column {
                                 m.choices.firstOrNull { it.aniListId == m.aniListId }?.let { ChoiceRow(it, text, muted, accent, null) }
-                                Row {
-                                    action("Confirm", "Confirm the match for ${m.title}") { MugiBookIdentity.confirm(context, m.mangaId, m.aniListId!!) }
-                                    action("Not this", "This isn't ${m.title}") { MugiBookIdentity.reject(context, m.mangaId, m.aniListId!!) }
+                                // optional: confirming makes it an exact link (chapter tools); "Not this" corrects it
+                                val al = m.aniListId
+                                if (al != null) Row {
+                                    action("Confirm", "Confirm the match for ${m.title}") { MugiBookIdentity.confirm(context, m.mangaId, al) }
+                                    action("Not this", "This isn't ${m.title}") { MugiBookIdentity.reject(context, m.mangaId, al) }
                                 }
                             }
                         }
                     }
+                }
+                if (sourceOnly.isNotEmpty()) {
+                    item { header("Source-only stories (${sourceOnly.size})") }
+                    items(order(sourceOnly), key = { "o" + it.mangaId }) { m -> MatchCard(card, text, muted, m, m.source) {} }
                 }
             }
         }
@@ -374,7 +383,8 @@ private fun MugiBookMatchesModern(focus: Long?) {
         val suggested = order(list.filter { it.status == MugiBookIdentity.Status.SUGGESTED })
         val unsure = order(list.filter { it.status == MugiBookIdentity.Status.UNSURE })
         val unmatched = order(list.filter { it.status == MugiBookIdentity.Status.UNMATCHED })
-        val auto = order(list.filter { it.status == MugiBookIdentity.Status.VERIFIED })
+        val auto = order(list.filter { it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG })
+        val sourceOnly = order(list.filter { it.status == MugiBookIdentity.Status.SOURCE_ONLY })
         LaunchedEffect(focus, list.isNotEmpty()) {
             // a "Fix" from the Atlas opens on the tab that holds that book
             if (focus != null) tab = when (list.firstOrNull { it.mangaId == focus }?.status) {
@@ -414,7 +424,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
                             Btn("Confirm ${strong.size} strong", "Confirm ${strong.size} strong suggested matches", primary = true) { MugiBookIdentity.confirmAll(context, strong) }
                         }
                     }
-                    if (suggested.isEmpty() && auto.isEmpty()) item { Text("Nothing to review here.", color = muted, modifier = Modifier.padding(16.dp)) }
+                    if (suggested.isEmpty() && auto.isEmpty() && sourceOnly.isEmpty()) item { Text("Nothing to review here.", color = muted, modifier = Modifier.padding(16.dp)) }
                     items(suggested, key = { "s" + it.mangaId }) { m ->
                         ModernMatchCard(m, (if (m.strong) "Strong · " else "Check · ") + m.source, text, muted, accent, onAccent, glass) {
                             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -426,16 +436,25 @@ private fun MugiBookMatchesModern(focus: Long?) {
                         }
                     }
                     if (auto.isNotEmpty()) item {
-                        Text("Matched by title and author (${auto.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        Text("Identified automatically (${auto.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
                     }
                     items(auto, key = { "a" + it.mangaId }) { m ->
-                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass) {
-                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Btn("Confirm", "Confirm the match for ${m.title}", true, Modifier.weight(1f)) { MugiBookIdentity.confirm(context, m.mangaId, m.aniListId!!) }
-                                Btn("Not this", "This isn't ${m.title}", false, Modifier.weight(1f)) { MugiBookIdentity.reject(context, m.mangaId, m.aniListId!!) }
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = m.aniListId != null) {
+                            // optional: confirming makes it an exact link (chapter tools); "Not this" corrects it
+                            val al = m.aniListId
+                            if (al != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Btn("Confirm", "Confirm the match for ${m.title}", true, Modifier.weight(1f)) { MugiBookIdentity.confirm(context, m.mangaId, al) }
+                                Btn("Not this", "This isn't ${m.title}", false, Modifier.weight(1f)) { MugiBookIdentity.reject(context, m.mangaId, al) }
                             }
                         }
+                    }
+                    if (sourceOnly.isNotEmpty()) item {
+                        Text("Source-only stories (${sourceOnly.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
+                    }
+                    items(sourceOnly, key = { "o" + it.mangaId }) { m ->
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = false) {}
                     }
                 }
                 1 -> {
@@ -463,18 +482,19 @@ private fun MugiBookMatchesModern(focus: Long?) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Look up unmatched books on AniList", color = text, fontSize = 14.sp)
-                            Text("Sends only a book's title to AniList's public catalog (no account, no history). Off: only your trackers and data on this phone are used.", color = muted, fontSize = 12.sp)
+                            Text("Look up books in public catalogs", color = text, fontSize = 14.sp)
+                            Text("Sends only a book's title (or a catalog id) to public catalogs — AniList, MangaUpdates, MangaBaka, MangaDex and others — with no account and no history. Off: only your trackers and data on this phone are used.", color = muted, fontSize = 12.sp)
                         }
                         Switch(checked = lookups, onCheckedChange = null)
                     }
                     Text(
-                        "A title alone never counts as a match: authors, format, year and similar entries are compared too. A novel and its comic are different works. " +
-                            "Story tools show chapter numbers only for books linked by a tracker or confirmed by you.",
+                        "Authors, format and similar entries are compared too; you're only asked when it's genuinely unclear. A novel and its comic are different works, " +
+                            "and manga, manhwa and manhua are never mixed up. Story tools show chapter numbers only for exact links or your own choice.",
                         color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 KbSourcesNote(muted, accent)
+                IdentityReport(text, muted, accent)
             }
         }
     }
@@ -556,5 +576,35 @@ private fun ModernChoice(c: MugiBookIdentity.Choice, text: Color, muted: Color, 
             modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
                 .clickable(role = Role.Button, onClickLabel = "Choose ${c.title}", onClick = onChoose).padding(horizontal = 12.dp, vertical = 10.dp),
         )
+    }
+}
+
+/**
+ * Optional matching report (coverage by format, catalog and reason; Secret Library never included) and the catalogs'
+ * credit. Identification never waits for it; it's for spotting problems.
+ */
+@Composable
+private fun IdentityReport(text: Color, muted: Color, accent: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var report by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open && report == null) report = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.report(context) }.getOrNull() } }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(MugiCatalogs.CREDIT, color = muted, fontSize = 11.sp)
+        Row {
+            Text(
+                if (open) "Hide the matching report" else "Matching report",
+                color = accent, fontSize = 12.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { open = !open; if (!open) report = null }.padding(vertical = 10.dp),
+            )
+            if (open && report != null) Text(
+                "Copy",
+                color = accent, fontSize = 12.sp,
+                modifier = Modifier.padding(start = 16.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(report!!)) }.padding(vertical = 10.dp),
+            )
+        }
+        if (open) Text(report ?: "Preparing…", color = text, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
 }
