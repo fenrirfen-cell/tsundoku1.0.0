@@ -1,0 +1,7 @@
+dist/v1/wikivol-*.json contain volume summaries from English Wikipedia (https://en.wikipedia.org), licensed under the
+Creative Commons Attribution-ShareAlike 4.0 International licence: https://creativecommons.org/licenses/by-sa/4.0/
+
+Each entry names the article and the exact revision it was taken from; the authors are listed in that article's
+history (https://en.wikipedia.org/w/index.php?title=<article>&action=history). Changes made: wiki markup
+(references, templates, links, formatting) removed; the words are otherwise unchanged. These files, and any
+adaptation of them, are shared under the same licence. No other file in this knowledge base is affected.

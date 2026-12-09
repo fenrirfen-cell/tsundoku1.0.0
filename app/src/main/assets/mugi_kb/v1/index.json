@@ -1,13 +1,23 @@
 {
  "attribution": {
+  "aod.json": "anime-offline-database (manami-project), ODbL v1.0 / DbCL v1.0 — this shard is under the ODbL v1.0, see LICENSES/anime-offline-database-ODbL.txt",
   "basedOn.json": "Wikidata (CC0 1.0)",
   "continuations.json": "MugiVerse reviewed entries (CC0) with their own citations",
   "episodes.json": "MugiVerse reviewed entries (CC0) with their own citations",
   "ids.json": "Wikidata (CC0 1.0); MangaUpdates ids are Wikidata statements",
+  "malmap.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)",
   "placements.json": "MugiVerse reviewed entries (CC0) with their own citations",
-  "volumes.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)"
+  "titles.json": "Wikidata (CC0 1.0): names, authors and years; the type (k) is from dango-service/community-mapping (MIT)",
+  "types.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)",
+  "volumes.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)",
+  "wikivol-*.json": "English Wikipedia, CC BY-SA 4.0 (each entry names its article and revision; markup removed, words unchanged)"
  },
  "files": {
+  "aod.json": {
+   "bytes": 2442207,
+   "count": 20683,
+   "sha256": "2eb2207a6874f06b15b7672c49b62e6522dfe3fc2dea7dbbac7899f8ec05a161"
+  },
   "basedOn.json": {
    "bytes": 39825,
    "count": 2435,
@@ -24,22 +34,366 @@
    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "ids.json": {
-   "bytes": 1217097,
-   "count": 17230,
-   "sha256": "3e695828d6e24a0647251f05d7c3dbfb255a141bfc14e2707561928ddcf30926"
+   "bytes": 1217417,
+   "count": 17240,
+   "sha256": "af2c21ae43978304e6d71424fbe2c7db40450b7f3e4d5307b9287748d6dca51a"
+  },
+  "malmap.json": {
+   "bytes": 346121,
+   "count": 20451,
+   "sha256": "67634dab7410fe067410accc5a750739ce94ccd920f2b413b36770ee7f07a292"
   },
   "placements.json": {
    "bytes": 2,
    "count": 0,
    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
+  "titles.json": {
+   "bytes": 2353812,
+   "count": 10189,
+   "sha256": "948d8262b6c0ff7ff002f0d249e9366e1bbbbab4b8419b09eeda6bcd96caa573"
+  },
+  "types.json": {
+   "bytes": 386793,
+   "count": 22996,
+   "sha256": "363dc2d1b4d9e360ddc0d8fbcc07133d822eaef54d6b88bfcea24540a8a27d07"
+  },
   "volumes.json": {
    "bytes": 136694,
    "count": 2811,
    "sha256": "91bea363fcdbc30399701b428c15e403c6045c9f79f3c10b9db0239a8f50ae2a"
+  },
+  "wikivol-00.json": {
+   "bytes": 32105,
+   "count": 3,
+   "sha256": "0201f5323f17853e010146ffc610cff51077758e60019cb95edefcc24c13eb24"
+  },
+  "wikivol-01.json": {
+   "bytes": 58219,
+   "count": 9,
+   "sha256": "eede4e78142f1e8a20777be3efaa4242f04970513773fe8da81a620bb6343bca"
+  },
+  "wikivol-02.json": {
+   "bytes": 23442,
+   "count": 4,
+   "sha256": "828b4efeb7ea86c1299bb912bd779752e7e54e80ec2a6bceeae7824cfe8cb220"
+  },
+  "wikivol-03.json": {
+   "bytes": 54977,
+   "count": 5,
+   "sha256": "6a26df232312297c19df30bea258864a83727b31070a3c64c7883d4feeff64ef"
+  },
+  "wikivol-04.json": {
+   "bytes": 9193,
+   "count": 2,
+   "sha256": "9c254d87ddf7e039bb25c0072061677480005d58081562a15b3256f944b3b70c"
+  },
+  "wikivol-05.json": {
+   "bytes": 23773,
+   "count": 4,
+   "sha256": "a9e431126bf34c3e620cad2a3be497409482c5b387265b9a99ac46e96a18c979"
+  },
+  "wikivol-06.json": {
+   "bytes": 112648,
+   "count": 6,
+   "sha256": "b7b71a819a2d3e141681293a6a4aa40b012e0fa8594b2d275b3a97ef7fe58026"
+  },
+  "wikivol-07.json": {
+   "bytes": 47517,
+   "count": 1,
+   "sha256": "3842a1369018eab6559df19ee6db4433ebdeb9bc84f08927f42bc93bdd94b7a5"
+  },
+  "wikivol-08.json": {
+   "bytes": 53191,
+   "count": 4,
+   "sha256": "b9e70fe80dc96d612df464d8e3e38ee1117f3dd9ffc1f0582909d0b43c2df9e6"
+  },
+  "wikivol-09.json": {
+   "bytes": 75359,
+   "count": 4,
+   "sha256": "2886e615f9364c185ce50e772febcb4af8cfe21a8d2cf83ea6c2a062642df34a"
+  },
+  "wikivol-0a.json": {
+   "bytes": 86382,
+   "count": 4,
+   "sha256": "00ce0bab9972d2a8974a1180c941db1278e64f3c79f9a2ccb41739d8d71a12c8"
+  },
+  "wikivol-0b.json": {
+   "bytes": 69092,
+   "count": 8,
+   "sha256": "4921c8df60b28bfbf8166e2ee4671eee18e8e6659debba9cbc65e83ce6d08660"
+  },
+  "wikivol-0c.json": {
+   "bytes": 90503,
+   "count": 5,
+   "sha256": "fb618a0050befbf15133104cd7e29116f72d849495a9f3edad50daf256079700"
+  },
+  "wikivol-0d.json": {
+   "bytes": 55016,
+   "count": 3,
+   "sha256": "f5d7ac19cb1445a5c54a15227e7f7470511e61482d38aa5a72fc836ff351f90c"
+  },
+  "wikivol-0e.json": {
+   "bytes": 80922,
+   "count": 4,
+   "sha256": "4e0d65d81c542341e72d470a2754e3b80fccf496b2b66217eeaa883acabb8adf"
+  },
+  "wikivol-0f.json": {
+   "bytes": 94933,
+   "count": 4,
+   "sha256": "046416ac2c0504d710dec18804df46b765214a90f2015661659bac9c6ec132d8"
+  },
+  "wikivol-10.json": {
+   "bytes": 95670,
+   "count": 3,
+   "sha256": "65d55411432fa9e24e1f3a73ac925dcaf208d1e7d207c8e65ad3b466ecaedf7f"
+  },
+  "wikivol-11.json": {
+   "bytes": 18178,
+   "count": 3,
+   "sha256": "8178dc2f3cee981998fe3dc002a67a9fe6688c67f8af3a4a69c58b71858b32f5"
+  },
+  "wikivol-12.json": {
+   "bytes": 16961,
+   "count": 4,
+   "sha256": "d15656b53273ad90a0d9be18d2f26c60776b09d22c5a73b649a548632a85dc65"
+  },
+  "wikivol-13.json": {
+   "bytes": 26407,
+   "count": 5,
+   "sha256": "89d9d0743d40fc10a247185205f4e8c2ade4b6679c186d135b6f59f444131656"
+  },
+  "wikivol-14.json": {
+   "bytes": 84488,
+   "count": 2,
+   "sha256": "add3fd3d98aef53f75af4beaaae0c657555c3a37d41a1cf225a94b1a0fc2fcdd"
+  },
+  "wikivol-15.json": {
+   "bytes": 105994,
+   "count": 4,
+   "sha256": "6def1367c963d861507d5685ac2467221b5cf485dbfc7b282dd2aac4b585bb55"
+  },
+  "wikivol-16.json": {
+   "bytes": 64298,
+   "count": 4,
+   "sha256": "c6b85dcaf2d36bebd9ed72ec3dcee4e19f60ede8d76e950786c3f8e64bf30b36"
+  },
+  "wikivol-17.json": {
+   "bytes": 41110,
+   "count": 3,
+   "sha256": "3db299c5fb55086600bfb7833c842999a8fc5b56b1de99ea4bc6cb2dbe339458"
+  },
+  "wikivol-18.json": {
+   "bytes": 51769,
+   "count": 7,
+   "sha256": "a8c91914d3ecb2392a416df9e920a849b0fd8ef4eceade7db7b60cf3952e0295"
+  },
+  "wikivol-19.json": {
+   "bytes": 20988,
+   "count": 1,
+   "sha256": "01887247577988a88701a5ee77c45cfe0408becbea5f030d50076b436b3fdfb6"
+  },
+  "wikivol-1a.json": {
+   "bytes": 85696,
+   "count": 7,
+   "sha256": "65f834fba148170d8891e2b444ba586d2351f55a9c6e082b53f0de6bdcd12980"
+  },
+  "wikivol-1b.json": {
+   "bytes": 68003,
+   "count": 7,
+   "sha256": "6d288f6b58206a4be5a7c7dc9ef8845874c0efb813b00707e7cab03fd998f09e"
+  },
+  "wikivol-1c.json": {
+   "bytes": 26406,
+   "count": 4,
+   "sha256": "d63de63d50e9c3384b481420169a178fb3f1da4669a949e183a9ef129feec43f"
+  },
+  "wikivol-1d.json": {
+   "bytes": 50458,
+   "count": 8,
+   "sha256": "daed4cd838c4e66fe2598f768356553b413e4153fc9d2f867611dae886b72909"
+  },
+  "wikivol-1e.json": {
+   "bytes": 36637,
+   "count": 6,
+   "sha256": "a0be2337fb7e0ef3871c33b08bb3ef028e9e6cba993dd81934e5242ae840fde1"
+  },
+  "wikivol-1f.json": {
+   "bytes": 56196,
+   "count": 5,
+   "sha256": "fbbec1376181ad68ce72fc4a3f215ccd9ecc4330b6272d967d896454533ba708"
+  },
+  "wikivol-20.json": {
+   "bytes": 12609,
+   "count": 2,
+   "sha256": "5f16b031f1d6af57bfc9d82b24685c34752d26f193b2491138b03941d18a05ee"
+  },
+  "wikivol-21.json": {
+   "bytes": 33223,
+   "count": 6,
+   "sha256": "f239b8b8463c993a4d0d0d128e76f88f87b42f2d161877347fe6baeb21dc1c95"
+  },
+  "wikivol-22.json": {
+   "bytes": 54251,
+   "count": 2,
+   "sha256": "6247026d5b004b2d41a10758d4d6a84c98d9213cf1c7353219a02fcabb456e4b"
+  },
+  "wikivol-23.json": {
+   "bytes": 46968,
+   "count": 4,
+   "sha256": "a8691ac893c3dcb5f19f35838b3137f0552653f97ce1c2ad2fbef118f73b07bc"
+  },
+  "wikivol-24.json": {
+   "bytes": 92629,
+   "count": 8,
+   "sha256": "d1ce2de0f49723efb4b6766164323eed8d9a1e519a88e6dc9384d89c83d42c17"
+  },
+  "wikivol-25.json": {
+   "bytes": 14119,
+   "count": 2,
+   "sha256": "01edd680a4df28724fd00a19fecab6c2732365414a5e5aedda54df17dcc4dcff"
+  },
+  "wikivol-26.json": {
+   "bytes": 84972,
+   "count": 4,
+   "sha256": "fa646d6407e050e6a7d08c502beed2deaf9b7a035ca2d176db26bfc9a947ff3d"
+  },
+  "wikivol-27.json": {
+   "bytes": 30037,
+   "count": 7,
+   "sha256": "a6cdee83409a044d902d92c113ccaa6094cc38a44c9103ea277c181d9b35cc71"
+  },
+  "wikivol-28.json": {
+   "bytes": 31989,
+   "count": 4,
+   "sha256": "41d7361c7c33992e25d532df38cd0df2cada5f0607e55e2502e062636e060b39"
+  },
+  "wikivol-29.json": {
+   "bytes": 23316,
+   "count": 2,
+   "sha256": "167c38294eb0b4670664642345c222230f86de2796d9db2788103b78aa89fad5"
+  },
+  "wikivol-2a.json": {
+   "bytes": 18572,
+   "count": 4,
+   "sha256": "bf5feaaf5c644b0d5b976ee38439c15c48dd601ce257b8b604f5253224ab187c"
+  },
+  "wikivol-2b.json": {
+   "bytes": 99459,
+   "count": 6,
+   "sha256": "15c623b86c176888910302bbcb65e5f51a853f71498dafa39a39078142526618"
+  },
+  "wikivol-2c.json": {
+   "bytes": 48130,
+   "count": 4,
+   "sha256": "b3e8f8ac4f9408357fae2ea33e9acb36b8f6b25d37fe60865874dc069938f936"
+  },
+  "wikivol-2d.json": {
+   "bytes": 24519,
+   "count": 3,
+   "sha256": "0d42bd5fb6f6deca6e6aa9d20efc882feb10b7cb501d7fe83708b4ad1268744a"
+  },
+  "wikivol-2e.json": {
+   "bytes": 71302,
+   "count": 5,
+   "sha256": "201417f739319eefa52036620cc09845a537777634581dfabd8b8d2f9bdb32aa"
+  },
+  "wikivol-2f.json": {
+   "bytes": 14351,
+   "count": 4,
+   "sha256": "859787120ae88cb90e6d47b9584fb6ec40a1c4122f743518d2a5a6c869b3e4a4"
+  },
+  "wikivol-30.json": {
+   "bytes": 57592,
+   "count": 5,
+   "sha256": "1c6d21a504a28044193daadbca83eca541ad34f43606dc4c34d7a24f3a80f393"
+  },
+  "wikivol-31.json": {
+   "bytes": 18032,
+   "count": 2,
+   "sha256": "cb3b73910e6a482cd5b65378906a8e1b5ab2f26416ac5dc111e1b7e3758774e6"
+  },
+  "wikivol-32.json": {
+   "bytes": 139842,
+   "count": 5,
+   "sha256": "4da9611639abdde521fa9794983921a01339bce57711101dafda641cc895e1ed"
+  },
+  "wikivol-33.json": {
+   "bytes": 8465,
+   "count": 1,
+   "sha256": "e763bb69eaa3eb0e301b09471213c02ed411bf5d92b1e11d38e162f925ad18ec"
+  },
+  "wikivol-34.json": {
+   "bytes": 34123,
+   "count": 2,
+   "sha256": "bc20d11f58d9252ad9eaa3d641b2a07c49d621f36a2af70b813b093e77b065f9"
+  },
+  "wikivol-35.json": {
+   "bytes": 47817,
+   "count": 4,
+   "sha256": "092467372be4cfe79db292eb3fbe0379b84c5e9a08d429d2f88ad6d079e9ebef"
+  },
+  "wikivol-36.json": {
+   "bytes": 30089,
+   "count": 3,
+   "sha256": "8da5bbcce6f8afd2ad6072a2c9e79287c8e2d9d5a74bbcf388db1eae71ccc7b7"
+  },
+  "wikivol-37.json": {
+   "bytes": 23396,
+   "count": 3,
+   "sha256": "feb8ccb538a340e0bd18f67fa8137a581892bd39961d7b835ef1fe89239a88cf"
+  },
+  "wikivol-38.json": {
+   "bytes": 47144,
+   "count": 6,
+   "sha256": "e1da4ac0285a5e75614e0f1a0ba18f8cf8c989dce323fc7f34792657f8c3c8b2"
+  },
+  "wikivol-39.json": {
+   "bytes": 66520,
+   "count": 6,
+   "sha256": "13e10e55786fc28a2776d2afd25c0cbd6cda29a2f35dc7fa58ca182390940d1e"
+  },
+  "wikivol-3a.json": {
+   "bytes": 10354,
+   "count": 1,
+   "sha256": "14163db5425f94fd69eefc217d54b6a03478b7a193c9af659d6d317280e9d7d1"
+  },
+  "wikivol-3b.json": {
+   "bytes": 67523,
+   "count": 4,
+   "sha256": "12fb48ac5ccb580c0fb181555c9a4931081abff69b5b3bc34671c45847a9fe9c"
+  },
+  "wikivol-3c.json": {
+   "bytes": 36204,
+   "count": 6,
+   "sha256": "5ea122b7d0efab77610ac8b9ef2bccf952b6348df03cbe3a4c4276e45574ac5d"
+  },
+  "wikivol-3d.json": {
+   "bytes": 175442,
+   "count": 4,
+   "sha256": "bfdbbdcc7772440361d53a12deedf13699c6dfd5185003ce7cf6534c98936aff"
+  },
+  "wikivol-3e.json": {
+   "bytes": 46884,
+   "count": 4,
+   "sha256": "7f2d4a70d4470b81e510014aba3c6c4f544fcdfb16d933db98dcd0510e40f848"
+  },
+  "wikivol-3f.json": {
+   "bytes": 72837,
+   "count": 6,
+   "sha256": "4850b68f4fbf2c84d0bc9d47b059619698d375bd6dc423e499f697232a0a0b36"
   }
  },
- "generated": "2026-12-08T15:44:00Z",
+ "generated": "2026-12-09T10:06:01Z",
+ "licenses": {
+  "aod.json": "ODbL-1.0",
+  "default": "CC0 1.0 for MugiVerse's own work; third-party shards as listed in attribution",
+  "malmap.json": "MIT",
+  "titles.json": "CC0-1.0 (the type field: MIT)",
+  "types.json": "MIT",
+  "volumes.json": "MIT",
+  "wikivol-*.json": "CC-BY-SA-4.0"
+ },
  "schema": 1,
- "version": 4
+ "version": 16
 }
