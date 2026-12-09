@@ -17,7 +17,11 @@ class MugiSourceHealthTest {
         assertEquals(Health.RATE_LIMITED, MugiSourceHealth.classify(100, Exception("HTTP error 429"), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 401"), false).first)
         assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, java.io.IOException("Failed to bypass Cloudflare"), false).first)
-        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, eu.kanade.tachiyomi.network.HttpException(403), false).first)
+        // a bare 403 only says "refused": Access blocked (still not broken); with login words it's a login
+        assertEquals(Health.ACCESS_BLOCKED, MugiSourceHealth.classify(100, eu.kanade.tachiyomi.network.HttpException(403), false).first)
+        assertEquals(Health.AUTH_REQUIRED, MugiSourceHealth.classify(100, Exception("HTTP error 403: log in required"), false).first)
+        val blocked = MugiSourceHealth.merge(null, Health.ACCESS_BLOCKED, 100, 1_000, "HTTP 403")
+        assertEquals(0, blocked.fails)
         assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, IllegalStateException("ReferenceError"), false).first)
         assertEquals(Health.UNAVAILABLE, MugiSourceHealth.classify(100, Exception("HTTP error 404"), false).first)
         assertEquals(Health.ONLINE, MugiSourceHealth.classify(500, null, false).first)
