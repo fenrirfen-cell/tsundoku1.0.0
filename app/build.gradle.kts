@@ -354,6 +354,8 @@ dependencies {
     implementation(libs.leakCanary.plumber)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    // real org.json for MugiProfileStore tests (the Android stub throws on the JVM)
+    testImplementation("org.json:json:20240303")
 
     // media for tts notification
     implementation(libs.androidx.media)
