@@ -616,7 +616,7 @@ internal fun MugiDataSourcesSection(text: Color, muted: Color, accent: Color) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Data sources & licences", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("AniList and the MugiVerse Knowledge Base (open data, see licences)", color = muted, fontSize = 12.sp, maxLines = 2)
+                Text("Public catalogs and the MugiVerse Knowledge Base (open data, see licences)", color = muted, fontSize = 12.sp, maxLines = 2)
             }
             Text(if (open) "▴" else "▾", color = accent, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
         }
