@@ -117,8 +117,13 @@ object MugiSourcePause {
     /** Words that clearly mean a login or verification (a bare 403 without them is "Access blocked"). */
     fun loginWords(message: String): Boolean {
         val m = message.lowercase()
-        return "cloudflare" in m || "captcha" in m || "login" in m || "log in" in m || "sign in" in m ||
-            "unauthorized" in m || "verify you are human" in m
+        return verificationWords(m) || "login" in m || "log in" in m || "sign in" in m || "unauthorized" in m
+    }
+
+    /** A human check (Cloudflare, captcha), as opposed to an account login. */
+    fun verificationWords(message: String): Boolean {
+        val m = message.lowercase()
+        return "cloudflare" in m || "captcha" in m || "verify you are human" in m || "challenge" in m
     }
 
     /** A real fault in the source, not your connection. */

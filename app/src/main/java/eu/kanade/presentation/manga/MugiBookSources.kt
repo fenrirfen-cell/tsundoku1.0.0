@@ -365,7 +365,7 @@ private fun sourceHealth(sourceId: Long): Pair<String, Color>? {
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.ONLINE -> MugiBook.Online
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.SLOW -> MugiBook.Warn
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> MugiBook.Down
-                eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED, eu.kanade.presentation.library.components.MugiSourceHealth.Health.ACCESS_BLOCKED -> MugiBook.Warn // login / refused, not broken
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED, eu.kanade.presentation.library.components.MugiSourceHealth.Health.VERIFICATION_REQUIRED, eu.kanade.presentation.library.components.MugiSourceHealth.Health.ACCESS_BLOCKED -> MugiBook.Warn // login / refused, not broken
                 else -> Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it.health))
             }
         }

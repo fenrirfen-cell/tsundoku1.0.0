@@ -43,7 +43,7 @@ object MugiSourceHealth {
         Health.SLOW -> 0xFFFFBE32
         Health.CHECKING -> 0xFF7DD3FC
         Health.TIMED_OUT, Health.NO_CONNECTION, Health.RATE_LIMITED -> 0xFFB39DDB
-        Health.AUTH_REQUIRED, Health.ACCESS_BLOCKED -> 0xFFFF9F43
+        Health.AUTH_REQUIRED, Health.VERIFICATION_REQUIRED, Health.ACCESS_BLOCKED -> 0xFFFF9F43
         Health.UNAVAILABLE -> 0xFFE5484D
         Health.MANUALLY_DISABLED, Health.NEVER_CHECKED -> 0xFF8A8F99
     }
@@ -52,7 +52,7 @@ object MugiSourceHealth {
     fun combined(ids: List<Long>): Health? {
         val hs = ids.map { info(it).health }.filter { it != Health.NEVER_CHECKED }
         if (hs.isEmpty()) return null
-        val order = listOf(Health.CHECKING, Health.UNAVAILABLE, Health.AUTH_REQUIRED, Health.ACCESS_BLOCKED, Health.SLOW, Health.ONLINE,
+        val order = listOf(Health.CHECKING, Health.UNAVAILABLE, Health.AUTH_REQUIRED, Health.VERIFICATION_REQUIRED, Health.ACCESS_BLOCKED, Health.SLOW, Health.ONLINE,
             Health.RATE_LIMITED, Health.TIMED_OUT, Health.NO_CONNECTION, Health.MANUALLY_DISABLED)
         return order.firstOrNull { it in hs }
     }
@@ -70,13 +70,17 @@ object MugiSourceHealth {
     /** What you can do about it, in plain words (same wording as Cinema's FenrirSourceHealth.advice). Null = nothing to do. */
     fun advice(i: Info): String? = when {
         i.health == Health.MANUALLY_DISABLED -> null
+        i.health == Health.VERIFICATION_REQUIRED ->
+            "The site wants a quick check that you're human (Cloudflare or a captcha). Open it in WebView and complete " +
+                "the check, then search again. It isn't broken: it's only skipped in searches for a few hours and " +
+                "comes back on its own as soon as it answers."
         i.health == Health.ACCESS_BLOCKED ->
             "The site refused access (HTTP 403). It may want you to sign in or pass a check: try opening it in WebView. " +
                 "If that doesn't help, the site may be blocking the app or your region. It isn't counted as broken: " +
                 "it's only skipped in searches for a few hours and comes back on its own as soon as it answers."
         i.health == Health.AUTH_REQUIRED || i.needsLogin ->
-            "This source needs you to sign in or pass a verification. Open it, use WebView to sign in or complete the " +
-                "check, then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
+            "This source needs you to sign in. Open it and use WebView to log in to the site, " +
+                "then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
                 "back on its own as soon as it answers."
         i.autoPaused ->
             "Skipped in searches after repeated errors. It's retried automatically and comes back as soon as it works; " +
@@ -100,7 +104,7 @@ object MugiSourceHealth {
     enum class Health(val label: String, val temporary: Boolean = false) {
         ONLINE("Online"), SLOW("Slow"), CHECKING("Checking"),
         TIMED_OUT("Timed out", true), NO_CONNECTION("No connection", true), RATE_LIMITED("Rate limited", true),
-        AUTH_REQUIRED("Authentication required"), ACCESS_BLOCKED("Access blocked"), UNAVAILABLE("Unavailable"),
+        AUTH_REQUIRED("Authentication required"), VERIFICATION_REQUIRED("Verification required"), ACCESS_BLOCKED("Access blocked"), UNAVAILABLE("Unavailable"),
         MANUALLY_DISABLED("Manually disabled"), NEVER_CHECKED("Never checked"),
     }
 
@@ -260,8 +264,8 @@ object MugiSourceHealth {
             code == 429 || "too many requests" in msg -> Health.RATE_LIMITED to "Too many requests"
             // a bare 403 only says "refused": shown as Access blocked, not as a login we can't confirm
             (code == 403 || "forbidden" in msg) && !MugiSourcePause.loginWords(msg) -> Health.ACCESS_BLOCKED to "HTTP 403"
-            code == 401 || code == 403 || code == 407 || MugiSourcePause.authRule(msg) ->
-                Health.AUTH_REQUIRED to if ("cloudflare" in msg) "Needs verification in WebView" else "Needs login"
+            MugiSourcePause.verificationWords(msg) -> Health.VERIFICATION_REQUIRED to "Needs verification in WebView"
+            code == 401 || code == 403 || code == 407 || MugiSourcePause.authRule(msg) -> Health.AUTH_REQUIRED to "Needs login"
             // a short, safe type only (never the message, which can hold links or names)
             else -> Health.UNAVAILABLE to (code?.let { "HTTP $it" } ?: error::class.simpleName ?: "Error")
         }
@@ -276,7 +280,7 @@ object MugiSourceHealth {
         status == Health.ONLINE || status == Health.SLOW -> Result(status, ms, at, null, 0, at, ms, 0)
         status.temporary -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, (prev?.temp ?: 0) + 1)
         // needs a login: not a genuine failure, so the failure count is left as it was
-        status == Health.AUTH_REQUIRED || status == Health.ACCESS_BLOCKED -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, prev?.temp ?: 0)
+        status == Health.AUTH_REQUIRED || status == Health.VERIFICATION_REQUIRED || status == Health.ACCESS_BLOCKED -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, prev?.temp ?: 0)
         else -> Result(status, ms, at, error, (prev?.fails ?: 0) + 1, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, 0)
     }
 
@@ -393,7 +397,8 @@ object MugiSourceHealth {
             outcomes.forEach { (id, o) ->
                 when {
                     o.first.first == Health.ONLINE || o.first.first == Health.SLOW -> MugiSourcePause.recordSuccess(id)
-                    o.first.first == Health.AUTH_REQUIRED || o.first.first == Health.ACCESS_BLOCKED -> MugiSourcePause.recordNeedsLogin(id)
+                    o.first.first == Health.AUTH_REQUIRED || o.first.first == Health.VERIFICATION_REQUIRED ||
+                        o.first.first == Health.ACCESS_BLOCKED -> MugiSourcePause.recordNeedsLogin(id)
                     !o.first.first.temporary -> o.second?.let { MugiSourcePause.recordFailure(id, it) }
                 }
             }
