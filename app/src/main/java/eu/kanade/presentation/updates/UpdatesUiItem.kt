@@ -151,7 +151,8 @@ internal fun LazyListScope.updatesUiItems(
                     Modifier.animateItem(),
                     // Modern: the exact date beside "Yesterday" / "Today"
                     detail = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                        item.date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+                        java.time.LocalDate.of(item.date.year, item.date.monthNumber, item.date.dayOfMonth)
+                            .format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
                     } else {
                         null
                     },
