@@ -416,7 +416,7 @@ private fun SavedBadge(saved: Boolean, modern: Boolean) {
 }
 
 @Composable
-internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (modern) 24.dp else 10.dp)
     val secretCard = LocalContinueSecret.current
     Box(
@@ -437,6 +437,8 @@ internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mo
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) androidx.compose.material3.Icon(icon, contentDescription = null, tint = if (modern && primary) Color.Black else Color(0xFFF5F7FA), modifier = Modifier.padding(end = 8.dp).size(20.dp))
         Text(
             label,
             color = when {
@@ -450,6 +452,7 @@ internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mo
             fontSize = 15.sp,
             maxLines = 1,
         )
+        }
     }
 }
 

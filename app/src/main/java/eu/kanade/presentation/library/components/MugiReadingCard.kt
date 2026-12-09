@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -165,7 +166,7 @@ internal fun MugiContinueReadingPager(
             )
             Spacer(Modifier.weight(1f))
             // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
-            if (!secret) MugiRediscoverLink(if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
+            if (!secret && !modern) MugiRediscoverLink(Color(0xFFE2BA72))
             MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
         }
         if (count == 0) {
@@ -231,6 +232,8 @@ internal fun MugiContinueReadingPager(
                 }
             }
         }
+        // Rediscover (approved): a compact glass row right under the card, above the categories; regular Library only
+        if (modern && !secret) MugiRediscoverLink(Color(0xFF7DD3FC), row = true)
     }
     chaptersFor?.let { e ->
         MugiChapterPicker(
@@ -304,7 +307,11 @@ private fun ReadingCard(
                 contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(if (modern) 12.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Modern: compact (about a third shorter): a smaller cover, tighter rows; on wide screens (unfolded Fold,
+        // tablet) the actions move to the right so the card is one short horizontal band
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = modern && maxWidth >= 560.dp
+        Row(Modifier.fillMaxWidth().padding(if (modern) 10.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top) {
             // large cover: 45% of the card, full art, hinged on its spine (bookmark lower right)
             MugiHingedCover(
                 mangaId = e.mangaId,
@@ -315,9 +322,9 @@ private fun ReadingCard(
                 contentDescription = "${e.title}, resume",
                 // capped on wide screens (unfolded Fold, tablet) so the card stays compact and the shelf
                 // header below isn't pushed under the island
-                modifier = Modifier.weight(45f).widthIn(max = 190.dp),
+                modifier = if (modern) Modifier.width(if (wide) 96.dp else 112.dp) else Modifier.weight(45f).widthIn(max = 190.dp),
             )
-            Column(Modifier.weight(55f)) {
+            Column(if (modern) Modifier.weight(1f) else Modifier.weight(55f)) {
                 // source ⌄ (compact; 48 dp to touch)
                 Row(
                     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp))
@@ -332,7 +339,7 @@ private fun ReadingCard(
                 }
                 Text(
                     e.title, color = ink, fontFamily = serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    maxLines = if (modern) 2 else 3, overflow = TextOverflow.Ellipsis,
                 )
                 // chapter count ⌄ → the real chapter list
                 Row(
@@ -349,15 +356,32 @@ private fun ReadingCard(
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("${(progress * 100).toInt()}%", color = ink, fontSize = 11.sp, maxLines = 1)
+                    // whole-book progress (chapters read / chapters), not progress inside the current chapter
+                    Text(
+                        "${(progress * 100).toInt()}%", color = ink, fontSize = 11.sp, maxLines = 1,
+                        modifier = Modifier.semantics { contentDescription = "Book progress ${(progress * 100).toInt()} percent, ${e.read} of ${e.total} chapters read" },
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!wide) {
+                Spacer(Modifier.height(if (modern) 6.dp else 10.dp))
+                ResumeRow(modern, ink, picked, onResume, onInfo)
+                }
+            }
+            if (wide) ResumeRow(modern, ink, picked, onResume, onInfo, Modifier.width(260.dp))
+        }
+        }
+    }
+}
+
+@Composable
+private fun ResumeRow(modern: Boolean, ink: Color, picked: PickedChapter?, onResume: () -> Unit, onInfo: () -> Unit, modifier: Modifier = Modifier) {
+                Row(modifier, verticalAlignment = Alignment.CenterVertically) {
                     ContinueButton(
-                        "▶  " + MugiReadingChoice.resumeLabel(picked?.number, picked?.name),
+                        if (modern) MugiReadingChoice.resumeLabel(picked?.number, picked?.name) else "▶  " + MugiReadingChoice.resumeLabel(picked?.number, picked?.name),
                         primary = true,
                         modern = modern,
                         modifier = Modifier.weight(1f),
+                        icon = if (modern) Icons.AutoMirrored.Outlined.MenuBook else null,
                         onClick = onResume,
                     )
                     Spacer(Modifier.width(6.dp))
@@ -373,9 +397,6 @@ private fun ReadingCard(
                         ) { Icon(Icons.Outlined.Info, null, tint = ink, modifier = Modifier.size(20.dp)) }
                     }
                 }
-            }
-        }
-    }
 }
 
 /** The real chapter records (any numbering), searchable; the current one marked; read status from the database. */
@@ -615,7 +636,6 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
             }
             Box(Modifier.width(1.dp).height(16.dp).background(divider))
             // Smart Rediscovery (expansion): beside History on wide screens; regular Library only
-            if (!secret && wide) MugiRediscoverLink(ice)
             val scope = rememberCoroutineScope()
             Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
@@ -631,6 +651,5 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
             }
         }
         // phones / Fold cover: on its own short line under the row (only when there is something to rediscover)
-        if (!secret && !wide) Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) { MugiRediscoverLink(ice) }
     }
 }

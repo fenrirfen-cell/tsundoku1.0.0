@@ -1,5 +1,10 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.height
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -135,7 +140,7 @@ private object RediscoverPrefs {
  * the Secret Library). Opens the shelf; hidden when there's nothing to suggest or you turned it off.
  */
 @Composable
-fun MugiRediscoverLink(color: Color) {
+fun MugiRediscoverLink(color: Color, row: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
@@ -173,7 +178,32 @@ fun MugiRediscoverLink(color: Color) {
         }
     }
     if (off || items.isEmpty()) return
-    Row(
+    if (row) {
+        // approved Modern row: compass, title + subtitle, count badge, chevron; the whole row opens the shelf
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Row(
+                Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                    .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(16.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open Rediscover") { open = true }
+                    .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Explore, contentDescription = null, tint = color, modifier = Modifier.size(26.dp))
+                Box(Modifier.padding(horizontal = 12.dp).width(1.dp).height(28.dp).background(Color(0x33FFFFFF)))
+                Column(Modifier.weight(1f)) {
+                    Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Pick up forgotten stories", color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
+                }
+                Text(
+                    "${items.size}", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 10.dp, vertical = 2.dp)
+                        .semantics { contentDescription = "${items.size} stories" },
+                )
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    } else Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Rediscover") { open = true }.padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
