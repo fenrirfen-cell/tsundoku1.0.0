@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.components.mugiReadGlassCover
+import androidx.compose.ui.draw.drawWithCache
 import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.background
@@ -113,14 +115,28 @@ internal fun statusText(s: String?): String? = when (s) {
 fun ReadingAtlasActions(mangaId: Long, aniListId: Int, title: String, works: List<AtlasPlusWork>) {
     var page by remember { mutableStateOf<PlusPage?>(null) }
     val anime = works.filter { it.anime }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        PlusChip("Universe") { page = PlusPage.UNIVERSE }
-        if (anime.isNotEmpty()) PlusChip("Story Bridge") { page = PlusPage.BRIDGE }
-        PlusChip("Story Memory") { page = PlusPage.MEMORY }
-        PlusChip("Plan") { page = PlusPage.PLAN }
+    // the Atlas tools as glass tiles, two per row (Atlas reference)
+    val tools = buildList {
+        add(Triple("Universe", "Explore the full world") { page = PlusPage.UNIVERSE })
+        add(Triple("Story Memory", "Your story so far") { page = PlusPage.MEMORY })
+        if (anime.isNotEmpty()) add(Triple("Story Bridge", "Compare adaptations") { page = PlusPage.BRIDGE })
+        add(Triple("Planner", "Plan your catch-up") { page = PlusPage.PLAN })
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (t, sub, go) ->
+                    Column(
+                        Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).plusGlass(radius = 16.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Open $t", onClick = go).padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(t + "  ›", color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(sub, color = P.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
     when (page) {
         PlusPage.UNIVERSE -> PlusUniverse(title, works) { page = null }
@@ -148,7 +164,7 @@ private fun PlusChip(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
         label, color = P.Text, fontSize = 12.sp, maxLines = 1,
-        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(shape).background(P.Glass).border(1.dp, P.Edge, shape)
+        modifier = Modifier.defaultMinSize(minHeight = 40.dp).plusGlass(radius = 20.dp)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
     )
 }
@@ -158,12 +174,13 @@ private fun PlusPageFrame(title: String, subtitle: String, onBack: () -> Unit, c
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(P.Bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
-                    Text("←", color = P.Text, fontSize = 24.sp)
+                Box(Modifier.size(48.dp).plusGlass(radius = 24.dp).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                    Text("←", color = P.Text, fontSize = 22.sp)
                 }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = P.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
-                    Text(subtitle, color = P.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = P.Text, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+                    Text(subtitle, color = P.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -182,8 +199,8 @@ private fun PlusNote(text: String, color: Color = P.Muted) {
 private fun PlusButton(label: String, filled: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
-        modifier.defaultMinSize(minHeight = 48.dp).clip(shape)
-            .then(if (filled) Modifier.background(if (enabled) P.Accent else P.Accent.copy(alpha = 0.35f)) else Modifier.border(1.dp, P.Accent.copy(alpha = 0.7f), shape))
+        modifier.defaultMinSize(minHeight = 48.dp)
+            .then(if (filled && enabled) Modifier.plusGlass(selected = true, radius = 24.dp) else if (filled) Modifier.clip(shape).background(P.Accent.copy(alpha = 0.35f)) else Modifier.plusGlass(radius = 24.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (filled) P.OnAccent else P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
@@ -199,9 +216,9 @@ private fun watch(context: Context, w: AtlasPlusWork) {
 
 @Composable
 private fun WorkRow(w: AtlasPlusWork, onFind: () -> Unit, onWatch: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(8.dp)).background(P.Glass)) {
-            if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).plusGlass(radius = 16.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp, 80.dp).clip(RoundedCornerShape(10.dp)).background(P.Bg)) {
+            if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiReadGlassCover(true, 10.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -277,7 +294,7 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
                     var note by remember { mutableStateOf(prefs.getString(key, null)) }
                     var editing by remember { mutableStateOf(false) }
                     var draft by remember { mutableStateOf(note ?: "") }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).plusGlass(radius = 18.dp).padding(12.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
                             Box(Modifier.size(72.dp, 104.dp).clip(RoundedCornerShape(10.dp)).background(P.Bg)) {
                                 if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -397,15 +414,25 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
     }
     PlusPageFrame("Story Memory", title, onBack) {
         val r = m
-        Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
-            Text("Your progress", color = P.Muted, fontSize = 12.sp)
-            Text(r?.lastRead?.let { "Last chapter read: $it" } ?: "No chapters read yet", color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (r != null && r.total > 0) Text("${r.read} of ${r.total} chapters read · ${r.unreadAfter} after where you stopped", color = P.Muted, fontSize = 12.sp)
+        Column(Modifier.fillMaxWidth().padding(12.dp).plusGlass(radius = 18.dp).padding(14.dp)) {
+            Text("Your story so far", color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(r?.lastRead?.let { "Last chapter read: $it" } ?: "No chapters read yet", color = P.Text, fontSize = 15.sp)
+            if (r != null && r.total > 0) {
+                val f = r.read.toFloat() / r.total
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF39434D))) {
+                        Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(P.Accent))
+                    }
+                    Text("  ${(f * 100).toInt()}%", color = P.Text, fontSize = 13.sp)
+                }
+                Text("${r.read} of ${r.total} chapters read · ${r.unreadAfter} after where you stopped", color = P.Muted, fontSize = 12.sp)
+            }
+            Text("🛡 Spoiler Shield active · nothing beyond what you've read", color = Color(0xFF6EE7A8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
             if (r?.volume != null) Text("That chapter is in volume ${r.volume} (Dango community mapping)", color = P.Muted, fontSize = 12.sp)
             Text("From this book's chapters on this phone; never changed here.", color = P.Muted, fontSize = 11.sp)
         }
         if (r != null && r.recaps.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).plusGlass(radius = 18.dp).padding(14.dp)) {
                 Text("Volume recaps", color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Only volumes whose every chapter you've read.", color = P.Muted, fontSize = 12.sp)
                 r.recaps.forEach { v ->
@@ -431,7 +458,7 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
         )
         PlusNote("Characters aren't listed: nothing limits them to what you've read, so they stay hidden rather than risk spoilers.")
         Row(Modifier.fillMaxWidth().padding(16.dp)) {
-            PlusButton("Open the book", true, Modifier.fillMaxWidth()) { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(mangaId)) }
+            PlusButton("▶  Resume reading", true, Modifier.fillMaxWidth().height(56.dp)) { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(mangaId)) }
         }
     }
 }
@@ -481,7 +508,7 @@ private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
                             "($perDay min) a day that's $days ${if (days == 1) "day" else "days"}, finishing ${finish.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)}, ${finish.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)} ${finish.dayOfMonth}."
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp)).background(P.Glass).border(1.dp, P.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp).plusGlass(radius = 18.dp).padding(14.dp)) {
                     Text(text, color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 PlusNote(
@@ -776,6 +803,39 @@ fun KbSourcesNote(muted: Color, accent: Color) {
                 names.joinToString("\n\n— — —\n\n") { n -> runCatching { context.assets.open("licenses/$n").bufferedReader().use { it.readText() } }.getOrDefault("") }
             }
             Text(text, color = muted, fontSize = 11.sp)
+        }
+    }
+}
+
+/**
+ * Atlas glass for the reading tools (owner's Atlas Compose kit on the shared MugiReadGlass tokens, same as
+ * Cinema's xGlass): opaque body, top-left sheen behind the content, a diagonal clear rim and a faint inner rim.
+ */
+internal fun Modifier.plusGlass(radius: androidx.compose.ui.unit.Dp = 18.dp, selected: Boolean = false, frosted: Boolean = false): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val body = when {
+        selected -> androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFB2E8FF), P.Accent, Color(0xFF5AAACB)))
+        frosted -> eu.kanade.presentation.components.MugiReadGlass.Frost
+        else -> eu.kanade.presentation.components.MugiReadGlass.Smoke
+    }
+    return this.clip(shape).background(body).drawWithCache {
+        val r = radius.toPx()
+        val w = 0.9.dp.toPx()
+        val rim = androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.55f), Color(0xFFB9D7E6).copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
+            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+        )
+        val sheen = androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(Color.White.copy(alpha = if (selected) 0.22f else 0.10f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f), radius = (size.width * 0.65f).coerceAtLeast(1f),
+        )
+        onDrawWithContent {
+            drawRoundRect(sheen, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+            drawContent()
+            if (size.width > w * 4 && size.height > w * 4) {
+                drawRoundRect(rim, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w / 2).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                drawRoundRect(Color.White.copy(alpha = 0.06f), topLeft = androidx.compose.ui.geometry.Offset(w * 2, w * 2), size = androidx.compose.ui.geometry.Size(size.width - w * 4, size.height - w * 4), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w * 2).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w / 2))
+            }
         }
     }
 }
