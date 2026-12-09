@@ -107,34 +107,28 @@ fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean
 
 /**
  * Which Continue Reading queue is being built: [categoryId] null = All (every eligible book),
- * otherwise one library category. [userCats] are your real categories, used by the existing
- * auto-sorter to place books you read but didn't save.
+ * otherwise one library category (the same category the Horizon, the counts and the grid show).
  */
-data class ContinueScope(
-    val categoryId: Long?,
-    val userCats: List<tachiyomi.domain.category.model.Category>,
-    /** Where the sorter's "not sure" books go: Default (Uncategorized) when shown, else the first tab. */
-    val unsureCategoryId: Long? = null,
-)
+data class ContinueScope(val categoryId: Long?)
 
 /**
- * Whether a book belongs to a category's queue (one rule, no separate classification):
- * All takes everything; a saved book goes by its real category membership (manual corrections
- * included; no category = Default); an unsaved book goes where the existing auto-sorter files it,
- * and nowhere but All when the sorter isn't sure ([sorterCategoryId] null).
+ * Whether a book belongs to a category's queue. The library's own category assignments are the
+ * only source of truth (no second classification): All takes every eligible book; a category
+ * takes only saved books assigned to it (manual moves included; no category = Default). A book
+ * you read but didn't save has no category, so it appears only under All.
  */
-fun continueBelongs(
-    categoryId: Long?,
-    saved: Boolean,
-    memberIds: List<Long>,
-    sorterCategoryId: Long?,
-    unsureCategoryId: Long? = null,
-): Boolean = when {
+fun continueBelongs(categoryId: Long?, saved: Boolean, memberIds: List<Long>): Boolean = when {
     categoryId == null -> true
     saved -> categoryId in memberIds.ifEmpty { listOf(tachiyomi.domain.category.model.Category.UNCATEGORIZED_ID) }
-    // the sorter's own rule: "not sure" means Uncategorized (shown as Default, or the first tab)
-    else -> (sorterCategoryId ?: unsureCategoryId) == categoryId
+    else -> false
 }
+
+/**
+ * The category page that acts as "All": no categories at all, a single page, or your own category
+ * named "All" (it shows every eligible book from every regular category, like the old single page).
+ */
+fun continueIsAllView(category: tachiyomi.domain.category.model.Category?, pageCount: Int): Boolean =
+    category == null || pageCount <= 1 || (!category.isSystemCategory && category.name.trim().equals("All", ignoreCase = true))
 
 /**
  * Finished for Continue Reading: every chapter read AND the series itself has ended (completed,
@@ -210,7 +204,7 @@ internal fun rememberContinueReading(
     val savedVersion by MugiAddToLibrary.version.collectAsState()
     // results are tagged with the queue they were built for, so a late result for another category
     // (or an older state) is never shown under the current one
-    val tag = listOf(scope?.categoryId, scope?.userCats?.map { it.id }, privateOnly, kinds, membershipKey, view.secret, view.generation, view.privateIds.size)
+    val tag = listOf(scope?.categoryId, privateOnly, kinds, membershipKey, view.secret, view.generation, view.privateIds.size)
     val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, view, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag) {
         val list = recent ?: return@produceState
         val result = runCatching {
@@ -239,18 +233,11 @@ internal fun rememberContinueReading(
                     if (out.size >= CONTINUE_CAP) break
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
                     if (scope != null) {
-                        // the selected category: real membership for saved books, the existing
-                        // auto-sorter for unsaved ones (uncertain = only All); no other classification
+                        // the selected category: the book's real category assignments only
                         val members = if (manga.favorite && scope.categoryId != null) {
                             runCatching { getCategories.await(h.mangaId).map { it.id } }.getOrDefault(emptyList())
                         } else emptyList()
-                        val sorterId = if (!manga.favorite && scope.categoryId != null) {
-                            runCatching {
-                                eu.kanade.tachiyomi.data.library.SmartCategories.suggestAlways(manga)
-                                    ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(scope.userCats, it) }?.id
-                            }.getOrNull()
-                        } else null
-                        if (!continueBelongs(scope.categoryId, manga.favorite, members, sorterId, scope.unsureCategoryId)) continue
+                        if (!continueBelongs(scope.categoryId, manga.favorite, members)) continue
                     } else {
                         val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
                         if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
@@ -288,7 +275,9 @@ internal fun rememberContinueReading(
     }
     // a result built for another queue (category switch, older state) is never shown under this one;
     // until the fresh one is ready, this queue's own last list (same category, same collection) is
-    val cacheKey = listOf(scope?.categoryId, privateOnly, kinds, view.secret)
+    // index 3 is the secret flag (MugiContinueCache.forgetSecret); membership is part of the key, so a
+    // book moved to another category never shows from an older list
+    val cacheKey = listOf(scope?.categoryId, privateOnly, kinds, view.secret, view.generation, membershipKey)
     val fresh = tagged?.takeIf { it.first == tag }?.second
     if (fresh != null) MugiContinueCache.put(cacheKey, fresh)
     val entries = fresh ?: MugiContinueCache.get(cacheKey) ?: return null
@@ -563,6 +552,8 @@ internal object MugiContinueCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, List<ContinueEntry>>?) = size > 24
     }
     @Synchronized fun get(k: List<Any?>): List<ContinueEntry>? = map[k]
+    /** Tests. */
+    @Synchronized internal fun clear() = map.clear()
     @Synchronized fun put(k: List<Any?>, v: List<ContinueEntry>) { map[k] = v }
     /** Secret lists are dropped on every lock. */
     @Synchronized fun forgetSecret() { map.keys.removeAll { it.getOrNull(3) == true } }

@@ -64,6 +64,21 @@ internal fun shelfPoseAt(distance: Float, offsetPx: Float, columns: Int, viewpor
     )
 }
 
+/**
+ * Book turn (rides on the shelf drum, [mugiCurvedTurn]): while the shelf turns, each book also
+ * turns a little on its own spine, toward the direction of travel, so the books rotate rather than
+ * just slide. [distance] is the page distance (-1..1); [rel] is the book's place across the shelf
+ * (-1 = left edge, 1 = right edge). Returns the extra Y rotation in degrees: 0 at rest, largest
+ * mid-turn (sin curve), a little more on the leading side, never more than 22°.
+ */
+internal fun bookTurnYaw(distance: Float, rel: Float): Float {
+    if (distance == 0f) return 0f
+    val t = abs(distance).coerceIn(0f, 1f)
+    val bend = sin(PI.toFloat() * t)
+    val lead = 1f + 0.25f * (rel.coerceIn(-1f, 1f) * kotlin.math.sign(distance))
+    return (kotlin.math.sign(distance) * 18f * bend * lead).coerceIn(-22f, 22f)
+}
+
 /** Chapter Orbit Pro: a cover [distance] books away from the front one (0 = front, at rest). */
 internal fun chapterPose(distance: Float, coverWidthPx: Float): OrbitPose {
     if (distance == 0f) return RestPose

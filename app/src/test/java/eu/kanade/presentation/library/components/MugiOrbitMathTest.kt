@@ -89,4 +89,20 @@ class MugiOrbitMathTest {
         assertEquals(1f, wrappedDistance(0, 9f, 10), 0.0001f)
         assertEquals(-1f, wrappedDistance(9, 0f, 10), 0.0001f)
     }
+
+    @Test
+    fun `books turn on their spines only while the shelf turns, toward the travel, within 22 degrees`() {
+        // flat at rest
+        org.junit.jupiter.api.Assertions.assertEquals(0f, bookTurnYaw(0f, 0.5f))
+        // largest mid-turn, small near the ends
+        val mid = bookTurnYaw(0.5f, 0f)
+        val early = bookTurnYaw(0.1f, 0f)
+        org.junit.jupiter.api.Assertions.assertTrue(mid > early && early > 0f)
+        // direction follows the turn
+        org.junit.jupiter.api.Assertions.assertTrue(bookTurnYaw(-0.5f, 0f) < 0f)
+        // never more than 22°, for any book position
+        for (d in listOf(-1f, -0.5f, -0.2f, 0.2f, 0.5f, 1f)) for (rel in listOf(-1f, 0f, 1f)) {
+            org.junit.jupiter.api.Assertions.assertTrue(kotlin.math.abs(bookTurnYaw(d, rel)) <= 22f)
+        }
+    }
 }

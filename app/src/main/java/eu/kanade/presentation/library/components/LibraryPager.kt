@@ -112,7 +112,8 @@ fun LibraryPager(
         ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalFenrirPage provides page,
-            LocalInfinityShelf provides null,
+            // books turn on their spines on top of the shelf drum (flat at rest, off with reduced motion)
+            LocalInfinityShelf provides if (mugi) InfinityShelf(state, page, enabled = !reduceShelf) else null,
         ) pageBlock@{
         val category = getCategoryForPage(page)
         // Silent Reveal: conceal at once (before the library list recomputes), never one frame late

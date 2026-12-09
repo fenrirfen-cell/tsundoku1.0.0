@@ -273,7 +273,8 @@ fun LibraryContent(
                 // MugiVerse: the last rows always clear the floating island and the phone's nav bar
                 contentPadding = PaddingValues(
                     bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                        maxOf(contentPadding.calculateBottomPadding(), 104.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                        // measured from the island itself (any phone, Fold or tablet), not a guess
+                        maxOf(contentPadding.calculateBottomPadding(), eu.kanade.presentation.components.mugiIslandBottomInset())
                     } else {
                         contentPadding.calculateBottomPadding()
                     },
@@ -310,7 +311,7 @@ fun LibraryContent(
             MugiSetupFoldersCard(
                 Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
             )
         }
 
@@ -321,7 +322,7 @@ fun LibraryContent(
             androidx.compose.foundation.layout.Row(
                 Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp))
                     .fillMaxWidth()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                     .background(if (modernBar) androidx.compose.ui.graphics.Color(0xF21D2028) else androidx.compose.ui.graphics.Color(0xF22A1A0E))
@@ -348,7 +349,7 @@ fun LibraryContent(
             MugiPrivacyUndoBar(
                 Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 118.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
             )
         }
 
@@ -479,14 +480,11 @@ fun LibraryContent(
                 val catKinds = catBooks?.map { it.manga.isNovel }?.toSet()?.takeIf { it.isNotEmpty() } ?: kinds
                 val systemCat = currentCat == null || currentCat.isSystemCategory || categories.size <= 1
                 val mugiContinue: List<ContinueEntry>? = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                    // follows the selected category exactly: History gives the order, real membership
-                    // (saved) and the existing auto-sorter (unsaved) decide the category; All = everything
-                    val userCats = categories.filterNot { it.isSystemCategory }
-                    val allView = currentCat == null || categories.size <= 1
-                    val unsure = categories.firstOrNull { it.isSystemCategory }?.id ?: categories.firstOrNull()?.id
-                    val scope = remember(currentCat?.id, allView, userCats.map { it.id }, unsure) {
-                        ContinueScope(if (allView) null else currentCat?.id, userCats, unsure)
-                    }
+                    // follows the selected category exactly (the same page the Horizon, counts and grid
+                    // show): History gives the order, the library's own category assignments decide
+                    // membership; All = every eligible book. No other classification.
+                    val allView = continueIsAllView(currentCat, categories.size)
+                    val scope = remember(currentCat?.id, allView) { ContinueScope(if (allView) null else currentCat?.id) }
                     // membership changes (moves, manual corrections) refresh the queue straight away
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
@@ -494,8 +492,14 @@ fun LibraryContent(
                 val mugiReduce = remember { eu.kanade.presentation.library.components.mugiReduceMotion(context) }
                 // Continue Reading keeps one height in each library: the tallest card shown so far, so
                 // a loading, empty or shorter card never moves the rail (separate for Secret)
-                val mugiSlotMax = remember(secretMode) { androidx.compose.runtime.mutableIntStateOf(0) }
-                val mugiSlotMin = with(androidx.compose.ui.platform.LocalDensity.current) { mugiSlotMax.intValue.toDp() }
+                // per library and per width: folding/unfolding (or rotating) never keeps a taller card's height
+                val mugiSlotMax = remember(secretMode, maxWidth) { androidx.compose.runtime.mutableIntStateOf(0) }
+                // the slot keeps the card height only while a category's queue is still loading (no
+                // blank gap, no jump); a category with nothing to continue shrinks instead of pushing
+                // the library down with empty space (the header column above eases the height change)
+                val mugiSlotMin = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    if (mugiContinue == null) mugiSlotMax.intValue.toDp() else 0.dp
+                }
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) androidx.compose.foundation.layout.Box(
                     Modifier
                         .fillMaxWidth()
@@ -510,12 +514,9 @@ fun LibraryContent(
                         }
                         .onSizeChanged { if (!pagerState.isScrollInProgress && mugiContinue?.isNotEmpty() == true && it.height > mugiSlotMax.intValue) mugiSlotMax.intValue = it.height },
                 ) {
-                // while the next category's queue loads (a few frames), keep the last loaded card instead of
-                // an empty slot, so switching categories never shows a blank gap (same library only)
-                val lastLoaded = remember(secretMode) { androidx.compose.runtime.mutableStateOf<MugiContinueShown?>(null) }
-                val loadedNow = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
-                if (mugiContinue != null) androidx.compose.runtime.SideEffect { lastLoaded.value = loadedNow }
-                val shown = if (mugiContinue == null) lastLoaded.value?.takeIf { it.secret == secretMode } ?: loadedNow else loadedNow
+                // only this category's own queue is ever shown: while it loads (a few frames), the slot
+                // keeps its height empty rather than showing another category's books
+                val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
                 val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
                     if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
@@ -566,6 +567,12 @@ fun LibraryContent(
                             if (resume != null) resume(lastRead) else onClickManga(lastRead.manga.id)
                         },
                     )
+                }
+                // Rediscover (approved row: compass, title, subtitle, count, chevron) directly under
+                // Continue Reading, outside its slot: shown whenever eligible stories exist, even when
+                // Continue Reading is empty; regular Library only (never in the Secret Library)
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) {
+                    MugiRediscoverLink(androidx.compose.ui.graphics.Color(0xFF7DD3FC), row = true)
                 }
             }
 
