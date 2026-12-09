@@ -528,11 +528,34 @@ object MugiBookIdentity {
         prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
-    /** The order catalogs are asked in, by format (the best coverage first; at most one request each per name). */
-    private fun providerOrder(local: BookMatchRules.Local, novel: Boolean): List<String> = when {
-        novel -> listOf("AniList", "MangaUpdates", "MangaBaka", "RanobeDB", "MyAnimeList", "Kitsu", "Shikimori", "Bangumi")
-        local.kind == "MANHWA" || local.kind == "MANHUA" -> listOf("MangaUpdates", "AniList", "MangaBaka", "MangaDex", "MyAnimeList", "Kitsu", "Bangumi", "Shikimori")
-        else -> listOf("AniList", "MangaBaka", "MangaUpdates", "MangaDex", "MyAnimeList", "Kitsu", "Shikimori", "Bangumi")
+    /**
+     * The order catalogs are asked in, by format — the catalogs that cover that format best first, every other one
+     * as a fallback:
+     * - Japanese manga: MyAnimeList, AniList, then MangaBaka, MangaUpdates, MangaDex…
+     * - manhwa and webtoons: MangaUpdates, MangaBaka, then AniList, MyAnimeList, MangaDex…
+     * - manhua: MangaUpdates, MangaBaka, MangaDex, then AniList, MyAnimeList…
+     * - light novels: RanobeDB, MyAnimeList, AniList, then MangaUpdates, MangaBaka…
+     * - web and other novels: MangaUpdates, MangaBaka, MyAnimeList, AniList, RanobeDB…
+     * [kind] is Smart Sort's type (any confidence: it only changes the order, never what's accepted); without it the
+     * title's script decides (Hangul → manhwa, Chinese → manhua, kana → manga). A catalog whose last request failed
+     * moves to the end; one that keeps failing isn't asked at all ([MugiCatalogs.available]).
+     */
+    internal fun providerOrder(kind: String?, novel: Boolean, script: BookMatchRules.Script, failing: (String) -> Boolean = { false }): List<String> {
+        val k = kind ?: when (script) {
+            BookMatchRules.Script.HANGUL -> "MANHWA"
+            BookMatchRules.Script.HAN -> "MANHUA"
+            BookMatchRules.Script.KANA -> "MANGA"
+            else -> null
+        }
+        val order = when {
+            novel && k == "LIGHT_NOVEL" -> listOf("RanobeDB", "MyAnimeList", "AniList", "MangaUpdates", "MangaBaka", "Kitsu", "Shikimori", "Bangumi")
+            novel -> listOf("MangaUpdates", "MangaBaka", "MyAnimeList", "AniList", "RanobeDB", "Kitsu", "Shikimori", "Bangumi")
+            k == "MANHWA" || k == "WEBTOON" -> listOf("MangaUpdates", "MangaBaka", "AniList", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "Shikimori")
+            k == "MANHUA" -> listOf("MangaUpdates", "MangaBaka", "MangaDex", "AniList", "MyAnimeList", "Bangumi", "Kitsu", "Shikimori")
+            k == "MANGA" -> listOf("MyAnimeList", "AniList", "MangaBaka", "MangaUpdates", "MangaDex", "Kitsu", "Shikimori", "Bangumi")
+            else -> listOf("AniList", "MyAnimeList", "MangaUpdates", "MangaBaka", "MangaDex", "Kitsu", "Shikimori", "Bangumi")
+        }
+        return order.sortedBy { if (failing(it)) 1 else 0 }
     }
 
     private suspend fun ask(provider: String, title: String, novel: Boolean): MugiCatalogs.Outcome = when (provider) {
@@ -576,7 +599,8 @@ object MugiBookIdentity {
         //    Catalogs that keep failing are skipped for a while; it stops as soon as the evidence is sufficient.
         val names = listOf(local.title) + local.altTitles
         val cjk = names.any { BookMatchRules.isCjk(it) }
-        val order = providerOrder(local, novel).filter { p ->
+        val orderKind = info?.kind?.name ?: local.kind
+        val order = providerOrder(orderKind, novel, BookMatchRules.scriptOf(local.title), MugiCatalogs::lastFailed).filter { p ->
             when (p) { "Bangumi" -> cjk; "MangaDex" -> !novel; "RanobeDB" -> novel; else -> true } && MugiCatalogs.available(p)
         }
         var altDone = false
