@@ -63,6 +63,11 @@ import uy.kohesive.injekt.api.get
  * "Check sources" runs it right away (then one failure is enough).
  */
 object FenrirReadHealth {
+    /*
+     * Since the source-health update this is a view of the ONE shared store, MugiSourceHealth (Library popup,
+     * Discover, Browse → Sources, extensions and the book page all show the same results). Its own checking engine
+     * below is no longer used by checkAll / checkIfDue.
+     */
     enum class Status { Checking, Working, Slow, Broken }
     data class Off(val id: Long, val name: String, val reason: String, val auto: Boolean)
 
@@ -80,6 +85,36 @@ object FenrirReadHealth {
     val checkedCount = MutableStateFlow(0)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Ids a manual check from here is working on (shown as Checking until it ends). */
+    private val inFlight = MutableStateFlow<Set<Long>>(emptySet())
+
+    init {
+        // mirror the shared store: fresh results only; Offline / Rate limited / old results show as unknown
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                eu.kanade.presentation.library.components.MugiSourceHealth.resultsFlow,
+                eu.kanade.presentation.library.components.MugiSourceHealth.progressFlow,
+                inFlight,
+            ) { results, progress, flying ->
+                running.value = progress.running && !progress.background
+                if (!progress.running && flying.isNotEmpty()) inFlight.value = emptySet()
+                val now = System.currentTimeMillis()
+                val map = HashMap<Long, Status>()
+                results.forEach { (id, r) ->
+                    if (r.isStale(now)) return@forEach
+                    when (r.status) {
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Status.WORKING -> map[id] = Status.Working
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Status.SLOW -> map[id] = Status.Slow
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Status.UNAVAILABLE -> map[id] = Status.Broken
+                        else -> Unit
+                    }
+                }
+                if (progress.running) flying.forEach { map[it] = Status.Checking }
+                map
+            }.collect { status.value = it }
+        }
+    }
     private val prefs by lazy { Injekt.get<SourcePreferences>() }
     private val sources by lazy { Injekt.get<SourceManager>() }
     private val store by lazy {
@@ -124,6 +159,12 @@ object FenrirReadHealth {
     /** The daily quiet check: every enabled source plus the ones it turned off. */
     fun checkIfDue() {
         load()
+        // background refresh of old results (shared store; at most every 6 h, only with a connection)
+        runCatching {
+            val disabled = prefs.disabledSources.get()
+            val ids = sources.getAll().filter { it is CatalogueSource && it.id != 0L && it.id.toString() !in disabled }.map { it.id }
+            eu.kanade.presentation.library.components.MugiSourceHealth.refreshStaleIfDue(ids)
+        }
         // MugiVerse: no automatic checks; "Check sources" runs one when you ask
         return
         @Suppress("UNREACHABLE_CODE")
@@ -143,7 +184,8 @@ object FenrirReadHealth {
     fun checkAll(list: List<Source>) {
         load()
         if (running.value || list.isEmpty()) return
-        scope.launch { run(list, quiet = false) }
+        inFlight.value = list.map { it.id }.toSet()
+        eu.kanade.presentation.library.components.MugiSourceHealth.checkAll(list.map { it.id })
     }
 
     private suspend fun run(list: List<Source>, quiet: Boolean) {

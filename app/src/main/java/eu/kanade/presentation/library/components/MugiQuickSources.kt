@@ -195,6 +195,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 }
                 // only this part scrolls
                 val checking by MugiSourceHealth.checking
+                val progress by MugiSourceHealth.progress
+                // old results are refreshed quietly in the background (at most every 6 h, only with a connection)
+                androidx.compose.runtime.LaunchedEffect(all.size) { MugiSourceHealth.refreshStaleIfDue(all.map { it.id }) }
                 // the list takes all the room left between the search and the footer (never squeezed to nothing)
                 LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var firstHeader = true
@@ -238,10 +241,13 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     }
                 }
                 // when the last check was (or that there wasn't one), small
-                val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
+                val lastAt = MugiSourceHealth.lastFullCheck.value ?: all.mapNotNull { MugiSourceHealth.latest(it.id)?.at }.maxOrNull()
+                val outage by MugiSourceHealth.lastRunWasOutage
                 Text(
                     when {
+                        checking && progress.total > 0 -> "Checking sources… ${progress.done} of ${progress.total}"
                         checking -> "Checking sources…"
+                        outage -> "No connection — results kept from " + (lastAt?.let { ago(it) } ?: "before")
                         lastAt == null -> "Not checked yet"
                         else -> "Last checked " + ago(lastAt)
                     },
