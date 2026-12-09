@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,30 +31,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.mugiReadGlassPanel
 import eu.kanade.presentation.library.components.MugiSourceHealth
 import eu.kanade.presentation.library.components.MugiSourcePause
-import kotlinx.coroutines.launch
-import tachiyomi.presentation.core.util.collectAsState
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
- * Modern Browse: how each source's status is SHOWN. Display only — the checks themselves belong to
- * [MugiSourceHealth] (results you started) and [MugiSourcePause] (auto-paused after failures); this
- * reads them and never runs a check on its own. Nothing here is guessed: no result = "Never checked".
+ * Modern Browse: how each source's status is SHOWN. Display only — all data comes from the shared store
+ * [MugiSourceHealth.info] (second Claude's checker: ten statuses, stale marker, last attempt vs last success,
+ * automatic pausing / login holds via [MugiSourcePause]). Nothing here runs its own checks or guesses.
  */
 object MugiSourceStatusUi {
-    enum class Kind { ONLINE, OFFLINE, STALE, NEVER, AUTO_DISABLED, DISABLED }
-    data class Ui(val kind: Kind, val label: String, val color: Color, val detail: String)
-
-    val Green = Color(0xFF4CD787)
-    val Amber = Color(0xFFFFC94D)
-    val Red = Color(0xFFFF5A5F)
-    val Grey = Color(0xFF8E94A0)
-
-    private const val STALE_MS = 24 * 60 * 60 * 1000L
+    enum class Kind { ONLINE, OFFLINE, STALE, NEVER, AUTO_DISABLED, DISABLED, LOGIN, TEMPORARY, CHECKING }
+    data class Ui(val kind: Kind, val label: String, val color: Color, val detail: String, val advice: String? = null)
 
     fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
         val m = ((now - at) / 60_000).coerceAtLeast(0)
@@ -67,42 +54,73 @@ object MugiSourceStatusUi {
         }
     }
 
-    fun of(id: Long, results: Map<Long, MugiSourceHealth.Result>, paused: Set<Long>, disabled: Set<String>, now: Long = System.currentTimeMillis()): Ui {
-        val r = results[id]
-        val checked = r?.let { "Checked ${ago(it.at, now)}" }
-        return when {
-            id.toString() in disabled -> Ui(Kind.DISABLED, "Disabled", Grey, "Manually disabled" + (checked?.let { "\n$it" } ?: ""))
-            id in paused -> Ui(Kind.AUTO_DISABLED, "Offline", Red, "Auto-disabled" + (checked?.let { "\n$it" } ?: ""))
-            r == null || r.status == MugiSourceHealth.Status.NOT_CHECKED -> Ui(Kind.NEVER, "Never checked", Grey, "Not checked yet")
-            now - r.at >= STALE_MS -> Ui(Kind.STALE, "Stale", Amber, checked!!)
-            r.status == MugiSourceHealth.Status.WORKING -> Ui(Kind.ONLINE, "Online", Green, checked!!)
-            r.status == MugiSourceHealth.Status.SLOW -> Ui(Kind.ONLINE, "Online", Green, "Slow · " + checked!!)
-            else -> Ui(Kind.OFFLINE, "Offline", Red, checked!!)
+    fun of(i: MugiSourceHealth.Info, now: Long = System.currentTimeMillis()): Ui {
+        val H = MugiSourceHealth.Health
+        val color = Color(MugiSourceHealth.color(i.health))
+        val lines = buildList {
+            when {
+                i.health == H.MANUALLY_DISABLED -> add("Manually disabled")
+                i.autoPaused -> add("Auto-disabled")
+                i.needsLogin -> add("Skipped in searches for now")
+            }
+            i.lastAttemptAt?.let { add("Checked ${ago(it, now)}" + if (i.stale && i.health != H.CHECKING) " · stale" else "") }
+            if (i.lastSuccessAt != null && i.lastSuccessAt != i.lastAttemptAt) add("Last worked ${ago(i.lastSuccessAt, now)}")
+            if (isEmpty()) add(if (i.health == H.CHECKING) "Checking now…" else "Not checked yet")
         }
+        val kind = when {
+            i.health == H.MANUALLY_DISABLED -> Kind.DISABLED
+            i.health == H.CHECKING -> Kind.CHECKING
+            i.autoPaused -> Kind.AUTO_DISABLED
+            i.health == H.AUTH_REQUIRED || i.needsLogin -> Kind.LOGIN
+            i.health == H.NEVER_CHECKED -> Kind.NEVER
+            i.stale -> Kind.STALE
+            i.health == H.ONLINE || i.health == H.SLOW -> Kind.ONLINE
+            i.health.temporary -> Kind.TEMPORARY
+            else -> Kind.OFFLINE
+        }
+        // the shared labels; a stale result keeps its status and says it's stale (owner's "Stale" wording)
+        val label = when {
+            kind == Kind.STALE -> "Stale"
+            i.health == H.AUTH_REQUIRED -> "Sign-in needed"
+            else -> i.health.label
+        }
+        val dot = if (kind == Kind.STALE) Color(0xFFFFC94D) else color
+        return Ui(kind, label, dot, lines.joinToString("\n"), MugiSourceHealth.advice(i))
     }
 }
 
-/** The current status lookup for composables (recomposes when results or pauses change). */
+/** The current status lookup for composables (recomposes when results, checks or pauses change). */
 @Composable
 fun rememberMugiSourceStatus(): (Long) -> MugiSourceStatusUi.Ui {
-    val results by MugiSourceHealth.results
-    val pauseVersion by MugiSourcePause.version
-    val prefs = remember { Injekt.get<SourcePreferences>() }
-    val disabled by prefs.disabledSources.collectAsState()
-    val paused = remember(pauseVersion) { MugiSourcePause.pausedIds() }
-    return { id -> MugiSourceStatusUi.of(id, results, paused, disabled) }
+    @Suppress("UNUSED_VARIABLE") val results by MugiSourceHealth.results
+    @Suppress("UNUSED_VARIABLE") val inFlight by MugiSourceHealth.inFlight
+    @Suppress("UNUSED_VARIABLE") val pauseVersion by MugiSourcePause.version
+    return { id -> MugiSourceStatusUi.of(MugiSourceHealth.info(id)) }
 }
 
-/** Status dot + label, and the detail lines under it (right side of a source row). */
+/** Status dot + label and the detail lines (right side of a source row). Tap: plain-words advice, when there is any. */
 @Composable
 fun MugiSourceStatusText(ui: MugiSourceStatusUi.Ui, modifier: Modifier = Modifier) {
-    Column(modifier.widthIn(max = 124.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(ui.color))
-            Spacer(Modifier.width(6.dp))
-            Text(ui.label, color = Color(0xFFF5F7FA), fontSize = 14.sp, maxLines = 1)
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        Column(
+            Modifier.widthIn(max = 124.dp).clip(RoundedCornerShape(8.dp))
+                .then(if (ui.advice != null) Modifier.clickable(onClickLabel = "What this status means") { open = true } else Modifier),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(ui.color))
+                Spacer(Modifier.width(6.dp))
+                Text(ui.label, color = Color(0xFFF5F7FA), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (ui.advice != null) Text(" ⓘ", color = Color(0xFFB9BEC9), fontSize = 12.sp)
+            }
+            Text(ui.detail, color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        Text(ui.detail, color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            shape = RoundedCornerShape(14.dp), containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+        ) {
+            Text(ui.advice.orEmpty(), color = Color(0xFFF5F7FA), fontSize = 13.sp, modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = 14.dp, vertical = 8.dp))
+        }
     }
 }
 
@@ -115,13 +133,18 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
     val status = rememberMugiSourceStatus()
     val results by MugiSourceHealth.results
     val checking by MugiSourceHealth.checking
-    val scope = rememberCoroutineScope()
+    val progress by MugiSourceHealth.progress
+    val lastFull by MugiSourceHealth.lastFullCheck
+    val outage by MugiSourceHealth.lastRunWasOutage
+    // old results are refreshed quietly in the background (the shared checker decides when)
+    androidx.compose.runtime.LaunchedEffect(ids) { if (ids.isNotEmpty()) MugiSourceHealth.refreshStaleIfDue(ids) }
     val list = ids.distinct().map(status)
     val online = list.count { it.kind == MugiSourceStatusUi.Kind.ONLINE }
     val offline = list.count { it.kind == MugiSourceStatusUi.Kind.OFFLINE || it.kind == MugiSourceStatusUi.Kind.AUTO_DISABLED }
     val stale = list.count { it.kind == MugiSourceStatusUi.Kind.STALE }
+    val login = list.count { it.kind == MugiSourceStatusUi.Kind.LOGIN }
     val never = list.count { it.kind == MugiSourceStatusUi.Kind.NEVER }
-    val last = ids.mapNotNull { results[it]?.at }.maxOrNull()
+    val last = lastFull ?: ids.mapNotNull { results[it]?.at }.maxOrNull()
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier.widthIn(max = 640.dp).fillMaxWidth().mugiReadGlassPanel(shape)
@@ -137,14 +160,15 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
                 buildList {
                     add("$online Online"); add("$offline Offline")
                     if (stale > 0) add("$stale Stale")
+                    if (login > 0) add("$login Sign-in")
                     if (never > 0 && online + offline + stale == 0) add("$never not checked")
                 }.joinToString(" • "),
                 color = Color(0xFFD5D9E0), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 when {
-                    checking -> "Checking…"
-                    last != null -> "Last checked ${MugiSourceStatusUi.ago(last)}"
+                    progress.running && !progress.background -> "Checking ${progress.done}/${progress.total}…"
+                    last != null -> "Last checked ${MugiSourceStatusUi.ago(last)}" + if (outage) " · last check hit a connection problem, earlier results kept" else ""
                     else -> "Not checked yet"
                 },
                 color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1,
@@ -153,7 +177,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
         Box(
             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = !checking && ids.isNotEmpty(), onClickLabel = "Check sources now") {
-                    scope.launch { MugiSourceHealth.check(ids) }
+                    MugiSourceHealth.checkAll(ids)
                 },
             contentAlignment = Alignment.Center,
         ) {

@@ -63,6 +63,11 @@ import uy.kohesive.injekt.api.get
  * "Check sources" runs it right away (then one failure is enough).
  */
 object FenrirReadHealth {
+    /*
+     * Since the source-health update this is a view of the ONE shared store, MugiSourceHealth (Library popup,
+     * Discover, Browse → Sources, extensions and the book page all show the same results). Its own checking engine
+     * below is no longer used by checkAll / checkIfDue.
+     */
     enum class Status { Checking, Working, Slow, Broken }
     data class Off(val id: Long, val name: String, val reason: String, val auto: Boolean)
 
@@ -80,6 +85,31 @@ object FenrirReadHealth {
     val checkedCount = MutableStateFlow(0)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+
+    init {
+        // mirror the shared store (old results included — never hidden); Checking while a check runs
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                eu.kanade.presentation.library.components.MugiSourceHealth.resultsFlow,
+                eu.kanade.presentation.library.components.MugiSourceHealth.progressFlow,
+                eu.kanade.presentation.library.components.MugiSourceHealth.inFlightFlow,
+            ) { results, progress, flying ->
+                running.value = progress.running && !progress.background
+                val map = HashMap<Long, Status>()
+                results.forEach { (id, r) ->
+                    when (r.status) {
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Health.ONLINE -> map[id] = Status.Working
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Health.SLOW -> map[id] = Status.Slow
+                        eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> map[id] = Status.Broken
+                        else -> Unit // temporary problems and login prompts: shown through MugiSourceHealth.info, never as broken
+                    }
+                }
+                flying.forEach { map[it] = Status.Checking }
+                map
+            }.collect { status.value = it }
+        }
+    }
     private val prefs by lazy { Injekt.get<SourcePreferences>() }
     private val sources by lazy { Injekt.get<SourceManager>() }
     private val store by lazy {
@@ -124,6 +154,14 @@ object FenrirReadHealth {
     /** The daily quiet check: every enabled source plus the ones it turned off. */
     fun checkIfDue() {
         load()
+        // background refresh of old results (shared store; at most every 6 h, only with a connection)
+        runCatching {
+            val disabled = prefs.disabledSources.get()
+            val ids = sources.getAll().filter { it is CatalogueSource && it.id != 0L && it.id.toString() !in disabled }.map { it.id }
+            eu.kanade.presentation.library.components.MugiSourceHealth.refreshStaleIfDue(ids)
+            // automatically paused sources get their recovery check here too (the Library calls this when it opens)
+            eu.kanade.presentation.library.components.MugiSourceHealth.recoverPausedIfDue()
+        }
         // MugiVerse: no automatic checks; "Check sources" runs one when you ask
         return
         @Suppress("UNREACHABLE_CODE")
@@ -143,7 +181,7 @@ object FenrirReadHealth {
     fun checkAll(list: List<Source>) {
         load()
         if (running.value || list.isEmpty()) return
-        scope.launch { run(list, quiet = false) }
+        eu.kanade.presentation.library.components.MugiSourceHealth.checkAll(list.map { it.id })
     }
 
     private suspend fun run(list: List<Source>, quiet: Boolean) {
@@ -380,12 +418,8 @@ fun FenrirCheckSourcesCard(sources: List<Source>) {
 /** Small health dot for a source icon (null when not checked). */
 @Composable
 fun fenrirReadHealthColor(id: Long): Color? {
-    val map by FenrirReadHealth.status.collectAsState()
-    return when (map[id]) {
-        FenrirReadHealth.Status.Working -> Color(0xFF4CD787)
-        FenrirReadHealth.Status.Slow -> Color(0xFFFFB547)
-        FenrirReadHealth.Status.Broken -> Color(0xFFFF4D57)
-        FenrirReadHealth.Status.Checking -> Color(0xFF6E6E78)
-        null -> null
-    }
+    // the shared store: every status (also old ones, also temporary problems); nothing for never-checked sources
+    val info = eu.kanade.presentation.library.components.MugiSourceHealth.info(id)
+    if (info.health == eu.kanade.presentation.library.components.MugiSourceHealth.Health.NEVER_CHECKED) return null
+    return Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(info.health))
 }

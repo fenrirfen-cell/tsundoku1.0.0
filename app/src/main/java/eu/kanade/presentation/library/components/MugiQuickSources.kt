@@ -201,6 +201,9 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                 }
                 // only this part scrolls
                 val checking by MugiSourceHealth.checking
+                val progress by MugiSourceHealth.progress
+                // old results are refreshed quietly in the background (at most every 6 h, only with a connection)
+                androidx.compose.runtime.LaunchedEffect(all.size) { MugiSourceHealth.refreshStaleIfDue(all.map { it.id }) }
                 // the list takes all the room left between the search and the footer (never squeezed to nothing)
                 LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Modern: the compact health summary on top (counts, last check, refresh) instead of the link + footer
@@ -246,10 +249,14 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     }
                 }
                 // when the last check was (or that there wasn't one), small
-                val lastAt = all.mapNotNull { MugiSourceHealth.of(it.id)?.at }.maxOrNull()
+                val lastAt = MugiSourceHealth.lastFullCheck.value ?: all.mapNotNull { MugiSourceHealth.latest(it.id)?.at }.maxOrNull()
+                val outage by MugiSourceHealth.lastRunWasOutage
+                // Modern shows this in the health summary on top; Voyage keeps the footer line
                 if (!modern) Text(
                     when {
+                        checking && progress.total > 0 -> "Checking sources… ${progress.done} of ${progress.total}"
                         checking -> "Checking sources…"
+                        outage -> "No connection — results kept from " + (lastAt?.let { ago(it) } ?: "before")
                         lastAt == null -> "Not checked yet"
                         else -> "Last checked " + ago(lastAt)
                     },
@@ -292,7 +299,7 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
     val pinned = Pin.Actual in s.pin
     val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0x66C9954D)
     val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
-    val health = MugiSourceHealth.results.value.let { MugiSourceHealth.of(s.id) }
+    val health = MugiSourceHealth.results.value.let { MugiSourceHealth.inFlight.value.let { MugiSourceHealth.info(s.id) } }
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val statusOf = eu.kanade.presentation.browse.rememberMugiSourceStatus()
     Row(
@@ -333,38 +340,32 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
 }
 
 @Composable
-private fun HealthPill(health: MugiSourceHealth.Result?, text: Color, muted: Color) {
+private fun HealthPill(health: MugiSourceHealth.Info, text: Color, muted: Color) {
     var detail by remember { mutableStateOf(false) }
-    val status = health?.status ?: MugiSourceHealth.Status.NOT_CHECKED
-    val dot = when (status) {
-        MugiSourceHealth.Status.WORKING -> Color(0xFF4CC27A)
-        MugiSourceHealth.Status.SLOW -> Color(0xFFFFBE32)
-        MugiSourceHealth.Status.UNAVAILABLE -> Color(0xFFE5484D)
-        else -> Color(0xFF8A8F99)
-    }
+    val dot = Color(MugiSourceHealth.color(health.health))
     Box {
         Row(
             Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(Color(0x33FFFFFF))
-                .clickable(enabled = health != null, onClickLabel = "Source status") { detail = true }
+                .clickable(enabled = health.lastAttemptAt != null, onClickLabel = "Source status") { detail = true }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.width(6.dp))
-            Text(status.label, color = text, fontSize = 13.sp, maxLines = 1)
+            Text(health.health.label + if (health.stale && health.health != MugiSourceHealth.Health.CHECKING) " · stale" else "", color = text, fontSize = 13.sp, maxLines = 1)
         }
         androidx.compose.material3.DropdownMenu(expanded = detail, onDismissRequest = { detail = false }) {
-            health?.let { h ->
-                Text(
-                    buildString {
-                        append(h.status.label)
-                        h.error?.let { append(" · ").append(it) }
-                        append("\nTook ${h.ms / 100 / 10.0}s · ").append(ago(h.at))
-                        append("\nShows the last check only, not every title.")
-                    },
-                    color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
+            Text(
+                buildString {
+                    append(MugiSourceHealth.describe(health))
+                    health.error?.let { append("\n").append(it) }
+                    health.ms?.let { append("\nLast check took ${it / 100 / 10.0}s") }
+                    if (health.failuresInARow > 0) append("\nFailed ${health.failuresInARow} checks in a row")
+                    MugiSourceHealth.advice(health)?.let { append("\n\n").append(it) }
+                    append("\nShows the last check only, not every title.")
+                },
+                color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
     }
 }

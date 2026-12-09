@@ -193,9 +193,9 @@ fun FenrirBookInfoCard(manga: Manga, source: Source, chapters: List<Chapter>, is
     val off by eu.kanade.presentation.browse.FenrirReadHealth.turnedOff.collectAsState()
     val health = when {
         off.any { it.id == source.id } -> Red to "not working"
-        status[source.id] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Slow -> Color(0xFFFFB547) to "slow"
-        status[source.id] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Working -> Color(0xFF4CD787) to "working"
-        else -> null
+        else -> eu.kanade.presentation.library.components.MugiSourceHealth.info(source.id).takeIf { it.health != eu.kanade.presentation.library.components.MugiSourceHealth.Health.NEVER_CHECKED }?.let {
+            Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it.health)) to (it.health.label.lowercase() + if (it.stale) " · stale" else "")
+        }
     }
     val total = chapters.size
     val read = chapters.count { it.read }

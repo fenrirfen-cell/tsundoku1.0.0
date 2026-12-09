@@ -359,10 +359,16 @@ private fun sourceHealth(sourceId: Long): Pair<String, Color>? {
     val off by eu.kanade.presentation.browse.FenrirReadHealth.turnedOff.collectAsState()
     return when {
         MugiAltSources.status(sourceId) == "Not loading" || off.any { it.id == sourceId } -> "Not loading" to MugiBook.Down
-        status[sourceId] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Slow -> "Slow" to MugiBook.Warn
-        MugiAltSources.status(sourceId) == "Working" ||
-            status[sourceId] == eu.kanade.presentation.browse.FenrirReadHealth.Status.Working -> "Online" to MugiBook.Online
-        else -> null
+        MugiAltSources.status(sourceId) == "Working" -> "Online" to MugiBook.Online
+        else -> eu.kanade.presentation.library.components.MugiSourceHealth.info(sourceId).takeIf { it.health != eu.kanade.presentation.library.components.MugiSourceHealth.Health.NEVER_CHECKED }?.let {
+            (it.health.label + if (it.stale) " · stale" else "") to when (it.health) {
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.ONLINE -> MugiBook.Online
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.SLOW -> MugiBook.Warn
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> MugiBook.Down
+                eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED -> MugiBook.Warn // needs a login, not broken
+                else -> Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it.health))
+            }
+        }
     }
 }
 
