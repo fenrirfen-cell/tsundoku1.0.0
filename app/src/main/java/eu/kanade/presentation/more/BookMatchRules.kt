@@ -53,6 +53,8 @@ object BookMatchRules {
         val kind: String? = null,
         val ids: Map<String, String> = emptyMap(),
         val providers: List<String> = listOf("AniList"),
+        /** Catalogs merged into this work disagree on its format (manga / manhwa / manhua / novel): never automatic. */
+        val conflict: Boolean = false,
     ) {
         /** One stable key per work: its AniList id when known, otherwise its first catalog id. */
         val key: String get() = if (id > 0) "al:$id" else ids.entries.sortedBy { it.key }.firstOrNull()?.let { "${it.key}:${it.value}" } ?: "n:${names.firstOrNull()}"
@@ -121,16 +123,81 @@ object BookMatchRules {
         (listOf(local.title) + local.altTitles).filter { it.isNotBlank() }
             .maxOfOrNull { t -> c.names.filter { it.isNotBlank() }.maxOfOrNull { similarity(t, it) } ?: 0.0 } ?: 0.0
 
-    /** The entry's name closest to the book's own title (so the list shows "Solo Leveling", not a romanisation). */
+    enum class Script { LATIN, HANGUL, KANA, HAN, OTHER }
+
+    /** Hangul → Korean, any kana → Japanese, Han only → Chinese, otherwise Latin (or other). */
+    fun scriptOf(s: String): Script {
+        var han = false
+        var latin = false
+        for (c in s) {
+            when (Character.UnicodeBlock.of(c)) {
+                Character.UnicodeBlock.HANGUL_SYLLABLES, Character.UnicodeBlock.HANGUL_JAMO, Character.UnicodeBlock.HANGUL_COMPATIBILITY_JAMO -> return Script.HANGUL
+                Character.UnicodeBlock.HIRAGANA, Character.UnicodeBlock.KATAKANA -> return Script.KANA
+                Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS, Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A,
+                Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS -> han = true
+                else -> if (c.isLetter() && c.code < 0x250) latin = true
+            }
+        }
+        return if (han) Script.HAN else if (latin) Script.LATIN else Script.OTHER
+    }
+
+    /**
+     * The entry's name to show for a book: the one closest to the book's own Library title; when none is close, one
+     * in the same script (English stays English, Korean stays Korean, Chinese stays Chinese), never a romanisation or a
+     * Japanese name just because a catalog lists it first.
+     */
     fun displayName(local: Local, names: List<String>): String {
-        val real = names.filter { it.isNotBlank() }
+        val real = names.filter { it.isNotBlank() }.distinct()
         if (real.isEmpty()) return ""
-        val ours = listOf(local.title) + local.altTitles
-        val best = real.maxByOrNull { n -> ours.maxOf { similarity(it, n) } }!!
-        if (ours.maxOf { similarity(it, best) } >= 0.5) return best
-        // nothing close: a name in the same script as the book's title (usually its English name)
-        val latin = !isCjk(local.title)
-        return real.firstOrNull { isCjk(it) != latin } ?: real.first()
+        val title = local.title
+        val sims = real.map { it to similarity(title, it) }
+        val top = sims.maxOf { it.second }
+        if (top >= 0.5) {
+            // among (almost) equally close names, the one in the book's own script
+            val near = sims.filter { it.second >= top - 0.03 }.map { it.first }
+            return near.firstOrNull { scriptOf(it) == scriptOf(title) } ?: near.first()
+        }
+        val own = scriptOf(title)
+        return real.firstOrNull { scriptOf(it) == own }
+            ?: local.altTitles.firstNotNullOfOrNull { alt -> real.firstOrNull { similarity(alt, it) >= 0.8 } }
+            ?: real.first()
+    }
+
+    // ------------------------------------------------------------------ versions (sequels, parts, remakes)
+
+    private val variantWords = setOf(
+        "season", "part", "gaiden", "prequel", "sequel", "remake", "remastered", "reboot", "zero", "origins", "spinoff",
+        "extra", "extras", "special", "anthology", "colored", "colour", "coloured", "color", "pilot", "oneshot", "returns",
+        "continuation", "next", "generation", "2nd", "3rd", "4th", "second", "third", "final", "afterstory", "sidestory",
+        "ii", "iii", "iv", "vi", "vii", "viii", "ix",
+    )
+
+    /** What makes a title a particular part or version: numbers, years, "Season", "Part", "Remake", "Side Story"… */
+    fun versionMarks(title: String): Set<String> {
+        val raw = Normalizer.normalize(title, Normalizer.Form.NFKD).lowercase()
+        val years = Regex("\\b(19|20)\\d{2}\\b").findAll(raw).map { it.value }.toSet()
+        val words = raw.replace("side story", "sidestory").replace("after story", "afterstory").replace("one-shot", "oneshot")
+            .replace("one shot", "oneshot").replace("spin-off", "spinoff").replace("spin off", "spinoff")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(' ').filter { it.isNotBlank() }
+        return words.filter { it in variantWords || it.all(Char::isDigit) }.toSet() + years
+    }
+
+    /**
+     * The closest names differ only in a version mark: "Solo Leveling" vs "Solo Leveling 2", "Berserk" vs "Berserk
+     * (2016)", "… Side Story". Such an entry is never accepted automatically.
+     */
+    fun versionDiffers(local: Local, c: Candidate): Boolean {
+        val pair = (listOf(local.title) + local.altTitles).filter { it.isNotBlank() }.flatMap { t -> c.names.filter { it.isNotBlank() }.map { t to it } }
+            .maxByOrNull { (t, n) -> similarity(t, n) } ?: return false
+        // compared on the full names (brackets included: "Hunter x Hunter (2011)" is the remake)
+        return versionMarks(pair.first) != versionMarks(pair.second)
+    }
+
+    /** Long or specific enough that an exact match means something ("Berserk" alone isn't; "Vinland Saga" is). */
+    fun distinctive(title: String): Boolean {
+        val n = normalize(title)
+        if (isCjk(n)) return n.replace(" ", "").length >= 4
+        return n.replace(" ", "").length >= 10 || n.split(' ').size >= 3
     }
 
     // ------------------------------------------------------------------ authors
@@ -254,6 +321,8 @@ object BookMatchRules {
             }
             if (hit < 0) { groups += c0; continue }
             val g = groups[hit]
+            fun originOf(x: Candidate) = if (isNovelEntry(x)) "NOVEL" else comicOrigin(x)
+            val clash = originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)
             val first = listOf(g, c0).minByOrNull { x -> x.providers.minOf { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } }!!
             groups[hit] = Candidate(
                 id = if (g.id > 0) g.id else c0.id,
@@ -266,6 +335,7 @@ object BookMatchRules {
                 kind = first.kind ?: g.kind ?: c0.kind,
                 ids = c0.ids + g.ids,
                 providers = (g.providers + c0.providers).distinct(),
+                conflict = g.conflict || c0.conflict || clash,
             )
         }
         return groups
@@ -299,12 +369,17 @@ object BookMatchRules {
         if (a == true) reasons += "author matches"
         val twoCatalogs = c.providers.distinct().size >= 2
         if (twoCatalogs) reasons += "found in " + c.providers.distinct().joinToString(" and ")
-        val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty()
+        // safeguards: another part / sequel / remake, catalogs disagreeing on the format
+        val version = versionDiffers(local, c)
+        if (version) reasons += "different part, sequel or version"
+        if (c.conflict) reasons += "catalogs disagree on the format"
+        val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty() && !version && !c.conflict
         val verdict = when {
             t >= 0.9 && a == true && clear -> Verdict.VERIFIED
-            t >= 0.85 && twoCatalogs && clear -> Verdict.VERIFIED
-            t >= 0.95 && clear -> Verdict.STRONG
-            t >= 0.8 && a == true && yearOk && close.isEmpty() -> Verdict.LIKELY
+            // two catalogs: the same name (not merely one title containing the other) and nothing competing
+            t >= 0.92 && twoCatalogs && clear -> Verdict.VERIFIED
+            t >= 0.95 && clear && distinctive(local.title) -> Verdict.STRONG
+            t >= 0.8 && a == true && yearOk && close.isEmpty() && !version && !c.conflict -> Verdict.LIKELY
             t >= 0.6 -> Verdict.UNSURE
             else -> Verdict.REJECTED
         }
