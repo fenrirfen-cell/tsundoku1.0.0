@@ -65,7 +65,7 @@ class MangaUpdatesApi(
                     val meta = ro?.get("metadata").o()?.get("series").o()
                     val id = series?.get("id").s() ?: return@forEach
                     out += eu.kanade.tachiyomi.data.track.model.ReadOnlyListEntry(
-                        "MangaUpdates", mapOf("mu" to id), listOfNotNull(series["title"].s()?.htmlDecode()), meta?.get("type").s(),
+                        "MangaUpdates", mapOf("mu" to id), listOfNotNull(series?.get("title").s()?.htmlDecode()), meta?.get("type").s(),
                     )
                 }
                 if (results.size < 100) break
