@@ -118,14 +118,47 @@ class BookIdentitySafeguardsTest {
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2("WEBTOON"))
         assertEquals(listOf("MangaUpdates", "MangaBaka", "MangaDex"), MugiBookIdentity.providerOrder("MANHUA", false, BookMatchRules.Script.LATIN).take(3))
         assertEquals(listOf("RanobeDB", "MyAnimeList", "AniList"), MugiBookIdentity.providerOrder("LIGHT_NOVEL", true, BookMatchRules.Script.LATIN).take(3))
-        assertEquals(listOf("MangaUpdates", "MangaBaka"), first2("WEB_NOVEL", novel = true))
+        // novels: Webnovel for web novels, Novel Updates for translated ones, Royal Road for English originals
+        assertEquals(listOf("Webnovel", "Novel Updates"), first2("WEB_NOVEL", novel = true))
+        assertEquals("Novel Updates", MugiBookIdentity.providerOrder("WEB_NOVEL", true, BookMatchRules.Script.LATIN, flavor = MugiBookIdentity.NovelFlavor.TRANSLATED).first())
+        assertEquals("Royal Road", MugiBookIdentity.providerOrder(null, true, BookMatchRules.Script.LATIN, flavor = MugiBookIdentity.NovelFlavor.ENGLISH_ORIGINAL).first())
         // without Smart Sort's type, the title's script decides
         assertEquals(listOf("MangaUpdates", "MangaBaka"), first2(null, script = BookMatchRules.Script.HANGUL))
         assertEquals(listOf("MyAnimeList", "AniList"), first2(null, script = BookMatchRules.Script.KANA))
         // every catalog is still a fallback; one whose last request failed goes last
-        val all = MugiBookIdentity.providerOrder("MANGA", false, BookMatchRules.Script.LATIN) { it == "MyAnimeList" }
+        val all = MugiBookIdentity.providerOrder("MANGA", false, BookMatchRules.Script.LATIN, failing = { it == "MyAnimeList" })
         assertEquals("AniList", all.first())
         assertEquals("MyAnimeList", all.last())
         assertEquals(8, all.size)
+    }
+
+    @Test
+    fun novelFlavourFromTheBooksOwnDetails() {
+        assertEquals(MugiBookIdentity.NovelFlavor.TRANSLATED, MugiBookIdentity.novelFlavor("Lord of the Mysteries", listOf("Fantasy", "Chinese"), null))
+        assertEquals(MugiBookIdentity.NovelFlavor.TRANSLATED, MugiBookIdentity.novelFlavor("诡秘之主", emptyList(), null))
+        assertEquals(MugiBookIdentity.NovelFlavor.ENGLISH_ORIGINAL, MugiBookIdentity.novelFlavor("He Who Fights with Monsters", listOf("LitRPG", "Progression Fantasy"), null))
+        assertEquals(MugiBookIdentity.NovelFlavor.OTHER, MugiBookIdentity.novelFlavor("A Story", listOf("Romance"), null))
+    }
+
+    @Test
+    fun novelPluginDetails() {
+        val desc = "A great story.\n\nAssociated Names\n诡秘之主\nGuimi Zhi Zhu\nLOTM\n\nType: Chinese Novel"
+        assertEquals(listOf("诡秘之主", "Guimi Zhi Zhu", "LOTM"), MugiCatalogs.associatedNames(desc))
+        val text = """[{"url":"/series/lord-of-the-mysteries/","title":"Lord of the Mysteries","author":"Cuttlefish That Loves Diving","desc":"Associated Names\n诡秘之主\n\nType: Chinese Novel","status":2}]"""
+        val c = MugiCatalogs.parsePlugin(MugiCatalogs.NovelPlugin.NOVEL_UPDATES, text).single()
+        assertEquals(mapOf("nu" to "/series/lord-of-the-mysteries/"), c.ids)
+        assertEquals("NOVEL", c.kind)
+        assertTrue("诡秘之主" in c.names)
+        assertEquals(listOf("Cuttlefish That Loves Diving"), c.staff)
+        assertTrue(MugiCatalogs.NovelPlugin.ROYAL_ROAD.matches("Royal Road"))
+        assertTrue(MugiCatalogs.NovelPlugin.WEBNOVEL.matches("WebNovel"))
+        assertFalse(MugiCatalogs.NovelPlugin.NOVEL_UPDATES.matches("Webnovel"))
+    }
+
+    @Test
+    fun doujinshiIsNeverTheWork() {
+        assertEquals("DOUJINSHI", BookMatchRules.kindOf("Doujinshi"))
+        val dj = Candidate(0, listOf("Mushoku Tensei"), null, kind = "DOUJINSHI", ids = mapOf("mu" to "x"), providers = listOf("MangaUpdates"))
+        assertEquals(Verdict.REJECTED, BookMatchRules.assess(Local("Mushoku Tensei"), dj, listOf(dj)).verdict)
     }
 }

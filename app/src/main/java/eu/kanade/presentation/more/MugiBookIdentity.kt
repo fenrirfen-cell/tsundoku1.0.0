@@ -278,6 +278,9 @@ object MugiBookIdentity {
 
     private fun fromOriginalSite(lm: LibraryManga) = sourceName(lm).lowercase().let { n -> originalSites.any { n.contains(it) } }
 
+    /** "Royal Road", "Webnovel"… when the book is read from an original-fiction site. */
+    private fun originalSiteName(lm: LibraryManga): String? = sourceName(lm).takeIf { fromOriginalSite(lm) }
+
     private data class Exact(val ids: Map<String, String>, val from: String, val method: Method)
 
     private fun exactOf(lm: LibraryManga, mine: List<tachiyomi.domain.track.model.Track>): Exact? {
@@ -288,6 +291,9 @@ object MugiBookIdentity {
         }
         if (ids.isNotEmpty()) return Exact(ids, "From " + from.joinToString(", "), Method.TRACKER)
         mangaDexSelf(lm)?.let { return Exact(mapOf("md" to it), "This book is read from MangaDex (its own entry and links)", Method.SOURCE_ID) }
+        if (MugiCatalogs.NovelPlugin.NOVEL_UPDATES.matches(sourceName(lm)) && lm.manga.url.isNotBlank()) {
+            return Exact(mapOf("nu" to lm.manga.url), "This book is read from Novel Updates (its own entry)", Method.SOURCE_ID)
+        }
         val stated = sourceStatedIds(lm)
         if (stated.isNotEmpty()) return Exact(stated, "Stated by the book's source (its catalog link" + (if (stated.size > 1) "s" else "") + ")", Method.SOURCE_ID)
         return null
@@ -490,7 +496,7 @@ object MugiBookIdentity {
             val all = runCatching { matches(app) }.getOrDefault(emptyList()).associateBy { it.mangaId }
             val kb = runCatching { MugiKnowledge.status(app).version }.getOrDefault(0)
             val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb) } == true }
-            if (todo.isEmpty()) return@launch
+            if (todo.isEmpty()) { enrich(app); return@launch }
             _progress.value = Progress(true, 0, todo.size)
             todo.forEachIndexed { i, lm ->
                 if (!lookupsOn(app)) return@forEachIndexed
@@ -504,7 +510,27 @@ object MugiBookIdentity {
                 _changed.value++
             }
             _progress.value = Progress(false, todo.size, todo.size)
+            enrich(app)
         }
+    }
+
+    /**
+     * After identification: story information for identified books AniList doesn't list ([MugiWorkInfo]), one book at
+     * a time, only when nothing fresh is saved, stepping aside while you read or search.
+     */
+    private suspend fun enrich(app: Context) {
+        if (!lookupsOn(app)) return
+        val need = runCatching { matches(app) }.getOrDefault(emptyList()).filter { MugiWorkInfo.needs(app, it) }
+        var changed = false
+        for (m in need) {
+            if (!lookupsOn(app)) break
+            var waited = 0
+            while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
+            if (Vault.isPrivate(m.mangaId)) continue
+            runCatching { MugiWorkInfo.refresh(app, m) }
+            changed = true
+        }
+        if (changed) _changed.value++
     }
 
     /** Exact ids without an AniList id: ask the catalogs by id (never by title). */
@@ -540,16 +566,37 @@ object MugiBookIdentity {
      * title's script decides (Hangul → manhwa, Chinese → manhua, kana → manga). A catalog whose last request failed
      * moves to the end; one that keeps failing isn't asked at all ([MugiCatalogs.available]).
      */
-    internal fun providerOrder(kind: String?, novel: Boolean, script: BookMatchRules.Script, failing: (String) -> Boolean = { false }): List<String> {
+    /** What kind of novel a book looks like, for the order novel catalogs are asked in. */
+    enum class NovelFlavor { TRANSLATED, ENGLISH_ORIGINAL, OTHER }
+
+    /** From the book's own details: CJK title or Chinese / Korean / Japanese genres → translated; LitRPG-style → English. */
+    internal fun novelFlavor(title: String, genres: List<String>, description: String?): NovelFlavor {
+        val g = (genres.joinToString(" ") + " " + description.orEmpty().take(600)).lowercase()
+        val asian = listOf("chinese", "korean", "japanese", "xianxia", "wuxia", "xuanhuan", "murim", "cultivation", "c-novel", "k-novel", "web novel (cn)", "qidian")
+        val western = listOf("litrpg", "gamelit", "progression fantasy", "royal road", "royalroad", "portal fantasy")
+        return when {
+            BookMatchRules.isCjk(title) || asian.any { it in g } -> NovelFlavor.TRANSLATED
+            western.any { it in g } -> NovelFlavor.ENGLISH_ORIGINAL
+            else -> NovelFlavor.OTHER
+        }
+    }
+
+    internal fun providerOrder(
+        kind: String?, novel: Boolean, script: BookMatchRules.Script, failing: (String) -> Boolean = { false },
+        flavor: NovelFlavor = NovelFlavor.OTHER,
+    ): List<String> {
         val k = kind ?: when (script) {
             BookMatchRules.Script.HANGUL -> "MANHWA"
             BookMatchRules.Script.HAN -> "MANHUA"
             BookMatchRules.Script.KANA -> "MANGA"
             else -> null
         }
+        // novel sites (Novel Updates, Webnovel, Royal Road) are asked only when their plugin is installed
         val order = when {
-            novel && k == "LIGHT_NOVEL" -> listOf("RanobeDB", "MyAnimeList", "AniList", "MangaUpdates", "MangaBaka", "Kitsu", "Shikimori", "Bangumi")
-            novel -> listOf("MangaUpdates", "MangaBaka", "MyAnimeList", "AniList", "RanobeDB", "Kitsu", "Shikimori", "Bangumi")
+            novel && k == "LIGHT_NOVEL" -> listOf("RanobeDB", "MyAnimeList", "AniList", "Novel Updates", "MangaUpdates", "MangaBaka", "Kitsu", "Shikimori", "Bangumi")
+            novel && flavor == NovelFlavor.TRANSLATED -> listOf("Novel Updates", "MangaUpdates", "MangaBaka", "MyAnimeList", "AniList", "Webnovel", "RanobeDB", "Kitsu", "Shikimori", "Bangumi")
+            novel && flavor == NovelFlavor.ENGLISH_ORIGINAL -> listOf("Royal Road", "Webnovel", "MangaUpdates", "MangaBaka", "Novel Updates", "MyAnimeList", "AniList", "RanobeDB", "Kitsu")
+            novel -> listOf("Webnovel", "Novel Updates", "MangaUpdates", "MangaBaka", "Royal Road", "MyAnimeList", "AniList", "RanobeDB", "Kitsu", "Shikimori", "Bangumi")
             k == "MANHWA" || k == "WEBTOON" -> listOf("MangaUpdates", "MangaBaka", "AniList", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "Shikimori")
             k == "MANHUA" -> listOf("MangaUpdates", "MangaBaka", "MangaDex", "AniList", "MyAnimeList", "Bangumi", "Kitsu", "Shikimori")
             k == "MANGA" -> listOf("MyAnimeList", "AniList", "MangaBaka", "MangaUpdates", "MangaDex", "Kitsu", "Shikimori", "Bangumi")
@@ -558,7 +605,9 @@ object MugiBookIdentity {
         return order.sortedBy { if (failing(it)) 1 else 0 }
     }
 
-    private suspend fun ask(provider: String, title: String, novel: Boolean): MugiCatalogs.Outcome = when (provider) {
+    /** One catalog's answer, or null when it can't be asked (a novel site whose plugin isn't installed). */
+    private suspend fun ask(provider: String, title: String, novel: Boolean): MugiCatalogs.Outcome? = when (provider) {
+        "Novel Updates", "Webnovel", "Royal Road" -> MugiCatalogs.NovelPlugin.of(provider)?.let { MugiCatalogs.novelPlugin(it, title) }
         "AniList" -> MugiCatalogs.anilist(title, null, novel)
         "MangaUpdates" -> MugiCatalogs.mangaUpdates(title, novel)
         "MangaBaka" -> MugiCatalogs.mangaBaka(title, novel)
@@ -584,7 +633,7 @@ object MugiBookIdentity {
         val tried = LinkedHashSet<String>()
         val failed = LinkedHashSet<String>()
         var requests = 0
-        fun take(name: String, o: MugiCatalogs.Outcome) { requests++; tried += name; if (!o.ok) failed += name else failed -= name; pool += o.hits }
+        fun take(name: String, o: MugiCatalogs.Outcome?) { if (o == null) return; requests++; tried += name; if (!o.ok) failed += name else failed -= name; pool += o.hits }
         fun works() = BookMatchRules.cluster(pool, malMap, muMap).filter { !isRejected(it, noKeys) }
         fun judge() = works().let { BookMatchRules.best(local, it) }
         fun settled(asked: Int) = judge()?.second?.verdict.let { it == Verdict.VERIFIED || (it == Verdict.STRONG && asked >= 2) }
@@ -600,14 +649,25 @@ object MugiBookIdentity {
         val names = listOf(local.title) + local.altTitles
         val cjk = names.any { BookMatchRules.isCjk(it) }
         val orderKind = info?.kind?.name ?: local.kind
-        val order = providerOrder(orderKind, novel, BookMatchRules.scriptOf(local.title), MugiCatalogs::lastFailed).filter { p ->
-            when (p) { "Bangumi" -> cjk; "MangaDex" -> !novel; "RanobeDB" -> novel; else -> true } && MugiCatalogs.available(p)
+        val flavor = novelFlavor(local.title, lm.manga.genre.orEmpty(), lm.manga.description)
+        val order = providerOrder(orderKind, novel, BookMatchRules.scriptOf(local.title), MugiCatalogs::lastFailed, flavor).filter { p ->
+            when (p) {
+                "Bangumi" -> cjk
+                "MangaDex" -> !novel
+                "RanobeDB" -> novel
+                // a plugin isn't asked for a book read from that same site (the book already is its entry)
+                "Novel Updates", "Webnovel", "Royal Road" -> novel && MugiCatalogs.NovelPlugin.of(p)?.let { np ->
+                    !np.matches(sourceName(lm)) && MugiCatalogs.installedPlugin(np) != null
+                } == true
+                else -> true
+            } && MugiCatalogs.available(p)
         }
         var altDone = false
         var asked = 0
         for (p in order) {
             if (!lookupsOn(context) || requests >= MAX_REQUESTS || settled(asked)) break
-            take(p, ask(p, local.title, novel))
+            val answer = ask(p, local.title, novel) ?: continue
+            take(p, answer)
             asked++
             if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool)
             if (settled(asked)) break
@@ -648,7 +708,10 @@ object MugiBookIdentity {
             Status.STRONG -> "Same title in ${providers.joinToString()}, nothing similar competes ($reasons). Used for story discovery; chapter tools need an exact link." to "exact-title"
             Status.SUGGESTED -> "Suggested: $reasons" to "review-suggested"
             Status.UNSURE -> (if (verdict == Verdict.LIKELY) "Possible entry in ${providers.joinToString()} — confirm it" else "Several possible entries ($reasons)") to "review-ambiguous"
-            Status.SOURCE_ONLY -> "Source-only story: not listed in ${tried.joinToString()}. It keeps its own identity here; external story information isn't available." to "source-only"
+            Status.SOURCE_ONLY -> (
+                originalSiteName(lm)?.let { "Original story on $it: not listed in ${tried.joinToString()}. Its details come from $it; other story information isn't available." }
+                    ?: "Source-only story: not listed in ${tried.joinToString()}. It keeps its own identity here; external story information isn't available."
+                ) to "source-only"
             else -> when {
                 incomplete && pool.none { BookMatchRules.titleScore(local, it) >= 0.6 } ->
                     (if (failed.isNotEmpty()) "Couldn't reach ${failed.joinToString()} — will try again later" else "Some catalogs are resting after errors — will try again later") to "unreachable"
@@ -723,7 +786,8 @@ object MugiBookIdentity {
 
     /**
      * Your own search (from Book matches), in several catalogs at once — AniList, MangaUpdates, MangaBaka,
-     * MyAnimeList and (for comics) MangaDex — with the words you typed. Results for the same work are merged; nothing
+     * MyAnimeList, and MangaDex for comics or your installed Novel Updates / Webnovel / Royal Road plugins for novels —
+     * with the words you typed. Results for the same work are merged; nothing
      * is saved until you choose, and nothing is ever written to a tracker.
      */
     suspend fun manualSearch(context: Context, mangaId: Long, text: String): List<Choice> = withContext(Dispatchers.IO) {
@@ -733,9 +797,10 @@ object MugiBookIdentity {
         val q = text.trim().takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
         val noKeys = rejectedKeys(context, mangaId)
         val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
-        val asks = listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") + (if (novel) emptyList() else listOf("MangaDex"))
+        val asks = listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
+            (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex"))
         val found = kotlinx.coroutines.coroutineScope {
-            asks.map { p -> async { runCatching { ask(p, q, novel).hits }.getOrDefault(emptyList()) } }.flatMap { it.await() }
+            asks.map { p -> async { runCatching { ask(p, q, novel)?.hits.orEmpty() }.getOrDefault(emptyList()) } }.flatMap { it.await() }
         }
         val works = BookMatchRules.cluster(found, malMap, muMap).filter { !isRejected(it, noKeys) }
         val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)

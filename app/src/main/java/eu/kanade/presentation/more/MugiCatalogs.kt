@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -78,12 +79,12 @@ object MugiCatalogs {
             "adult (R18) entries in search; your collections", "Chinese / Japanese names; asked only for CJK titles; display terms not confirmed."),
         Provider("RanobeDB", "public API (the app's tracker client)", Permit.YES, Permit.YES, "14 days", Permit.NO,
             "your lists (read-only)", "Light novels."),
-        Provider("Novel Updates", "no API; the installed Novel Updates reading-source plugin and tracker", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
-            "your reading list (existing tracker login)", "No public API; terms not retrievable. Only through your installed plugin, paced, never past Cloudflare or logins (awaiting approval)."),
-        Provider("Webnovel", "no API; the book's own reading source", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
-            "locked chapters only (not metadata)", "No public API; a book read from Webnovel already carries its details (source-only identity)."),
-        Provider("Royal Road", "no API; the book's own reading source", Permit.PENDING, Permit.PENDING, "—", Permit.NO,
-            "your follows (not needed for metadata)", "No public API (an official one was declined); a book read from Royal Road already carries its details."),
+        Provider("Novel Updates", "no API; only through your installed Novel Updates plugin", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "your reading list (existing tracker login)", "Same requests the plugin makes when you browse it; one every 3 s; never past Cloudflare or logins. Translated novels."),
+        Provider("Webnovel", "no API; only through your installed Webnovel plugin", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "locked chapters only (not metadata)", "Same requests the plugin makes when you browse it; one every 3 s. Original web novels."),
+        Provider("Royal Road", "no API; only through your installed Royal Road plugin", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "your follows (not needed for metadata)", "No public API (an official one was declined); same requests the plugin makes when you browse it; one every 3 s."),
         Provider("Wikidata (Knowledge Base)", "offline, in the app", Permit.YES, Permit.YES, "bundled", Permit.YES,
             "—", "CC0: names, authors, years, ids."),
     )
@@ -391,6 +392,45 @@ object MugiCatalogs {
         )
     }
 
+    /** A MangaUpdates series in full (related series, status, publishers, anime note): the same cached answer as [mangaUpdatesDetails]. */
+    suspend fun mangaUpdatesSeries(id: String): JsonObject? {
+        val url = "https://api.mangaupdates.com/v1/series/$id"
+        return parse(get("mangaupdates", 1_500, "mu|$url", 30) { req(url) }.first).obj()
+    }
+
+    /** A MyAnimeList manga's publication info and related works (app client id, no sign-in). */
+    suspend fun myAnimeListWork(id: Long): JsonObject? {
+        val fields = "status,num_volumes,num_chapters,start_date,end_date,main_picture,related_manga,related_anime"
+        val url = "https://api.myanimelist.net/v2/manga/$id?fields=${enc(fields)}"
+        return parse(get("mal", 1_000, "mal|$url", 14) { req(url, "X-MAL-CLIENT-ID" to eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi.PUBLIC_CLIENT_ID) }.first).obj()
+    }
+
+    /** A MangaBaka series in full (status, published dates, totals, cover). */
+    suspend fun mangaBakaWork(id: Long): JsonObject? {
+        val url = "https://api.mangabaka.org/v1/series/$id"
+        return parse(get("mangabaka", 2_200, "mb|$url", 30) { req(url) }.first).obj()?.get("data").obj()
+    }
+
+    /**
+     * AniList anime entries for MyAnimeList anime ids — an exact id-to-id look-up (never by title), so Watch opens the
+     * right show. One request for all of a book's adaptations.
+     */
+    suspend fun aniListAnimeByMal(malIds: List<Long>): List<JsonObject> {
+        if (malIds.isEmpty()) return emptyList()
+        val q = "query(\$ids:[Int]){Page(perPage:25){media(idMal_in:\$ids,type:ANIME){id idMal format status episodes " +
+            "title{romaji english native} startDate{year month day} coverImage{medium}}}}"
+        val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { put("ids", buildJsonArray { malIds.sorted().forEach { add(it) } }) }) }.toString()
+        val text = cached("al|$body", 14) {
+            paced("anilist", 2_400) {
+                client.newCall(
+                    Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
+                        .post(body.toRequestBody("application/json".toMediaType())).build(),
+                ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+            }
+        }.first
+        return parse(text).obj()?.get("data").obj()?.get("Page").obj()?.get("media").arr().mapNotNull { it.obj() }
+    }
+
     /** Smart Sort's MangaUpdates evidence without an account (same answers, same cache). */
     suspend fun mangaUpdatesAsTracks(search: String, novel: Boolean): List<TrackSearch> =
         mangaUpdates(search, novel).hits.map { c ->
@@ -561,6 +601,83 @@ object MugiCatalogs {
             )
         }
         return Outcome(hits, ok)
+    }
+
+    // ------------------------------------------------------------------ installed novel plugins (Novel Updates, Webnovel, Royal Road)
+
+    /**
+     * Novel sites without a public API, reached only through the reading-source plugin you installed for them (the
+     * same requests the plugin makes when you browse it). Never their websites directly, never past Cloudflare,
+     * logins or captchas: a blocked or failing plugin simply doesn't answer.
+     */
+    enum class NovelPlugin(val provider: String, val idKey: String, private val nameKey: String) {
+        NOVEL_UPDATES("Novel Updates", "nu", "novelupdates"),
+        WEBNOVEL("Webnovel", "wn", "webnovel"),
+        ROYAL_ROAD("Royal Road", "rr", "royalroad"),
+        ;
+        fun matches(sourceName: String) = sourceName.lowercase().replace(" ", "").replace("-", "").contains(nameKey)
+        companion object { fun of(provider: String) = entries.firstOrNull { it.provider == provider } }
+    }
+
+    /** The installed plugin for [p], or null (then the site simply isn't asked). */
+    fun installedPlugin(p: NovelPlugin): eu.kanade.tachiyomi.source.CatalogueSource? = runCatching {
+        Injekt.get<tachiyomi.domain.source.service.SourceManager>().getAll()
+            .firstOrNull { it.isNovelSource && p.matches(it.name) } as? eu.kanade.tachiyomi.source.CatalogueSource
+    }.getOrNull()
+
+    /**
+     * Search through an installed plugin: its closest results, with details (other names, authors, genres, status,
+     * cover) for the closest one. Null when the plugin isn't installed. Cached two weeks; one request every 3 s.
+     */
+    suspend fun novelPlugin(p: NovelPlugin, search: String): Outcome? {
+        val src = installedPlugin(p) ?: return null
+        val (text, ok) = cached("plugin|${p.idKey}|${src.id}|$search", 14) {
+            paced("plugin-${p.idKey}", 3_000) {
+                val page = src.getSearchManga(1, search, src.getFilterList())
+                val top = page.mangas.map { it to BookMatchRules.similarity(search, it.title) }.filter { it.second >= 0.6 }
+                    .sortedByDescending { it.second }.take(3)
+                buildJsonArray {
+                    top.forEachIndexed { i, (m, _) ->
+                        // details only for the closest result (one more request)
+                        val d = if (i == 0) runCatching { src.getMangaDetails(m) }.getOrNull() else null
+                        add(
+                            buildJsonObject {
+                                put("url", m.url); put("title", m.title)
+                                (d?.author ?: m.author)?.let { put("author", it) }; (d?.artist ?: m.artist)?.let { put("artist", it) }
+                                (d?.genre ?: m.genre)?.let { put("genre", it) }
+                                (d?.description)?.let { put("desc", it.take(2_000)) }
+                                (d?.thumbnail_url ?: m.thumbnail_url)?.let { put("cover", it) }
+                                put("status", d?.status ?: m.status)
+                            },
+                        )
+                    }
+                }.toString()
+            }
+        }
+        return Outcome(parsePlugin(p, text), ok)
+    }
+
+    /** The names a plugin's details list besides the title ("Associated Names", "Alternative titles"). */
+    fun associatedNames(description: String?): List<String> {
+        val d = description ?: return emptyList()
+        val m = Regex("""(?is)(?:associated names?|alternative (?:names?|titles?)|other names?)\s*[:：]?\s*\n?(.+?)(?:\n\s*\n|\n[A-Z][A-Za-z ]{2,24}[:：]|$)""").find(d) ?: return emptyList()
+        return m.groupValues[1].split('\n', ';', '|').map { it.trim().trim('-', '•', '*').trim() }
+            .filter { it.length in 2..120 }.distinct().take(20)
+    }
+
+    fun parsePlugin(p: NovelPlugin, text: String?): List<Candidate> = parse(text).arr().mapNotNull { e ->
+        val o = e.obj() ?: return@mapNotNull null
+        val url = o.s("url") ?: return@mapNotNull null
+        Candidate(
+            id = 0,
+            names = (listOfNotNull(o.s("title")) + associatedNames(o.s("desc"))).distinct(),
+            format = "NOVEL",
+            staff = listOfNotNull(o.s("author"), o.s("artist")).flatMap { it.split(',', '&', '/') }.map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+            cover = o.s("cover"),
+            kind = "NOVEL",
+            ids = mapOf(p.idKey to url),
+            providers = listOf(p.provider),
+        )
     }
 
     // ------------------------------------------------------------------ RanobeDB (light novels; public)
