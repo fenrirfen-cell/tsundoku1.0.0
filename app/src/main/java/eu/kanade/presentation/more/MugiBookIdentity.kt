@@ -823,6 +823,8 @@ object MugiBookIdentity {
             sb.append("\nDidn't answer on a book's last check\n")
             unreachable.entries.sortedByDescending { it.value }.forEach { (p, n) -> sb.append("  $p: $n books\n") }
         }
+        sb.append("\nProviders (live look-ups / showing text & art / Knowledge Base bundling)\n")
+        MugiCatalogs.registry.forEach { p -> sb.append("  ${p.name}: ${p.live.label} / ${p.display.label} / ${p.bundle.label}\n") }
         sb.append("\n").append(MugiCatalogs.CREDIT)
         sb.toString()
     }
