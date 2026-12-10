@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.mugi.MugiProfileStore
+import uy.kohesive.injekt.api.get
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
