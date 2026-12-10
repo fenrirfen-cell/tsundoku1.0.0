@@ -116,7 +116,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         last = run
         scope.launch { run() }
     }
-    val find: (MugiDiscovery.Card) -> Unit = { c -> findInSources(scope, context, navigator, c.title, c.aniListId, c.ref, c.kind == "Light novel", c.status) }
+    val find: (MugiDiscovery.Card) -> Unit = { c -> findInSources(scope, context, navigator, c.title, c.aniListId, c.ref, c.kind in setOf("Light novel", "Novel"), c.status) }
 
     val controls: LazyListScope.() -> Unit = {
         item("hero") {
@@ -234,7 +234,10 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
             when (model.expLoad) {
                 Atlas2Model.Load.LOADING -> item("rl") { A2Skeleton(listOf(96.dp, 96.dp, 96.dp)) }
                 Atlas2Model.Load.ERROR -> item("re") { A2Banner("The catalogs couldn't be reached.", "Retry") { last?.let { r -> scope.launch { r() } } } }
-                Atlas2Model.Load.EMPTY -> item("rz") { A2Empty("Nothing found", "Try another format, fewer filters or a different clue.") }
+                Atlas2Model.Load.EMPTY -> item("rz") {
+                    A2Empty("Nothing found", "Try another format, fewer filters or a different clue.")
+                    if (model.expTitle == "Story Detective") A2Button("Add a clue", filled = false) { panel = ExpPanel.DETECTIVE }
+                }
                 else -> {
                     if (model.expCandidates.isNotEmpty()) {
                         if (model.expQuestions.isNotEmpty()) item("q") {
@@ -244,13 +247,13 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                                 A2Button("Refine", filled = false, modifier = Modifier.padding(top = 6.dp)) { panel = ExpPanel.DETECTIVE }
                             }
                         }
-                        items(model.expCandidates, key = { "cand-${it.card.aniListId}" }) { c ->
+                        items(model.expCandidates, key = { "cand-${it.card.ref}" }) { c ->
                             ResultRow(
                                 c.card, model.stateOf(c.card), { find(c.card) }, detail = c.evidence.joinToString(" · "),
                                 extra = { A2Pill("Possible match · ${c.confidence.label} confidence", when (c.confidence) { MugiExpedition.Confidence.HIGH -> A2.Good; MugiExpedition.Confidence.MEDIUM -> A2.Accent; else -> A2.Muted }) },
                             )
                         }
-                        item("cn") { A2Note("Candidates, never \"the answer\": each one lists the evidence that put it here. Confidence: High = an exact title or name plus other evidence; Medium = an exact or close match, or two kinds of evidence; Low = one weak clue.") }
+                        item("cn") { A2Note("Candidates, never \"the answer\": each one lists the evidence that put it here. Confidence labels describe evidence strength, not measured probabilities. A catalog ID verifies the work, not the remembered plot.") }
                     } else {
                         val shown = Atlas2Rules.availableOnly(model.expResults, model.onlyAvailable) { model.stateOf(it) }
                         if (shown.isEmpty() && model.onlyAvailable) item("ra") {

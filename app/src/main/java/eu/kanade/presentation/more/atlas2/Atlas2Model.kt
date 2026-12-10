@@ -155,7 +155,18 @@ internal class Atlas2Model(val context: Context) {
         expResults = emptyList()
         expParsed = null
         expLoad = Load.LOADING
-        val r = withContext(Dispatchers.IO) { runCatching { MugiExpedition.detective2(context, clues, title) }.getOrNull() }
+        val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+        val r = withContext(Dispatchers.IO) {
+            try { MugiExpedition.detective2(context, clues, title) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { null }
+        }
+        if (profile != eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) || Vault.secretView.value || Vault.readLocked()) {
+            expCandidates = emptyList()
+            expQuestions = emptyList()
+            expLoad = Load.EMPTY
+            return
+        }
         expCandidates = r.orEmpty()
         expQuestions = MugiExpedition.followUps(r.orEmpty().take(5).map { it.card })
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
@@ -201,7 +212,7 @@ internal class Atlas2Model(val context: Context) {
                 if (eu.kanade.presentation.library.components.MugiSourceHealth.busy()) break
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        val work = sourceWork(context, c.title, c.aniListId, c.ref, c.kind == "Light novel", c.status)
+                        val work = sourceWork(context, c.title, c.aniListId, c.ref, c.kind in setOf("Light novel", "Novel"), c.status)
                         if (MugiSourceFind.cached(context, work, fp) == null) MugiSourceFind.check(context, work, deep = false)
                     }
                 }

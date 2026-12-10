@@ -390,6 +390,16 @@ object MugiExpedition {
      * (Tavily / Exa). Wikipedia keyword search stays as a free fallback for descriptions.
      */
     suspend fun detective2(context: Context, c: Clues, title: String? = null): List<Candidate2> = withContext(Dispatchers.IO) {
+        if (MugiTrackerLists.incognito() || eu.kanade.tachiyomi.vault.Vault.secretView.value || eu.kanade.tachiyomi.vault.Vault.readLocked()) return@withContext emptyList()
+        // Explicit request only. Preserve existing title/character behavior; plot-only queries use V2.
+        val profileBefore = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+        val v2 = if (!c.description.isNullOrBlank() || !title.isNullOrBlank()) {
+            kotlinx.coroutines.withTimeoutOrNull(45_000) { MugiPlotIntelligence.find(context, c, title) }.orEmpty()
+        } else emptyList()
+        if (MugiTrackerLists.incognito() || eu.kanade.tachiyomi.vault.Vault.secretView.value || eu.kanade.tachiyomi.vault.Vault.readLocked() || eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) != profileBefore) return@withContext emptyList()
+        if (!c.description.isNullOrBlank() && title.isNullOrBlank() && c.characterNames.isEmpty()) return@withContext v2
+        if (v2.isNotEmpty() && c.characterNames.isEmpty()) return@withContext v2
+        if (title.isNullOrBlank() && c.description.isNullOrBlank() && c.characterNames.isEmpty()) return@withContext emptyList()
         val base = detective(context, c)
         val cards = LinkedHashMap<Int, Card>()
         val ev = HashMap<Int, MutableList<String>>()
@@ -429,11 +439,12 @@ object MugiExpedition {
             val n = post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", h.id) })?.path1("data", "Media") ?: return@forEach
             hit(MugiDiscovery.card(Section.DETECTIVE, n, null, ""), "web", "Web search ($provider) points to it", 2)
         }
-        cards.values.map { card ->
+        val legacy = cards.values.map { card ->
             val id = card.aniListId
             val conf = confidence(kinds[id].orEmpty(), exact[id] == true, bestTitle[id] ?: 0.0)
             Candidate2(card.copy(reason = "Possible match · ${conf.label} confidence"), ev[id].orEmpty(), conf, pts[id] ?: 0)
         }.sortedWith(compareBy({ it.confidence.ordinal }, { -it.points })).take(15)
+        if (MugiTrackerLists.incognito() || eu.kanade.tachiyomi.vault.Vault.secretView.value || eu.kanade.tachiyomi.vault.Vault.readLocked() || eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) != profileBefore) emptyList() else (legacy + v2).distinctBy { it.card.ref }.take(15)
     }
 
     private suspend fun post(q: String, v: JsonObject): JsonObject? = MugiDiscovery.post(q, v)

@@ -1,0 +1,114 @@
+package eu.kanade.presentation.more;
+
+import java.text.Normalizer;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/** Bounded, deterministic lexical + concept retrieval. No model, network, storage or user history. */
+public final class PlotIntelligenceRanker {
+    private PlotIntelligenceRanker() {}
+    private static final Pattern WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern MARK = Pattern.compile("\\p{M}+");
+    private static final Set<String> STOP = new HashSet<>(Arrays.asList(
+        "the","a","an","and","or","of","to","in","on","is","was","with","who","that","his","her","their","it","i","remember","story","book","about","where","which","has","have","from","this","after","then","manga","manhwa","manhua","novel","webtoon"));
+    // General concepts, not title-specific rules. Translation aliases are intentionally conservative.
+    private static final String[][] CONCEPTS = {
+        {"reincarnation","reincarnated","reborn","rebirth","转生","重生","환생","転生"},
+        {"regression","regressor","returns to the past","back in time","second chance","回归","회귀","ย้อนเวลา"},
+        {"cultivation","cultivator","martial arts","修仙","修炼","무협","武侠"},
+        {"dungeon","dungeons","gate","gates","던전","地下城"},
+        {"system","leveling","level up","stats","status window","시스템","系统"},
+        {"villainess","evil noblewoman","악녀","悪役令嬢","恶女"},
+        {"transmigration","transported to another world","isekai","other world","穿越","異世界","이세계"},
+        {"apocalypse","end of the world","post apocalyptic","末世","종말"},
+        {"revenge","vengeance","avenge","复仇","복수","復讐"},
+        {"academy","school","student","students","学院","학교","学園"},
+        {"sword","swordsman","swordswoman","blade","검","剑","剣"},
+        {"detective","investigation","investigator","mystery","侦探","探偵"},
+        {"necromancer","undead","summons skeletons","死灵","네크로맨서"},
+        {"medicine","doctor","physician","healer","药","의사"},
+        {"royalty","prince","princess","emperor","king","queen","皇帝","왕"},
+        {"virtual reality","video game","game world","游戏","게임"},
+        {"immortality","immortal","eternal life","不死","불사"},
+        {"zombie","zombies","丧尸","좀비"},
+        {"monster","monsters","creature","beast","괴물","怪物"},
+        {"reader","reads a novel","novel becomes reality","fiction becomes reality","독자","读者"}
+    };
+
+    public static String normalize(String s) {
+        return WORD.matcher(Normalizer.normalize(MARK.matcher(Normalizer.normalize(s, Normalizer.Form.NFKD)).replaceAll(""), Normalizer.Form.NFC)
+            .toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
+    }
+
+    public static Set<String> tokens(String text) {
+        Set<String> out = new HashSet<>();
+        for (String word : normalize(text).split(" ")) {
+            if (word.length() < 2 || STOP.contains(word)) continue;
+            if (word.codePoints().anyMatch(c -> Character.isIdeographic(c) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af))) {
+                int[] cp = word.codePoints().toArray();
+                for (int i = 0; i + 1 < cp.length; i++) out.add(new String(cp, i, 2));
+            } else out.add(word);
+        }
+        return out;
+    }
+
+    public static Set<String> concepts(String text) {
+        String n = " " + normalize(text) + " ";
+        Set<String> out = new HashSet<>();
+        for (String[] group : CONCEPTS) for (String alias : group) {
+            String a = normalize(alias);
+            boolean cjk = alias.codePoints().anyMatch(c -> c > 0x2fff);
+            if (n.contains(cjk ? a : " " + a + " ")) { out.add(group[0]); break; }
+        }
+        return out;
+    }
+
+    public static final class Doc {
+        public final String key, synopsis, format;
+        public final List<String> titles;
+        public final int year, retrievalRank;
+        public Doc(String key, List<String> titles, String synopsis, String format, int year, int retrievalRank) {
+            this.key = key; this.titles = titles; this.synopsis = synopsis; this.format = format;
+            this.year = year; this.retrievalRank = retrievalRank;
+        }
+    }
+    public static final class Match {
+        public final Doc doc;
+        public final double score;
+        public final int matchedWords;
+        public final Set<String> matchedConcepts;
+        Match(Doc doc, double score, int matchedWords, Set<String> matchedConcepts) {
+            this.doc = doc; this.score = score; this.matchedWords = matchedWords; this.matchedConcepts = matchedConcepts;
+        }
+    }
+    /** IDF-weighted query coverage, concept overlap and bounded rank prior; missing metadata is neutral. */
+    public static List<Match> rank(String plot, String format, int year, List<Doc> input) {
+        Set<String> q = tokens(plot);
+        Set<String> concepts = concepts(plot);
+        List<Doc> docs = input.subList(0, Math.min(input.size(), 80));
+        Map<String,Integer> df = new HashMap<>();
+        List<Set<String>> words = new ArrayList<>();
+        for (Doc doc : docs) {
+            Set<String> w = tokens(doc.synopsis); words.add(w);
+            for (String term : w) if (q.contains(term)) df.merge(term, 1, Integer::sum);
+        }
+        double total = 0;
+        for (String term : q) total += Math.log(1.0 + (docs.size()+1.0)/(df.getOrDefault(term,0)+1.0));
+        List<Match> out = new ArrayList<>();
+        for (int i=0; i<docs.size(); i++) {
+            Doc doc = docs.get(i);
+            Set<String> overlap = new HashSet<>(words.get(i)); overlap.retainAll(q);
+            double weighted = 0;
+            for (String term : overlap) weighted += Math.log(1.0 + (docs.size()+1.0)/(df.getOrDefault(term,0)+1.0));
+            Set<String> matched = concepts(doc.synopsis); matched.retainAll(concepts);
+            double relevance = total == 0 ? 0 : weighted/total;
+            double semantic = concepts.isEmpty() ? 0 : (double)matched.size()/concepts.size();
+            double score = 0.65*relevance + 0.25*semantic + (doc.retrievalRank > 0 ? 0.10/doc.retrievalRank : 0);
+            if (!format.isEmpty() && !doc.format.isEmpty() && !format.equalsIgnoreCase(doc.format)) score *= 0.35;
+            if (year > 0 && doc.year > 0 && Math.abs(year-doc.year)>5) score *= 0.75;
+            if (!overlap.isEmpty() || !matched.isEmpty()) out.add(new Match(doc, score, overlap.size(), matched));
+        }
+        out.sort(Comparator.comparingDouble((Match m)->m.score).reversed().thenComparing(m->m.doc.key));
+        return out;
+    }
+}

@@ -72,8 +72,9 @@ object MugiDiscovery {
         val score: Double = 0.0,
         val genres: List<String> = emptyList(),
         val isAnime: Boolean = false,
+        val catalogRef: String? = null,
     ) {
-        val ref: String get() = "al:$aniListId"
+        val ref: String get() = catalogRef ?: "al:$aniListId"
         /** Released anime: Watch / Open. Announced: Follow / Remind. */
         val canWatch: Boolean get() = isAnime && (status == "FINISHED" || status == "RELEASING")
         val canFollow: Boolean get() = status == "NOT_YET_RELEASED"
