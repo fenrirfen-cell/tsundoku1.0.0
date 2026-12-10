@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,7 +93,13 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         ) { navigator?.push(MugiBookMatchesScreen()) }
         return
     }
-    val book = books.firstOrNull { it.mangaId == model.selectedBook } ?: books.first()
+    // recently read first (Library history), then by title
+    val ordered = remember(books, model.library) {
+        eu.kanade.presentation.more.MugiCompanionBackfill.pickerOrder(books, "", { it.title }, { model.libBook(it.mangaId)?.lastRead ?: 0L })
+    }
+    val book = books.firstOrNull { it.mangaId == model.selectedBook } ?: ordered.first()
+    var picking by remember { mutableStateOf(false) }
+    if (picking) StoryBookPicker(model, ordered, book.mangaId, onDismiss = { picking = false }) { model.selectedBook = it; picking = false }
     val find: (AtlasPlusWork) -> Unit = { w ->
         findInSources(scope, context, navigator, w.title, w.aniListId, w.ref.ifEmpty { "al:${w.id}" }, w.format?.contains("ovel", true) == true, w.status)
     }
@@ -109,8 +116,8 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         Row(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(0.42f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 banner()
-                item("h") { A2Section("Your stories", "${books.size} identified books") }
-                items(books, key = { "pick-${it.mangaId}" }) { b ->
+                item("h") { A2Section("Your stories", "${books.size} identified books") { A2Button("Search", filled = false, icon = Icons.Outlined.Search) { picking = true } } }
+                items(ordered, key = { "pick-${it.mangaId}" }) { b ->
                     A2Row(
                         cover = Atlas2Model.coverOf(b), title = b.title, subtitle = b.tracking ?: pathSummary(b), coverWidth = 44.dp,
                         onClickLabel = "Show ${b.title}", onClick = { model.selectedBook = b.mangaId },
@@ -122,13 +129,12 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         }
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = model.pathsList, contentPadding = PaddingValues(bottom = 24.dp)) {
         banner()
         item("picker") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(books, key = { "chip-${it.mangaId}" }) { b ->
-                    A2Chip(b.title.let { if (it.length > 28) it.take(26) + "…" else it }, b.mangaId == book.mangaId) { model.selectedBook = b.mangaId }
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${books.size} identified books · recently read first", color = A2.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                A2Button("Change book", filled = false, icon = Icons.Outlined.Search) { picking = true }
             }
         }
         bookDetail(model, book, open)
@@ -144,7 +150,7 @@ private fun pathSummary(b: MugiReadingAtlasScreen.Book): String = buildList {
 private fun LazyListScope.bookDetail(model: Atlas2Model, book: MugiReadingAtlasScreen.Book, open: (AtlasPlusWork) -> Unit) {
     item("hero-${book.mangaId}") { Hero(model, book) }
     item("chain-${book.mangaId}") { Chain(model, book, open) }
-    item("paths-${book.mangaId}") { MainAndExtras(book, open) }
+    item("paths-${book.mangaId}") { MainAndExtras(book, Atlas2Model.coverOf(book), open) }
     item("tools-${book.mangaId}") { Tools(model, book) }
 }
 
@@ -200,7 +206,9 @@ private fun Chain(model: Atlas2Model, book: MugiReadingAtlasScreen.Book, open: (
                     .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Icon(if (n.label == "Anime" || n.label == "Movie") Icons.Outlined.Movie else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = A2.Accent)
+                val art = n.work?.cover ?: if (n.work == null) Atlas2Model.coverOf(book) else null
+                if (art != null) A2Cover(art, Modifier.width(64.dp).aspectRatio(2f / 3f))
+                else Icon(if (n.label == "Anime" || n.label == "Movie") Icons.Outlined.Movie else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = A2.Accent)
                 Text(n.label, color = A2.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
                 Text("(${n.role})", color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2)
                 Text(n.title, color = A2.Text, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -213,11 +221,14 @@ private fun Chain(model: Atlas2Model, book: MugiReadingAtlasScreen.Book, open: (
 }
 
 @Composable
-private fun MainAndExtras(book: MugiReadingAtlasScreen.Book, open: (AtlasPlusWork) -> Unit) {
+private fun MainAndExtras(book: MugiReadingAtlasScreen.Book, cover: Any?, open: (AtlasPlusWork) -> Unit) {
     var tab by remember(book.mangaId) { mutableIntStateOf(0) }
     val (main, extras) = remember(book) { Atlas2Rules.mainAndExtras(book.works) }
+    // your book is part of its own main story (it was counted as 0 when nothing else was stated)
+    val before = main.filter { it.relation == "Prequel" }
+    val after = main.filter { it.relation != "Prequel" }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).a2Card(radius = 22.dp).padding(3.dp)) {
-        listOf("Main Story" to main.size, "Extras" to extras.size).forEachIndexed { i, (l, n) ->
+        listOf("Main Story" to main.size + 1, "Extras" to extras.size).forEachIndexed { i, (l, n) ->
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).then(if (tab == i) Modifier.a2Card(radius = 20.dp, selected = true) else Modifier)
                     .clickable(role = Role.Tab, onClickLabel = l) { tab = i },
@@ -225,9 +236,18 @@ private fun MainAndExtras(book: MugiReadingAtlasScreen.Book, open: (AtlasPlusWor
             ) { Text("$l · $n", color = if (tab == i) A2.OnAccent else A2.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
-    val list = if (tab == 0) main else extras
+    if (tab == 0) {
+        Column {
+            before.forEach { w -> WorkRow(w, open) }
+            A2Row(cover = cover, title = book.title, coverWidth = 48.dp, subtitle = "Your book · main story", pill = { A2Pill("Reading", A2.Accent) })
+            after.forEach { w -> WorkRow(w, open) }
+        }
+        if (main.isEmpty()) A2Note("No prequels or sequels are stated for this book — it's the whole main story as far as the catalogs say.")
+        return
+    }
+    val list = extras
     if (list.isEmpty()) {
-        A2Note(if (tab == 0) "No prequels or sequels are stated for this book." else "No side stories, spin-offs or alternative versions are stated.")
+        A2Note("No side stories, spin-offs or alternative versions are stated.")
         return
     }
     Column {
@@ -291,5 +311,49 @@ private fun A2TileV(icon: androidx.compose.ui.graphics.vector.ImageVector, title
         Icon(icon, contentDescription = null, tint = if (enabled) A2.Accent else A2.Muted)
         Text(title, color = if (enabled) A2.Text else A2.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(subtitle, color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun WorkRow(w: AtlasPlusWork, open: (AtlasPlusWork) -> Unit) {
+    A2Row(
+        cover = w.cover, title = w.title, coverWidth = 48.dp,
+        subtitle = listOfNotNull(w.relation, w.format, w.dateText).joinToString(" · "),
+        detail = listOfNotNull(Atlas2Rules.unitsText(w.units), statusText(w.status)).joinToString(" · ").ifEmpty { null },
+        onClickLabel = "Find ${w.title} in your sources", onClick = { open(w) },
+    )
+}
+
+/** Searchable book selection (recently read first) instead of a long horizontal rail. */
+@Composable
+private fun StoryBookPicker(model: Atlas2Model, books: List<MugiReadingAtlasScreen.Book>, current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var kindFilter by remember { mutableStateOf<Boolean?>(null) } // null = all, true = novels, false = comics
+    val list = remember(books, q, kindFilter) {
+        eu.kanade.presentation.more.MugiCompanionBackfill.pickerOrder(
+            books.filter { b -> kindFilter == null || (model.libBook(b.mangaId)?.isNovel == true) == kindFilter },
+            q, { it.title }, { model.libBook(it.mangaId)?.lastRead ?: 0L },
+        )
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth(0.94f).fillMaxSize(0.86f).a2Card(radius = 22.dp).padding(vertical = 10.dp)) {
+            A2Section("Choose a book")
+            A2TextField(q, { q = it }, "Search your identified books", leading = Icons.Outlined.Search)
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                A2Chip("All", kindFilter == null) { kindFilter = null }
+                A2Chip("Novels", kindFilter == true) { kindFilter = true }
+                A2Chip("Manga & comics", kindFilter == false) { kindFilter = false }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                if (list.isEmpty()) item("none") { A2Note("No book matches.", Modifier.padding(top = 8.dp)) }
+                items(list, key = { "spk-${it.mangaId}" }) { b ->
+                    A2Row(
+                        Atlas2Model.coverOf(b), b.title, listOfNotNull(b.tracking, "Current".takeIf { b.mangaId == current }).joinToString(" · ").ifEmpty { pathSummary(b) },
+                        coverWidth = 40.dp, onClickLabel = "Show ${b.title}", onClick = { onPick(b.mangaId) },
+                    )
+                }
+            }
+            A2Button("Close", filled = false, modifier = Modifier.padding(horizontal = 12.dp)) { onDismiss() }
+        }
     }
 }

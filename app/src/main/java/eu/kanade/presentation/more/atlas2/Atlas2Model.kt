@@ -25,6 +25,9 @@ import uy.kohesive.injekt.api.get
  */
 internal class Atlas2Model(val context: Context) {
 
+    /** Story Paths list position (kept with the model). */
+    val pathsList = androidx.compose.foundation.lazy.LazyListState()
+
     enum class Load { IDLE, LOADING, READY, OFFLINE, ERROR, EMPTY }
 
     /** A regular-Library book as the tabs need it (your own copy's cover, chapters on this phone). */
@@ -223,6 +226,19 @@ internal class Atlas2Model(val context: Context) {
     var companionBook by mutableStateOf<Long?>(null)
 
     companion object {
+        private var kept: Pair<String, Atlas2Model>? = null
+
+        /**
+         * One model per profile for the app's run, so leaving Reading Atlas (to a book, a search, Cinema) and coming
+         * back keeps the selected book, confirmations and list positions. The Library list is reloaded each time
+         * (books, Secret Library and progress may have changed); a profile switch starts fresh.
+         */
+        fun shared(context: Context): Atlas2Model = synchronized(this) {
+            val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+            kept?.takeIf { it.first == profile }?.second?.also { it.library = null }
+                ?: Atlas2Model(context.applicationContext).also { kept = profile to it }
+        }
+
         /** Title, cover etc. of a Library book for the Story Paths header. */
         internal fun coverOf(b: MugiReadingAtlasScreen.Book): Any? = b.localCover ?: b.cover
     }

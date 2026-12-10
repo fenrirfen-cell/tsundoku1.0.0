@@ -65,7 +65,7 @@ class MugiAtlas2Screen(private val startTab: Int = 0) : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        val model = remember { Atlas2Model(context.applicationContext) }
+        val model = remember { Atlas2Model.shared(context.applicationContext) }
         var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 3)) }
         // ↻ refreshes the open tab only (skips its 1-day cache)
         var refresh by remember { mutableIntStateOf(0) }
