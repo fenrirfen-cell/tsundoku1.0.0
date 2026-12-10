@@ -238,6 +238,206 @@ object MugiExpedition {
         return (Json.parseToJsonElement(text) as? JsonObject).path("query", "search").mapNotNull { (it as? JsonObject)?.str("title") }
     }
 
+    // ------------------------------------------------------------------ Expedition 2.0: natural language (pure, tested)
+
+    /** A sentence understood as filters (shown and editable) plus "like X" titles and what wasn't understood. */
+    data class Parsed(val filters: Filters, val like: List<String>, val labels: List<String>, val rest: String, val hiddenGems: Boolean = false) {
+        val understood: Boolean get() = labels.isNotEmpty() || like.isNotEmpty()
+    }
+
+    val GENRES = listOf(
+        "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery",
+        "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+    )
+
+    /** Words → AniList tag names (themes). Only tags AniList has; nothing else is invented. */
+    val TAGS = mapOf(
+        "isekai" to "Isekai", "another world" to "Isekai", "reincarnation" to "Reincarnation", "reincarnated" to "Reincarnation",
+        "time travel" to "Time Manipulation", "time loop" to "Time Loop", "regression" to "Time Loop", "magic" to "Magic", "school" to "School",
+        "martial arts" to "Martial Arts", "revenge" to "Revenge", "villainess" to "Villainess", "dungeon" to "Dungeon",
+        "cultivation" to "Cultivation", "survival" to "Survival", "post-apocalyptic" to "Post-Apocalyptic", "apocalypse" to "Post-Apocalyptic",
+        "female protagonist" to "Female Protagonist", "female lead" to "Female Protagonist", "male protagonist" to "Male Protagonist",
+        "video game" to "Video Games", "game world" to "Video Games", "zombie" to "Zombie", "zombies" to "Zombie", "vampire" to "Vampire",
+        "vampires" to "Vampire", "demons" to "Demons", "dragons" to "Dragons", "politics" to "Politics", "military" to "Military",
+        "tragedy" to "Tragedy", "cooking" to "Cooking", "detective" to "Detective", "mythology" to "Mythology", "superpowers" to "Super Power",
+        "super power" to "Super Power", "royalty" to "Royal Affairs", "kingdom building" to "Kingdom Management", "office" to "Office",
+    )
+    private val GENRE_WORDS = mapOf("romcom" to listOf("Romance", "Comedy"), "scifi" to listOf("Sci-Fi"), "sci fi" to listOf("Sci-Fi"), "science fiction" to listOf("Sci-Fi"), "funny" to listOf("Comedy"), "scary" to listOf("Horror"))
+
+    fun parse(text: String): Parsed {
+        var t = " " + text.lowercase().replace(Regex("[!?.;]"), " ") + " "
+        val labels = ArrayList<String>()
+        var f = Filters()
+        var gems = false
+        fun take(r: Regex): MatchResult? = r.find(t)?.also { m -> t = t.replaceRange(m.range, " ") }
+        listOf(
+            Regex("\\b(light novels?|novels?|\\bln\\b|web ?novels?)\\b") to Format.LIGHT_NOVEL,
+            Regex("\\b(manhwa|webtoons?|korean)\\b") to Format.MANHWA,
+            Regex("\\b(manhua|chinese)\\b") to Format.MANHUA,
+            Regex("\\b(one[- ]?shots?)\\b") to Format.ONE_SHOT,
+            Regex("\\b(manga|japanese)\\b") to Format.MANGA,
+        ).forEach { (r, fm) -> if (take(r) != null) { f = f.copy(formats = f.formats + fm); labels += fm.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() } } }
+        // "like X and Y" / "similar to X" (titles, up to the end or a filter word)
+        val like = ArrayList<String>()
+        take(Regex("\\b(?:like|similar to)\\s+(.+?)(?=\\s+(?:but|with|that|which|under|over|completed|finished|ongoing|short|long|in the)\\b|\\s+(?:from|after|before|since)\\s+(?:19|20)\\d{2}|$)"))?.let { m ->
+            m.groupValues[1].split(Regex("\\s*(?:,|\\band\\b|&)\\s*")).map { it.trim().removePrefix("the ").trim() }.filter { it.length >= 2 }.forEach { like += it }
+        }
+        take(Regex("\\b(?:under|less than|fewer than|at most)\\s+(\\d{1,4})\\s+chapters?\\b"))?.let { f = f.copy(chaptersMax = it.groupValues[1].toInt()); labels += "≤ ${it.groupValues[1]} chapters" }
+        take(Regex("\\b(?:over|more than|at least)\\s+(\\d{1,4})\\s+chapters?\\b"))?.let { f = f.copy(chaptersMin = it.groupValues[1].toInt()); labels += "≥ ${it.groupValues[1]} chapters" }
+        if (f.chaptersMax == null && f.chaptersMin == null) {
+            if (take(Regex("\\b(short|quick)\\b")) != null) { f = f.copy(chaptersMax = 20); labels += "Short (≤ 20 chapters)" }
+            else if (take(Regex("\\b(long|epic)\\b")) != null) { f = f.copy(chaptersMin = 200); labels += "Long (≥ 200 chapters)" }
+        }
+        if (take(Regex("\\b(completed|finished|complete|ended)\\b")) != null) { f = f.copy(status = "FINISHED"); labels += "Completed" }
+        else if (take(Regex("\\b(ongoing|releasing|still going)\\b")) != null) { f = f.copy(status = "RELEASING"); labels += "Ongoing" }
+        take(Regex("\\b(?:from|after|since)\\s+((?:19|20)\\d{2})\\b"))?.let { f = f.copy(yearFrom = it.groupValues[1].toInt()); labels += "From ${it.groupValues[1]}" }
+        take(Regex("\\bbefore\\s+((?:19|20)\\d{2})\\b"))?.let { f = f.copy(yearTo = it.groupValues[1].toInt()); labels += "Before ${it.groupValues[1]}" }
+        take(Regex("\\b((?:19|20)\\d)0s\\b"))?.let { val y = (it.groupValues[1] + "0").toInt(); f = f.copy(yearFrom = y, yearTo = y + 9); labels += "${y}s" }
+        if (take(Regex("\\b(with an anime|has an anime|with anime|adapted|anime adaptation)\\b")) != null) { f = f.copy(hasAnime = true); labels += "Has an anime" }
+        if (take(Regex("\\b(hidden gems?|underrated|lesser[- ]known)\\b")) != null) { gems = true; labels += "Hidden gems" }
+        GENRE_WORDS.forEach { (w, gs) -> if (take(Regex("\\b${Regex.escape(w)}\\b")) != null) gs.forEach { g -> if (g !in f.genres) { f = f.copy(genres = f.genres + g); labels += g } } }
+        GENRES.forEach { g -> if (take(Regex("\\b${Regex.escape(g.lowercase())}\\b")) != null && g !in f.genres) { f = f.copy(genres = f.genres + g); labels += g } }
+        TAGS.entries.sortedByDescending { it.key.length }.forEach { (w, tag) ->
+            if (take(Regex("\\b${Regex.escape(w)}\\b")) != null && tag !in f.themes) { f = f.copy(themes = f.themes + tag); labels += tag }
+        }
+        val rest = t.split(Regex("\\s+")).filter { it.length > 2 && it !in setOf("stories", "story", "with", "the", "and", "about", "some", "want", "something", "books", "book", "series", "read", "that", "are", "for") }.joinToString(" ")
+        return Parsed(f, like, labels, rest, gems)
+    }
+
+    /** Pure (tested): the parsed search without one of its chips (the chip's label or "like X"). */
+    fun without(p: Parsed, label: String): Parsed {
+        if (label.startsWith("like ")) return p.copy(like = p.like - label.removePrefix("like "))
+        var f = p.filters
+        var gems = p.hiddenGems
+        when {
+            label in GENRES -> f = f.copy(genres = f.genres - label)
+            label in TAGS.values -> f = f.copy(themes = f.themes - label)
+            label == "Completed" || label == "Ongoing" -> f = f.copy(status = null)
+            label == "Has an anime" -> f = f.copy(hasAnime = false)
+            label == "Hidden gems" -> gems = false
+            label.startsWith("≤") || label.startsWith("Short") -> f = f.copy(chaptersMax = null)
+            label.startsWith("≥") || label.startsWith("Long") -> f = f.copy(chaptersMin = null)
+            label.startsWith("From") -> f = f.copy(yearFrom = null)
+            label.startsWith("Before") -> f = f.copy(yearTo = null)
+            label.endsWith("0s") -> f = f.copy(yearFrom = null, yearTo = null)
+            else -> Format.entries.firstOrNull { it.name.lowercase().replace('_', ' ').replaceFirstChar { c -> c.uppercase() } == label }?.let { fm -> f = f.copy(formats = f.formats - fm) }
+        }
+        return p.copy(filters = f, labels = p.labels - label, hiddenGems = gems)
+    }
+
+    /** Pure (tested): the stated filters checked on a card we already have (unknown values never pass a limit). */
+    fun matchesLocally(c: Card, f: Filters): Boolean {
+        val kindOf = mapOf(Format.MANGA to "Manga", Format.MANHWA to "Manhwa", Format.MANHUA to "Manhua", Format.LIGHT_NOVEL to "Light novel", Format.ONE_SHOT to "One-shot")
+        if (f.formats.isNotEmpty() && f.formats.none { kindOf[it] == c.kind }) return false
+        if (f.status != null && c.status != f.status) return false
+        if (!c.genres.containsAll(f.genres)) return false
+        if (f.excludeGenres.any { it in c.genres }) return false
+        val ch = c.units?.takeIf { it.endsWith(" ch") }?.removeSuffix(" ch")?.toIntOrNull()
+        if (f.chaptersMin != null && (ch == null || ch < f.chaptersMin)) return false
+        if (f.chaptersMax != null && (ch == null || ch > f.chaptersMax)) return false
+        val y = c.dateText?.take(4)?.toIntOrNull()
+        if (f.yearFrom != null && (y == null || y < f.yearFrom)) return false
+        if (f.yearTo != null && (y == null || y > f.yearTo)) return false
+        return true
+    }
+
+    // ------------------------------------------------------------------ Story Detective 2.0 (pure parts, tested)
+
+    /** Romanisation / spelling variants of a remembered title ("Tensei" ~ "Tensey", "ou" ~ "o", "wo" ~ "o"). */
+    fun variants(q: String): List<String> {
+        val base = q.trim()
+        if (base.isEmpty()) return emptyList()
+        val l = base.lowercase()
+        return listOf(base, l.replace("ou", "o").replace("uu", "u"), l.replace(" wo ", " o "), l.replace("ō", "o").replace("ū", "u"), l.replace("-", " "))
+            .distinct()
+    }
+
+    fun trigrams(s: String): Set<String> {
+        val t = "  $s "
+        return (0..t.length - 3).map { t.substring(it, it + 3) }.toSet()
+    }
+
+    fun jaccard(a: Set<String>, b: Set<String>): Double = if (a.isEmpty() || b.isEmpty()) 0.0 else a.intersect(b).size.toDouble() / a.union(b).size
+
+    enum class Confidence(val label: String) { HIGH("High"), MEDIUM("Medium"), LOW("Low") }
+
+    /**
+     * Confidence from the evidence (never "confirmed"): High = an exact title / name match plus another independent kind
+     * of evidence; Medium = an exact match, a close title (≥ 0.75), or two kinds of evidence; Low otherwise.
+     */
+    fun confidence(kinds: Set<String>, exact: Boolean, bestTitle: Double): Confidence = when {
+        exact && kinds.size >= 2 -> Confidence.HIGH
+        exact || bestTitle >= 0.75 || kinds.size >= 2 -> Confidence.MEDIUM
+        else -> Confidence.LOW
+    }
+
+    /** Follow-up questions when the top candidates disagree on format, era or anime. */
+    fun followUps(top: List<Card>): List<String> {
+        if (top.size < 2) return emptyList()
+        val out = ArrayList<String>()
+        if (top.map { it.kind }.distinct().size > 1) out += "Was it a manga, a manhwa, a manhua or a novel?"
+        val years = top.mapNotNull { it.dateText?.take(4)?.toIntOrNull() }
+        if (years.isNotEmpty() && years.max() - years.min() >= 8) out += "Roughly when did you read it (which years)?"
+        if (top.any { it.isAnime } != top.all { it.isAnime }) out += "Did it have an anime?"
+        return out
+    }
+
+    data class Candidate2(val card: Card, val evidence: List<String>, val confidence: Confidence, val points: Int)
+
+    /**
+     * Story Detective 2.0: one ranked list from the Knowledge Base titles (fuzzy, multilingual), AniList (characters,
+     * tags, genres), your installed sources (title search, a few sources) and — only with your own key — a web search
+     * (Tavily / Exa). Wikipedia keyword search stays as a free fallback for descriptions.
+     */
+    suspend fun detective2(context: Context, c: Clues, title: String? = null): List<Candidate2> = withContext(Dispatchers.IO) {
+        val base = detective(context, c)
+        val cards = LinkedHashMap<Int, Card>()
+        val ev = HashMap<Int, MutableList<String>>()
+        val kinds = HashMap<Int, MutableSet<String>>()
+        val pts = HashMap<Int, Int>()
+        val exact = HashMap<Int, Boolean>()
+        val bestTitle = HashMap<Int, Double>()
+        fun hit(card: Card, kind: String, reason: String, p: Int) {
+            if (card.aniListId <= 0) return
+            cards.putIfAbsent(card.aniListId, card)
+            ev.getOrPut(card.aniListId) { ArrayList() }.let { if (reason !in it) it += reason }
+            kinds.getOrPut(card.aniListId) { HashSet() } += kind
+            pts[card.aniListId] = (pts[card.aniListId] ?: 0) + p
+        }
+        base.forEach { b -> b.evidence.forEach { e -> hit(b.card, if (e.startsWith("Has a character")) "character" else if (e.startsWith("Wikipedia")) "wikipedia" else "tags", e, if (e.startsWith("Has a character")) 3 else 1) } }
+        base.filter { b -> b.evidence.any { it.startsWith("Has a character") } }.forEach { b ->
+            if (c.characterNames.any { n -> b.evidence.any { e -> e.equals("Has a character named $n", true) } }) exact[b.card.aniListId] = true
+        }
+        // remembered title: the Knowledge Base, fuzzy (offline)
+        title?.takeIf { it.isNotBlank() }?.let { t ->
+            MugiKnowledge.fuzzyTitles(context, t).filter { it.first.id > 0 }.forEach { (cand, sc) ->
+                val n = post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", cand.id) })?.path1("data", "Media") ?: return@forEach
+                val card = MugiDiscovery.card(Section.DETECTIVE, n, null, "")
+                if (n.str("isAdult") == "true") return@forEach
+                hit(card, "title", if (sc >= 0.95) "Title matches (Knowledge Base)" else "Title close to “$t” (${(sc * 100).toInt()}%)", if (sc >= 0.95) 4 else 2)
+                bestTitle[cand.id] = maxOf(bestTitle[cand.id] ?: 0.0, sc)
+                if (sc >= 0.95) exact[cand.id] = true
+            }
+        }
+        // your own web search key (optional)
+        val webText = (title ?: c.description)?.takeIf { it.isNotBlank() }
+        if (webText != null) MugiSearchKeys.search(context, webText + " manga OR manhwa OR novel").take(5).forEach { (provider, found) ->
+            val clean = found.replace(Regex("\\s*[|–—-]\\s*(Wikipedia|MyAnimeList|AniList|Novel Updates|MangaUpdates|Fandom|Reddit).*$", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*\\((manga|manhwa|manhua|novel|light novel|web novel|anime)\\)", RegexOption.IGNORE_CASE), "").trim()
+            if (clean.length < 2) return@forEach
+            val h = MugiCatalogs.anilist(clean, novel = null).hits.firstOrNull { x -> x.id > 0 && x.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } } ?: return@forEach
+            val n = post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", h.id) })?.path1("data", "Media") ?: return@forEach
+            hit(MugiDiscovery.card(Section.DETECTIVE, n, null, ""), "web", "Web search ($provider) points to it", 2)
+        }
+        cards.values.map { card ->
+            val id = card.aniListId
+            val conf = confidence(kinds[id].orEmpty(), exact[id] == true, bestTitle[id] ?: 0.0)
+            Candidate2(card.copy(reason = "Possible match · ${conf.label} confidence"), ev[id].orEmpty(), conf, pts[id] ?: 0)
+        }.sortedWith(compareBy({ it.confidence.ordinal }, { -it.points })).take(15)
+    }
+
+    private suspend fun post(q: String, v: JsonObject): JsonObject? = MugiDiscovery.post(q, v)
+
     // json helpers
     private fun JsonObject?.path(vararg p: String): List<JsonElement> {
         var o: JsonElement? = this

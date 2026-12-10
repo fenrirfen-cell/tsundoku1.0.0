@@ -910,6 +910,26 @@ object MugiKnowledge {
         return titles.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.flatMap { index[it].orEmpty() }.distinct().mapNotNull { works[it] }
     }
 
+    /**
+     * Story Detective 2.0: KB works whose names are close to [query] (multilingual, misspellings: trigram similarity over
+     * compact names, plus simple romanisation variants). Best first; scores 0..1.
+     */
+    fun fuzzyTitles(context: Context, query: String, max: Int = 8): List<Pair<BookMatchRules.Candidate, Double>> {
+        titleCandidates(context, emptyList())
+        val (index, works) = titleIndex ?: return emptyList()
+        val qs = MugiExpedition.variants(query).map { BookMatchRules.compact(it) }.filter { it.length >= 3 }.distinct()
+        if (qs.isEmpty()) return emptyList()
+        val qgrams = qs.map { MugiExpedition.trigrams(it) }
+        val best = HashMap<Int, Double>()
+        index.forEach { (name, ids) ->
+            if (name.length < 3) return@forEach
+            val g = MugiExpedition.trigrams(name)
+            val sc = qgrams.maxOf { MugiExpedition.jaccard(it, g) }
+            if (sc >= 0.45) ids.forEach { id -> if (sc > (best[id] ?: 0.0)) best[id] = sc }
+        }
+        return best.entries.sortedByDescending { it.value }.take(max).mapNotNull { (id, sc) -> works[id]?.let { it to sc } }
+    }
+
     /** Every known name and the authors of an AniList work in the title index (offline), or null. */
     fun titleWork(context: Context, aniListId: Int): BookMatchRules.Candidate? {
         if (aniListId <= 0) return null

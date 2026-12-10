@@ -19,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.Layers
@@ -45,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.presentation.library.components.MugiSourceHealth
+import eu.kanade.presentation.more.BookMatchRules
 import eu.kanade.presentation.more.MugiBookIdentity
+import eu.kanade.presentation.more.sourceWork
 import eu.kanade.presentation.more.MugiDiscovery
 import eu.kanade.presentation.more.MugiExpedition
 import eu.kanade.presentation.more.MugiSourceFind
@@ -99,15 +103,16 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
     fun search() {
         val q = query.trim()
         if (q.length < 2) return
-        val words = q.split(Regex("\\s+"))
-        val genre = GENRES.firstOrNull { it.equals(q, true) }
-        if (genre != null) { go("$genre stories") { MugiExpedition.explore(context, base.copy(genres = setOf(genre))) }; return }
-        val clues = MugiExpedition.Clues(
-            characterNames = if (words.size <= 3) listOf(q) else emptyList(),
-            description = q, format = model.formats.singleOrNull(),
-        )
         panel = null
-        val run: suspend () -> Unit = { model.runDetective(clues) }
+        val parsed = MugiExpedition.parse(q)
+        val run: suspend () -> Unit = if (parsed.understood) ({ model.runParsed(parsed) }) else {
+            val words = q.split(Regex("\\s+"))
+            val clues = MugiExpedition.Clues(
+                characterNames = if (words.size <= 3) listOf(q) else emptyList(),
+                description = q, format = model.formats.singleOrNull(),
+            );
+            { model.runDetective(clues, title = q.takeIf { words.size <= 8 }) }
+        }
         last = run
         scope.launch { run() }
     }
@@ -138,6 +143,8 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     { m -> A2Tile(Icons.Outlined.Explore, "Theme explorer", "Browse by genre", m) { panel = ExpPanel.THEMES } },
                     { m -> A2Tile(Icons.Outlined.TravelExplore, "Story Detective", "Find a story you half-remember", m) { panel = ExpPanel.DETECTIVE } },
                     { m -> A2Tile(Icons.Outlined.Restore, "Lost Stories", "Books whose source stopped working", m) { panel = ExpPanel.LOST } },
+                    { m -> A2Tile(Icons.Outlined.Favorite, "For you", "From books you liked, with reasons", m) { go("For you") { eu.kanade.presentation.more.MugiDiscovery.cached(context)?.recommended.orEmpty() } } },
+                    { m -> A2Tile(Icons.Outlined.Diamond, "Hidden gems", "Well rated, little known", m) { go("Hidden gems") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.HIDDEN_GEMS, base)) } } },
                 ),
             )
         }
@@ -198,7 +205,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     }
                 }
             }
-            ExpPanel.DETECTIVE -> item("det") { DetectiveForm(model.formats.singleOrNull()) { clues -> panel = null; val run: suspend () -> Unit = { model.runDetective(clues) }; last = run; scope.launch { run() } } }
+            ExpPanel.DETECTIVE -> item("det") { DetectiveForm(model.formats.singleOrNull()) { clues, t -> panel = null; val run: suspend () -> Unit = { model.runDetective(clues, t) }; last = run; scope.launch { run() } } }
             ExpPanel.LOST -> item("lost") { LostStories(model) { b -> findInSources(scope, context, navigator, b.title, null, "title:${b.title}", b.isNovel) } }
             null -> {}
         }
@@ -208,16 +215,42 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         val title = model.expTitle
         if (title != null) {
             item("rh") { A2Section(title, if (model.checking) "Checking your sources…" else null) }
+            model.expParsed?.let { p ->
+                item("parsed") {
+                    A2Note("Understood as (tap a chip to remove it):")
+                    FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (p.labels + p.like.map { "like $it" }).forEach { l ->
+                            A2Chip("$l  ×", true) {
+                                val next = MugiExpedition.without(p, l)
+                                val run: suspend () -> Unit = { model.runParsed(next) }
+                                last = run
+                                scope.launch { run() }
+                            }
+                        }
+                    }
+                    if (p.rest.isNotBlank()) A2Note("Not understood: “${p.rest}” — try Story Detective for plot details.")
+                }
+            }
             when (model.expLoad) {
                 Atlas2Model.Load.LOADING -> item("rl") { A2Skeleton(listOf(96.dp, 96.dp, 96.dp)) }
                 Atlas2Model.Load.ERROR -> item("re") { A2Banner("The catalogs couldn't be reached.", "Retry") { last?.let { r -> scope.launch { r() } } } }
                 Atlas2Model.Load.EMPTY -> item("rz") { A2Empty("Nothing found", "Try another format, fewer filters or a different clue.") }
                 else -> {
                     if (model.expCandidates.isNotEmpty()) {
-                        items(model.expCandidates, key = { "cand-${it.card.aniListId}" }) { c ->
-                            ResultRow(c.card, model.stateOf(c.card), { find(c.card) }, detail = "Possible match · " + c.evidence.joinToString(" · "))
+                        if (model.expQuestions.isNotEmpty()) item("q") {
+                            A2Panel {
+                                Text("A few answers would narrow this down", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                model.expQuestions.forEach { qq -> Text("• $qq", color = A2.Muted, fontSize = 13.sp) }
+                                A2Button("Refine", filled = false, modifier = Modifier.padding(top = 6.dp)) { panel = ExpPanel.DETECTIVE }
+                            }
                         }
-                        item("cn") { A2Note("Candidates, never \"the answer\": each one lists the evidence that put it here.") }
+                        items(model.expCandidates, key = { "cand-${it.card.aniListId}" }) { c ->
+                            ResultRow(
+                                c.card, model.stateOf(c.card), { find(c.card) }, detail = c.evidence.joinToString(" · "),
+                                extra = { A2Pill("Possible match · ${c.confidence.label} confidence", when (c.confidence) { MugiExpedition.Confidence.HIGH -> A2.Good; MugiExpedition.Confidence.MEDIUM -> A2.Accent; else -> A2.Muted }) },
+                            )
+                        }
+                        item("cn") { A2Note("Candidates, never \"the answer\": each one lists the evidence that put it here. Confidence: High = an exact title or name plus other evidence; Medium = an exact or close match, or two kinds of evidence; Low = one weak clue.") }
                     } else {
                         val shown = Atlas2Rules.availableOnly(model.expResults, model.onlyAvailable) { model.stateOf(it) }
                         if (shown.isEmpty() && model.onlyAvailable) item("ra") {
@@ -253,11 +286,11 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
 }
 
 @Composable
-private fun ResultRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, onFind: () -> Unit, detail: String = c.reason) {
+private fun ResultRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, onFind: () -> Unit, detail: String = c.reason, extra: (@Composable () -> Unit)? = null) {
     A2Row(
         cover = c.cover, title = c.title, subtitle = Atlas2Rules.formatsLine(c), detail = detail,
         onClickLabel = "Find ${c.title} in your sources", onClick = onFind,
-        pill = when {
+        pill = if (extra != null) extra else when {
             Atlas2Rules.openable(state) -> ({ A2Pill(state!!.label, A2.Good, Icons.AutoMirrored.Outlined.MenuBook) })
             state == MugiSourceFind.State.POSSIBLE -> ({ A2Pill(state.label, A2.Warn) })
             state != null && state != MugiSourceFind.State.NOT_CHECKED -> ({ A2Pill(state.label, A2.Muted) })
@@ -269,13 +302,15 @@ private fun ResultRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, onFin
 /** Story Detective (structured clues; Detective 2.0 adds fuzzy titles and plugins). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition.Clues) -> Unit) {
+private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition.Clues, String?) -> Unit) {
+    var titleGuess by rememberSaveable { mutableStateOf("") }
     var names by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var year by rememberSaveable { mutableStateOf("") }
     var genres by remember { mutableStateOf<Set<String>>(emptySet()) }
     Column {
         A2Section("Story Detective", "Tell what you remember — candidates come with their evidence")
+        A2TextField(titleGuess, { titleGuess = it }, "Part of the title, any language or spelling (optional)")
         A2TextField(names, { names = it }, "Character names (comma separated)")
         A2TextField(description, { description = it }, "What happens in it (a few words)", singleLine = false)
         A2TextField(year.filter(Char::isDigit).take(4), { year = it }, "About which year? (optional)")
@@ -283,7 +318,7 @@ private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition
         FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GENRES.forEach { g -> A2Chip(g, g in genres) { genres = if (g in genres) genres - g else genres + g } }
         }
-        val ready = names.isNotBlank() || description.isNotBlank() || genres.isNotEmpty()
+        val ready = titleGuess.isNotBlank() || names.isNotBlank() || description.isNotBlank() || genres.isNotEmpty()
         A2Button("Investigate", modifier = Modifier.fillMaxWidth().padding(12.dp), icon = Icons.Outlined.TravelExplore, enabled = ready) {
             onRun(
                 MugiExpedition.Clues(
@@ -291,15 +326,25 @@ private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition
                     genres = genres, format = format, yearApprox = year.toIntOrNull(),
                     description = description.trim().ifEmpty { null },
                 ),
+                titleGuess.trim().ifEmpty { null },
             )
         }
-        A2Note("Searches AniList characters, genres and Wikipedia (keyword search). Every candidate stays a \"possible match\".")
+        A2Note("Searches the Knowledge Base titles (fuzzy, many languages), AniList characters and genres, Wikipedia (keywords) and — only with your own key — Tavily or Exa. Every candidate stays a \"possible match\".")
+        WebKeys()
     }
 }
 
-/** Books in your regular Library whose source is unavailable or paused (read from Source Health; nothing changed). */
+/**
+ * Lost Stories 2.0: books in your regular Library whose source is unavailable or paused (read from Source Health;
+ * nothing changed). For each: every known title is searched in your working sources (the broken one left out), each
+ * result with an edition check (author, source language), and "Preview migration" opens the app's own migration screen
+ * (chapters shown side by side, you confirm). Nothing moves by itself.
+ */
 @Composable
 private fun LostStories(model: Atlas2Model, onFind: (Atlas2Model.LibBook) -> Unit) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
     val lib = model.library
     val lost = remember(lib) {
         lib.orEmpty().mapNotNull { b ->
@@ -312,7 +357,9 @@ private fun LostStories(model: Atlas2Model, onFind: (Atlas2Model.LibBook) -> Uni
             b to why
         }
     }
-    val names = remember(lost) { runCatching { Injekt.get<SourceManager>() }.getOrNull() }
+    val sources = remember(lost) { runCatching { Injekt.get<SourceManager>() }.getOrNull() }
+    val results = remember { androidx.compose.runtime.mutableStateMapOf<Long, MugiSourceFind.Result?>() }
+    val works = remember { androidx.compose.runtime.mutableStateMapOf<Long, MugiSourceFind.Work>() }
     Column {
         A2Section("Lost Stories", "Books whose source stopped working — find them in a working source")
         if (lib == null) A2Skeleton(listOf(72.dp, 72.dp))
@@ -320,11 +367,69 @@ private fun LostStories(model: Atlas2Model, onFind: (Atlas2Model.LibBook) -> Uni
         else lost.forEach { (b, why) ->
             A2Row(
                 cover = b.cover, title = b.title, coverWidth = 44.dp,
-                subtitle = (names?.get(b.source)?.name?.let { "$it · " } ?: "") + why,
+                subtitle = (sources?.get(b.source)?.name?.let { "$it · " } ?: "") + why,
                 detail = "Read ${b.read} of ${b.total} chapters",
-                onClickLabel = "Find ${b.title} in another source", onClick = { onFind(b) },
+                trailing = {},
             )
+            val r = results[b.mangaId]
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                A2Button(if (b.mangaId in results && r == null) "Searching…" else "Look in working sources", filled = false, enabled = !(b.mangaId in results && r == null)) {
+                    results[b.mangaId] = null
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val m = MugiBookIdentity.matches(context).firstOrNull { it.mangaId == b.mangaId }
+                                val w = sourceWork(context, b.title, m?.aniListId, m?.workKey ?: "title:${b.title}", b.isNovel)
+                                works[b.mangaId] = w
+                                MugiSourceFind.check(context, w, deep = true)
+                            }.getOrNull()
+                        }
+                        results[b.mangaId] = res?.copy(hits = res.hits.filter { it.sourceId != b.source })
+                            ?: MugiSourceFind.Result(MugiSourceFind.State.UNAVAILABLE)
+                    }
+                }
+                A2Button("Preview migration", filled = false) { navigator?.push(eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchScreen(b.mangaId)) }
+            }
+            if (r != null) {
+                if (r.hits.isEmpty()) A2Note(if (r.state == MugiSourceFind.State.UNAVAILABLE) "Your sources couldn't be searched right now." else "Not found in your working sources (searched ${r.searched}).")
+                r.hits.take(5).forEach { h ->
+                    val w = works[b.mangaId]
+                    val authorOk = w?.authors?.takeIf { it.isNotEmpty() }?.let { a -> h.author?.let { ha -> a.any { BookMatchRules.similarity(it, ha) >= 0.85 } } }
+                    val lang = sources?.get(h.sourceId)?.let { (it as? eu.kanade.tachiyomi.source.CatalogueSource)?.lang }
+                    A2Row(
+                        null, h.title, listOfNotNull(h.sourceName, lang?.uppercase()).joinToString(" · "), showCover = false,
+                        detail = listOfNotNull(
+                            if (h.verified) "Same work (checked)" else "Possible match",
+                            when (authorOk) { true -> "author matches"; false -> "different author — another edition?"; null -> "author not listed" },
+                            "chapter count: compare in the migration preview",
+                        ).joinToString(" · "),
+                        onClickLabel = "Open in ${h.sourceName}", onClick = { onFind(b) },
+                    )
+                }
+            }
         }
         A2Note("Never migrates anything by itself. Source health is only read here, never changed.")
     }
+}
+
+/** Your own Tavily / Exa key (optional): encrypted on this device, never synced, never sent anywhere else. */
+@Composable
+private fun WebKeys() {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var refresh by remember { mutableStateOf(0) }
+    A2Row(
+        null, "Web search with your own key (optional)",
+        remember(refresh) { eu.kanade.presentation.more.MugiSearchKeys.Provider.entries.filter { eu.kanade.presentation.more.MugiSearchKeys.has(context, it) }.joinToString { it.label + " key saved" }.ifEmpty { "No key — off" } },
+        showCover = false, onClickLabel = "Web search keys", onClick = { open = !open },
+    )
+    if (open) eu.kanade.presentation.more.MugiSearchKeys.Provider.entries.forEach { p ->
+        var key by remember(p) { mutableStateOf("") }
+        A2TextField(key, { key = it }, "${p.label} API key")
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            A2Button("Save ${p.label} key", enabled = key.isNotBlank()) { eu.kanade.presentation.more.MugiSearchKeys.set(context, p, key); key = ""; refresh++ }
+            if (eu.kanade.presentation.more.MugiSearchKeys.has(context, p)) A2Button("Remove", filled = false) { eu.kanade.presentation.more.MugiSearchKeys.set(context, p, null); refresh++ }
+        }
+    }
+    if (open) A2Note("Keys are encrypted with a key kept in this phone's Keystore. Requests go from your phone to the provider under your key; only the words you typed are sent.")
 }

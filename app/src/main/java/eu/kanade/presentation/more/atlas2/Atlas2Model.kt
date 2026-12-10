@@ -125,7 +125,9 @@ internal class Atlas2Model(val context: Context) {
     var expResults by mutableStateOf<List<MugiDiscovery.Card>>(emptyList())
     var expTitle by mutableStateOf<String?>(null)
     var expLoad by mutableStateOf(Load.IDLE)
-    var expCandidates by mutableStateOf<List<MugiExpedition.Candidate>>(emptyList())
+    var expCandidates by mutableStateOf<List<MugiExpedition.Candidate2>>(emptyList())
+    var expParsed by mutableStateOf<MugiExpedition.Parsed?>(null)
+    var expQuestions by mutableStateOf<List<String>>(emptyList())
     var formats by mutableStateOf<Set<MugiExpedition.Format>>(emptySet())
     var onlyAvailable by mutableStateOf(false)
     var checking by mutableStateOf(false)
@@ -133,22 +135,54 @@ internal class Atlas2Model(val context: Context) {
     suspend fun runExpedition(title: String, block: suspend () -> List<MugiDiscovery.Card>) {
         expTitle = title
         expCandidates = emptyList()
+        expQuestions = emptyList()
         expLoad = Load.LOADING
-        val r = withContext(Dispatchers.IO) { runCatching { block() }.getOrNull() }
+        val r = withContext(Dispatchers.IO) {
+            runCatching {
+                // works already on your tracker lists are left out (you know them); never in incognito
+                val known = eu.kanade.presentation.more.MugiTrackerLists.knownIds(context)
+                block().filter { c -> c.ref !in known && (c.malId == null || "mal:${c.malId}" !in known) }
+            }.getOrNull()
+        }
         expResults = r.orEmpty()
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
         refreshStates()
         if (onlyAvailable) checkResults()
     }
 
-    suspend fun runDetective(clues: MugiExpedition.Clues) {
+    suspend fun runDetective(clues: MugiExpedition.Clues, title: String? = null) {
         expTitle = "Story Detective"
         expResults = emptyList()
+        expParsed = null
         expLoad = Load.LOADING
-        val r = withContext(Dispatchers.IO) { runCatching { MugiExpedition.detective(context, clues) }.getOrNull() }
+        val r = withContext(Dispatchers.IO) { runCatching { MugiExpedition.detective2(context, clues, title) }.getOrNull() }
         expCandidates = r.orEmpty()
+        expQuestions = MugiExpedition.followUps(r.orEmpty().take(5).map { it.card })
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
         refreshStates(r.orEmpty().map { it.card })
+    }
+
+    /**
+     * Natural-language search: the parsed filters (shown, editable) and "like X" titles. Likes → catalog
+     * recommendations for each, merged ("because you liked A, B"), then the stated filters applied to them.
+     */
+    suspend fun runParsed(p: MugiExpedition.Parsed) {
+        expParsed = p
+        val base = p.filters.copy(formats = p.filters.formats.ifEmpty { formats })
+        runExpedition(if (p.like.isNotEmpty()) "Like " + p.like.joinToString(" & ") else p.labels.joinToString(" · ")) {
+            if (p.like.isEmpty()) {
+                MugiExpedition.explore(context, if (p.hiddenGems) MugiExpedition.preset(MugiExpedition.Mode.HIDDEN_GEMS, base) else base)
+            } else {
+                val ids = p.like.take(3).mapNotNull { t ->
+                    eu.kanade.presentation.more.MugiKnowledge.titleCandidates(context, listOf(t)).firstOrNull { it.id > 0 }?.let { it.id to t }
+                        ?: eu.kanade.presentation.more.MugiCatalogs.anilist(t, novel = null).hits.firstOrNull { it.id > 0 }?.let { it.id.toInt() to t }
+                }
+                val merged = LinkedHashMap<Int, Pair<MugiDiscovery.Card, MutableList<String>>>()
+                ids.forEach { (id, t) -> MugiExpedition.similarTo(context, id, t).forEach { c -> merged.getOrPut(c.aniListId) { c to ArrayList() }.second += t } }
+                merged.values.sortedByDescending { it.second.size }.map { (c, why) -> c.copy(reason = "Because you liked " + why.distinct().joinToString(", ")) }
+                    .filter { MugiExpedition.matchesLocally(it, base) }
+            }
+        }
     }
 
     /**

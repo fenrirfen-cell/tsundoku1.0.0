@@ -35,7 +35,15 @@ object MugiTrackerLists {
     private const val DAY = 86_400_000L
     @Volatile private var mem: Saved? = null
 
-    private fun file(context: Context) = File(context.filesDir, "mugi_tracker_lists.json")
+    /** Per profile (your lists are personal); the owner keeps the original file name. */
+    private fun file(context: Context): File {
+        val p = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
+        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_tracker_lists.json" else "mugi_tracker_lists_$p.json")
+    }
+
+    /** Catalog ids of everything on your tracker lists ("al:1", "mal:2"): Expedition leaves these out (you know them). */
+    fun knownIds(context: Context): Set<String> = if (incognito()) emptySet()
+    else saved(context)?.entries.orEmpty().flatMap { e -> e.ids.map { (k, v) -> "$k:$v" } }.toSet()
 
     fun incognito(): Boolean = runCatching { Injekt.get<BasePreferences>().incognitoMode.get() }.getOrDefault(false)
 
