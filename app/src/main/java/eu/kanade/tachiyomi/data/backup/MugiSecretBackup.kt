@@ -83,7 +83,7 @@ object MugiSecretBackup {
 
     suspend fun restore(context: Context, backup: Backup): RestoreResult {
         val books = backup.backupManga
-        val categories = backup.backupCategories
+        val backupCategories = backup.backupCategories
         val restorer = MangaRestorer()
         val byUrl = Injekt.get<GetMangaByUrlAndSourceId>()
         val updateManga = Injekt.get<UpdateManga>()
@@ -110,7 +110,7 @@ object MugiSecretBackup {
                     continue
                 }
                 // 3. chapters, history, trackers and categories, still outside the library
-                val id = restorer.restore(clone(bm).apply { favorite = false }, categories)
+                val id = restorer.restore(clone(bm).apply { favorite = false }, backupCategories)
                 if (id != shellId && !Vault.isPrivate(id) && !Vault.addNow(listOf(id))) {
                     failed += "${bm.title}: couldn't be kept private, so it wasn't restored"
                     continue
