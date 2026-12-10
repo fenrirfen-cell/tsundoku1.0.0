@@ -478,10 +478,14 @@ private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, scrip
                         }
                         if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
                     }
+                    A2Button("Also fetch read chapters from the book's source", filled = false, modifier = Modifier.padding(top = 6.dp)) {
+                        MugiCompanionBackfill.start(context, book.mangaId, online = true, ocr = true, script = script)
+                    }
                     A2Note(
-                        "Optional. Speech bubbles and captions of your downloaded, read chapters are recognised on this phone " +
-                            "(ML Kit through Google Play services, which downloads the models on first use). No page leaves the phone. " +
-                            "Chapters that aren't downloaded are listed, not fetched.",
+                        "Optional. Speech bubbles and captions of read chapters are recognised on this phone (ML Kit through " +
+                            "Google Play services, which downloads its models on first use). Pages never leave the phone; the text " +
+                            "is kept for this profile only and cleared with Companion's data. Downloaded chapters are used first; " +
+                            "others only if you fetch them (the same request as opening them in the reader). It pauses while you read.",
                         Modifier.padding(top = 4.dp),
                     )
                     return@A2Panel

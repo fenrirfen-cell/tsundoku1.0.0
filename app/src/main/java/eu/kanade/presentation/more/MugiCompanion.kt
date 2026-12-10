@@ -319,7 +319,7 @@ object MugiCompanion {
         save(context, mangaId, change(load(context, mangaId)))
     }
 
-    fun clear(context: Context, mangaId: Long) { file(context, mangaId).delete() }
+    fun clear(context: Context, mangaId: Long) { file(context, mangaId).delete(); MugiOcr.clear(context, mangaId) }
     fun sizeBytes(context: Context, mangaId: Long): Long = file(context, mangaId).takeIf { it.exists() }?.length() ?: 0L
 
     // ------------------------------------------------------------------ reading hook

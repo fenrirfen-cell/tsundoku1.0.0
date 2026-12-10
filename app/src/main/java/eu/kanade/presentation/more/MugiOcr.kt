@@ -93,6 +93,30 @@ object MugiOcr {
         }
     }
 
+    /** Why recognition can't run on this phone right now (null = it can), in words for the person. */
+    fun unavailableReason(context: android.content.Context): String? = runCatching {
+        val code = com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
+        if (code == com.google.android.gms.common.ConnectionResult.SUCCESS) null
+        else "Text recognition needs Google Play services, which isn't available on this phone."
+    }.getOrElse { "Text recognition needs Google Play services, which isn't available on this phone." }
+
+    // ------------------------------------------------------------------ cache (per profile, on this phone only)
+
+    private fun cacheDir(context: android.content.Context, mangaId: Long) =
+        java.io.File(context.filesDir, "mugi_companion/${eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)}/ocr/$mangaId").apply { mkdirs() }
+
+    /** Recognised text of a chapter, kept so a chapter is never recognised twice (removed with Companion's Clear). */
+    fun cached(context: android.content.Context, mangaId: Long, chapterId: Long): String? =
+        java.io.File(cacheDir(context, mangaId), "$chapterId.txt").takeIf { it.exists() }?.readText()
+
+    fun store(context: android.content.Context, mangaId: Long, chapterId: Long, text: String) {
+        runCatching { java.io.File(cacheDir(context, mangaId), "$chapterId.txt").writeText(text) }
+    }
+
+    fun clear(context: android.content.Context, mangaId: Long) {
+        runCatching { cacheDir(context, mangaId).deleteRecursively() }
+    }
+
     private suspend fun recognize(bitmap: Bitmap, s: Script): Text? = suspendCancellableCoroutine { cont ->
         client(s).process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { cont.resume(it) }
@@ -105,6 +129,10 @@ object MugiOcr {
      */
     suspend fun pageText(open: () -> InputStream, script: Script): List<String>? {
         val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return emptyList()
+        return pageTextOf(bytes, script)
+    }
+
+    suspend fun pageTextOf(bytes: ByteArray, script: Script): List<String>? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val w = bounds.outWidth
