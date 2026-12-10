@@ -1991,6 +1991,11 @@ class ReaderActivity : BaseActivity() {
         viewModel.saveNovelProgress(page, progressPercentage, backwardJumpAllowancePercent)
     }
 
+    /** Companion's viewport report (cheap: a queue offer; see MugiCompanion.onViewport). */
+    fun reportNovelViewport(page: ReaderPage, top: Float, bottom: Float, spoken: Boolean = false) {
+        viewModel.reportNovelViewport(page, top, bottom, spoken)
+    }
+
     /**
      * Called from the novel viewer when scroll progress changes.
      * Updates the progress slider in real-time.

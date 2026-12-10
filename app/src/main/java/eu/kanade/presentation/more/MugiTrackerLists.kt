@@ -38,6 +38,10 @@ object MugiTrackerLists {
     // MugiVerse: each profile's tracker lists (the owner keeps the original file)
     private fun file(context: Context) = File(context.filesDir, eu.kanade.tachiyomi.mugi.MugiProfileData.trackerListsFile(context))
 
+    /** Catalog ids of everything on your tracker lists ("al:1", "mal:2"): Expedition leaves these out (you know them). */
+    fun knownIds(context: Context): Set<String> = if (incognito()) emptySet()
+    else saved(context)?.entries.orEmpty().flatMap { e -> e.ids.map { (k, v) -> "$k:$v" } }.toSet()
+
     fun incognito(): Boolean = runCatching { Injekt.get<BasePreferences>().incognitoMode.get() }.getOrDefault(false)
 
     private fun saved(context: Context): Saved? = mem ?: runCatching {

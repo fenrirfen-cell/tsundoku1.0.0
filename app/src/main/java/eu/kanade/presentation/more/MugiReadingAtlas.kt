@@ -89,8 +89,8 @@ private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
 
 class MugiReadingAtlasScreen : Screen() {
     // id: AniList id, or a negative list key for works AniList doesn't list; ref: the work with its catalog ("al:1", "mal:2", "mu:…")
-    private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String, val ref: String = if (id > 0) "al:$id" else "")
-    private data class Book(
+    internal data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String, val ref: String = if (id > 0) "al:$id" else "")
+    internal data class Book(
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
         val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
@@ -103,7 +103,7 @@ class MugiReadingAtlasScreen : Screen() {
         // the work's ids in every catalog (books AniList doesn't list are confirmed by these)
         val ids: Map<String, String> = emptyMap(),
     )
-    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
+    internal data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
     @Composable
     override fun Content() {
@@ -142,7 +142,11 @@ class MugiReadingAtlasScreen : Screen() {
             result = withContext(Dispatchers.IO) { load(context, force = force > 0) }
             refreshing = false
         }
-        val find: (String) -> Unit = { t -> navigator.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(t)) }
+        // Find: every known title in your working sources, checked against the work (MugiSourceFind)
+        val findScope = androidx.compose.runtime.rememberCoroutineScope()
+        val find: (Item) -> Unit = { w ->
+            findInSources(findScope, context, navigator, w.title, w.id.takeIf { it > 0 }, w.ref, w.format?.contains("ovel", ignoreCase = true) == true)
+        }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,7 +271,7 @@ class MugiReadingAtlasScreen : Screen() {
                                         Text(
                                             "Find", color = onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(accent)
-                                                .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next.title) }
+                                                .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next) }
                                                 .padding(horizontal = 18.dp, vertical = 9.dp),
                                         )
                                     }
@@ -316,7 +320,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     items(related, key = { it.id }) { it ->
                                         Column(
                                             Modifier.width(104.dp).clip(RoundedCornerShape(10.dp))
-                                                .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) },
+                                                .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it) },
                                         ) {
                                             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(bg)) {
                                                 if (it.cover != null) AsyncImage(model = it.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -391,7 +395,7 @@ class MugiReadingAtlasScreen : Screen() {
                                 list.forEachIndexed { i, it ->
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                            .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) }
+                                            .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it) }
                                             .padding(vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -484,7 +488,8 @@ class MugiReadingAtlasScreen : Screen() {
         else -> "Tracked"
     }
 
-    private suspend fun load(context: Context, force: Boolean = false): Result {
+    /** Also used by Reading Atlas 2.0 (Story Paths): regular Library only, cached 1 day. */
+    internal suspend fun load(context: Context, force: Boolean = false): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
         val all = MugiBookIdentity.matches(context)
         val counts = MugiBookIdentity.counts(all)
