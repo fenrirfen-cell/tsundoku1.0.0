@@ -33,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -268,15 +270,44 @@ private fun Tools(model: Atlas2Model, book: MugiReadingAtlasScreen.Book) {
     val navigator = LocalNavigator.current
     var page by remember(book.mangaId) { mutableStateOf<ReadingTool?>(null) }
     if (!book.trusted) {
+        // what exactly would be confirmed: the catalog entry, how it was found, and why it matters
+        var match by remember(book.mangaId) { mutableStateOf<MugiBookIdentity.Match?>(null) }
+        var done by remember(book.mangaId) { mutableStateOf(false) }
+        LaunchedEffect(book.mangaId) {
+            match = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).firstOrNull { it.mangaId == book.mangaId } }.getOrNull() }
+        }
+        val m = match
+        val pick = m?.choices?.firstOrNull { it.aniListId == book.aniListId && book.aniListId > 0 } ?: m?.choices?.firstOrNull()
         A2Panel {
-            Text("Tools need a confirmed match", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("Universe, Story Bridge and Planner use chapter numbers and links that must belong to this exact book. Confirm the match first.", color = A2.Muted, fontSize = 13.sp)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                A2Button("Confirm") {
+            Text("Is this the right catalog entry for your book?", color = A2.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                A2Cover(pick?.cover ?: m?.cover ?: book.cover, Modifier.width(56.dp).aspectRatio(2f / 3f))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(pick?.title ?: book.title, color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val facts = listOfNotNull(
+                        (pick?.format ?: m?.kindLabel)?.takeIf { it.isNotBlank() },
+                        pick?.year?.toString(),
+                        (pick?.authors ?: m?.authors)?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (facts.isNotBlank()) Text(facts, color = A2.Muted, fontSize = 12.sp, maxLines = 2)
+                    Text("Your book: ${book.title}", color = A2.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("How it was found: " + (m?.source?.ifBlank { null } ?: book.source.ifBlank { "by title" }), color = A2.Muted, fontSize = 12.sp, maxLines = 2)
+                }
+            }
+            Text(
+                "A matching title isn't proof: a novel and its comic, or two editions, often share a name. Universe, Story Bridge " +
+                    "and Planner use chapter numbers, so they stay off until you confirm. Check the format, author and year.",
+                color = A2.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+            if (done) Text("Confirmed — loading the tools…", color = A2.Good, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            else Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                A2Button("Yes, this is my book") {
                     if (book.aniListId > 0) MugiBookIdentity.confirm(context, book.mangaId, book.aniListId)
                     else MugiBookIdentity.confirmIds(context, book.mangaId, book.ids)
+                    done = true
                 }
-                A2Button("Fix", filled = false) { navigator?.push(MugiBookMatchesScreen(focus = book.mangaId)) }
+                A2Button("No, choose another", filled = false) { navigator?.push(MugiBookMatchesScreen(focus = book.mangaId)) }
             }
         }
         return
