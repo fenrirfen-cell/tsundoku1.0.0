@@ -84,8 +84,9 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     var version by remember { mutableIntStateOf(0) }
     var data by remember(book.mangaId) { mutableStateOf<MugiCompanion.Data?>(null) }
     LaunchedEffect(book.mangaId, version) { data = withContext(Dispatchers.IO) { MugiCompanion.load(context, book.mangaId) } }
-    var page by remember(book.mangaId) { mutableStateOf(CPage.HOME) }
-    var selectedName by remember(book.mangaId) { mutableStateOf<String?>(null) }
+    // kept through rotation / fold changes (and per book)
+    var page by androidx.compose.runtime.saveable.rememberSaveable(book.mangaId) { mutableStateOf(CPage.HOME) }
+    var selectedName by androidx.compose.runtime.saveable.rememberSaveable(book.mangaId) { mutableStateOf<String?>(null) }
     BackHandler(enabled = page != CPage.HOME) { page = if (page == CPage.NAME) CPage.PEOPLE else CPage.HOME }
     val edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit = { change ->
         scope.launch { MugiCompanion.edit(context, book.mangaId, change); version++ }

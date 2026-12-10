@@ -224,7 +224,7 @@ private fun Chain(model: Atlas2Model, book: MugiReadingAtlasScreen.Book, open: (
 
 @Composable
 private fun MainAndExtras(book: MugiReadingAtlasScreen.Book, cover: Any?, open: (AtlasPlusWork) -> Unit) {
-    var tab by remember(book.mangaId) { mutableIntStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(book.mangaId) { mutableIntStateOf(0) }
     val (main, extras) = remember(book) { Atlas2Rules.mainAndExtras(book.works) }
     // your book is part of its own main story (it was counted as 0 when nothing else was stated)
     val before = main.filter { it.relation == "Prequel" }
@@ -268,7 +268,7 @@ private fun MainAndExtras(book: MugiReadingAtlasScreen.Book, cover: Any?, open: 
 private fun Tools(model: Atlas2Model, book: MugiReadingAtlasScreen.Book) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
-    var page by remember(book.mangaId) { mutableStateOf<ReadingTool?>(null) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(book.mangaId) { mutableStateOf<ReadingTool?>(null) }
     if (!book.trusted) {
         // what exactly would be confirmed: the catalog entry, how it was found, and why it matters
         var match by remember(book.mangaId) { mutableStateOf<MugiBookIdentity.Match?>(null) }
