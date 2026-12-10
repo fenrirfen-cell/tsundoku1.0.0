@@ -40,7 +40,8 @@ class ProfileStoreGuardTest {
     @Test
     fun noNewUnscopedPersonalStores() {
         val root = sources() ?: return fail("Couldn't find the app sources from ${System.getProperty("user.dir")}")
-        val literal = Regex("""getSharedPreferences\(\s*"([A-Za-z0-9_]+)"""")
+        // a plain name followed by a comma (a name built with + the profile id is already per profile)
+        val literal = Regex("""getSharedPreferences\(\s*"([A-Za-z0-9_]+)"\s*,""")
         val found = root.walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
             literal.findAll(f.readText()).map { it.groupValues[1] to f.name }
         }.toList()
