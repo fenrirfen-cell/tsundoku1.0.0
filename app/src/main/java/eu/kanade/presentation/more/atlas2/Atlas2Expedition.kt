@@ -234,7 +234,14 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
             when (model.expLoad) {
                 Atlas2Model.Load.LOADING -> item("rl") { A2Skeleton(listOf(96.dp, 96.dp, 96.dp)) }
                 Atlas2Model.Load.ERROR -> item("re") { A2Banner("The catalogs couldn't be reached.", "Retry") { last?.let { r -> scope.launch { r() } } } }
-                Atlas2Model.Load.EMPTY -> item("rz") { A2Empty("Nothing found", "Try another format, fewer filters or a different clue.") }
+                Atlas2Model.Load.EMPTY -> item("rz") {
+                    if (model.expQuestions.isNotEmpty()) A2Panel {
+                        Text("Not enough to identify a work yet", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Genres alone match thousands of works. Any of these would help:", color = A2.Muted, fontSize = 13.sp)
+                        model.expQuestions.forEach { qq -> Text("• $qq", color = A2.Muted, fontSize = 13.sp) }
+                        A2Button("Add clues", filled = false, modifier = Modifier.padding(top = 6.dp)) { panel = ExpPanel.DETECTIVE }
+                    } else A2Empty("Nothing found", "Try another format, fewer filters or a different clue.")
+                }
                 else -> {
                     if (model.expCandidates.isNotEmpty()) {
                         if (model.expQuestions.isNotEmpty()) item("q") {

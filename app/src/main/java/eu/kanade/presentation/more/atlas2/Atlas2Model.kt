@@ -168,7 +168,7 @@ internal class Atlas2Model(val context: Context) {
         expLoad = Load.LOADING
         val r = withContext(Dispatchers.IO) { runCatching { MugiExpedition.detective2(context, clues, title) }.getOrNull() }
         expCandidates = r.orEmpty()
-        expQuestions = MugiExpedition.followUps(r.orEmpty().take(5).map { it.card })
+        expQuestions = (MugiExpedition.moreClues(clues, title, r.orEmpty().size) + MugiExpedition.followUps(r.orEmpty().take(5).map { it.card })).distinct()
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
         refreshStates(r.orEmpty().map { it.card })
     }

@@ -371,6 +371,22 @@ object MugiExpedition {
         else -> Confidence.LOW
     }
 
+    /**
+     * Pure (tested): what to ask for when the clues can't identify a work — only genres / themes, or nothing found.
+     * Never asks again for something already given.
+     */
+    fun moreClues(c: Clues, title: String?, found: Int): List<String> {
+        val specific = c.characterNames.any { it.isNotBlank() } || !c.description.isNullOrBlank() || !title.isNullOrBlank()
+        if (specific && found > 0) return emptyList()
+        return buildList {
+            if (title.isNullOrBlank()) add("Any part of the title, in any language or spelling?")
+            if (c.characterNames.none { it.isNotBlank() }) add("A character's name, even part of it?")
+            if (c.description.isNullOrBlank()) add("Something that happens in the story, or how it starts?")
+            if (c.yearApprox == null) add("Roughly when did you read it?")
+            if (c.format == null) add("Was it a manga, a manhwa, a manhua or a novel?")
+        }
+    }
+
     /** Follow-up questions when the top candidates disagree on format, era or anime. */
     fun followUps(top: List<Card>): List<String> {
         if (top.size < 2) return emptyList()
@@ -419,6 +435,29 @@ object MugiExpedition {
                 if (sc >= 0.95) exact[cand.id] = true
             }
         }
+        // MangaUpdates title search: its alternate names (other languages, old titles) find works the other catalogs
+        // list under another name; mapped to AniList by the KB's MangaUpdates ids, else by an exact AniList title
+        title?.takeIf { it.isNotBlank() }?.let { t ->
+            val muToAl = runCatching { MugiKnowledge.mangaByTracker(context).second }.getOrDefault(emptyMap())
+            val hits = (MugiCatalogs.mangaUpdates(t, novel = false).hits + MugiCatalogs.mangaUpdates(t, novel = true).hits).distinctBy { it.ids["mu"] }
+            hits.take(6).forEach { h ->
+                val (name, sc) = h.names.map { it to BookMatchRules.similarity(it, t) }.maxByOrNull { it.second } ?: return@forEach
+                if (sc < 0.7) return@forEach
+                val al = h.ids["mu"]?.let { BookMatchRules.muNumeric(it) }?.let { muToAl[it] }
+                    ?: MugiCatalogs.anilist(h.names.first(), novel = h.kind == "NOVEL").hits
+                        .firstOrNull { x -> x.id > 0 && x.names.any { BookMatchRules.similarity(it, h.names.first()) >= 0.92 } }?.id
+                    ?: return@forEach
+                val n = post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", al) })?.path1("data", "Media") ?: return@forEach
+                if (n.str("isAdult") == "true") return@forEach
+                hit(
+                    MugiDiscovery.card(Section.DETECTIVE, n, null, ""), "mangaupdates",
+                    if (sc >= 0.95) "Title matches on MangaUpdates (“$name”)" else "Title close on MangaUpdates (“$name”, ${(sc * 100).toInt()}%)",
+                    if (sc >= 0.95) 3 else 2,
+                )
+                bestTitle[al] = maxOf(bestTitle[al] ?: 0.0, sc)
+                if (sc >= 0.95) exact[al] = true
+            }
+        }
         // your own web search key (optional)
         val webText = (title ?: c.description)?.takeIf { it.isNotBlank() }
         if (webText != null) MugiSearchKeys.search(context, webText + " manga OR manhwa OR novel").take(5).forEach { (provider, found) ->
@@ -429,7 +468,8 @@ object MugiExpedition {
             val n = post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", h.id) })?.path1("data", "Media") ?: return@forEach
             hit(MugiDiscovery.card(Section.DETECTIVE, n, null, ""), "web", "Web search ($provider) points to it", 2)
         }
-        cards.values.map { card ->
+        // genres / themes alone only support other evidence: a list of popular works in a genre is not an answer
+        cards.values.filter { card -> kinds[card.aniListId].orEmpty().any { it != "tags" } }.map { card ->
             val id = card.aniListId
             val conf = confidence(kinds[id].orEmpty(), exact[id] == true, bestTitle[id] ?: 0.0)
             Candidate2(card.copy(reason = "Possible match · ${conf.label} confidence"), ev[id].orEmpty(), conf, pts[id] ?: 0)
