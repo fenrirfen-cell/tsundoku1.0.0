@@ -28,7 +28,7 @@ internal class Atlas2Model(val context: Context) {
     enum class Load { IDLE, LOADING, READY, OFFLINE, ERROR, EMPTY }
 
     /** A regular-Library book as the tabs need it (your own copy's cover, chapters on this phone). */
-    data class LibBook(val mangaId: Long, val title: String, val cover: Any?, val isNovel: Boolean, val read: Int, val total: Int, val source: Long = 0L)
+    data class LibBook(val mangaId: Long, val title: String, val cover: Any?, val isNovel: Boolean, val read: Int, val total: Int, val source: Long = 0L, val lastRead: Long = 0L)
 
     // ------------------------------------------------------------------ Discovery
     var discovery by mutableStateOf<MugiDiscovery.Discovery?>(null)
@@ -121,7 +121,7 @@ internal class Atlas2Model(val context: Context) {
                 Injekt.get<GetLibraryManga>().await()
                     .filter { it.manga.favorite && !Vault.isPrivate(it.manga.id) }
                     .distinctBy { it.manga.id }
-                    .map { LibBook(it.manga.id, it.manga.title, it.manga.asMangaCover(), it.manga.isNovel, it.readCount.toInt(), it.totalChapters.toInt(), it.manga.source) }
+                    .map { LibBook(it.manga.id, it.manga.title, it.manga.asMangaCover(), it.manga.isNovel, it.readCount.toInt(), it.totalChapters.toInt(), it.manga.source, it.lastRead) }
                     .sortedBy { it.title.lowercase() }
             }.getOrDefault(emptyList())
         }

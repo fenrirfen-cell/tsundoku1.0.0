@@ -211,7 +211,14 @@ object MugiCompanion {
                 // recurring, with evidence: a title, a speaker tag, a place/group word, or a full (two-word) name
                 else -> if (count >= 5 || (count >= 3 && (evidence >= 2 || m.name.contains(' ')))) Status.EXTRACTED else Status.UNCERTAIN
             }
-            names[m.name] = prev.copy(count = count, evidence = evidence, kind = kind, status = status, lastChapter = chapterNo ?: prev.lastChapter)
+            // order-independent (chapters read earlier can be processed later, e.g. by the backfill): earliest / latest
+            val earlier = chapterNo != null && chapterNo >= 0 && (prev.firstChapter == null || prev.firstChapter < 0 || chapterNo < prev.firstChapter)
+            val later = chapterNo != null && chapterNo >= 0 && (prev.lastChapter == null || chapterNo > prev.lastChapter)
+            names[m.name] = prev.copy(
+                count = count, evidence = evidence, kind = kind, status = status,
+                firstChapter = if (earlier) chapterNo else prev.firstChapter, firstChapterId = if (earlier) chapterId else prev.firstChapterId,
+                lastChapter = if (later) chapterNo else prev.lastChapter ?: chapterNo,
+            )
         }
         val together = HashMap(d.together)
         val ns = found.filter { it.kind != Kind.PLACE && it.kind != Kind.GROUP }.map { it.name }.sorted()
@@ -365,6 +372,18 @@ object MugiCompanion {
         // keep "seen in" only for the recent chapters
         next = next.copy(seenIn = next.seenIn.filterKeys { it in next.recentChapters })
         save(context, mangaId, next)
+    }
+
+    /**
+     * Previously read chapters (see [MugiCompanionBackfill]): processes [text] up to [fraction] like reading would.
+     * Same rules: enabled books only, never Secret Library, nothing past [fraction]. True when the chapter is now
+     * processed at least that far.
+     */
+    internal suspend fun backfill(context: Context, mangaId: Long, chapterId: Long, chapterNo: Float?, text: String, fraction: Float): Boolean {
+        val ps = paragraphs(text)
+        if (ps.isEmpty()) return false
+        process(context, mangaId, chapterId, chapterNo, ps, fraction.coerceIn(0f, 1f), 0f)
+        return (load(context, mangaId).processed[chapterId] ?: 0f) >= fraction - 0.0001f
     }
 
     // ------------------------------------------------------------------ viewport hook (Companion 2.0)

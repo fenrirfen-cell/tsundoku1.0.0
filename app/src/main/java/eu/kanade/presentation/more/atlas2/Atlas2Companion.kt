@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.MugiCompanion
+import eu.kanade.presentation.more.MugiCompanionBackfill
+import androidx.compose.runtime.collectAsState
 import eu.kanade.presentation.more.MugiReadingAssistant
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +71,9 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     LaunchedEffect(Unit) { model.loadLibrary() }
     val lib = model.library
     if (lib == null) { A2Skeleton(listOf(120.dp, 150.dp, 150.dp)); return }
-    val novels = remember(lib) { lib.filter { it.isNovel } }
+    // recently read first (the picker searches and filters; image books are listed as not supported)
+    val novels = remember(lib) { MugiCompanionBackfill.pickerOrder(lib.filter { it.isNovel }, "", { it.title }, { it.lastRead }) }
+    var picking by remember { mutableStateOf(false) }
     if (novels.isEmpty()) {
         A2Empty("No novels in your Library", "Companion keeps a private directory of characters, places and terms for novels you read. Add a novel to your Library to start.")
         return
@@ -109,8 +113,9 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
 
     val home: LazyListScope.() -> Unit = home@{
         if (width != Atlas2Rules.Width.EXPANDED && novels.size > 1) item("pick") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(novels, key = { "nv-${it.mangaId}" }) { b -> A2Chip(b.title.let { if (it.length > 26) it.take(24) + "…" else it }, b.mangaId == book.mangaId) { model.companionBook = b.mangaId } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${novels.size} novels · recently read first", color = A2.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                A2Button("Change book", filled = false, icon = Icons.Outlined.Search) { picking = true }
             }
         }
         item("head") { Header(book, d) }
@@ -119,10 +124,24 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
             A2Switch(
                 "Companion for this book", "Builds a private directory from the chapters you read — on this phone, for this profile only.",
                 d.enabled, Icons.Outlined.AutoStories,
-            ) { on -> scope.launch { MugiCompanion.setEnabled(context, book.mangaId, on); version++ } }
+            ) { on ->
+                scope.launch {
+                    MugiCompanion.setEnabled(context, book.mangaId, on); version++
+                    // turning it on for a book you've been reading: process what you've already read (offline only)
+                    if (on && book.read > 0) MugiCompanionBackfill.start(context, book.mangaId, online = false)
+                    if (!on) MugiCompanionBackfill.cancel(book.mangaId)
+                }
+            }
         }
+        if (d.enabled) item("backfill") { BackfillCard(book, d) { version++ } }
         if (!d.enabled && d.names.isEmpty()) {
-            item("inv") { A2Empty("Your reading companion", "Turn it on and keep reading: characters, places and groups you meet are recorded as you go, never ahead of where you are.") }
+            item("inv") {
+                A2Empty(
+                    "Your reading companion",
+                    if (book.read > 0) "Turn it on: the ${book.read} chapters you've already read are processed on this phone (downloaded ones at once; others from the book's source only if you ask), then it keeps up as you read — never ahead of where you are."
+                    else "Turn it on and keep reading: characters, places and groups you meet are recorded as you go, never ahead of where you are.",
+                )
+            }
             return@home
         }
         item("tiles") {
@@ -190,10 +209,12 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
         }
     }
 
+    if (picking) CompanionBookPicker(lib, book.mangaId, onDismiss = { picking = false }) { model.companionBook = it; picking = false }
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(0.34f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 item("h") { A2Section("Your novels") }
+                item("hs") { A2Button("Search books", filled = false, icon = Icons.Outlined.Search, modifier = Modifier.padding(horizontal = 12.dp)) { picking = true } }
                 items(novels, key = { "nvl-${it.mangaId}" }) { b ->
                     A2Row(b.cover, b.title, "Read ${b.read} of ${b.total}", coverWidth = 40.dp, onClickLabel = "Show ${b.title}", onClick = { model.companionBook = b.mangaId })
                 }
@@ -413,3 +434,89 @@ private fun NotesPage(d: MugiCompanion.Data, edit: ((MugiCompanion.Data) -> Mugi
 internal fun Modifier.a2ClickText(label: String, onClick: () -> Unit): Modifier =
     this.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+
+/**
+ * Previously read chapters: what Companion has processed, and processing the rest (offline first; the book's source
+ * only when asked) with progress, pause / resume, cancel and retry. Counts are what really happened.
+ */
+@Composable
+private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val all by MugiCompanionBackfill.progress.collectAsState()
+    val p = all[book.mangaId]
+    // the directory refreshes as chapters are processed
+    LaunchedEffect(p?.done, p?.state) { if (p != null) onChanged() }
+    val processedChapters = d.processed.count { it.value > 0f }
+    A2Panel {
+        Text("Chapters you've already read", color = A2.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("${book.read} read in your Library · $processedChapters processed by Companion", color = A2.Muted, fontSize = 13.sp)
+        when {
+            p != null && p.active -> {
+                A2Progress(if (p.total > 0) p.done.toFloat() / p.total else 0f, Modifier.padding(top = 8.dp))
+                Text(
+                    (if (p.state == MugiCompanionBackfill.State.PAUSED) "Paused · " else "") + "${p.done} of ${p.total}" + (p.current?.let { " · $it" } ?: ""),
+                    color = A2.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                )
+                p.note?.let { A2Note(it, Modifier.padding(top = 2.dp)) }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (p.state == MugiCompanionBackfill.State.PAUSED) A2Button("Resume", filled = false) { MugiCompanionBackfill.resume(book.mangaId) }
+                    else A2Button("Pause", filled = false) { MugiCompanionBackfill.pause(book.mangaId) }
+                    A2Button("Cancel", filled = false) { MugiCompanionBackfill.cancel(book.mangaId) }
+                }
+            }
+            else -> {
+                p?.note?.let { Text(it, color = A2.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                p?.skipped?.filterValues { it > 0 }?.forEach { (why, n) -> Text("• $n ${why.label}", color = A2.Muted, fontSize = 12.sp) }
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    A2Button("Process read chapters", filled = true) { MugiCompanionBackfill.start(context, book.mangaId, online = false) }
+                    if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
+                }
+                A2Button("Also fetch from the book's source", filled = false, modifier = Modifier.padding(top = 6.dp)) {
+                    MugiCompanionBackfill.start(context, book.mangaId, online = true)
+                }
+                A2Note(
+                    "Downloaded chapters are processed on this phone. Fetching asks this book's own source for the chapters you've " +
+                        "already read — the same request as opening them in the reader; nothing is sent anywhere else and unread chapters " +
+                        "are never fetched.",
+                    Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Searchable book picker: recently read first; novels selectable; image books shown as not supported (no OCR). */
+@Composable
+private fun CompanionBookPicker(lib: List<Atlas2Model.LibBook>, current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var novelsOnly by remember { mutableStateOf(true) }
+    val list = remember(lib, q, novelsOnly) {
+        MugiCompanionBackfill.pickerOrder(lib.filter { !novelsOnly || it.isNovel }, q, { it.title }, { it.lastRead }).take(200)
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth(0.94f).fillMaxSize(0.86f).a2Card(radius = 22.dp).padding(vertical = 10.dp)) {
+            A2Section("Choose a book")
+            A2TextField(q, { q = it }, "Search your Library", leading = Icons.Outlined.Search)
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                A2Chip("Novels", novelsOnly) { novelsOnly = true }
+                A2Chip("All books", !novelsOnly) { novelsOnly = false }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                if (list.isEmpty()) item("none") { A2Note("No book matches.", Modifier.padding(top = 8.dp)) }
+                items(list, key = { "pk-${it.mangaId}" }) { b ->
+                    A2Row(
+                        b.cover, b.title,
+                        listOfNotNull(
+                            if (b.isNovel) "Read ${b.read} of ${b.total}" else "Image chapters — Companion needs text recognition (not in this build)",
+                            "Current".takeIf { b.mangaId == current },
+                        ).joinToString(" · "),
+                        coverWidth = 40.dp,
+                        onClickLabel = if (b.isNovel) "Use Companion for ${b.title}" else null,
+                        onClick = if (b.isNovel) ({ onPick(b.mangaId) }) else null,
+                    )
+                }
+            }
+            A2Button("Close", filled = false, modifier = Modifier.padding(horizontal = 12.dp)) { onDismiss() }
+        }
+    }
+}
