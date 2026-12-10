@@ -362,6 +362,15 @@ object MugiBookIdentity {
         return hits.singleOrNull()
     }
 
+    /**
+     * Discovery (at most once a day) and a capped background source check of its first cards, after
+     * identification; steps aside while you read or search.
+     */
+    private suspend fun discover(app: Context) {
+        val d = runCatching { MugiDiscovery.refresh(app) }.getOrNull() ?: return
+        runCatching { MugiDiscovery.prefetchAvailability(app, d) }
+    }
+
     /** Every regular-Library book with its match. Reads only what's saved on the phone. */
     suspend fun matches(context: Context): List<Match> = withContext(Dispatchers.IO) {
         purge(context)
@@ -518,7 +527,7 @@ object MugiBookIdentity {
             // your tracker lists (read only, at most once a day, not in incognito)
             val listsChanged = runCatching { MugiTrackerLists.refreshIfDue(app) }.getOrDefault(false)
             val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb, listsChanged) } == true }
-            if (todo.isEmpty()) { enrich(app); return@launch }
+            if (todo.isEmpty()) { enrich(app); discover(app); return@launch }
             _progress.value = Progress(true, 0, todo.size)
             todo.forEachIndexed { i, lm ->
                 if (!lookupsOn(app)) return@forEachIndexed
@@ -533,6 +542,7 @@ object MugiBookIdentity {
             }
             _progress.value = Progress(false, todo.size, todo.size)
             enrich(app)
+            discover(app)
         }
     }
 

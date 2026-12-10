@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -70,6 +71,8 @@ object MugiSourceFind {
     data class Hit(
         val sourceId: Long, val sourceName: String, val url: String, val title: String,
         val author: String? = null, val score: Double = 0.0, val verified: Boolean = false, val query: String = "",
+        /** verified by a matching author (not by the title alone) */
+        val byAuthor: Boolean = false,
     )
 
     @Serializable
@@ -126,7 +129,24 @@ object MugiSourceFind {
         val exact = cand.names.any { BookMatchRules.compact(it) == BookMatchRules.compact(title) }
         val distinctive = cand.names.any { BookMatchRules.compact(it) == BookMatchRules.compact(title) && BookMatchRules.distinctive(it) }
         val verified = (authors == true && score >= 0.9) || (exact && distinctive)
-        return Hit(sourceId, sourceName, url, title, author, score, verified, query)
+        return Hit(sourceId, sourceName, url, title, author, score, verified, query, byAuthor = authors == true)
+    }
+
+    /**
+     * A title-only match is not accepted when competing entries exist: another close result with a different title,
+     * or the same title by a different author. Author-checked hits stay verified.
+     */
+    fun resolveCompetition(hits: List<Hit>): List<Hit> {
+        val titleOnly = hits.filter { it.verified && !it.byAuthor }
+        if (titleOnly.isEmpty()) return hits
+        fun competes(a: Hit, b: Hit): Boolean {
+            if (a.sourceId == b.sourceId && a.url == b.url) return false
+            val sameTitle = BookMatchRules.compact(a.title) == BookMatchRules.compact(b.title)
+            val authorsDiffer = a.author != null && b.author != null &&
+                BookMatchRules.compact(a.author) != BookMatchRules.compact(b.author)
+            return (!sameTitle && b.score >= 0.9) || (sameTitle && authorsDiffer)
+        }
+        return hits.map { h -> if (h.verified && !h.byAuthor && hits.any { competes(h, it) }) h.copy(verified = false) else h }
     }
 
     /** The overall answer from what each source did. */
@@ -236,7 +256,7 @@ object MugiSourceFind {
      * [BACKGROUND_SOURCES] sources × 2 titles; skipped in incognito and while you read or search).
      * deep = true: every suitable source, every title (your tap on Find).
      */
-    suspend fun check(context: Context, work: Work, deep: Boolean): Result = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, work: Work, deep: Boolean, onProgress: ((Result) -> Unit)? = null): Result = withContext(Dispatchers.IO) {
         val fp = fingerprint()
         // already in your regular Library (exact catalog ids; Secret Library is never searched)
         runCatching { if (work.ids.isNotEmpty()) MugiBookIdentity.bookForIds(context, work.ids) else null }.getOrNull()?.let {
@@ -248,15 +268,25 @@ object MugiSourceFind {
             if (incognito() || MugiSourceHealth.busy()) return@withContext saved ?: Result(State.NOT_CHECKED, fingerprint = fp)
             return@withContext background.withPermit { run(context, work, deep = false, fp = fp) }
         }
-        run(context, work, deep = true, fp = fp)
+        run(context, work, deep = true, fp = fp, onProgress = onProgress)
+    }
+
+    /**
+     * Your tap on Find, progressively: emits the answer so far after each source (results appear as sources answer,
+     * best first), then the final answer.
+     */
+    fun checkFlow(context: Context, work: Work): kotlinx.coroutines.flow.Flow<Result> = kotlinx.coroutines.flow.channelFlow {
+        val final = check(context, work, deep = true) { trySend(it) }
+        send(final)
     }
 
     private fun incognito() = runCatching { Injekt.get<BasePreferences>().incognitoMode.get() }.getOrDefault(false)
 
-    private suspend fun run(context: Context, work: Work, deep: Boolean, fp: String): Result {
+    private suspend fun run(context: Context, work: Work, deep: Boolean, fp: String, onProgress: ((Result) -> Unit)? = null): Result {
         val (all, skipped) = suitableSources(work.novel)
         val sources = if (deep) all else all.take(BACKGROUND_SOURCES)
-        val queries = variants(work).let { if (deep) it else it.take(2) }
+        // your tap tries more of the work's titles (original-language, romanized, translated, aliases)
+        val queries = if (deep) variants(work, max = 10) else variants(work).take(2)
         if (sources.isEmpty() || queries.isEmpty()) {
             val r = Result(stateOf(emptyList(), 0, if (skipped > 0) 1 else 0, work.releaseStatus), skipped = skipped, deep = deep, at = System.currentTimeMillis(), fingerprint = fp)
             return r.also { save(context, work, it) }
@@ -292,6 +322,17 @@ object MugiSourceFind {
                         answered to problem
                     }
                 }
+            }.also { jobs ->
+                if (onProgress != null) launch {
+                    // progressive answers while sources reply
+                    while (jobs.any { it.isActive }) {
+                        kotlinx.coroutines.delay(700)
+                        val sofar = resolveCompetition(hits.distinctBy { it.sourceId to it.url })
+                            .sortedWith(compareByDescending<Hit> { it.verified }.thenByDescending { it.score })
+                        val st = if (sofar.isEmpty()) State.NOT_CHECKED else stateOf(sofar, 1, 0, work.releaseStatus)
+                        onProgress(Result(st, sofar.take(10), deep = true, at = System.currentTimeMillis(), fingerprint = fp, bestQuery = sofar.firstOrNull()?.query))
+                    }
+                }
             }.awaitAll().forEach { r ->
                 if (r == null) return@forEach
                 if (r.first) searched++
@@ -299,7 +340,7 @@ object MugiSourceFind {
             }
         }
         // the closest results first; one per source and url
-        val list = hits.distinctBy { it.sourceId to it.url }
+        val list = resolveCompetition(hits.distinctBy { it.sourceId to it.url })
             .sortedWith(compareByDescending<Hit> { it.verified }.thenByDescending { it.score })
         val state = stateOf(list, searched, failed, work.releaseStatus)
         val result = Result(
