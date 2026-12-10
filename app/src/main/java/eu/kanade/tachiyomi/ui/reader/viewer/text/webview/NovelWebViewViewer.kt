@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
+import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -121,6 +122,13 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
     }
 
     private val container = FrameLayout(activity)
+
+    // MugiVerse: the approved chapter ending, drawn as HTML in this WebView (null outside MugiVerse)
+    private val mugiEnd: MugiWebChapterEnd? = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        MugiWebChapterEnd(activity, container) { js -> evaluateJavascriptSafe(js, null) }
+    } else {
+        null
+    }
     private lateinit var webView: WebView
     private var loadingIndicator: ReaderProgressIndicator? = null
     private val preferences: ReaderPreferences by injectLazy()
@@ -294,6 +302,8 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (isEditingMode) return false
                 if (e.eventTime - e.downTime >= android.view.ViewConfiguration.getLongPressTimeout()) return true
+                // MugiVerse: a tap on the chapter ending's own buttons isn't also a page/menu tap
+                if (eu.kanade.presentation.reader.MugiChapterEndState.tapZoneSuppressed(android.os.SystemClock.uptimeMillis())) return true
 
                 val pos = android.graphics.PointF(
                     e.x / container.width.toFloat(),
@@ -707,6 +717,8 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
                     styler.injectScript { buildTsundokuScript() }
                     styler.injectScrollTracking()
                     loadedDocumentIsPaged = isPagedModeActive()
+                    // MugiVerse: the chapter ending goes in BEFORE paged mode splits the page, so it pages with the text
+                    val mugiEndShown = injectMugiEnding(loadedDocumentIsPaged)
                     if (loadedDocumentIsPaged) styler.injectPagedReader()
                     // Fresh DOM lost the --tsundoku-safe-* vars and menuVisible flag; re-apply them.
                     pushReaderChrome()
@@ -716,7 +728,8 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
                     // render inert here anyway since paged-reader.js already moved body's content
                     // into the page container by this point, leaving the button appended outside
                     // it and clipped by body's paged overflow:hidden.
-                    if (!preferences.novelInfiniteScroll.get() && !isPagedModeActive()) {
+                    // the ending's own "Next" line replaces the separate button in MugiVerse
+                    if (!preferences.novelInfiniteScroll.get() && !isPagedModeActive() && !mugiEndShown) {
                         styler.injectNextChapterButton(currentChapters?.nextChapter != null)
                     }
                     if (isEditingMode) {
@@ -818,10 +831,13 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
             }
 
             addJavascriptInterface(this@NovelWebViewViewer.WebViewInterface(), "Android")
+            mugiEnd?.let { addJavascriptInterface(it.Bridge(), MugiWebChapterEnd.JS_NAME) }
 
             isLongClickable = true
 
             setOnTouchListener { view, event ->
+                // a real finger lift (the ending's buttons only act right after one; page scripts can't fake it)
+                if (event.actionMasked == MotionEvent.ACTION_UP) mugiEnd?.lastTouchUpAt = android.os.SystemClock.uptimeMillis()
                 if (isPagedModeActive() && preferences.novelPagedSwipeEnabled.get() && !isEditingMode) {
                     if (preferences.novelPagedFlipEffect.get()) {
                         if (handlePageFlipTouch(event, view)) return@setOnTouchListener true
@@ -992,6 +1008,29 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
     private fun getThemeColors(theme: String): Pair<Int, Int> =
         ThemeUtils.getThemeColors(activity, preferences, theme)
 
+    /**
+     * The chapter ending after this chapter: at the end of a chapter you move on from yourself (infinite scroll off)
+     * or after the last chapter. With infinite scroll the next chapter appends by itself, so none is added between
+     * chapters. Returns whether it was added.
+     */
+    private fun injectMugiEnding(paged: Boolean): Boolean {
+        val end = mugiEnd ?: return false
+        val chapters = currentChapters ?: return false
+        val manga = activity.viewModel.manga ?: return false
+        val finished = runCatching { chapters.currChapter.chapter.toDomainChapter() }.getOrNull() ?: return false
+        val next = runCatching { chapters.nextChapter?.chapter?.toDomainChapter() }.getOrNull()
+        if (preferences.novelInfiniteScroll.get() && next != null) {
+            end.clear()
+            return false
+        }
+        val theme = preferences.novelTheme.get()
+        val customBg = preferences.novelBackgroundColor.get()
+        val bg = if (theme == "custom" && customBg != 0) customBg else getThemeColors(theme).first
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.5
+        end.inject(manga, finished, next, light, paged)
+        return true
+    }
+
     override fun destroy() {
         if (isDestroyed) return
         // Only persist if real progress exists. lastSavedProgress starts at 0 and stays 0
@@ -1023,6 +1062,7 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
         webView.stopLoading()
         webView.loadUrl("about:blank")
         webView.removeJavascriptInterface("Android")
+        mugiEnd?.let { webView.removeJavascriptInterface(MugiWebChapterEnd.JS_NAME); it.destroy() }
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = null
         webView.destroy()

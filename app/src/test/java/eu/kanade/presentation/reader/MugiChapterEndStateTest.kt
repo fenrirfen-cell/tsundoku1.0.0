@@ -22,7 +22,10 @@ import org.junit.jupiter.api.Test
 /** Fictional book: "The Lantern Keeper", 117 chapters read. */
 class MugiChapterEndStateTest {
 
-    @AfterEach fun reset() = MugiChapterEndState.clearForTests()
+    @AfterEach fun reset() {
+        MugiChapterEndState.clearForTests()
+        MugiChapterEndState.resetTapsForTests()
+    }
 
     private fun last(status: Long, total: Int? = null, trusted: Boolean? = null, highest: Double? = 117.0, trouble: Boolean = false) =
         MugiChapterEndState.decide(Facts(false, 117.0, highest, status, trouble, trusted, total))
@@ -137,6 +140,35 @@ class MugiChapterEndStateTest {
         (1L..100L).forEach { MugiChapterEndState.recordSave(PromptSave("p1", it, emptyList())) }
         assertNull(MugiChapterEndState.promptSave("p1", 1))
         assertEquals(100L, MugiChapterEndState.promptSave("p1", 100)?.mangaId)
+    }
+
+    @Test fun offerOnlyFromChapterTwoOnward() {
+        assertFalse(MugiChapterEndState.fromSecondChapter(0.0, 0))
+        assertFalse(MugiChapterEndState.fromSecondChapter(1.0, 5)) // number wins over position
+        assertFalse(MugiChapterEndState.fromSecondChapter(1.5, 2))
+        assertTrue(MugiChapterEndState.fromSecondChapter(2.0, 0))
+        assertTrue(MugiChapterEndState.fromSecondChapter(117.0, null))
+        // unnumbered: by place in the book
+        assertFalse(MugiChapterEndState.fromSecondChapter(-1.0, 0))
+        assertTrue(MugiChapterEndState.fromSecondChapter(-1.0, 1))
+        assertFalse(MugiChapterEndState.fromSecondChapter(-1.0, null))
+    }
+
+    @Test fun webViewTapsNeedTheTokenAndARealTouch() {
+        assertTrue(MugiChapterEndState.webTapAccepted("t1", "t1", nowMs = 10_000, lastTouchUpMs = 9_800))
+        assertFalse(MugiChapterEndState.webTapAccepted("t0", "t1", 10_000, 9_800)) // wrong / old page
+        assertFalse(MugiChapterEndState.webTapAccepted("", "", 10_000, 9_800)) // panel cleared
+        assertFalse(MugiChapterEndState.webTapAccepted("t1", "t1", 10_000, 0)) // never touched (script call)
+        assertFalse(MugiChapterEndState.webTapAccepted("t1", "t1", 10_000, 5_000)) // touch too long ago
+        assertFalse(MugiChapterEndState.webTapAccepted("t1", "t1", 10_000, 12_000)) // clock nonsense
+    }
+
+    @Test fun tapZonesSkipOnlyRightAfterAControlTap() {
+        assertFalse(MugiChapterEndState.tapZoneSuppressed(1_000)) // nothing tapped yet: zones work
+        MugiChapterEndState.markControlTap(10_000)
+        assertTrue(MugiChapterEndState.tapZoneSuppressed(10_300)) // the same tap, confirmed later by the detector
+        assertFalse(MugiChapterEndState.tapZoneSuppressed(11_000)) // the next tap: zones work again
+        assertFalse(MugiChapterEndState.tapZoneSuppressed(9_000))
     }
 
     @Test fun profileSwitchStopsLateCallbacks() {

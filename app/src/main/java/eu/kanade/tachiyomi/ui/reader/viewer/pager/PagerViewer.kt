@@ -116,7 +116,8 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
                 (event.rawX - viewPosition[0] + viewPositionRelativeToWindow[0]) / pager.width,
                 (event.rawY - viewPosition[1] + viewPositionRelativeToWindow[1]) / pager.height,
             )
-            when (config.navigator.getAction(pos)) {
+            // MugiVerse: a tap on the chapter ending's own buttons doesn't also turn the page
+            if (!eu.kanade.presentation.reader.MugiChapterEndState.tapZoneSuppressed(android.os.SystemClock.uptimeMillis())) when (config.navigator.getAction(pos)) {
                 NavigationRegion.MENU -> activity.toggleMenu()
                 NavigationRegion.NEXT -> moveToNext()
                 NavigationRegion.PREV -> moveToPrevious()

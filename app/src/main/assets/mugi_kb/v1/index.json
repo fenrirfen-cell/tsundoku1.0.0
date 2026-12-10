@@ -4,6 +4,7 @@
   "basedOn.json": "Wikidata (CC0 1.0)",
   "continuations.json": "MugiVerse reviewed entries (CC0) with their own citations",
   "episodes.json": "MugiVerse reviewed entries (CC0) with their own citations",
+  "franchises.json": "Wikidata (CC0 1.0): media franchise (P8345) and part of the series (P179) statements",
   "ids.json": "Wikidata (CC0 1.0); MangaUpdates ids are Wikidata statements",
   "malmap.json": "dango-service/community-mapping (MIT, see LICENSES/dango-community-mapping-MIT.txt)",
   "placements.json": "MugiVerse reviewed entries (CC0) with their own citations",
@@ -32,6 +33,11 @@
    "bytes": 2,
    "count": 0,
    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "franchises.json": {
+   "bytes": 125550,
+   "count": 343,
+   "sha256": "a1644efaaf5b8f875111b10347db88fc8ad329f0e2f4d5dd8dd08dc8abff5fef"
   },
   "ids.json": {
    "bytes": 1217417,
@@ -384,7 +390,7 @@
    "sha256": "4850b68f4fbf2c84d0bc9d47b059619698d375bd6dc423e499f697232a0a0b36"
   }
  },
- "generated": "2026-12-09T10:06:01Z",
+ "generated": "2026-12-10T14:47:02Z",
  "licenses": {
   "aod.json": "ODbL-1.0",
   "default": "CC0 1.0 for MugiVerse's own work; third-party shards as listed in attribution",
@@ -395,5 +401,5 @@
   "wikivol-*.json": "CC-BY-SA-4.0"
  },
  "schema": 1,
- "version": 16
+ "version": 18
 }

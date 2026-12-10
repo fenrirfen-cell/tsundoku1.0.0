@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
@@ -68,11 +71,15 @@ fun ChapterTransition(
             // on a fixed page leave room for the existing "loading / retry" views under the panel
             val room = if (paged) (maxHeight - if (goingToChapter != null) 96.dp else 16.dp).coerceAtLeast(0.dp) else null
             // horizontal pages can also scroll vertically if a huge font still doesn't fit (never on a vertical pager)
+            // and only when it really overflows, so ordinary swipes never meet a scroll container
             val scroll = paged && direction != MugiChapterEndState.Direction.VERTICAL_PAGED
+            val pageHeight = constraints.maxHeight
+            var overflow by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .then(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier),
+                    .then(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = overflow) else Modifier)
+                    .then(if (scroll) Modifier.onSizeChanged { overflow = it.height > pageHeight } else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 MugiChapterEnd(

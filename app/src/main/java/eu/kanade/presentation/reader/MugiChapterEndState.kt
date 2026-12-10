@@ -157,6 +157,14 @@ object MugiChapterEndState {
     @Synchronized
     internal fun clearForTests() = saves.clear()
 
+    /**
+     * The add-to-library offer starts from chapter 2 onward (owner-approved): never after the first chapter. A
+     * numbered chapter counts by its number (2, 2.5, 3 … yes; 0, 1, 1.5 no); an unnumbered one by its place in the
+     * book (second from the start or later). Unknown place → no offer.
+     */
+    fun fromSecondChapter(chapterNumber: Double, positionFromStart: Int?): Boolean =
+        if (chapterNumber >= 0) chapterNumber >= 2.0 else (positionFromStart ?: -1) >= 1
+
     /** What the library row shows. */
     enum class Row {
         /** Nothing: already saved before (historic), dismissed, prompts off, private, incognito. Takes no space. */
@@ -188,6 +196,30 @@ object MugiChapterEndState {
      */
     fun mayUndo(save: PromptSave?, activeProfile: String, mangaId: Long, favoriteNow: Boolean): Boolean =
         save != null && save.mangaId == mangaId && save.profile == activeProfile && favoriteNow
+
+    /**
+     * WebView novel reader: chapter HTML comes from third-party sources, so a tap reported by the page counts only
+     * with this page's token AND within [windowMs] after a real finger lift seen natively on the WebView.
+     */
+    fun webTapAccepted(pageToken: String, expected: String, nowMs: Long, lastTouchUpMs: Long, windowMs: Long = 1_500): Boolean =
+        expected.isNotEmpty() && pageToken == expected && lastTouchUpMs > 0 && nowMs - lastTouchUpMs in 0..windowMs
+
+    @Volatile private var controlTapAt = -1L
+
+    /** A tap landed on one of the ending's own controls (buttons, Next line). */
+    fun markControlTap(nowMs: Long) { controlTapAt = nowMs }
+
+    /**
+     * The readers' tap zones see every touch, including taps on the ending's buttons. Right after such a tap the
+     * zone action is skipped once, so "Not now" over a "next" zone doesn't also turn the page. Zones elsewhere and
+     * at any other time are unchanged.
+     */
+    fun tapZoneSuppressed(nowMs: Long, windowMs: Long = 800): Boolean {
+        val at = controlTapAt
+        return at >= 0 && nowMs - at in 0..windowMs
+    }
+
+    internal fun resetTapsForTests() { controlTapAt = -1L }
 
     /** A save/undo started in one profile must not land (or redraw) after a profile switch. */
     fun stillSameProfile(startedIn: String, activeNow: String): Boolean = startedIn == activeNow

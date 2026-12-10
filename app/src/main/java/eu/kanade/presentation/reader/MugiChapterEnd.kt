@@ -99,11 +99,14 @@ object MugiChapterEndPrompt {
     }
 }
 
-private fun chapterLabel(c: Chapter): String =
+/** Tells the readers' tap zones this tap was for one of our controls (see [MugiChapterEndState.tapZoneSuppressed]). */
+private fun markTap() = MugiChapterEndState.markControlTap(android.os.SystemClock.uptimeMillis())
+
+internal fun chapterLabel(c: Chapter): String =
     if (c.chapterNumber >= 0) "Chapter ${formatChapterNumber(c.chapterNumber)}" else c.name
 
 /** Colours for the ending, from the reader's real background (never a card of our own). */
-private class EndInk(val light: Boolean, voyage: Boolean) {
+internal class EndInk(val light: Boolean, voyage: Boolean) {
     val text = if (light) Color(0xFF15161A) else MugiBook.Text
     val muted = if (light) Color(0xFF52525B) else MugiBook.Muted
     /** Ice blue (gold in Voyage), darkened on light pages so it stays readable. */
@@ -118,7 +121,7 @@ private class EndInk(val light: Boolean, voyage: Boolean) {
 }
 
 /** The three approved illustrations, decoded once off the main thread and kept (≈0.6 MB each). */
-private object EndArt {
+internal object EndArt {
     private val cache = HashMap<Int, androidx.compose.ui.graphics.ImageBitmap>()
     /** Endings already played in this app session (animations play once per ending). */
     private val played = LinkedHashSet<String>()
@@ -145,12 +148,12 @@ private object EndArt {
     }
 }
 
-private fun motionOff(ctx: Context): Boolean = runCatching {
+internal fun motionOff(ctx: Context): Boolean = runCatching {
     android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }.getOrDefault(false)
 
 /** Facts for the ending, read from the phone only (database, tracker rows, cached catalog info, source health). */
-private suspend fun endingFacts(ctx: Context, manga: Manga, finished: Chapter, hasNext: Boolean): MugiChapterEndState.Facts =
+internal suspend fun endingFacts(ctx: Context, manga: Manga, finished: Chapter, hasNext: Boolean): MugiChapterEndState.Facts =
     withContext(Dispatchers.IO) {
         val fresh = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) }.getOrNull() ?: manga
         val highest = runCatching {
@@ -229,11 +232,7 @@ fun MugiChapterEnd(
     }
     LaunchedEffect(manga?.id, finished.id, hasNext) {
         if (ending != null) return@LaunchedEffect
-        ending = if (manga == null) {
-            MugiChapterEndState.Ending.UNKNOWN
-        } else {
-            MugiChapterEndState.decide(endingFacts(ctx, manga, finished, hasNext = false))
-        }
+        ending = MugiChapterEndActions.ending(ctx, manga, finished, hasNext = false)
     }
     val shown = ending ?: MugiChapterEndState.Ending.UNKNOWN
 
@@ -365,7 +364,7 @@ private fun EndBody(
             }
         }
         if (manga != null) {
-            EndBookRow(manga, ink)
+            EndBookRow(manga, finished, ink)
         }
         if (showEnding) {
             StarDivider(ink, Modifier.padding(top = 18.dp, bottom = 10.dp))
@@ -410,7 +409,7 @@ private fun EndStatus(
                 Modifier
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .then(if (onContinue != null) Modifier.clickable(onClickLabel = "Continue to the next chapter", role = Role.Button, onClick = onContinue) else Modifier)
+                    .then(if (onContinue != null) Modifier.clickable(onClickLabel = "Continue to the next chapter", role = Role.Button) { markTap(); onContinue() } else Modifier)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -468,7 +467,7 @@ private fun StatusLine(ink: EndInk, content: @Composable androidx.compose.founda
 
 // ---------------------------------------------------------------------------------------- book + library row
 
-private sealed interface RowUi {
+internal sealed interface RowUi {
     data object None : RowUi
     data class Offer(val auto: Category?, val folders: List<Category>) : RowUi
     data class Saved(val folderIds: List<Long>, val folders: List<Category>) : RowUi
@@ -476,74 +475,134 @@ private sealed interface RowUi {
     data object Declined : RowUi
 }
 
-/** The existing prompt rules (no network): Mugi host, prompts on, not dismissed, not private, not in a private view. */
-private fun promptAllowedNow(mangaId: Long): Boolean = runCatching {
-    eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiChapterEndPrompt.enabled && !MugiChapterEndPrompt.dismissed(mangaId) &&
-        !eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) && !eu.kanade.tachiyomi.vault.Vault.currentView().secret &&
-        !eu.kanade.tachiyomi.vault.Vault.readLocked()
-}.getOrDefault(false)
+/**
+ * The chapter ending's decisions and library actions, shared by the Compose panel (comic readers, TextView novels)
+ * and the WebView novel reader's HTML panel, so both behave the same. Local reads only; saves go through the shared
+ * [eu.kanade.presentation.library.components.MugiAddToLibrary].
+ */
+internal object MugiChapterEndActions {
+    fun profile(ctx: Context): String = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault("")
+
+    fun sameProfile(ctx: Context, startedIn: String) = MugiChapterEndState.stillSameProfile(startedIn, profile(ctx))
+
+    /** The existing prompt rules (no network): Mugi host, prompts on, not dismissed, not private, not in a private view. */
+    fun promptAllowedNow(mangaId: Long): Boolean = runCatching {
+        eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiChapterEndPrompt.enabled && !MugiChapterEndPrompt.dismissed(mangaId) &&
+            !eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) && !eu.kanade.tachiyomi.vault.Vault.currentView().secret &&
+            !eu.kanade.tachiyomi.vault.Vault.readLocked()
+    }.getOrDefault(false)
+
+    /** First guess from memory/prefs only, so the row's space is right on the first frame. */
+    fun initialRow(manga: Manga, finished: Chapter, profile: String): RowUi {
+        val here = MugiChapterEndState.promptSave(profile, manga.id)
+        // numbered chapters are known now; an unnumbered one waits for its place in the book ([resolveRow])
+        val fromTwo = MugiChapterEndState.fromSecondChapter(finished.chapterNumber, null)
+        return when (MugiChapterEndState.row(manga.favorite || here != null, here != null, fromTwo && promptAllowedNow(manga.id))) {
+            MugiChapterEndState.Row.SAVED_HERE -> RowUi.Saved(here!!.categoryIds, emptyList())
+            MugiChapterEndState.Row.OFFER -> RowUi.Offer(null, emptyList())
+            MugiChapterEndState.Row.NONE -> RowUi.None
+        }
+    }
+
+    /** Confirmed from the database (fresh favourite, incognito, place in the book, folders, the sorter's answer). */
+    suspend fun resolveRow(manga: Manga, finished: Chapter, profile: String): Pair<Boolean, RowUi>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching null
+            val here = MugiChapterEndState.promptSave(profile, manga.id)
+            val incognito = Injekt.get<eu.kanade.domain.source.interactor.GetIncognitoState>().await(manga.source)
+            val position = if (finished.chapterNumber >= 0) {
+                null
+            } else {
+                // place in the book from the start (source order 0 = newest, as the source lists them)
+                Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)
+                    .sortedByDescending { it.sourceOrder }.indexOfFirst { it.id == finished.id }.takeIf { it >= 0 }
+            }
+            val eligible = !incognito && MugiChapterEndState.fromSecondChapter(finished.chapterNumber, position) &&
+                promptAllowedNow(manga.id)
+            when (MugiChapterEndState.row(fresh.favorite, here != null, eligible)) {
+                MugiChapterEndState.Row.NONE -> fresh.favorite to RowUi.None
+                MugiChapterEndState.Row.SAVED_HERE -> {
+                    val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
+                    true to RowUi.Saved(here!!.categoryIds, folders)
+                }
+                MugiChapterEndState.Row.OFFER -> {
+                    val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
+                    false to RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** The ending, from local facts only (never depends on save state). */
+    suspend fun ending(ctx: Context, manga: Manga?, finished: Chapter, hasNext: Boolean): MugiChapterEndState.Ending = when {
+        hasNext -> MugiChapterEndState.Ending.NEXT
+        manga == null -> MugiChapterEndState.Ending.UNKNOWN
+        else -> MugiChapterEndState.decide(endingFacts(ctx, manga, finished, hasNext = false))
+    }
+
+    /** Shared save (duplicate taps ignored, Secret rules, sorter metadata, enhanced trackers); remembered for Undo. */
+    suspend fun save(manga: Manga, ids: List<Long>, profile: String): Boolean {
+        val ok = eu.kanade.presentation.library.components.MugiAddToLibrary.save(manga.id, ids)
+        if (ok) MugiChapterEndState.recordSave(MugiChapterEndState.PromptSave(profile, manga.id, ids))
+        return ok
+    }
+
+    /** Undo only the save this prompt made, in this profile; progress, downloads and trackers stay as they are. */
+    suspend fun undo(ctx: Context, manga: Manga, profile: String): Boolean {
+        val done = withContext(Dispatchers.IO) {
+            runCatching {
+                val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching false
+                val mine = MugiChapterEndState.promptSave(profile, manga.id)
+                if (!MugiChapterEndState.mayUndo(mine, profile(ctx), manga.id, fresh.favorite)) return@runCatching false
+                if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(manga.id, false)) return@runCatching false
+                Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, emptyList())
+                true
+            }.getOrDefault(false)
+        }
+        if (done) {
+            MugiChapterEndState.forget(profile, manga.id)
+            eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
+        }
+        return done
+    }
+
+    suspend fun move(manga: Manga, to: Category, profile: String) {
+        eu.kanade.presentation.library.components.MugiAddToLibrary.move(manga.id, listOf(to.id))
+        MugiChapterEndState.updateFolders(profile, manga.id, listOf(to.id))
+    }
+
+    suspend fun autoTarget(manga: Manga, folders: List<Category>): Category? =
+        eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders)
+}
 
 @Composable
-private fun EndBookRow(manga: Manga, ink: EndInk) {
+private fun EndBookRow(manga: Manga, finished: Chapter, ink: EndInk) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val profile = remember { runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault("") }
+    val profile = remember { MugiChapterEndActions.profile(ctx) }
 
-    // first guess from memory/prefs only, so the row's space is right on the first frame
-    var row by remember(manga.id, profile) {
-        val here = MugiChapterEndState.promptSave(profile, manga.id)
-        mutableStateOf<RowUi>(
-            when (MugiChapterEndState.row(manga.favorite || here != null, here != null, promptAllowedNow(manga.id))) {
-                MugiChapterEndState.Row.SAVED_HERE -> RowUi.Saved(here!!.categoryIds, emptyList())
-                MugiChapterEndState.Row.OFFER -> RowUi.Offer(null, emptyList())
-                MugiChapterEndState.Row.NONE -> RowUi.None
-            },
-        )
-    }
+    var row by remember(manga.id, finished.id, profile) { mutableStateOf(MugiChapterEndActions.initialRow(manga, finished, profile)) }
     var inLibrary by remember(manga.id) { mutableStateOf(manga.favorite) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<((Category) -> Unit)?>(null) }
 
-    // confirm from the database (fresh favourite, incognito, folders, the sorter's answer); local only
-    LaunchedEffect(manga.id, profile) {
-        val resolved = withContext(Dispatchers.IO) {
-            runCatching {
-                val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching null
-                val here = MugiChapterEndState.promptSave(profile, manga.id)
-                val incognito = Injekt.get<eu.kanade.domain.source.interactor.GetIncognitoState>().await(manga.source)
-                val eligible = !incognito && promptAllowedNow(manga.id)
-                when (MugiChapterEndState.row(fresh.favorite, here != null, eligible)) {
-                    MugiChapterEndState.Row.NONE -> fresh.favorite to RowUi.None
-                    MugiChapterEndState.Row.SAVED_HERE -> {
-                        val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
-                        true to RowUi.Saved(here!!.categoryIds, folders)
-                    }
-                    MugiChapterEndState.Row.OFFER -> {
-                        val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
-                        false to RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
-                    }
-                }
-            }.getOrNull()
-        }
-        if (resolved != null && MugiChapterEndState.stillSameProfile(profile, runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault(""))) {
+    LaunchedEffect(manga.id, finished.id, profile) {
+        val resolved = MugiChapterEndActions.resolveRow(manga, finished, profile)
+        if (resolved != null && MugiChapterEndActions.sameProfile(ctx, profile)) {
             inLibrary = resolved.first
             if (row !is RowUi.Declined) row = resolved.second
         }
     }
 
-    fun sameProfile() = MugiChapterEndState.stillSameProfile(profile, runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault(""))
-
     fun save(ids: List<Long>, folders: List<Category>) {
-        if (busy || !sameProfile()) return
+        if (busy || !MugiChapterEndActions.sameProfile(ctx, profile)) return
         busy = true; error = null
         scope.launch {
-            // the shared save (duplicate taps ignored, Secret rules, sorter metadata, enhanced trackers)
-            val ok = eu.kanade.presentation.library.components.MugiAddToLibrary.save(manga.id, ids)
+            val ok = MugiChapterEndActions.save(manga, ids, profile)
             busy = false
-            if (!sameProfile()) return@launch
+            if (!MugiChapterEndActions.sameProfile(ctx, profile)) return@launch
             if (ok) {
-                MugiChapterEndState.recordSave(MugiChapterEndState.PromptSave(profile, manga.id, ids))
                 inLibrary = true
                 row = RowUi.Saved(ids, folders)
             } else {
@@ -556,26 +615,13 @@ private fun EndBookRow(manga: Manga, ink: EndInk) {
         if (busy) return
         busy = true
         scope.launch {
-            val done = withContext(Dispatchers.IO) {
-                runCatching {
-                    val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching false
-                    val mine = MugiChapterEndState.promptSave(profile, manga.id)
-                    val active = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx)
-                    // only the save this prompt made; progress, downloads and trackers are left as they are
-                    if (!MugiChapterEndState.mayUndo(mine, active, manga.id, fresh.favorite)) return@runCatching false
-                    if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(manga.id, false)) return@runCatching false
-                    Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, emptyList())
-                    true
-                }.getOrDefault(false)
-            }
+            val done = MugiChapterEndActions.undo(ctx, manga, profile)
             busy = false
-            if (!sameProfile()) return@launch
+            if (!MugiChapterEndActions.sameProfile(ctx, profile)) return@launch
             if (done) {
-                MugiChapterEndState.forget(profile, manga.id)
-                eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
                 inLibrary = false
                 val folders = (row as? RowUi.Saved)?.folders.orEmpty()
-                row = RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
+                row = RowUi.Offer(MugiChapterEndActions.autoTarget(manga, folders), folders)
             } else {
                 error = "Couldn't undo. It's still in your library."
             }
@@ -586,10 +632,9 @@ private fun EndBookRow(manga: Manga, ink: EndInk) {
         if (busy) return
         busy = true
         scope.launch {
-            eu.kanade.presentation.library.components.MugiAddToLibrary.move(manga.id, listOf(to.id))
+            MugiChapterEndActions.move(manga, to, profile)
             busy = false
-            if (!sameProfile()) return@launch
-            MugiChapterEndState.updateFolders(profile, manga.id, listOf(to.id))
+            if (!MugiChapterEndActions.sameProfile(ctx, profile)) return@launch
             (row as? RowUi.Saved)?.let { row = it.copy(folderIds = listOf(to.id)) }
         }
     }
@@ -719,7 +764,7 @@ private fun EndButton(
             .heightIn(min = 48.dp)
             .clip(shape)
             .border(1.dp, ink.accent.copy(alpha = if (primary) 0.85f else 0.38f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) { markTap(); onClick() }
             .semantics { contentDescription = a11y }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,

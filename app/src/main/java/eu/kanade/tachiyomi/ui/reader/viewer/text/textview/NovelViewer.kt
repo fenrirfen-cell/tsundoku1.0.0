@@ -193,6 +193,8 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
                 // Without this guard, releasing after a long-press (which starts text selection)
                 // also fires onSingleTapConfirmed and toggles the app bars.
                 if (e.eventTime - e.downTime >= android.view.ViewConfiguration.getLongPressTimeout()) return true
+                // MugiVerse: a tap on the chapter ending's own buttons isn't also a page/menu tap
+                if (eu.kanade.presentation.reader.MugiChapterEndState.tapZoneSuppressed(android.os.SystemClock.uptimeMillis())) return true
                 // Never toggle menu while text is selected
                 if (loadedChapters.any { it.block.hasSelection() }) return false
 
