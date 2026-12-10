@@ -492,6 +492,22 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
     var checking by remember { mutableStateOf<MugiAltSources.Alt?>(null) }
     var result by remember { mutableStateOf<Pair<MugiAltSources.Alt, MugiAltSources.SwitchCheck>?>(null) }
     var switching by remember { mutableStateOf(false) }
+    var switchPreview by remember { mutableStateOf<Triple<tachiyomi.domain.manga.model.Manga, tachiyomi.domain.manga.model.Manga, String>?>(null) }
+    switchPreview?.let { (book, target, name) ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        mihon.feature.migration.dialog.MigrationPreviewDialog(
+            current = book,
+            target = target,
+            replace = true,
+            onDismiss = { switchPreview = null },
+            onMigrated = {
+                MugiAltSources.afterMadeMain(book, target)
+                switchPreview = null
+                android.widget.Toast.makeText(ctx, "Now reading from $name", android.widget.Toast.LENGTH_SHORT).show()
+                onDismiss()
+            },
+        )
+    }
     LaunchedEffect(e.mangaId) {
         manga = withContext(Dispatchers.IO) { runCatching { Injekt.get<GetManga>().await(e.mangaId) }.getOrNull() }
     }
@@ -556,10 +572,15 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
                     else -> SourceAction(if (r.match == MugiReadingChoice.ChapterMatch.EXACT) "Switch to $name" else "Switch anyway", accent) {
                         switching = true
                         scope.launch {
-                            val newId = withContext(Dispatchers.IO) { runCatching { MugiAltSources.makeMain(book, alt) }.getOrNull() }
+                            // the migration preview below confirms (chapter matching, Secret Library)
+                            val t = withContext(Dispatchers.IO) { runCatching { MugiAltSources.prepareMain(book, alt) } }
                             switching = false
-                            android.widget.Toast.makeText(context, if (newId != null) "Now reading from $name" else "Couldn't switch. Still on ${cur?.name ?: "your source"}.", android.widget.Toast.LENGTH_SHORT).show()
-                            if (newId != null) onDismiss()
+                            val target = t.getOrNull()
+                            if (target != null) {
+                                switchPreview = Triple(book, target, name)
+                            } else {
+                                android.widget.Toast.makeText(context, "Couldn't switch: ${t.exceptionOrNull()?.message ?: "$name isn't available"}. Still on ${cur?.name ?: "your source"}.", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 }

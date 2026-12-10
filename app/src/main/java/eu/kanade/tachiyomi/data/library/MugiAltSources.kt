@@ -350,15 +350,25 @@ object MugiAltSources {
      * tracking move over; the old copy leaves your library). The old main source becomes a backup.
      * Returns the book's new id, or null if it didn't work.
      */
-    suspend fun makeMain(current: Manga, alt: Alt): Long? {
+    /** The backup as a book record (outside the library), ready for the migration preview. */
+    suspend fun prepareMain(current: Manga, alt: Alt): Manga? {
         val src = Injekt.get<SourceManager>().get(alt.sourceId) as? eu.kanade.tachiyomi.source.CatalogueSource ?: return null
         val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { current.title } }
-        val target = Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(sm.toDomainManga(src.id, current.isNovel))
+        return Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(sm.toDomainManga(src.id, current.isNovel))
+    }
+
+    /** After the migration preview confirmed a switch: keeps the book's kind on the new record. */
+    fun afterMadeMain(current: Manga, target: Manga) {
+        MugiMetadata.cached(current.id)?.kind?.let { k -> if (MugiMetadata.cached(target.id) == null) MugiMetadata.setManualQuiet(target, k) }
+    }
+
+    suspend fun makeMain(current: Manga, alt: Alt): Long? {
+        val target = prepareMain(current, alt) ?: return null
         // the safe migration keeps a private book private (or refuses), moves reading history,
         // progress, bookmarks and backup sources (the old main source becomes a backup), all or
         // nothing for the library database; it throws MigrationException if nothing changed
         Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
-        MugiMetadata.cached(current.id)?.kind?.let { k -> if (MugiMetadata.cached(target.id) == null) MugiMetadata.setManualQuiet(target, k) }
+        afterMadeMain(current, target)
         return target.id
     }
 

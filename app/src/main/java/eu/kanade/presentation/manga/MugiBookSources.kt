@@ -201,24 +201,35 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     }
 
     promote?.let { b ->
-        val name = sm.get(b.sourceId)?.name ?: "this source"
-        AlertDialog(
-            onDismissRequest = { if (!busy) promote = null },
-            title = { Text("Make $name the main source?") },
-            text = { Text("Your read chapters, folders and tracking move over. $mainSourceName stays as a backup.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        val newId = withContext(Dispatchers.IO) { runCatching { MugiAltSources.makeMain(manga, b) }.getOrNull() }
-                        busy = false; promote = null
-                        // open the book again, now on its new main source
-                        if (newId != null) navigator?.replace(eu.kanade.tachiyomi.ui.manga.MangaScreen(newId))
-                    }
-                }) { Text(if (busy) "Moving…" else "Make main") }
-            },
-            dismissButton = { TextButton(enabled = !busy, onClick = { promote = null }) { Text("Cancel") } },
-        )
+        // MugiVerse: the migration preview (chapter matching, what moves, Secret Library) confirms the switch
+        var prepared by remember(b) { mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
+        var prepError by remember(b) { mutableStateOf<String?>(null) }
+        LaunchedEffect(b) {
+            val t = withContext(Dispatchers.IO) { runCatching { MugiAltSources.prepareMain(manga, b) } }
+            prepared = t.getOrNull()
+            if (prepared == null) prepError = t.exceptionOrNull()?.message ?: "${sm.get(b.sourceId)?.name ?: "That source"} isn't available."
+        }
+        val target = prepared
+        when {
+            prepError != null -> AlertDialog(
+                onDismissRequest = { promote = null },
+                title = { Text("Couldn't switch") },
+                text = { Text(prepError ?: "") },
+                confirmButton = { TextButton(onClick = { promote = null }) { Text("OK") } },
+            )
+            target != null -> mihon.feature.migration.dialog.MigrationPreviewDialog(
+                current = manga,
+                target = target,
+                replace = true,
+                onDismiss = { promote = null },
+                onMigrated = {
+                    MugiAltSources.afterMadeMain(manga, target)
+                    promote = null
+                    // open the book again, now on its new main source
+                    navigator?.replace(eu.kanade.tachiyomi.ui.manga.MangaScreen(target.id))
+                },
+            )
+        }
     }
 
     if (adding) {
