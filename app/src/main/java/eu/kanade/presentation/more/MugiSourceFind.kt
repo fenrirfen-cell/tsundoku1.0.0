@@ -210,7 +210,11 @@ object MugiSourceFind {
 
     // ------------------------------------------------------------------ cache
 
-    private fun dir(context: Context) = File(context.filesDir, "mugi_find").apply { mkdirs() }
+    /** Per profile (an answer can name a book in your Library); the owner keeps the original folder. */
+    private fun dir(context: Context): File {
+        val p = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
+        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_find" else "mugi_find_p_$p").apply { mkdirs() }
+    }
     private fun file(context: Context, key: String): File {
         val h = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
         return File(dir(context), "$h.json")
