@@ -212,17 +212,17 @@ object MugiExpedition {
             // the description itself (measured: whole sentences find the right article twice as often as a keyword list,
             // 22/91 vs 11/91 top-1 in the combined benchmark); article titles are checked against MangaUpdates (fast,
             // strong on titles) then AniList
-            val query = (d.take(300) + listOfNotNull(c.format?.name?.lowercase()?.replace('_', ' ')).joinToString(" ", prefix = " ")).trim()
+            val query = d.take(300).trim()
             wikipediaTitles(listOf(query)).take(5).forEach { title ->
                 val clean = title.replace(Regex("\\s*\\((manga|manhwa|manhua|novel|light novel|web novel|anime|TV series)\\)", RegexOption.IGNORE_CASE), "")
                 val muToAl = runCatching { MugiKnowledge.mangaByTracker(context).second }.getOrDefault(emptyMap())
                 val viaMu = runCatching {
                     (MugiCatalogs.mangaUpdates(clean, novel = false).hits + MugiCatalogs.mangaUpdates(clean, novel = true).hits)
-                        .firstOrNull { h -> h.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } }
+                        .firstOrNull { h -> h.names.any { sameTitle(it, clean) } }
                         ?.ids?.get("mu")?.let { BookMatchRules.muNumeric(it) }?.let { muToAl[it] }
                 }.getOrNull()
                 val found = (viaMu?.let { id -> BookMatchRules.Candidate(id, listOf(clean), null) })
-                    ?: MugiCatalogs.anilist(clean, novel = null).hits.firstOrNull { h -> h.id > 0 && h.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } }
+                    ?: MugiCatalogs.anilist(clean, novel = null).hits.firstOrNull { h -> h.id > 0 && h.names.any { sameTitle(it, clean) } }
                     ?: return@forEach
                 val n = MugiDiscovery.post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", found.id) })
                     ?.path1("data", "Media") ?: return@forEach
@@ -233,6 +233,14 @@ object MugiExpedition {
             val ev = why[id].orEmpty()
             cards[id]?.let { Candidate(it.copy(reason = "Possible match · " + ev.joinToString(" · ")), ev, pts) }
         }
+    }
+
+    /** Pure (tested): the same title written differently ("Haikyu!!" / "Haikyuu!!"): compact equal, a long one inside the other, or ≥ 0.85 similar. */
+    fun sameTitle(a: String, b: String): Boolean {
+        val x = BookMatchRules.compact(a).replace("uu", "u").replace("ou", "o")
+        val y = BookMatchRules.compact(b).replace("uu", "u").replace("ou", "o")
+        if (x.isEmpty() || y.isEmpty()) return false
+        return x == y || (minOf(x.length, y.length) >= 8 && (x in y || y in x)) || BookMatchRules.similarity(a, b) >= 0.85
     }
 
     private val stopWords = setOf("a", "an", "the", "where", "who", "which", "that", "with", "about", "and", "or", "of", "in", "on", "to", "for", "his", "her", "their", "is", "are", "was", "story", "book", "i", "remember", "it", "by")

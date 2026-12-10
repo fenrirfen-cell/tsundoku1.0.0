@@ -21,4 +21,11 @@ class MugiDetectiveCluesTest {
         val q = MugiExpedition.moreClues(MugiExpedition.Clues(characterNames = listOf("Kael"), yearApprox = 2019), "Ember", found = 0)
         assertTrue(q.none { it.contains("title") || it.contains("character") || it.contains("when") })
     }
+
+    @Test
+    fun sameTitleWrittenDifferently() {
+        assertTrue(MugiExpedition.sameTitle("Haikyu!!", "Haikyuu!!"))
+        assertTrue(MugiExpedition.sameTitle("Mushoku Tensei", "Mushoku Tensei: Jobless Reincarnation"))
+        assertTrue(!MugiExpedition.sameTitle("Berserk", "Beserker Saga"))
+    }
 }
