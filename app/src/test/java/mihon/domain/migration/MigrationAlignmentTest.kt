@@ -34,7 +34,7 @@ class MigrationAlignmentTest {
         val old = listOf(ch(1, 1.0, read = true), ch(3, 3.0, read = true))
         val new = listOf(ch(11, 1.0), ch(12, 2.0), ch(13, 3.0))
         val r = MigrationAlignment.align(old, new)
-        assertFalse(r.t(12).read)
+        assertTrue(r.transfers.none { it.newId == 12L && it.read })
         assertEquals(listOf(12L), r.unmatchedNew.map { it.id })
     }
 
