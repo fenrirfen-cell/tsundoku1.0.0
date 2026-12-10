@@ -38,7 +38,7 @@ object MugiTrackerLists {
     /** Per profile (your lists are personal); the owner keeps the original file name. */
     private fun file(context: Context): File {
         val p = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
-        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_tracker_lists.json" else "mugi_tracker_lists_$p.json")
+        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_tracker_lists.json" else "mugi_tracker_lists_p_$p.json")
     }
 
     /** Catalog ids of everything on your tracker lists ("al:1", "mal:2"): Expedition leaves these out (you know them). */

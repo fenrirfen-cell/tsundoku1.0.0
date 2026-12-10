@@ -94,7 +94,7 @@ object MugiDiscovery {
     /** Per profile (it is derived from your books); the owner keeps the original file name. */
     private fun file(context: Context): File {
         val p = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
-        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_discovery.json" else "mugi_discovery_$p.json")
+        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_discovery.json" else "mugi_discovery_p_$p.json")
     }
 
     /** The saved Discovery (instant; may be a day old), or null. */
