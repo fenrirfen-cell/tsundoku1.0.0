@@ -209,9 +209,20 @@ object MugiExpedition {
         }
         // 3. a description: Wikipedia's search (key-free); titles checked against AniList
         c.description?.takeIf { it.isNotBlank() }?.let { d ->
-            wikipediaTitles(keywords(d) + listOfNotNull(c.format?.name?.lowercase()?.replace('_', ' '))).take(5).forEach { title ->
+            // the description itself (measured: whole sentences find the right article twice as often as a keyword list,
+            // 22/91 vs 11/91 top-1 in the combined benchmark); article titles are checked against MangaUpdates (fast,
+            // strong on titles) then AniList
+            val query = (d.take(300) + listOfNotNull(c.format?.name?.lowercase()?.replace('_', ' ')).joinToString(" ", prefix = " ")).trim()
+            wikipediaTitles(listOf(query)).take(5).forEach { title ->
                 val clean = title.replace(Regex("\\s*\\((manga|manhwa|manhua|novel|light novel|web novel|anime|TV series)\\)", RegexOption.IGNORE_CASE), "")
-                val found = MugiCatalogs.anilist(clean, novel = null).hits.firstOrNull { h -> h.id > 0 && h.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } }
+                val muToAl = runCatching { MugiKnowledge.mangaByTracker(context).second }.getOrDefault(emptyMap())
+                val viaMu = runCatching {
+                    (MugiCatalogs.mangaUpdates(clean, novel = false).hits + MugiCatalogs.mangaUpdates(clean, novel = true).hits)
+                        .firstOrNull { h -> h.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } }
+                        ?.ids?.get("mu")?.let { BookMatchRules.muNumeric(it) }?.let { muToAl[it] }
+                }.getOrNull()
+                val found = (viaMu?.let { id -> BookMatchRules.Candidate(id, listOf(clean), null) })
+                    ?: MugiCatalogs.anilist(clean, novel = null).hits.firstOrNull { h -> h.id > 0 && h.names.any { BookMatchRules.similarity(it, clean) >= 0.9 } }
                     ?: return@forEach
                 val n = MugiDiscovery.post("query(\$id:Int){Media(id:\$id){${MugiDiscovery.NODE}}}", buildJsonObject { put("id", found.id) })
                     ?.path1("data", "Media") ?: return@forEach
