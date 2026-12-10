@@ -44,7 +44,15 @@ internal class Atlas2Model(val context: Context) {
             discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, cached) }
             refreshStates()
         }
-        val fresh = withContext(Dispatchers.IO) { runCatching { MugiDiscovery.refresh(context, force) }.getOrNull() }
+        // cold start (nothing saved yet): show sections as each batch of answers arrives, not after all of them
+        val fresh = withContext(Dispatchers.IO) {
+            runCatching {
+                MugiDiscovery.refresh(context, force, onPartial = if (cached != null) null else { partial ->
+                    val ordered = MugiDiscovery.ordered(context, partial)
+                    withContext(Dispatchers.Main) { discovery = ordered }
+                })
+            }.getOrNull()
+        }
         when {
             fresh != null -> { discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, fresh) }; discoveryLoad = Load.READY }
             cached != null -> discoveryLoad = Load.OFFLINE

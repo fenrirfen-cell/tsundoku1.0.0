@@ -595,12 +595,15 @@ fun ClearWaterReadBar(
                 progress = p,
                 needleAngle = needle.value,
                 // Aether (Modern): a tap opens Reading Atlas from the regular Library (Cinema's compass
-                // opens Cinema Atlas); elsewhere (e.g. the Secret Library) it goes back to Cinema as before
+                // opens Cinema Atlas). A tap never switches modes — only the swipe does (owner, Dec 10): where
+                // there's no Reading Atlas (the Secret Library) a tap just says how to switch
                 onTap = {
                     if (!busy) {
                         val atlas = onAtlas
                         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && atlas != null) atlas()
-                        else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) aetherCinema().let { c -> if (canEnter(c)) commit(c, if (c == MugiReadMode.WATCH) 1 else -1) }
+                        else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                            android.widget.Toast.makeText(context, "Reading Atlas isn't available here. Swipe the compass to switch to Cinema.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                         else onPopoverChange(!popoverOpen)
                     }
                 },

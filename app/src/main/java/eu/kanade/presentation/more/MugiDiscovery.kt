@@ -152,7 +152,11 @@ object MugiDiscovery {
      * Builds Discovery (background). Reuses the saved copy when it's less than a day old unless [force].
      * Returns null when nothing in your Library is identified yet.
      */
-    suspend fun refresh(context: Context, force: Boolean = false): Discovery? = withContext(Dispatchers.IO) {
+    /**
+     * [onPartial]: called after each AniList batch with what's known so far (cold start shows the first sections after
+     * the first request instead of after all of them). The final result is returned and saved as before.
+     */
+    suspend fun refresh(context: Context, force: Boolean = false, onPartial: (suspend (Discovery) -> Unit)? = null): Discovery? = withContext(Dispatchers.IO) {
         cached(context)?.takeIf { !force && System.currentTimeMillis() - it.at < DAY }?.let { return@withContext it }
         // regular Library only (MugiBookIdentity never returns Secret Library books)
         val matches = MugiBookIdentity.matches(context)
@@ -161,86 +165,95 @@ object MugiDiscovery {
         val ownedIds = matches.mapNotNull { it.aniListId }.toSet()
         val ownedTitles = matches.map { it.title } + mine.keys.mapNotNull { MugiKnowledge.titleWork(context, it)?.names }.flatten()
         val data = HashMap<Int, JsonObject>()
-        mine.keys.chunked(25).forEach { batch -> data += runCatching { fetch(batch) }.getOrDefault(emptyMap()) }
-        if (data.isEmpty()) return@withContext cached(context)
+        // everything Discovery shows, from the AniList answers so far (creators: one extra request, final pass only)
+        suspend fun build(withCreators: Boolean): Discovery {
+            val adaptations = LinkedHashMap<Int, Card>()
+            val missing = LinkedHashMap<Int, Card>()
+            val recScore = HashMap<Int, Double>()
+            val recBooks = HashMap<Int, MutableList<String>>()
+            val recNode = HashMap<Int, JsonObject>()
+            val writers = HashMap<Int, MutableList<Int>>() // staff id -> your books
+            val writerName = HashMap<Int, String>()
 
-        val adaptations = LinkedHashMap<Int, Card>()
-        val missing = LinkedHashMap<Int, Card>()
-        val recScore = HashMap<Int, Double>()
-        val recBooks = HashMap<Int, MutableList<String>>()
-        val recNode = HashMap<Int, JsonObject>()
-        val writers = HashMap<Int, MutableList<Int>>() // staff id -> your books
-        val writerName = HashMap<Int, String>()
-
-        data.forEach { (al, m) ->
-            val book = mine[al] ?: return@forEach
-            m.arr("relations", "edges").forEach rel@{ e ->
-                val eo = e as? JsonObject ?: return@rel
-                val type = eo.str("relationType") ?: return@rel
-                val n = eo["node"] as? JsonObject ?: return@rel
-                val id = n.int("id") ?: return@rel
-                if (n.bool("isAdult") == true || id in ownedIds) return@rel
-                val anime = n.str("type") == "ANIME"
-                if (anime) {
-                    if (type != "ADAPTATION" && type != "ALTERNATIVE" && type != "SPIN_OFF" && type != "SIDE_STORY") return@rel
-                    val prev = adaptations[id]
-                    adaptations[id] = (prev ?: card(Section.ADAPTATION, n, if (type == "ADAPTATION") "Adaptation" else relationNames[type], "Adapts ${book.title}"))
-                        .let { it.copy(because = (it.because + book.mangaId).distinct(), score = it.score + 1) }
-                } else {
-                    val rel = relationNames[type] ?: return@rel
-                    val c = card(Section.MISSING, n, rel, "$rel of ${book.title}")
-                    if (sameWorkEdition(c.title, ownedTitles)) return@rel // another edition / language version of a book you own
-                    val prev = missing[id]
-                    missing[id] = (prev ?: c).let { it.copy(because = (it.because + book.mangaId).distinct(), score = it.score + relScore(type)) }
+            data.forEach { (al, m) ->
+                val book = mine[al] ?: return@forEach
+                m.arr("relations", "edges").forEach rel@{ e ->
+                    val eo = e as? JsonObject ?: return@rel
+                    val type = eo.str("relationType") ?: return@rel
+                    val n = eo["node"] as? JsonObject ?: return@rel
+                    val id = n.int("id") ?: return@rel
+                    if (n.bool("isAdult") == true || id in ownedIds) return@rel
+                    val anime = n.str("type") == "ANIME"
+                    if (anime) {
+                        if (type != "ADAPTATION" && type != "ALTERNATIVE" && type != "SPIN_OFF" && type != "SIDE_STORY") return@rel
+                        val prev = adaptations[id]
+                        adaptations[id] = (prev ?: card(Section.ADAPTATION, n, if (type == "ADAPTATION") "Adaptation" else relationNames[type], "Adapts ${book.title}"))
+                            .let { it.copy(because = (it.because + book.mangaId).distinct(), score = it.score + 1) }
+                    } else {
+                        val rel = relationNames[type] ?: return@rel
+                        val c = card(Section.MISSING, n, rel, "$rel of ${book.title}")
+                        if (sameWorkEdition(c.title, ownedTitles)) return@rel // another edition / language version of a book you own
+                        val prev = missing[id]
+                        missing[id] = (prev ?: c).let { it.copy(because = (it.because + book.mangaId).distinct(), score = it.score + relScore(type)) }
+                    }
+                }
+                m.arr("recommendations", "nodes").forEach rec@{ r ->
+                    val ro = r as? JsonObject ?: return@rec
+                    val rating = ro.int("rating") ?: 0
+                    if (rating <= 0) return@rec
+                    val n = ro["mediaRecommendation"] as? JsonObject ?: return@rec
+                    val id = n.int("id") ?: return@rec
+                    if (id in ownedIds || n.bool("isAdult") == true) return@rec
+                    recScore[id] = (recScore[id] ?: 0.0) + kotlin.math.ln(1.0 + rating)
+                    recBooks.getOrPut(id) { ArrayList() } += book.title
+                    recNode[id] = n
+                }
+                m.arr("staff", "edges").forEach st@{ s ->
+                    val so = s as? JsonObject ?: return@st
+                    val role = so.str("role")?.lowercase() ?: return@st
+                    if ("story" !in role && "original" !in role) return@st
+                    val n = so["node"] as? JsonObject ?: return@st
+                    val sid = n.int("id") ?: return@st
+                    writers.getOrPut(sid) { ArrayList() }.let { if (al !in it) it += al }
+                    (n["name"] as? JsonObject)?.str("full")?.let { writerName[sid] = it }
                 }
             }
-            m.arr("recommendations", "nodes").forEach rec@{ r ->
-                val ro = r as? JsonObject ?: return@rec
-                val rating = ro.int("rating") ?: 0
-                if (rating <= 0) return@rec
-                val n = ro["mediaRecommendation"] as? JsonObject ?: return@rec
-                val id = n.int("id") ?: return@rec
-                if (id in ownedIds || n.bool("isAdult") == true) return@rec
-                recScore[id] = (recScore[id] ?: 0.0) + kotlin.math.ln(1.0 + rating)
-                recBooks.getOrPut(id) { ArrayList() } += book.title
-                recNode[id] = n
-            }
-            m.arr("staff", "edges").forEach st@{ s ->
-                val so = s as? JsonObject ?: return@st
-                val role = so.str("role")?.lowercase() ?: return@st
-                if ("story" !in role && "original" !in role) return@st
-                val n = so["node"] as? JsonObject ?: return@st
-                val sid = n.int("id") ?: return@st
-                writers.getOrPut(sid) { ArrayList() }.let { if (al !in it) it += al }
-                (n["name"] as? JsonObject)?.str("full")?.let { writerName[sid] = it }
-            }
+            val recommended = recScore.entries.mapNotNull { (id, sc) ->
+                val n = recNode[id] ?: return@mapNotNull null
+                card(Section.RECOMMENDED, n, null, reasonFrom(recBooks[id].orEmpty().distinct())).copy(score = sc)
+            }.filter { !sameWorkEdition(it.title, ownedTitles) && it.aniListId !in missing }.sortedByDescending { it.score }.take(40)
+
+            // writers of at least two of your books (or of your only books), their other works
+            val favourite = writers.filter { it.value.size >= 2 }.keys.ifEmpty { writers.keys.take(5) }.take(8)
+            val creators = if (!withCreators || favourite.isEmpty()) emptyList() else runCatching { fetchStaff(favourite.toList()) }.getOrDefault(emptyMap())
+                .flatMap { (sid, works) ->
+                    val name = writerName[sid] ?: return@flatMap emptyList()
+                    val yours = writers[sid].orEmpty().mapNotNull { mine[it]?.title }
+                    works.mapNotNull { n ->
+                        val id = n.int("id") ?: return@mapNotNull null
+                        if (id in ownedIds || n.bool("isAdult") == true) return@mapNotNull null
+                        card(Section.CREATOR, n, null, "By $name, who wrote ${yours.first()}").copy(score = yours.size.toDouble())
+                    }
+                }.filter { !sameWorkEdition(it.title, ownedTitles) }.distinctBy { it.aniListId }.take(30)
+
+            return Discovery(
+                adaptations = adaptations.values.sortedWith(compareBy<Card>({ if (it.format == "TV" || it.format == "MOVIE") 0 else 1 }, { -it.score })),
+                missing = missing.values.sortedByDescending { it.score },
+                recommended = recommended,
+                creators = creators,
+                at = System.currentTimeMillis(),
+                books = mine.size,
+            )
         }
-        val recommended = recScore.entries.mapNotNull { (id, sc) ->
-            val n = recNode[id] ?: return@mapNotNull null
-            card(Section.RECOMMENDED, n, null, reasonFrom(recBooks[id].orEmpty().distinct())).copy(score = sc)
-        }.filter { !sameWorkEdition(it.title, ownedTitles) && it.aniListId !in missing }.sortedByDescending { it.score }.take(40)
 
-        // writers of at least two of your books (or of your only books), their other works
-        val favourite = writers.filter { it.value.size >= 2 }.keys.ifEmpty { writers.keys.take(5) }.take(8)
-        val creators = if (favourite.isEmpty()) emptyList() else runCatching { fetchStaff(favourite.toList()) }.getOrDefault(emptyMap())
-            .flatMap { (sid, works) ->
-                val name = writerName[sid] ?: return@flatMap emptyList()
-                val yours = writers[sid].orEmpty().mapNotNull { mine[it]?.title }
-                works.mapNotNull { n ->
-                    val id = n.int("id") ?: return@mapNotNull null
-                    if (id in ownedIds || n.bool("isAdult") == true) return@mapNotNull null
-                    card(Section.CREATOR, n, null, "By $name, who wrote ${yours.first()}").copy(score = yours.size.toDouble())
-                }
-            }.filter { !sameWorkEdition(it.title, ownedTitles) }.distinctBy { it.aniListId }.take(30)
+        val batches = mine.keys.chunked(25)
+        batches.forEachIndexed { i, batch ->
+            data += runCatching { fetch(batch) }.getOrDefault(emptyMap())
+            if (onPartial != null && data.isNotEmpty() && i < batches.lastIndex) runCatching { onPartial(build(withCreators = false)) }
+        }
+        if (data.isEmpty()) return@withContext cached(context)
+        val result = build(withCreators = true)
 
-        val result = Discovery(
-            adaptations = adaptations.values.sortedWith(compareBy<Card>({ if (it.format == "TV" || it.format == "MOVIE") 0 else 1 }, { -it.score })),
-            missing = missing.values.sortedByDescending { it.score },
-            recommended = recommended,
-            creators = creators,
-            at = System.currentTimeMillis(),
-            books = mine.size,
-        )
         runCatching { file(context).writeText(json.encodeToString(Discovery.serializer(), result)) }
         result
     }

@@ -463,7 +463,9 @@ object HomeScreen : Screen() {
             },
             // Reading Atlas from the regular Library only: never while private books are shown
             onAtlas = {
-                if (eu.kanade.tachiyomi.vault.Vault.unlocked.value || eu.kanade.tachiyomi.vault.Vault.secretView.value) {
+                // blocked only while private books are actually on screen (the Secret view) or Read is locked;
+                // "unlocked" alone also means "not protected", which used to block it for everyone without a lock
+                if (eu.kanade.tachiyomi.vault.Vault.currentView().secret || eu.kanade.tachiyomi.vault.Vault.readLocked()) {
                     activity?.let { android.widget.Toast.makeText(it, "Hide private books to open Reading Atlas", android.widget.Toast.LENGTH_SHORT).show() }
                 } else {
                     rootNavigator.push(eu.kanade.presentation.more.atlas2.MugiAtlas2Screen())
