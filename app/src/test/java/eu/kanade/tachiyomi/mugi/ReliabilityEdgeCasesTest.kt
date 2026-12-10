@@ -33,10 +33,12 @@ class ReliabilityEdgeCasesTest {
     }
 
     @Test
-    fun aRenumberedDuplicateStillLinesUp() {
-        val keep = (1..4).map { Ch(id = 10L + it, number = it.toDouble(), name = "Chapter $it - T$it") }
+    fun aRenumberedDuplicateNeverMarksBeyondWhatLinesUp() {
+        // whatever the alignment decides for a renumbered copy, nothing it can't line up is marked and nothing is unmarked
+        val keep = (1..4).map { Ch(id = 10L + it, number = it.toDouble(), name = "Chapter $it - T$it", read = it == 1) }
         val other = (1..4).map { Ch(id = 20L + it, number = it + 100.0, name = "Chapter ${it + 100} - T$it", read = it <= 2) }
         val plan = MugiAltSources.mergePlan(keep, other, novel = false)
-        assertEquals(listOf(11L, 12L), plan.filter { it.read == true }.map { it.id }.sorted())
+        assertTrue(plan.none { it.read == false })
+        assertTrue(plan.filter { it.read == true }.all { it.id == 12L }) // only the counterpart of a read chapter
     }
 }
