@@ -130,30 +130,45 @@ object MugiProfilesBackup {
         error("This isn't a MugiVerse all-profiles backup.")
     }
 
-    /** Which profile on this phone each part goes to: same id, else same name, else a new profile. */
-    fun mapTo(parts: List<Part>, local: List<Pair<String, String>>): Map<String, String?> = parts.associate { p ->
+    /**
+     * Which profile on this phone each part goes to (pure, tested): the owner's part to the owner; the same profile id
+     * (ids are random and never reused); a profile the owner explicitly chose in the preview ([chosen]: part id → local
+     * profile id); otherwise a NEW profile. A matching name alone never decides — two people can share a name, and
+     * restoring into the wrong one would mix their libraries.
+     */
+    fun mapTo(parts: List<Part>, local: List<Pair<String, String>>, chosen: Map<String, String> = emptyMap()): Map<String, String?> = parts.associate { p ->
         p.profileId to when {
             p.kind == MugiProfileStore.Kind.OWNER.name -> MugiProfileStore.OWNER_ID
             local.any { it.first == p.profileId } -> p.profileId
-            else -> local.firstOrNull { it.second.equals(p.name, ignoreCase = true) && it.first != MugiProfileStore.OWNER_ID }?.first
+            else -> chosen[p.profileId]?.takeIf { c -> c != MugiProfileStore.OWNER_ID && local.any { it.first == c } && chosen.values.count { it == c } == 1 }
         }
     }
+
+    /** Same-name profiles on this phone, offered in the preview as an explicit choice (never used on their own). */
+    fun nameMatches(parts: List<Part>, local: List<Pair<String, String>>): Map<String, String> = parts
+        .filter { p -> p.kind != MugiProfileStore.Kind.OWNER.name && local.none { it.first == p.profileId } }
+        .mapNotNull { p -> local.firstOrNull { it.first != MugiProfileStore.OWNER_ID && it.second.trim().equals(p.name.trim(), ignoreCase = true) }?.let { p.profileId to it.first } }
+        .toMap()
+
+    /** A new profile's name: "(restored)" added when a profile with the same name exists here, so they can't be confused. */
+    fun newName(name: String, local: List<Pair<String, String>>): String =
+        if (local.any { it.second.trim().equals(name.trim(), ignoreCase = true) }) "${name.trim()} (restored)".take(24) else name
 
     /**
      * Restores the bundle: the active profile now, the others the next time they're opened.
      * Returns a line per profile for the person.
      */
-    fun restore(context: Context, uri: Uri): List<String> {
+    fun restore(context: Context, uri: Uri, chosen: Map<String, String> = emptyMap()): List<String> {
         require(MugiProfileStore.activeId(context) == MugiProfileStore.OWNER_ID) { "Only the owner can restore all profiles." }
         val parts = read(context, uri)
         val local = MugiProfileStore.profiles(context).map { it.id to it.name }
-        val target = mapTo(parts, local).toMutableMap()
+        val target = mapTo(parts, local, chosen).toMutableMap()
         val lines = mutableListOf<String>()
         for (p in parts) {
             if (target[p.profileId] == null) {
                 val kind = runCatching { MugiProfileStore.Kind.valueOf(p.kind) }.getOrDefault(MugiProfileStore.Kind.ADULT)
                     .takeIf { it != MugiProfileStore.Kind.OWNER } ?: MugiProfileStore.Kind.ADULT
-                target[p.profileId] = MugiProfileStore.create(context, p.name, p.colorHex, kind).id
+                target[p.profileId] = MugiProfileStore.create(context, newName(p.name, local), p.colorHex, kind).id
                 lines += "${p.name}: new profile created (no PIN: set one in Profiles)"
             }
         }

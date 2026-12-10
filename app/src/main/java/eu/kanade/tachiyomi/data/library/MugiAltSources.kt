@@ -314,13 +314,38 @@ object MugiAltSources {
      * becomes its backup, its read chapters count on the kept copy, its folders are added, and the
      * second copy leaves your library (nothing is deleted from your phone).
      */
+    /** What one chapter of the kept copy receives from the duplicate (null = unchanged). */
+    data class MergeUpdate(val id: Long, val read: Boolean? = null, val bookmark: Boolean? = null, val lastPageRead: Long? = null)
+
+    /**
+     * Pure (tested): the kept copy gets the duplicate's reading state only through chapters the migration alignment
+     * lines up (exact numbers, splits, merges, renumbering, matching titles) — never "everything up to the highest
+     * read number". Nothing is ever unmarked; a position inside a chapter is copied only where the alignment says it
+     * means the same place, and only when it is further than the kept copy's own.
+     */
+    fun mergePlan(keep: List<mihon.domain.migration.MigrationAlignment.Ch>, other: List<mihon.domain.migration.MigrationAlignment.Ch>, novel: Boolean): List<MergeUpdate> {
+        val r = mihon.domain.migration.MigrationAlignment.align(other, keep, novel)
+        val byId = keep.associateBy { it.id }
+        return r.transfers.mapNotNull { t ->
+            val k = byId[t.newId] ?: return@mapNotNull null
+            val read = if (t.read && !k.read) true else null
+            val bookmark = if (t.bookmark && !k.bookmark) true else null
+            val pos = t.progress?.takeIf { !k.read && read == null && t.newId in r.positionSafe && it > k.lastPageRead }
+            if (read == null && bookmark == null && pos == null) null else MergeUpdate(t.newId, read, bookmark, pos)
+        }
+    }
+
     suspend fun merge(p: Pair2) {
         add(p.keep.id, p.other.source, p.other.url, p.other.title)
         val getCh = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
-        if (p.otherRead > p.keepRead) {
-            val upd = getCh.await(p.keep.id).filter { !it.read && it.chapterNumber in 0.0..p.otherRead }
-                .map { tachiyomi.domain.chapter.model.ChapterUpdate(id = it.id, read = true) }
-            if (upd.isNotEmpty()) Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(upd)
+        fun ch(c: tachiyomi.domain.chapter.model.Chapter) = mihon.domain.migration.MigrationAlignment.Ch(
+            id = c.id, number = c.chapterNumber, name = c.name, read = c.read, bookmark = c.bookmark, lastPageRead = c.lastPageRead,
+        )
+        val plan = mergePlan(getCh.await(p.keep.id).map(::ch), getCh.await(p.other.id).map(::ch), p.keep.isNovel)
+        if (plan.isNotEmpty()) {
+            Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(
+                plan.map { u -> tachiyomi.domain.chapter.model.ChapterUpdate(id = u.id, read = u.read, bookmark = u.bookmark, lastPageRead = u.lastPageRead) },
+            )
         }
         val getCats = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
         val both = (getCats.await(p.keep.id) + getCats.await(p.other.id)).map { it.id }.filter { it != 0L }.distinct()

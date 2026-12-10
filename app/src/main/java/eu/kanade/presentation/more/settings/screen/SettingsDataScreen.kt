@@ -355,6 +355,11 @@ object SettingsDataScreen : SearchableSettings {
                     eu.kanade.presentation.more.settings.screen.data.MugiSetAsidePanel()
                 },
 
+                // MugiVerse: owner-only review of data removed profiles left on this phone (sizes only; freed on confirmation)
+                Preference.PreferenceItem.CustomPreference(title = "Removed profiles' data") {
+                    eu.kanade.presentation.more.settings.screen.data.MugiRetainedDataPanel()
+                },
+
                 Preference.PreferenceItem.TextPreference(
                     title = "Import LNReader backup",
                     subtitle = lnReaderImportStatus ?: "Import novels from an LNReader backup file (.zip)",

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -148,6 +149,8 @@ fun MugiProfilesBackupPanel() {
 
     restoreUri?.let { uri ->
         val parts = remember(uri) { runCatching { MugiProfilesBackup.read(context, uri) } }
+        // explicit choices only: a same-name profile here is offered, never assumed
+        var chosen by remember(uri) { mutableStateOf<Map<String, String>>(emptyMap()) }
         AlertDialog(
             onDismissRequest = { restoreUri = null },
             title = { Text("Restore all profiles?") },
@@ -155,14 +158,26 @@ fun MugiProfilesBackupPanel() {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     parts.onSuccess { list ->
                         val local = MugiProfileStore.profiles(context)
-                        val goesTo = MugiProfilesBackup.mapTo(list, local.map { it.id to it.name })
+                        val pairs = local.map { it.id to it.name }
+                        val goesTo = MugiProfilesBackup.mapTo(list, pairs, chosen)
+                        val offers = MugiProfilesBackup.nameMatches(list, pairs)
                         list.forEach {
                             val dest = goesTo[it.profileId]?.let { id -> local.firstOrNull { l -> l.id == id }?.name }
                             Text(
-                                "${it.name} (${age(it.takenAt)}) → " + (dest?.let { d -> "your profile \"$d\"" } ?: "a new profile") +
+                                "${it.name} (${age(it.takenAt)}) → " + (dest?.let { d -> "your profile \"$d\"" } ?: "a new profile \"${MugiProfilesBackup.newName(it.name, pairs)}\"") +
                                     if (it.hadPin) " · had a PIN: restored after it has one again" else "",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            offers[it.profileId]?.let { localId ->
+                                val name = local.firstOrNull { l -> l.id == localId }?.name ?: return@let
+                                val on = chosen[it.profileId] == localId
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { c ->
+                                        chosen = if (c) chosen + (it.profileId to localId) else chosen - it.profileId
+                                    })
+                                    Text("It's the same person as your profile \"$name\" — restore into it", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                         Text(
                             "Each part goes back to its own profile (new profiles are created without a PIN). " +
@@ -180,7 +195,7 @@ fun MugiProfilesBackupPanel() {
                         busy = true
                         scope.launch {
                             status = try {
-                                withContext(Dispatchers.IO) { MugiProfilesBackup.restore(context, uri) }.joinToString("\n")
+                                withContext(Dispatchers.IO) { MugiProfilesBackup.restore(context, uri, chosen) }.joinToString("\n")
                             } catch (e: Exception) {
                                 "Didn't finish: ${e.message ?: e.javaClass.simpleName}. No existing data was removed."
                             } finally {

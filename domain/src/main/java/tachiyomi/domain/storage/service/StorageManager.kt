@@ -76,7 +76,9 @@ class StorageManager(
         // MugiVerse profiles: each profile's automatic backups stay with that profile
         val folder = profileFolder ?: return getOrCreateDirectory(baseDir, AUTOMATIC_BACKUPS_PATH)
         val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
-        return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), AUTOMATIC_BACKUPS_PATH)
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), AUTOMATIC_BACKUPS_PATH)?.also {
+            DiskUtil.createNoMediaFile(it, context)
+        }
     }
 
     /** The owner's (original) downloads folder, for the one-time sorting of old downloads. */
@@ -85,13 +87,20 @@ class StorageManager(
     /** Another profile's downloads folder (created if needed), for the one-time sorting of old downloads. */
     fun getProfileDownloadsDirectory(profileFolderName: String): UniFile? {
         val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
-        return getOrCreateDirectory(getOrCreateDirectory(profiles, profileFolderName), DOWNLOADS_PATH)
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, profileFolderName), DOWNLOADS_PATH)?.also {
+            DiskUtil.createNoMediaFile(it, context)
+        }
     }
+
+    /** A profile's folder ("p-<id>") under profiles/, if it exists (never created here). */
+    fun findProfileFolder(profileFolderName: String): UniFile? =
+        baseDir?.findFile(PROFILES_PATH)?.takeIf { it.isDirectory }?.findFile(profileFolderName)?.takeIf { it.isDirectory }
 
     fun getDownloadsDirectory(): UniFile? {
         // MugiVerse profiles: each profile other than the owner keeps its downloads in its own folder
         val folder = profileFolder ?: return getOrCreateDirectory(baseDir, DOWNLOADS_PATH)
-        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
+        // .nomedia at the top of profiles/: gallery and media apps don't index any profile's pages, covers or backups
+        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH)?.also { DiskUtil.createNoMediaFile(it, context) } ?: return null
         return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), DOWNLOADS_PATH)?.also {
             DiskUtil.createNoMediaFile(it, context)
         }

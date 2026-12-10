@@ -28,8 +28,21 @@ class MugiProfilesBackupTest {
         val local = listOf("owner" to "Ana", "zz" to "mira")
         val map = MugiProfilesBackup.mapTo(parts, local)
         assertEquals("owner", map["owner"])
-        assertEquals("zz", map["a1b2"]) // same name on this phone
+        assertNull(map["a1b2"]) // a same name alone never decides: a new profile, unless the owner chooses
         assertNull(map["k9"]) // not here: a new profile is created for it
+        assertEquals(mapOf("a1b2" to "zz"), MugiProfilesBackup.nameMatches(parts, local)) // offered in the preview
+        assertEquals("zz", MugiProfilesBackup.mapTo(parts, local, chosen = mapOf("a1b2" to "zz"))["a1b2"])
+    }
+
+    @Test
+    fun explicitChoicesCantTargetTheOwnerOrTwoPartsAtOnce() {
+        val local = listOf("owner" to "Ana", "zz" to "mira")
+        assertNull(MugiProfilesBackup.mapTo(parts, local, chosen = mapOf("a1b2" to "owner"))["a1b2"])
+        assertNull(MugiProfilesBackup.mapTo(parts, local, chosen = mapOf("a1b2" to "nope"))["a1b2"])
+        val two = MugiProfilesBackup.mapTo(parts, local, chosen = mapOf("a1b2" to "zz", "k9" to "zz"))
+        assertNull(two["a1b2"]); assertNull(two["k9"])
+        assertEquals("mira (restored)", MugiProfilesBackup.newName("mira", local))
+        assertEquals("Tomo", MugiProfilesBackup.newName("Tomo", local))
     }
 
     @Test
