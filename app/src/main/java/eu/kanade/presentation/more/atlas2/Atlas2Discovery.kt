@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -96,7 +97,12 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
         return
     }
 
-    val adaptations = remember(d) { Atlas2Rules.carousel(d.adaptations) }
+    // each work once across sections; recommendations take turns between kinds
+    val sections = remember(d) { Atlas2Rules.deduplicated(d.missing, Atlas2Rules.carousel(d.adaptations), Atlas2Rules.balanced(d.recommended), d.creators) }
+    val missing = sections[0]
+    val adaptations = sections[1]
+    val recommended = sections[2]
+    val creators = sections[3]
     val left: LazyListScope.() -> Unit = {
         if (adaptations.isNotEmpty()) {
             item("ad-h") { A2Section("From page to screen", "Adaptations of stories in your Library") }
@@ -106,9 +112,9 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
                 }
             }
         }
-        if (d.recommended.isNotEmpty()) {
+        if (recommended.isNotEmpty()) {
             item("rec-h") { A2Section("Recommended for you", "From catalog recommendations for books you read") }
-            items(d.recommended.take(20), key = { "rec-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
+            items(recommended.take(20), key = { "rec-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
         }
         if (followed.isNotEmpty() && eu.kanade.tachiyomi.EmbeddedHost.openRadar != null) item("following") {
             A2Row(
@@ -127,13 +133,13 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
         }
     }
     val right: LazyListScope.() -> Unit = {
-        if (d.missing.isNotEmpty()) {
+        if (missing.isNotEmpty()) {
             item("mis-h") { A2Section("Missing from your stories", "Sequels, prequels and side stories you don't have yet") }
-            items(d.missing.take(20), key = { "mis-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
+            items(missing.take(20), key = { "mis-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
         }
-        if (d.creators.isNotEmpty()) {
+        if (creators.isNotEmpty()) {
             item("cr-h") { A2Section("From creators you read", "Other works by writers and artists of your books") }
-            items(d.creators.take(16), key = { "cr-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
+            items(creators.take(16), key = { "cr-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
         }
         item("manage") {
             Column(Modifier.padding(top = 12.dp)) {
@@ -150,7 +156,7 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
             }
         }
     }
-    val nothing = adaptations.isEmpty() && d.recommended.isEmpty() && d.missing.isEmpty() && d.creators.isEmpty()
+    val nothing = adaptations.isEmpty() && recommended.isEmpty() && missing.isEmpty() && creators.isEmpty()
     if (width == Atlas2Rules.Width.EXPANDED && !nothing) {
         Row(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(1.1f), contentPadding = PaddingValues(bottom = 24.dp)) { header(); left() }
@@ -171,25 +177,29 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
     }
 }
 
-/** Large poster card for an adaptation: title, formats, its reason, and Watch / Follow (or neither). */
+/**
+ * Adaptation card: the poster with only its kind on it; title, facts, availability and one action below the art
+ * (no text crowded over the image). Availability keeps its four separate facts (see [WatchStates]).
+ */
 @Composable
 private fun PosterCard(c: MugiDiscovery.Card, followed: Boolean, onWatch: () -> Unit, onFollow: () -> Unit) {
     val access = remember(c) { MugiDiscovery.watchAccess(c) }
     val canPlay = access == null || !access.startsWith("None")
     val action = Atlas2Rules.actionFor(c, canPlay)
-    Box(Modifier.width(200.dp).height(300.dp).a2Card(radius = 18.dp)) {
-        A2Cover(c.cover, Modifier.fillMaxSize(), radius = 18.dp, description = null)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xF20D0F12))))
-        Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(c.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = A2.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(c.kind, c.dateText, Atlas2Rules.unitsText(c.units)).joinToString(" · "), color = Color(0xFFDDE2EA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(c.reason, color = Color(0xFFC9CFD9), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.width(176.dp).a2Card(radius = 18.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+            A2Cover(c.cover, Modifier.fillMaxSize(), radius = 18.dp, description = null)
+            A2Pill(c.kind, Color(0xFFDDE2EA), modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x990D0F12), androidx.compose.foundation.shape.RoundedCornerShape(50)))
+        }
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(c.title, color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = A2.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(c.dateText?.take(4), Atlas2Rules.unitsText(c.units)).joinToString(" · ").ifEmpty { c.kind }, color = A2.Muted, fontSize = 12.sp, maxLines = 1)
+            Text(c.reason, color = A2.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.isAnime && !c.canFollow) WatchStates(c, access)
-            Spacer(Modifier.height(4.dp))
             when (action) {
-                Atlas2Rules.CardAction.WATCH -> A2Button("Watch", icon = Icons.Outlined.PlayArrow, onClick = onWatch)
-                Atlas2Rules.CardAction.FOLLOW -> A2Button(if (followed) "Following" else "Follow", filled = !followed, icon = if (followed) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone, onClick = onFollow)
-                Atlas2Rules.CardAction.NONE -> if (c.canWatch) A2Button("Details", filled = false, onClick = onWatch)
+                Atlas2Rules.CardAction.WATCH -> A2Button("Watch", icon = Icons.Outlined.PlayArrow, modifier = Modifier.padding(top = 4.dp), onClick = onWatch)
+                Atlas2Rules.CardAction.FOLLOW -> A2Button(if (followed) "Following" else "Follow", filled = !followed, icon = if (followed) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone, modifier = Modifier.padding(top = 4.dp), onClick = onFollow)
+                Atlas2Rules.CardAction.NONE -> if (c.canWatch) A2Button("Details", filled = false, modifier = Modifier.padding(top = 4.dp), onClick = onWatch)
                 Atlas2Rules.CardAction.FIND -> {}
             }
         }

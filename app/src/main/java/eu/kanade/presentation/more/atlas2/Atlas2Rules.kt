@@ -130,6 +130,29 @@ object Atlas2Rules {
 
     // ------------------------------------------------------------------ Discovery
 
+    /**
+     * Pure (tested): each work once across Discovery's sections (missing installments first, then adaptations,
+     * recommendations, creators), so the same title isn't repeated down the page.
+     */
+    fun deduplicated(
+        missing: List<MugiDiscovery.Card>, adaptations: List<MugiDiscovery.Card>,
+        recommended: List<MugiDiscovery.Card>, creators: List<MugiDiscovery.Card>,
+    ): List<List<MugiDiscovery.Card>> {
+        val seen = HashSet<Int>()
+        return listOf(missing, adaptations, recommended, creators).map { l -> l.filter { seen.add(it.aniListId) } }
+    }
+
+    /**
+     * Pure (tested): recommendations taking turns between kinds (manga, manhwa, manhua, light novel …) in their
+     * own order, so one kind doesn't fill the list just because the catalogs have more of it.
+     */
+    fun balanced(cards: List<MugiDiscovery.Card>): List<MugiDiscovery.Card> {
+        val queues = cards.groupBy { it.kind }.values.map { ArrayDeque(it) }
+        val out = ArrayList<MugiDiscovery.Card>(cards.size)
+        while (queues.any { it.isNotEmpty() }) queues.forEach { q -> q.removeFirstOrNull()?.let { out += it } }
+        return out
+    }
+
     /** "From page to screen": only real adaptations with a title; one card per work. */
     fun carousel(cards: List<MugiDiscovery.Card>): List<MugiDiscovery.Card> =
         cards.filter { it.title.isNotBlank() && it.title != "Untitled" }.distinctBy { it.aniListId }
