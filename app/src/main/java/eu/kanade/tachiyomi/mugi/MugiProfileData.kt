@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * MugiVerse: keeps each profile's personal side data (page bookmarks and notes, the last-read spot,
@@ -46,7 +48,7 @@ object MugiProfileData {
 
     /** The active profile's file name for [base] (an empty, unused name if the profile can't be read). */
     fun scopedName(base: String): String = runCatching {
-        MugiProfileStore.scopedPrefsName(uy.kohesive.injekt.Injekt.get<android.app.Application>(), base)
+        MugiProfileStore.scopedPrefsName(Injekt.get<android.app.Application>(), base)
     }.getOrDefault("${base}_unscoped")
 
     /** The active profile's main settings file (the one the app's PreferenceStore uses). */

@@ -76,6 +76,11 @@ object MugiSecretBackup {
         }
     }
 
+    private fun clone(bm: eu.kanade.tachiyomi.data.backup.models.BackupManga) = parser.decodeFromByteArray(
+        eu.kanade.tachiyomi.data.backup.models.BackupManga.serializer(),
+        parser.encodeToByteArray(eu.kanade.tachiyomi.data.backup.models.BackupManga.serializer(), bm),
+    )
+
     suspend fun restore(context: Context, backup: Backup): RestoreResult {
         val books = backup.backupManga
         val categories = backup.backupCategories
@@ -94,7 +99,9 @@ object MugiSecretBackup {
                 }
                 // 1. an empty record outside the library, to get its id
                 val shellId = existing?.id ?: restorer.restore(
-                    bm.copy(chapters = emptyList(), history = emptyList(), tracking = emptyList(), categories = emptyList(), favorite = false),
+                    clone(bm).apply {
+                        chapters = emptyList(); history = emptyList(); tracking = emptyList(); categories = emptyList(); favorite = false
+                    },
                     emptyList(),
                 )
                 // 2. private before anything about it is visible
@@ -103,7 +110,7 @@ object MugiSecretBackup {
                     continue
                 }
                 // 3. chapters, history, trackers and categories, still outside the library
-                val id = restorer.restore(bm.copy(favorite = false), categories)
+                val id = restorer.restore(clone(bm).apply { favorite = false }, categories)
                 if (id != shellId && !Vault.isPrivate(id) && !Vault.addNow(listOf(id))) {
                     failed += "${bm.title}: couldn't be kept private, so it wasn't restored"
                     continue
