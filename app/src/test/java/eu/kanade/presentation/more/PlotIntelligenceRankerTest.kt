@@ -31,6 +31,24 @@ class PlotIntelligenceRankerTest {
         assertEquals("novel", results.first().doc.key)
     }
 
+    @Test fun retrievalPreservesFullClueAndUsesOriginalScript() {
+        val query = "환생한 검사가 학교로 돌아간다"
+        val results = PlotIntelligenceRanker.retrievalQueries(query, "Manhwa")
+        assertEquals(listOf("en", "ko"), results.map { it.language })
+        assertTrue(results.all { it.text == query })
+        assertEquals("zh", PlotIntelligenceRanker.retrievalQueries("重生修仙", "").last().language)
+        assertEquals("ja", PlotIntelligenceRanker.retrievalQueries("異世界に転生", "").last().language)
+    }
+
+    @Test fun retrievalAddsFormatAndDoesNotInventTitles() {
+        val query = "a hunter enters a dungeon"
+        val results = PlotIntelligenceRanker.retrievalQueries(query, "Manhwa")
+        assertEquals(2, results.size)
+        assertEquals(query, results.first().text)
+        assertEquals("$query Manhwa", results.last().text)
+        assertTrue(PlotIntelligenceRanker.retrievalQueries(" ", "").isEmpty())
+    }
+
     @Test fun deterministicTieBreakAndBoundedPool() {
         val docs = (1..100).map { doc(it.toString(), "cultivation") }
         val results = PlotIntelligenceRanker.rank("cultivation", "", 0, docs)

@@ -41,10 +41,12 @@ internal object MugiPlotIntelligence {
     }
 
     // Wikipedia search is discovery, never proof of identity. Use full sentence (not a bag of keywords).
-    private suspend fun wiki(query: String): List<Hit> {
+    private suspend fun wiki(query: String, language: String = "en"): List<Hit> {
+        require(language in setOf("en", "ko", "zh", "ja", "es"))
+        val host = "$language.wikipedia.org"
         val q = URLEncoder.encode(query.take(400), "UTF-8")
-        val root = MugiCatalogs.paced("en.wikipedia.org", 1_000) {
-            Injekt.get<NetworkHelper>().client.newCall(GET("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=$q")).awaitSuccess().use {
+        val root = MugiCatalogs.paced(host, 1_000) {
+            Injekt.get<NetworkHelper>().client.newCall(GET("https://$host/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=$q")).awaitSuccess().use {
                 Json.parseToJsonElement(it.body.string()) as? JsonObject
             }
         }
@@ -67,6 +69,8 @@ internal object MugiPlotIntelligence {
     suspend fun find(context: Context, clues: MugiExpedition.Clues, title: String?): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
         if (!allowed()) return@withContext emptyList()
         val profile = MugiProfileStore.activeId(context)
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun budget(ms: Long) = android.os.SystemClock.elapsedRealtime() - started < ms
         fun stillAllowed() = allowed() && MugiProfileStore.activeId(context) == profile
         val d = clues.description?.trim()?.take(400).orEmpty()
         val t = title?.trim()?.take(200).orEmpty()
@@ -94,12 +98,17 @@ internal object MugiPlotIntelligence {
             if (stillAllowed()) MugiCatalogs.anilist(t, novel = if (novel) true else null).hits.take(8).forEach { add(it, "", 1) }
         }
         if (d.isNotEmpty() && stillAllowed()) {
-            // A bounded second retrieval using broad structured concepts, only if full sentence yielded few hits.
-            val primary = wiki(d)
-            val concepts = PlotIntelligenceRanker.concepts(d).sorted().take(3)
-            val extra = if (primary.size < 4 && concepts.isNotEmpty() && stillAllowed()) wiki(concepts.joinToString(" ") + " " + requested(clues)) else emptyList()
-            val hits = (primary + extra).distinctBy { BookMatchRules.compact(it.title) }.take(5)
-            val deadline = android.os.SystemClock.elapsedRealtime() + 18_000
+            // Bounded alternate query for search recall, including the clue’s original script.
+            val queries = PlotIntelligenceRanker.retrievalQueries(d, requested(clues))
+            val lists = mutableListOf<List<Hit>>()
+            for (query in queries) {
+                if (!stillAllowed()) break
+                lists += withTimeoutOrNull(4_000) { wiki(query.text, query.language) }.orEmpty()
+            }
+            // Interleave providers/queries instead of letting the first search consume every slot.
+            val hits = (0 until 8).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+                .distinctBy { BookMatchRules.compact(it.title) }.take(8)
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + 25_000)
             for (h in hits) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
                 // Local exact multilingual aliases are preferred; live catalog verifies title, not plot.
@@ -112,10 +121,18 @@ internal object MugiPlotIntelligence {
                     val mu = withTimeoutOrNull(3_500) { MugiCatalogs.mangaUpdates(h.title, novel).hits }.orEmpty().filter { exact(h.title, it) }
                     mu.forEach { add(it, h.text, h.rank) }
                     if (mu.isEmpty() && clues.format == null && stillAllowed()) withTimeoutOrNull(3_500) { MugiCatalogs.mangaUpdates(h.title, true).hits }.orEmpty().filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
+                    if (mu.isEmpty() && stillAllowed() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        withTimeoutOrNull(3_000) { MugiCatalogs.mangaBaka(h.title, novel).hits }.orEmpty()
+                            .filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
+                    }
+                    if (novel && stillAllowed() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        withTimeoutOrNull(2_500) { MugiCatalogs.ranobeDb(h.title).hits }.orEmpty()
+                            .filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
+                    }
                 }
             }
         }
-        if (d.isNotEmpty() && stillAllowed()) {
+        if (d.isNotEmpty() && stillAllowed() && budget(27_000)) {
             val themes = MugiExpedition.TAGS.filterKeys { phrase -> PlotIntelligenceRanker.normalize(d).contains(PlotIntelligenceRanker.normalize(phrase)) }.values.distinct().take(3)
             if (themes.isNotEmpty()) {
                 val root = withTimeoutOrNull(5_000) {
@@ -142,7 +159,7 @@ internal object MugiPlotIntelligence {
         // don't put catalog descriptions or Wikipedia excerpts into a redistributed KB.
         if (d.isNotEmpty()) {
             val ids = verified.values.map { it.candidate.id }.filter { it > 0 }.distinct().take(20)
-            if (ids.isNotEmpty() && stillAllowed()) {
+            if (ids.isNotEmpty() && stillAllowed() && budget(32_000)) {
                 val root = withTimeoutOrNull(6_000) {
                     MugiDiscovery.post(
                         "query(\$ids:[Int]){Page(perPage:20){media(id_in:\$ids,type:MANGA,isAdult:false){id description(asHtml:false)}}}",
@@ -160,6 +177,23 @@ internal object MugiPlotIntelligence {
                         entry.setValue(v.copy(text = (v.text + " " + synopsis).take(4000)))
                     }
                 }
+            }
+        }
+        if (d.isNotEmpty()) {
+            // Non-AniList works deserve synopsis evidence too. Reuse existing ID-based catalog cache.
+            for (entry in verified.entries.filter { it.value.candidate.id <= 0 }.take(3)) {
+                if (!stillAllowed() || !budget(39_000)) break
+                val v = entry.value
+                val synopsis = withTimeoutOrNull(3_000) {
+                    val mu = v.candidate.ids["mu"]
+                    val mb = v.candidate.ids["mb"]?.toLongOrNull()
+                    when {
+                        mu != null -> MugiCatalogs.mangaUpdatesSeries(mu).string("description")
+                        mb != null -> MugiCatalogs.mangaBakaWork(mb).string("description")
+                        else -> null
+                    }
+                }
+                if (!synopsis.isNullOrBlank()) entry.setValue(v.copy(text = (v.text + " " + clean(synopsis)).take(4000)))
             }
         }
         if (!stillAllowed()) return@withContext emptyList()

@@ -63,6 +63,34 @@ public final class PlotIntelligenceRanker {
         return out;
     }
 
+    public static final class RetrievalQuery {
+        public final String text, language;
+        RetrievalQuery(String text, String language) { this.text = text; this.language = language; }
+    }
+
+    /** At most two searches, preserving the full clue. Local-language search only on script evidence. */
+    public static List<RetrievalQuery> retrievalQueries(String plot, String format) {
+        String q = plot.trim();
+        if (q.isEmpty()) return Collections.emptyList();
+        if (q.length() > 400) q = q.substring(0, 400);
+        List<RetrievalQuery> out = new ArrayList<>();
+        out.add(new RetrievalQuery(q, "en"));
+        String lang = q.codePoints().anyMatch(c -> c >= 0xac00 && c <= 0xd7af) ? "ko" :
+            q.codePoints().anyMatch(c -> c >= 0x3040 && c <= 0x30ff) ? "ja" :
+            q.codePoints().anyMatch(Character::isIdeographic) ? "zh" : "en";
+        if (!lang.equals("en")) {
+            out.add(new RetrievalQuery(q, lang));
+        } else {
+            List<String> concepts = new ArrayList<>(concepts(q));
+            Collections.sort(concepts);
+            String hint = format.isEmpty() ? "manga manhwa manhua novel" : format;
+            String alternate = q + " " + hint;
+            if (q.length() > 320 && !concepts.isEmpty()) alternate = String.join(" ", concepts) + " " + hint;
+            out.add(new RetrievalQuery(alternate, "en"));
+        }
+        return out;
+    }
+
     public static final class Doc {
         public final String key, synopsis, format;
         public final List<String> titles;
