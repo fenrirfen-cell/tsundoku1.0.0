@@ -38,7 +38,7 @@ class MugiDiscoveryTest {
     @Test
     fun titleOnlyMatchWithCompetitorIsNotAccepted() {
         val a = Hit(1, "A", "/a", "The Beginning After the End", null, 1.0, verified = true, query = "q")
-        val b = Hit(2, "B", "/b", "The Beginning After The End (Novel)", null, 0.95, verified = false, query = "q")
+        val b = Hit(2, "B", "/b", "The Beginning After the End Academy", null, 0.9, verified = false, query = "q")
         val out = MugiSourceFind.resolveCompetition(listOf(a, b))
         assertFalse(out.first().verified)
         // an author-checked hit stays verified
