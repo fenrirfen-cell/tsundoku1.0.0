@@ -345,11 +345,11 @@ private fun PlusArtCard(w: AtlasPlusWork, onClick: (() -> Unit)?) {
 @Composable
 private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List<AtlasPlusWork>, onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_atlas_x_read"), Context.MODE_PRIVATE) }
     // cited points where each adaptation stops in this book (MugiVerse Story Intelligence dataset, shared with Cinema)
     var points by remember { mutableStateOf<List<StoryPoint>>(emptyList()) }
     var coverage by remember { mutableStateOf<Pair<String?, String?>?>(null) }
-    val kbPrefs = remember { context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE) }
+    val kbPrefs = remember { context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_kb2"), Context.MODE_PRIVATE) }
     var muOn by remember { mutableStateOf(kbPrefs.getBoolean("mu_lookups", false)) }
     // both fill in after the page is already showing; neither waits for the other
     LaunchedEffect(aniListId) {
@@ -551,7 +551,7 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
 @Composable
 private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("mugi_atlas_x_read", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_atlas_x_read"), Context.MODE_PRIVATE) }
     var unread by remember { mutableStateOf<Int?>(null) }
     var isNovel by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf<String?>(null) }
@@ -700,7 +700,7 @@ object MugiKnowledge {
     @Synchronized
     private fun shard(context: Context, name: String): kotlinx.serialization.json.JsonElement? {
         parsed[name]?.let { return it }
-        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_kb2"), Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val saved = prefs.getString("index", null)
         // the copy shipped inside the app (works offline from the first launch); a saved index replaces it only when newer
@@ -753,7 +753,7 @@ object MugiKnowledge {
 
     /** What the Library is using: the data version, when an update last succeeded (null = only the shipped copy). */
     fun status(context: Context): KbStatus {
-        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_kb2"), Context.MODE_PRIVATE)
         val savedVersion = obj(prefs.getString("index", null))?.get("version")?.jsonPrimitive?.intOrNull ?: 0
         val bundledVersion = obj(bundledText(context, "index.json"))?.get("version")?.jsonPrimitive?.intOrNull ?: 0
         return KbStatus(maxOf(savedVersion, bundledVersion), prefs.getLong("index_ok_at", 0L).takeIf { it > 0 }, bundledVersion >= savedVersion)
@@ -788,7 +788,7 @@ object MugiKnowledge {
             ?.get(bookAniList.toString()) as? kotlinx.serialization.json.JsonObject ?: return null
         val raw = (e["mu"] as? kotlinx.serialization.json.JsonArray)?.singleOrNull()?.jsonPrimitive?.contentOrNull?.trim() ?: return null
         val mu = raw.toLongOrNull() ?: runCatching { raw.lowercase().toLong(36) }.getOrNull() ?: return null
-        val prefs = context.getSharedPreferences("mugi_kb2", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_kb2"), Context.MODE_PRIVATE)
         if (!prefs.getBoolean("mu_lookups", false)) return null
         val now = System.currentTimeMillis()
         val body = prefs.getString("mu_$mu", null)?.takeIf { now - prefs.getLong("mu_at_$mu", 0L) < 7 * 86_400_000L }

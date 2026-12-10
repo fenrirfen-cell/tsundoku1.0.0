@@ -106,7 +106,7 @@ object MugiMetadata {
 
     // ---- cache (its own small database: nothing in the main library tables changes) -----------
 
-    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, "mugi_metadata.db", null, 1) {
+    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, eu.kanade.tachiyomi.mugi.MugiProfileData.metadataDbName(eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx)), null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE book (manga_id INTEGER PRIMARY KEY, title_key TEXT, is_novel INTEGER, kind TEXT, " +
@@ -330,7 +330,7 @@ object MugiMetadata {
      */
     suspend fun otherVersions(manga: Manga): List<Version> {
         val alId = cached(manga.id)?.anilistId ?: return emptyList()
-        val prefs = Injekt.get<android.app.Application>().getSharedPreferences("mugi_versions", android.content.Context.MODE_PRIVATE)
+        val prefs = Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_versions"), android.content.Context.MODE_PRIVATE)
         prefs.getString(alId.toString(), null)?.let { saved ->
             return saved.lines().filter { it.isNotBlank() }.mapNotNull { line ->
                 val parts = line.split('\t')
@@ -801,7 +801,7 @@ object MugiMetadata {
     }
 
     private fun metaPrefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     // ---- sorting books into your own folders (Option 1) ------------------------------------------
@@ -982,7 +982,7 @@ object MugiMetadata {
     // ---- your picks go into the app's backup (the main settings file), so a reinstall keeps them ----
 
     private fun backupPrefs() = runCatching {
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+        eu.kanade.tachiyomi.mugi.MugiProfileData.defaultPrefs(Injekt.get<android.app.Application>())
     }.getOrNull()
 
     /** Your pick for a book, saved by source + link (ids change after a restore). */

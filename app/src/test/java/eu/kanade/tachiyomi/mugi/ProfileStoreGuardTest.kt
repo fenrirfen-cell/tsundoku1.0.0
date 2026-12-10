@@ -22,10 +22,8 @@ class ProfileStoreGuardTest {
      * Still shared, owned by Claude 2 (Atlas / Smart Sort / identification), agreed to move to
      * MugiProfileData.scopedName with the same one-time sorting. Remove a name here once it's scoped.
      */
-    private val pendingClaude2 = setOf(
-        "mugi_kb2", "mugi_reading_atlas", "mugi_metadata", "mugi_atlas_x_read",
-        "mugi_work_info", "mugi_versions", "mugi_catalogs",
-    )
+    // Claude 2 (Dec 10): all scoped; mugi_catalogs stays global on purpose (catalog host health only, no personal data)
+    private val pendingClaude2 = setOf("mugi_catalogs")
 
     private fun sources(): File? {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
@@ -53,7 +51,7 @@ class ProfileStoreGuardTest {
     @Test
     fun theOwnersDefaultSettingsFileIsNotReadDirectly() {
         val root = sources() ?: return fail("sources not found")
-        val allowed = setOf("MugiProfileData.kt", "SmartCategories.kt", "MugiMetadata.kt") // last two: Claude 2, pending
+        val allowed = setOf("MugiProfileData.kt")
         val bad = root.walkTopDown().filter { it.extension == "kt" && it.name !in allowed }
             .filter { it.readText().contains("getDefaultSharedPreferences(") }
             .map { it.name }.toList()

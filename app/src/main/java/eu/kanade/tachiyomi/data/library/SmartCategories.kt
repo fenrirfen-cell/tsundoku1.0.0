@@ -18,7 +18,7 @@ object SmartCategories {
 
     private const val PREFS = "mugi_smart_categories"
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     /** On by default for newly saved books; can be turned off. */
@@ -93,7 +93,7 @@ object SmartCategories {
         }
     }
     private fun folderPrefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     /** The labels you can give a folder (null = automatic from its name). */
@@ -108,7 +108,7 @@ object SmartCategories {
         folderPrefs()?.edit()?.putString("folder_types", folderTypes.entries.joinToString(";") { "${it.key}=${it.value}" })?.apply()
         // also by folder name in the app's backup (ids change after a restore)
         runCatching {
-            val p = androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+            val p = eu.kanade.tachiyomi.mugi.MugiProfileData.defaultPrefs(Injekt.get<android.app.Application>())
             val m = p.getString("mugi_folder_types", null).orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith(c.name + "\t") }.toMutableList()
             if (label != null) m += c.name + "\t" + label
             p.edit().putString("mugi_folder_types", m.joinToString("\n")).apply()
@@ -118,7 +118,7 @@ object SmartCategories {
     /** After a restore: folder types come back by folder name. */
     fun restoreFolderTypes(categories: List<tachiyomi.domain.category.model.Category>) {
         val raw = runCatching {
-            androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>()).getString("mugi_folder_types", null)
+            eu.kanade.tachiyomi.mugi.MugiProfileData.defaultPrefs(Injekt.get<android.app.Application>()).getString("mugi_folder_types", null)
         }.getOrNull().orEmpty()
         if (raw.isBlank()) return
         val byName = raw.split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()

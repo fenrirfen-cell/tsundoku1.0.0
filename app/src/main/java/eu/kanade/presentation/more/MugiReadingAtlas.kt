@@ -504,7 +504,7 @@ class MugiReadingAtlasScreen : Screen() {
         }
         val unlinked = all.size - linked.size - elsewhere.size
         if (linked.isEmpty()) return Result(elsewhere.sortedBy { it.title.lowercase() }, unlinked, fromCache = false, failed = false, counts = counts)
-        val prefs = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_reading_atlas"), Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val media = HashMap<Int, JsonObject>()
         var fromCache = false

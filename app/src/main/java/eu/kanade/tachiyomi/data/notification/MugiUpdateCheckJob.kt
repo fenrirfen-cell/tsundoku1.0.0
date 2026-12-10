@@ -57,7 +57,7 @@ class MugiUpdateCheckJob(context: Context, params: WorkerParameters) : Coroutine
             manager.refreshAvailablePlugins()
             val available = manager.availablePlugins.value.associateBy { it.id }
             val updates = installed.mapNotNull { ip -> available[ip.plugin.id]?.takeIf { it.version != ip.plugin.version }?.name }
-            val prefs = context.getSharedPreferences("mugi_metadata", Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), Context.MODE_PRIVATE)
             val key = updates.sorted().joinToString("|")
             if (updates.isEmpty()) {
                 prefs.edit().remove("plugin_updates_notified").apply()

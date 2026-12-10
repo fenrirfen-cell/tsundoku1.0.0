@@ -88,7 +88,7 @@ object MugiWorkInfo {
     }
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
-    private fun prefs(context: Context) = context.getSharedPreferences("mugi_work_info", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_work_info"), Context.MODE_PRIVATE)
     private const val FRESH_MS = 14L * 86_400_000L
 
     /** What's saved for a book (no network). Secret Library books: nothing, and anything saved is removed. */

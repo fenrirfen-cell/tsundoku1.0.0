@@ -199,7 +199,7 @@ object MugiReadingAssistant {
 
     /** Relations Reading Atlas already cached for this book (no new request); null when never loaded. */
     private fun cachedRelations(context: Context, aniList: Int): List<ReadingAssistantBrain.RelatedWork>? {
-        val raw = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE).let { it.getString("v2m$aniList", null) ?: it.getString("m$aniList", null) }
+        val raw = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_reading_atlas"), Context.MODE_PRIVATE).let { it.getString("v2m$aniList", null) ?: it.getString("m$aniList", null) }
             ?: return null
         val o = runCatching { Json.parseToJsonElement(raw) as JsonObject }.getOrNull() ?: return null
         return ReadingAssistantBrain.relatedFromCache(o)

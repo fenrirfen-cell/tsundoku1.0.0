@@ -60,7 +60,14 @@ object MugiProfileData {
         BOOKMARKS, SPOTS, READ_FROM, CHAPTER_END, NOTIFY, COLLECTIONS, UI, MODE_MEMORY, RATINGS, SOURCE_ORDER,
         VAULT_UI, DOWNLOAD_QUEUE, PENDING_DELETE, TRACK_QUEUE, UPCOMING, MIGRATION_JOB, QUICK_MIGRATE_JOB,
         CONTINUE, SECRET_FILTERS, SECRET_SORT, QUICK_SOURCES, "mugi_migration_journal", "mugi_backup_meta",
+        // Claude 2 (Dec 10): Atlas / Smart Sort / identification stores
+        "mugi_kb2", "mugi_reading_atlas", "mugi_metadata", "mugi_atlas_x_read", "mugi_work_info", "mugi_versions",
+        "mugi_smart_categories",
     )
+
+    /** Smart Sort's cache database (book id → kind / identification): the owner keeps mugi_metadata.db. */
+    fun metadataDbName(profileId: String): String =
+        if (profileId == MugiProfileStore.OWNER_ID) "mugi_metadata.db" else "mugi_metadata-p-$profileId.db"
 
     const val QUARANTINE = "mugi_profile_quarantine"
     const val QUARANTINE_COVERS = "covers/custom_quarantine"
@@ -68,6 +75,7 @@ object MugiProfileData {
     private const val DONE = "attributed_v1"
     private const val DONE_V2 = "attributed_v2"
     private const val DONE_V3 = "attributed_v3"
+    private const val DONE_V4 = "attributed_v4"
 
     /** Machine translations are cached as translations/<book id>/<chapter id>_<lang>.json. */
     fun translationsDir(context: Context): String = translationsDir(MugiProfileStore.activeId(context))
@@ -180,7 +188,7 @@ object MugiProfileData {
      */
     fun attributeLegacyOnce(context: Context) {
         val state = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
-        if (state.getBoolean(DONE, false) && state.getBoolean(DONE_V2, false) && state.getBoolean(DONE_V3, false)) return
+        if (state.getBoolean(DONE, false) && state.getBoolean(DONE_V2, false) && state.getBoolean(DONE_V3, false) && state.getBoolean(DONE_V4, false)) return
         val lookup = DbLookup(context)
         try {
             if (!state.getBoolean(DONE, false)) {
@@ -224,10 +232,87 @@ object MugiProfileData {
                 }
                 state.edit().putBoolean(DONE_V3, true).commit()
             }
+            if (!state.getBoolean(DONE_V4, false)) {
+                sortAtlasStores(context, lookup)
+                state.edit().putBoolean(DONE_V4, true).commit()
+            }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Profile data attribution stopped; it will retry on the next start" }
         } finally {
             lookup.close()
+        }
+    }
+
+    /**
+     * Claude 2's stores became per profile (Dec 10). The owner keeps the old files; entries in them that belong to
+     * another profile's book move there, and entries whose book can't be told apart: your own choices (reading plans,
+     * notes, manual kinds) are set aside, caches are simply dropped (they're rebuilt on demand).
+     */
+    private fun sortAtlasStores(context: Context, l: Lookup) {
+        if (l.profiles().size <= 1) return
+        // reading plans and Story Bridge notes: plan_ch_<book>, plan_day_<book>, note_<book>_<work> (your choices)
+        run {
+            val base = "mugi_atlas_x_read"
+            val legacy = file(context, MugiProfileStore.OWNER_ID, base)
+            for ((key, value) in legacy.all) {
+                val id = Regex("^(?:plan_ch_|plan_day_|note_)(\\d+)").find(key)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                when (val o = ownerOfBookEntry(l, id)) {
+                    is Owner.To -> if (o.profile != MugiProfileStore.OWNER_ID) {
+                        val to = file(context, o.profile, base).edit()
+                        when (value) { is Int -> to.putInt(key, value); is String -> to.putString(key, value); else -> continue }
+                        must(to.commit()); must(legacy.edit().remove(key).commit())
+                    }
+                    Owner.Quarantine -> {
+                        val q = quarantine(context).edit()
+                        when (value) { is Int -> q.putInt("$base:$key", value); is String -> q.putString("$base:$key", value); else -> continue }
+                        must(q.commit()); must(legacy.edit().remove(key).commit())
+                    }
+                }
+            }
+        }
+        // work information cache: w<book> (rebuilt automatically)
+        run {
+            val base = "mugi_work_info"
+            val legacy = file(context, MugiProfileStore.OWNER_ID, base)
+            for ((key, value) in legacy.all) {
+                val id = key.removePrefix("w").takeIf { key.startsWith("w") }?.toLongOrNull() ?: continue
+                when (val o = ownerOfBookEntry(l, id)) {
+                    is Owner.To -> if (o.profile != MugiProfileStore.OWNER_ID) {
+                        (value as? String)?.let { must(file(context, o.profile, base).edit().putString(key, it).commit()) }
+                        must(legacy.edit().remove(key).commit())
+                    }
+                    Owner.Quarantine -> must(legacy.edit().remove(key).commit())
+                }
+            }
+        }
+        // Smart Sort's database: rows keyed by book id (manual kinds are your choice; the rest is a cache)
+        runCatching {
+            val owner = context.getDatabasePath(metadataDbName(MugiProfileStore.OWNER_ID))
+            if (!owner.exists()) return@runCatching
+            val db = android.database.sqlite.SQLiteDatabase.openDatabase(owner.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+            db.use {
+                val rows = ArrayList<Pair<Long, android.content.ContentValues>>()
+                it.rawQuery("SELECT * FROM book", null).use { c ->
+                    while (c.moveToNext()) {
+                        val cv = android.content.ContentValues()
+                        android.database.DatabaseUtils.cursorRowToContentValues(c, cv)
+                        rows += c.getLong(c.getColumnIndexOrThrow("manga_id")) to cv
+                    }
+                }
+                for ((id, cv) in rows) {
+                    val manual = (cv.getAsInteger("manual") ?: 0) == 1
+                    when (val o = ownerOfBookEntry(l, id)) {
+                        is Owner.To -> if (o.profile != MugiProfileStore.OWNER_ID) {
+                            if (manual) quarantine(context).edit().putString("mugi_metadata.db:$id", cv.getAsString("kind") ?: "").let { e -> must(e.commit()) }
+                            it.delete("book", "manga_id = ?", arrayOf(id.toString()))
+                        }
+                        Owner.Quarantine -> {
+                            if (manual) must(quarantine(context).edit().putString("mugi_metadata.db:$id", cv.getAsString("kind") ?: "").commit())
+                            it.delete("book", "manga_id = ?", arrayOf(id.toString()))
+                        }
+                    }
+                }
+            }
         }
     }
 

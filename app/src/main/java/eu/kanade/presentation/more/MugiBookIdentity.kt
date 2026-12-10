@@ -974,7 +974,7 @@ object MugiBookIdentity {
         if (gone.isEmpty()) return@withContext
         val stillUsed = tracks.filter { !Vault.isPrivate(it.mangaId) }.map { it.remoteId.toInt() }.toSet() +
             p.all.entries.filter { it.key.startsWith("u") }.mapNotNull { (it.value as? Int)?.takeIf { v -> v > 0 } }
-        val atlas = context.getSharedPreferences("mugi_reading_atlas", Context.MODE_PRIVATE)
+        val atlas = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_reading_atlas"), Context.MODE_PRIVATE)
         val e = atlas.edit()
         (gone - stillUsed).forEach { al -> listOf("v2m", "v2t", "m", "t").forEach { e.remove("$it$al") } }
         e.apply()
