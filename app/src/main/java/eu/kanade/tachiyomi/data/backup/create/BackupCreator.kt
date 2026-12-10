@@ -75,22 +75,22 @@ class BackupCreator(
 
     suspend fun backup(uri: Uri, options: BackupOptions, onProgress: ((Int, Int) -> Unit)? = null): String {
         var file: UniFile? = null
+        // MugiVerse: a backup is written to a temporary file first and only becomes the real one once
+        // it's complete and checked, so an interrupted or failed backup never replaces or deletes a
+        // good one (older automatic backups are rotated only after the new one is valid).
+        var autoDir: UniFile? = null
+        var finalName: String? = null
+        var tempFile: java.io.File? = null
         try {
             file = if (isAutoBackup) {
-                // Get dir of file and create
-                val dir = UniFile.fromUri(context, uri)
-
-                // Delete older backups
-                dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
-                    .orEmpty()
-                    .sortedByDescending { it.name }
-                    .drop(MAX_AUTO_BACKUPS - 1)
-                    .forEach { it.delete() }
-
-                // Create new file to place backup
-                dir?.createFile(getFilename())
+                autoDir = UniFile.fromUri(context, uri)
+                // leftovers of an interrupted automatic backup (never valid backups)
+                autoDir?.listFiles { _, filename -> filename.endsWith(".tachibk.part") }.orEmpty().forEach { it.delete() }
+                finalName = getFilename()
+                autoDir?.createFile("$finalName.part")
             } else {
-                UniFile.fromUri(context, uri)
+                tempFile = java.io.File(context.cacheDir, "backup-${System.nanoTime()}.tachibk.part").also { it.createNewFile() }
+                UniFile.fromFile(tempFile)
             }
 
             if (file == null || !file.isFile) {
@@ -211,15 +211,36 @@ class BackupCreator(
             // Make sure it's a valid backup file
             BackupFileValidator(context).validate(fileUri)
 
+            val resultUri = if (isAutoBackup) {
+                val name = finalName!!
+                autoDir?.findFile(name)?.delete() // same minute: the newer complete one wins
+                if (!file.renameTo(name)) throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
+                // only now, with a valid new backup in place, are the oldest ones removed
+                autoDir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
+                    .orEmpty()
+                    .sortedByDescending { it.name }
+                    .drop(MAX_AUTO_BACKUPS)
+                    .forEach { it.delete() }
+                (autoDir?.findFile(name) ?: file).uri
+            } else {
+                // the chosen file is written in one go from the finished, checked copy
+                val out = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
+                out.use { o -> tempFile!!.inputStream().use { it.copyTo(o) } }
+                tempFile!!.delete()
+                uri
+            }
+
             if (isAutoBackup) {
                 backupPreferences.lastAutoBackupTimestamp.set(Clock.System.now().toEpochMilliseconds())
             }
 
-            return fileUri.toString()
+            return resultUri.toString()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             try {
-                file?.delete()
+                // only our own temporary file: a file the person chose, or an earlier backup, is never deleted
+                if (isAutoBackup) file?.takeIf { it.name?.endsWith(".part") == true }?.delete() else tempFile?.delete()
             } catch (deleteError: Exception) {
                 logcat(LogPriority.WARN, deleteError) { "Failed to delete partial backup file" }
             }

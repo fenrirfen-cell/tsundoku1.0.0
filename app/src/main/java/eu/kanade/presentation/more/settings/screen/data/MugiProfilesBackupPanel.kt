@@ -154,9 +154,13 @@ fun MugiProfilesBackupPanel() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     parts.onSuccess { list ->
+                        val local = MugiProfileStore.profiles(context)
+                        val goesTo = MugiProfilesBackup.mapTo(list, local.map { it.id to it.name })
                         list.forEach {
+                            val dest = goesTo[it.profileId]?.let { id -> local.firstOrNull { l -> l.id == id }?.name }
                             Text(
-                                "${it.name}: ${age(it.takenAt)}" + if (it.hadPin) " (had a PIN: restored after it has one again)" else "",
+                                "${it.name} (${age(it.takenAt)}) → " + (dest?.let { d -> "your profile \"$d\"" } ?: "a new profile") +
+                                    if (it.hadPin) " · had a PIN: restored after it has one again" else "",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }

@@ -29,3 +29,13 @@ class MugiProfileJobsTest {
         assertEquals(null, MugiProfileData.bookIdOf("migration_job_state:active_current_ids"))
     }
 }
+
+class ProfileIdReuseTest {
+    @Test
+    fun aRemovedProfilesIdIsNeverGivenToANewProfile() {
+        val taken = setOf("abc", "removed1")
+        org.junit.jupiter.api.Assertions.assertFalse(MugiProfileStore.idIsFree("removed1", taken))
+        org.junit.jupiter.api.Assertions.assertFalse(MugiProfileStore.idIsFree(MugiProfileStore.OWNER_ID, emptySet()))
+        org.junit.jupiter.api.Assertions.assertTrue(MugiProfileStore.idIsFree("fresh2", taken))
+    }
+}

@@ -86,8 +86,9 @@ object MugiProfilesBackup {
         try {
             BackupCreator(context, isAutoBackup = false).backup(fresh.toUri(), BackupOptions())
             val included = mutableListOf<Part>()
-            val stream = context.contentResolver.openOutputStream(out, "wt") ?: error("Couldn't open the file to write.")
-            ZipOutputStream(stream).use { zip ->
+            // built completely in a temporary file first: a failure never replaces a good file you chose
+            val tempZip = File(context.cacheDir, "mugi-profiles-${System.nanoTime()}.part")
+            ZipOutputStream(tempZip.outputStream()).use { zip ->
                 for (p in plan) {
                     val name = p.entry ?: continue
                     val input = if (p.profileId == MugiProfileStore.activeId(context)) {
@@ -104,6 +105,12 @@ object MugiProfilesBackup {
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(encodeManifest(included).toByteArray())
                 zip.closeEntry()
+            }
+            try {
+                val stream = context.contentResolver.openOutputStream(out, "wt") ?: error("Couldn't open the file to write.")
+                stream.use { o -> tempZip.inputStream().use { it.copyTo(o) } }
+            } finally {
+                tempZip.delete()
             }
             return included
         } finally {

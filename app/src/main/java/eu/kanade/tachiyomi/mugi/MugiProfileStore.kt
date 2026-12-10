@@ -93,7 +93,21 @@ object MugiProfileStore {
     }
 
     /** The profile this app process runs as (decided at start). */
-    fun activeId(context: Context): String = prefs(context).getString(KEY_ACTIVE, OWNER_ID) ?: OWNER_ID
+    /**
+     * The profile this app process belongs to. Read once and then fixed for the life of the process:
+     * the database, settings and folders are opened for it at start, and switching profile restarts
+     * the app. So even in the moment between saving a new choice and the restart, every read and
+     * write (jobs included) still goes to the profile the process was started for, never the next one.
+     */
+    @Volatile private var processProfile: String? = null
+
+    fun activeId(context: Context): String =
+        processProfile ?: synchronized(this) {
+            processProfile ?: (prefs(context).getString(KEY_ACTIVE, OWNER_ID) ?: OWNER_ID).also { processProfile = it }
+        }
+
+    /** The profile chosen to open next (may differ from [activeId] until the app restarts). */
+    fun chosenId(context: Context): String = prefs(context).getString(KEY_ACTIVE, OWNER_ID) ?: OWNER_ID
 
     fun setActive(context: Context, id: String) {
         prefs(context).edit().putString(KEY_ACTIVE, id).commit()
@@ -123,7 +137,12 @@ object MugiProfileStore {
 
     fun create(context: Context, name: String, colorHex: String, kind: Kind): Profile {
         require(kind != Kind.OWNER) { "There is only one owner" }
-        val id = buildString { repeat(10) { append("abcdefghijkmnpqrstuvwxyz23456789"[SecureRandom().nextInt(32)]) } }
+        // never the id of a removed profile (its downloads folder is kept) or any id still in use
+        val taken = profiles(context).map { it.id }.toSet() + retiredIds(context)
+        var id: String
+        do {
+            id = buildString { repeat(10) { append("abcdefghijkmnpqrstuvwxyz23456789"[SecureRandom().nextInt(32)]) } }
+        } while (!idIsFree(id, taken) || context.getDatabasePath(databaseName(id)).exists())
         val profile = Profile(id, name.trim().ifBlank { "Profile" }.take(24), colorHex, kind)
         save(context, profiles(context) + profile)
         return profile
@@ -163,10 +182,20 @@ object MugiProfileStore {
     }
 
     /** Removes a profile and its Read library and settings. The owner can't be removed. */
+    private const val KEY_RETIRED = "retired_ids"
+
+    fun retiredIds(context: Context): Set<String> = prefs(context).getStringSet(KEY_RETIRED, emptySet()).orEmpty()
+
+    /** Pure rule (tested): a new profile id must not match a current or removed profile. */
+    fun idIsFree(id: String, taken: Set<String>): Boolean = id != OWNER_ID && id !in taken
+
     fun delete(context: Context, id: String) {
         require(id != OWNER_ID) { "The owner profile can't be removed" }
+        // the running profile's database is open: switch to another profile first
+        require(id != activeId(context)) { "Switch to another profile before removing this one" }
+        prefs(context).edit().putStringSet(KEY_RETIRED, retiredIds(context) + id).commit()
         save(context, profiles(context).filter { it.id != id })
-        if (activeId(context) == id) setActive(context, OWNER_ID)
+        if (chosenId(context) == id) setActive(context, OWNER_ID)
         val app = context.applicationContext
         app.deleteDatabase(databaseName(id))
         preferencesName(id)?.let { app.deleteSharedPreferences(it) }
