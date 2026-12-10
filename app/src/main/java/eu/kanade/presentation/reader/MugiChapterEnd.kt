@@ -766,13 +766,14 @@ private fun EndButton(
             .border(1.dp, ink.accent.copy(alpha = if (primary) 0.85f else 0.38f), shape)
             .clickable(enabled = enabled, role = Role.Button) { markTap(); onClick() }
             .semantics { contentDescription = a11y }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val color = if (enabled) ink.text else ink.muted
-        leading?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = color, fontSize = 17.sp, fontFamily = EndSerif, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+        // one line on a 360–411 dp phone at normal font size; two lines allowed at large sizes (never clipped)
+        leading?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = color, fontSize = 16.sp, fontFamily = EndSerif, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
         trailing?.let { Spacer(Modifier.width(6.dp)); Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
     }
 }

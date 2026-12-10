@@ -314,7 +314,7 @@ internal class MugiWebChapterEnd(
   // the two buttons (same geometry before and after saving)
   var row = el('div', 'display:flex;gap:12px;margin:16px auto 0;max-width:420px;min-height:48px;transition:opacity 250ms;', root);
   function btn(primary){
-    var b = el('button', serif+'flex:1;min-height:48px;padding:8px 12px;border-radius:10px;background:transparent;color:'+S.text+';font-size:17px;'+
+    var b = el('button', serif+'flex:1;min-height:48px;padding:8px 10px;border-radius:10px;background:transparent;color:'+S.text+';font-size:16px;'+
       'border:1px solid '+S.accent+';', row);
     b.style.borderColor = 'color-mix(in srgb, '+S.accent+' '+(primary?85:38)+'%, transparent)';
     return b;
