@@ -297,7 +297,11 @@ fun MugiReadSettingsHome(
                     navigator.push(MugiOrganizeLibraryScreen())
                 }
                 // Reading Atlas: regular Library only (the Secret Library is never read for it)
-                CategoryRow("Reading Atlas", "Sequels, side stories and spin-offs of books you have", Icons.Outlined.Layers) {
+                CategoryRow("Reading Atlas", "Discovery, Story Paths, Expedition and Companion", Icons.Outlined.Layers) {
+                    navigator.push(eu.kanade.presentation.more.atlas2.MugiAtlas2Screen())
+                }
+                // the previous design, kept reachable until Reading Atlas 2.0 is approved
+                CategoryRow("Classic Atlas", "The previous Reading Atlas layout", Icons.Outlined.Layers) {
                     navigator.push(MugiReadingAtlasScreen())
                 }
                 CategoryRow("Smart sorter", "Test run, unsure books and where answers come from", Icons.Outlined.Layers) {

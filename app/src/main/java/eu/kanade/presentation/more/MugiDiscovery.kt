@@ -91,7 +91,11 @@ object MugiDiscovery {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private const val DAY = 86_400_000L
-    private fun file(context: Context) = File(context.filesDir, "mugi_discovery.json")
+    /** Per profile (it is derived from your books); the owner keeps the original file name. */
+    private fun file(context: Context): File {
+        val p = runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }.getOrDefault(eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID)
+        return File(context.filesDir, if (p == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_discovery.json" else "mugi_discovery_$p.json")
+    }
 
     /** The saved Discovery (instant; may be a day old), or null. */
     fun cached(context: Context): Discovery? =

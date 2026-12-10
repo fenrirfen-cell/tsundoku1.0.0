@@ -466,7 +466,7 @@ object HomeScreen : Screen() {
                 if (eu.kanade.tachiyomi.vault.Vault.unlocked.value || eu.kanade.tachiyomi.vault.Vault.secretView.value) {
                     activity?.let { android.widget.Toast.makeText(it, "Hide private books to open Reading Atlas", android.widget.Toast.LENGTH_SHORT).show() }
                 } else {
-                    rootNavigator.push(eu.kanade.presentation.more.MugiReadingAtlasScreen())
+                    rootNavigator.push(eu.kanade.presentation.more.atlas2.MugiAtlas2Screen())
                 }
             },
         )

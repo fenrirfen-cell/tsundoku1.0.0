@@ -1,0 +1,333 @@
+package eu.kanade.presentation.more.atlas2
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.more.MugiCompanion
+import eu.kanade.presentation.more.MugiReadingAssistant
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class CPage(val title: String) {
+    HOME("Companion"), PEOPLE("Characters & aliases"), WORLD("World & factions"), GLOSSARY("Glossary"),
+    SEARCH("Chapter search"), MEMORY("Story Memory"), NOTES("Notes & theories"), NAME("Character"),
+}
+
+/**
+ * Companion for novels you read (opt-in per book, per profile, on this phone only): only paragraphs you have
+ * actually read are processed (MugiCompanion's read boundary), so everything here is spoiler-safe by construction.
+ * Every entry shows its status (extracted / uncertain / your edit / catalog). Never Secret Library books.
+ */
+@Composable
+internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { model.loadLibrary() }
+    val lib = model.library
+    if (lib == null) { A2Skeleton(listOf(120.dp, 150.dp, 150.dp)); return }
+    val novels = remember(lib) { lib.filter { it.isNovel } }
+    if (novels.isEmpty()) {
+        A2Empty("No novels in your Library", "Companion keeps a private directory of characters, places and terms for novels you read. Add a novel to your Library to start.")
+        return
+    }
+    val book = novels.firstOrNull { it.mangaId == model.companionBook } ?: novels.first()
+    var version by remember { mutableIntStateOf(0) }
+    var data by remember(book.mangaId) { mutableStateOf<MugiCompanion.Data?>(null) }
+    LaunchedEffect(book.mangaId, version) { data = withContext(Dispatchers.IO) { MugiCompanion.load(context, book.mangaId) } }
+    var page by remember(book.mangaId) { mutableStateOf(CPage.HOME) }
+    var selectedName by remember(book.mangaId) { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != CPage.HOME) { page = if (page == CPage.NAME) CPage.PEOPLE else CPage.HOME }
+    val edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit = { change ->
+        scope.launch { MugiCompanion.edit(context, book.mangaId, change); version++ }
+    }
+    val openName: (String) -> Unit = { n -> selectedName = n; page = CPage.NAME }
+    val d = data
+
+    val home: LazyListScope.() -> Unit = home@{
+        if (width != Atlas2Rules.Width.EXPANDED && novels.size > 1) item("pick") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(novels, key = { "nv-${it.mangaId}" }) { b -> A2Chip(b.title.let { if (it.length > 26) it.take(24) + "…" else it }, b.mangaId == book.mangaId) { model.companionBook = b.mangaId } }
+            }
+        }
+        item("head") { Header(book, d) }
+        if (d == null) { item("ld") { A2Skeleton(listOf(64.dp, 150.dp)) }; return@home }
+        item("optin") {
+            A2Switch(
+                "Companion for this book", "Builds a private directory from the chapters you read — on this phone, for this profile only.",
+                d.enabled, Icons.Outlined.AutoStories,
+            ) { on -> scope.launch { MugiCompanion.setEnabled(context, book.mangaId, on); version++ } }
+        }
+        if (!d.enabled && d.names.isEmpty()) {
+            item("inv") { A2Empty("Your reading companion", "Turn it on and keep reading: characters, places and groups you meet are recorded as you go, never ahead of where you are.") }
+            return@home
+        }
+        item("tiles") {
+            val people = Atlas2Rules.people(d).size
+            val world = Atlas2Rules.world(d).size
+            A2TileGrid(
+                Atlas2Rules.tileColumns(width).coerceAtMost(3),
+                listOf<@Composable (Modifier) -> Unit>(
+                    { m -> A2Tile(Icons.Outlined.Groups, "Characters & aliases", "$people recorded · other names", m) { page = CPage.PEOPLE } },
+                    { m -> A2Tile(Icons.Outlined.Map, "World & factions", "$world places and groups", m) { page = CPage.WORLD } },
+                    { m -> A2Tile(Icons.Outlined.AutoStories, "Glossary", "${d.glossary.size} terms, your definitions", m) { page = CPage.GLOSSARY } },
+                    { m -> A2Tile(Icons.Outlined.Search, "Chapter search", "Find a moment in what you've read", m) { page = CPage.SEARCH } },
+                    { m -> A2Tile(Icons.Outlined.History, "Story Memory", "Who you met in your last chapters", m) { page = CPage.MEMORY } },
+                    { m -> A2Tile(Icons.Outlined.EditNote, "Notes & theories", "${d.notes.size} notes", m) { page = CPage.NOTES } },
+                ),
+            )
+        }
+        val recent = MugiCompanion.recent(d).filter { it.kind == MugiCompanion.Kind.PERSON || it.kind == MugiCompanion.Kind.UNKNOWN }.take(8)
+        item("rh") { A2Section("Recently encountered characters", "In your last chapters, and where you first met them") }
+        if (recent.isEmpty()) item("rz") { A2Note("Nobody recorded yet — names appear after you've read a little with Companion on.") }
+        items(recent, key = { "rc-${it.name}" }) { n -> NameRow(n) { openName(n.name) } }
+        item("resume") {
+            A2Button("Resume reading", modifier = Modifier.fillMaxWidth().padding(12.dp), icon = Icons.Outlined.PlayArrow) {
+                scope.launch {
+                    if (!MugiReadingAssistant.readNext(context, book.mangaId)) {
+                        android.widget.Toast.makeText(context, "No unread chapter on this phone.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        item("store") {
+            val size = remember(version) { MugiCompanion.sizeBytes(context, book.mangaId) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Stored on this phone: ${(size + 1023) / 1024} KB · nothing is sent anywhere", color = A2.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                if (size > 0) Text(
+                    "Clear", color = A2.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.a2ClickText("Clear Companion data for ${book.title}") { MugiCompanion.clear(context, book.mangaId); version++ }.padding(8.dp),
+                )
+            }
+        }
+    }
+
+    val sub: LazyListScope.() -> Unit = sub@{
+        val dd = d ?: return@sub
+        item("back") { A2Button("‹ ${if (page == CPage.NAME) "Characters" else "Companion"}", filled = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { page = if (page == CPage.NAME) CPage.PEOPLE else CPage.HOME } }
+        when (page) {
+            CPage.PEOPLE, CPage.WORLD -> {
+                val list = if (page == CPage.PEOPLE) Atlas2Rules.people(dd) else Atlas2Rules.world(dd)
+                item("h") { A2Section(page.title, "From the chapters you read · tap one to confirm, fix or add notes") }
+                if (list.isEmpty()) item("z") { A2Empty("Nothing recorded yet", "Keep reading with Companion on.") }
+                items(list, key = { "n-${it.name}" }) { n -> NameRow(n) { openName(n.name) } }
+            }
+            CPage.NAME -> item("name") { NameDetail(dd, selectedName, edit, openName) }
+            CPage.GLOSSARY -> item("g") { GlossaryPage(dd, edit) }
+            CPage.SEARCH -> item("s") { SearchPage(dd) { chapterId -> context.startActivity(ReaderActivity.newIntent(context, book.mangaId, chapterId)) } }
+            CPage.MEMORY -> item("m") { MemoryPage(dd, openName) }
+            CPage.NOTES -> item("nt") { NotesPage(dd, edit) }
+            CPage.HOME -> {}
+        }
+    }
+
+    if (width == Atlas2Rules.Width.EXPANDED) {
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(0.34f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                item("h") { A2Section("Your novels") }
+                items(novels, key = { "nvl-${it.mangaId}" }) { b ->
+                    A2Row(b.cover, b.title, "Read ${b.read} of ${b.total}", coverWidth = 40.dp, onClickLabel = "Show ${b.title}", onClick = { model.companionBook = b.mangaId })
+                }
+            }
+            LazyColumn(Modifier.weight(0.66f), contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
+        }
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
+}
+
+@Composable
+private fun Header(book: Atlas2Model.LibBook, d: MugiCompanion.Data?) {
+    A2Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            A2Cover(book.cover, Modifier.width(84.dp).aspectRatio(2f / 3f))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                A2Title(book.title, size = 20)
+                Text("Novel", color = A2.Muted, fontSize = 13.sp)
+                val ch = d?.let { Atlas2Rules.lastChapter(it) }
+                Text(ch?.let { "Chapter $it" } ?: "Read ${book.read} of ${book.total} chapters", color = A2.Text, fontSize = 14.sp)
+                A2ShieldPill(if (d?.enabled == true) "Spoiler Shield active · only what you've read" else "Spoiler Shield active")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameRow(n: MugiCompanion.Name, onClick: () -> Unit) {
+    A2Row(
+        cover = null, showCover = false, title = n.name,
+        subtitle = Atlas2Rules.firstRecorded(n),
+        detail = listOfNotNull(
+            "${n.count} mentions",
+            n.aliases.takeIf { it.isNotEmpty() }?.let { "also: " + it.joinToString() },
+            n.suggestedAliases.takeIf { it.isNotEmpty() }?.let { "maybe: " + it.joinToString() },
+        ).joinToString(" · "),
+        pill = { A2Pill(Atlas2Rules.statusLabel(n.status), if (n.status == MugiCompanion.Status.CONFIRMED) A2.Good else if (n.status == MugiCompanion.Status.UNCERTAIN) A2.Warn else A2.Muted) },
+        onClickLabel = "Open ${n.name}", onClick = onClick,
+    )
+}
+
+@Composable
+private fun NameDetail(d: MugiCompanion.Data, name: String?, edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit, openName: (String) -> Unit) {
+    val n = name?.let { d.names[it] } ?: run { A2Note("This name is no longer in the directory."); return }
+    fun update(change: (MugiCompanion.Name) -> MugiCompanion.Name) = edit { data -> data.names[n.name]?.let { data.copy(names = data.names + (n.name to change(it))) } ?: data }
+    var note by remember(n.name) { mutableStateOf(n.note.orEmpty()) }
+    Column {
+        A2Section(n.name, listOf(
+            when (n.kind) { MugiCompanion.Kind.PERSON -> "Person"; MugiCompanion.Kind.PLACE -> "Place"; MugiCompanion.Kind.GROUP -> "Group"; else -> "Kind unknown" },
+            Atlas2Rules.firstRecorded(n),
+        ).joinToString(" · "))
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            A2Pill(Atlas2Rules.statusLabel(n.status))
+            Atlas2Rules.chapterNo(n.lastChapter)?.let { A2Pill("Last recorded: Chapter $it", A2.Muted) }
+        }
+        if (n.aliases.isNotEmpty()) A2Note("Other names (confirmed by you): " + n.aliases.joinToString(), color = A2.Text)
+        n.suggestedAliases.forEach { a ->
+            A2Row(
+                cover = null, showCover = false, title = "Same as $a?", subtitle = "Suggestion only — the name appears inside “$a”",
+                trailing = {
+                    Text("Confirm", color = A2.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp).a2ClickText("Confirm $a as another name of ${n.name}") {
+                        update { it.copy(aliases = (it.aliases + a).distinct(), suggestedAliases = it.suggestedAliases - a) }
+                    })
+                },
+            )
+        }
+        val withNames = MugiCompanion.mentionedWith(d, n.name)
+        if (withNames.isNotEmpty()) {
+            A2Section("Often mentioned with", "Counted from the same paragraphs — not a relationship")
+            withNames.forEach { (o, c) -> A2Row(null, o, "$c paragraphs together", showCover = false, onClickLabel = "Open $o", onClick = { openName(o) }) }
+        }
+        A2Section("Your note")
+        A2TextField(note, { note = it }, "What you know about ${n.name}", singleLine = false)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            A2Button("Save note") { update { it.copy(note = note.trim().ifEmpty { null }) } }
+            if (n.status != MugiCompanion.Status.CONFIRMED) A2Button("Confirm", filled = false) { update { it.copy(status = MugiCompanion.Status.CONFIRMED) } }
+            A2Button("Not a name", filled = false) { update { it.copy(status = MugiCompanion.Status.DISMISSED) } }
+        }
+    }
+}
+
+@Composable
+private fun GlossaryPage(d: MugiCompanion.Data, edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit) {
+    var term by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
+    Column {
+        A2Section("Glossary", "Terms and your own definitions")
+        if (d.glossary.isEmpty()) A2Note("No terms yet. Definitions are always yours — nothing is filled in automatically.")
+        d.glossary.forEach { g ->
+            A2Row(
+                null, g.term, g.text, showCover = false,
+                trailing = { Text("Remove", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.padding(8.dp).a2ClickText("Remove ${g.term}") { edit { it.copy(glossary = it.glossary - g) } }) },
+            )
+        }
+        A2TextField(term, { term = it }, "Term")
+        A2TextField(text, { text = it }, "Your definition", singleLine = false)
+        A2Button("Add term", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), enabled = term.isNotBlank() && text.isNotBlank()) {
+            val t = term.trim(); val x = text.trim()
+            edit { it.copy(glossary = it.glossary.filter { g -> !g.term.equals(t, true) } + MugiCompanion.Glossary(t, x)) }
+            term = ""; text = ""
+        }
+    }
+}
+
+@Composable
+private fun SearchPage(d: MugiCompanion.Data, onOpen: (Long) -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<Pair<Long, Int>>?>(null) }
+    Column {
+        A2Section("Chapter search", "Words from the chapters you've read with Companion on")
+        A2TextField(q, { q = it }, "A name, a place, a word…", leading = Icons.Outlined.Search, onSubmit = { hits = MugiCompanion.search(d, q) })
+        when (val h = hits) {
+            null -> A2Note("Only chapters Companion has processed are searched; the text itself isn't stored — just where words appear.")
+            else -> if (h.isEmpty()) A2Note("No paragraph has all of these words.") else h.take(40).forEach { (chapterId, p) ->
+                val ch = Atlas2Rules.chapterNo(d.chapterNumbers[chapterId])
+                A2Row(null, (ch?.let { "Chapter $it" } ?: "A chapter you read") + " · paragraph ${p + 1}", "Open the chapter", showCover = false, onClickLabel = "Open chapter", onClick = { onOpen(chapterId) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryPage(d: MugiCompanion.Data, openName: (String) -> Unit) {
+    Column {
+        A2Section("Story Memory", "Who you met in your most recent chapters")
+        val chapters = d.recentChapters.reversed().filter { d.seenIn[it].orEmpty().isNotEmpty() }
+        if (chapters.isEmpty()) A2Note("Nothing yet — read a chapter with Companion on.")
+        chapters.forEach { id ->
+            val names = d.seenIn[id].orEmpty().mapNotNull { d.names[it] }.filter { it.status != MugiCompanion.Status.DISMISSED && it.status != MugiCompanion.Status.UNCERTAIN }
+            if (names.isEmpty()) return@forEach
+            A2Panel {
+                Text(Atlas2Rules.chapterNo(d.chapterNumbers[id])?.let { "Chapter $it" } ?: "A recent chapter", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(names.joinToString { it.name }, color = A2.Muted, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        A2Note("Recaps of what happened (extracted sentences, labelled) arrive with Companion 2.0.")
+    }
+}
+
+@Composable
+private fun NotesPage(d: MugiCompanion.Data, edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    Column {
+        A2Section("Notes & theories", "Yours only — on this phone, for this profile")
+        d.notes.forEachIndexed { i, n ->
+            A2Row(
+                null, n, null, showCover = false,
+                trailing = { Text("Delete", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.padding(8.dp).a2ClickText("Delete note") { edit { it.copy(notes = it.notes.filterIndexed { j, _ -> j != i }) } }) },
+            )
+        }
+        A2TextField(text, { text = it }, "A note, a theory, a prediction…", singleLine = false)
+        A2Button("Add note", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), enabled = text.isNotBlank()) {
+            val t = text.trim(); edit { it.copy(notes = it.notes + t) }; text = ""
+        }
+    }
+}
+
+/** A text action with a 48 dp touch target and a TalkBack label. */
+internal fun Modifier.a2ClickText(label: String, onClick: () -> Unit): Modifier =
+    this.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp))
+        .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)

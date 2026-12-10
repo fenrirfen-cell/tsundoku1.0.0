@@ -451,7 +451,7 @@ fun MugiReadingAssistantHost() {
             }
             is AssistantAction.OpenBook -> { MugiReadingAssistant.close(); navigator?.push(MangaScreen(action.mangaId)) }
             is AssistantAction.SearchSources -> { MugiReadingAssistant.close(); navigator?.push(GlobalSearchScreen(action.query)) }
-            is AssistantAction.OpenAtlas -> { MugiReadingAssistant.close(); navigator?.push(MugiReadingAtlasScreen()) }
+            is AssistantAction.OpenAtlas -> { MugiReadingAssistant.close(); navigator?.push(eu.kanade.presentation.more.atlas2.MugiAtlas2Screen()) }
             is AssistantAction.OpenTool -> tool = action
             is AssistantAction.WatchInCinema -> {
                 val w = action.work

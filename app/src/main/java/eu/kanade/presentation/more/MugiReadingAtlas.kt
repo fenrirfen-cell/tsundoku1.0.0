@@ -89,8 +89,8 @@ private val MugiReadingAtlasJson = Json { ignoreUnknownKeys = true }
 
 class MugiReadingAtlasScreen : Screen() {
     // id: AniList id, or a negative list key for works AniList doesn't list; ref: the work with its catalog ("al:1", "mal:2", "mu:…")
-    private data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String, val ref: String = if (id > 0) "al:$id" else "")
-    private data class Book(
+    internal data class Item(val id: Int, val title: String, val format: String?, val cover: String?, val year: Int?, val kind: String, val ref: String = if (id > 0) "al:$id" else "")
+    internal data class Book(
         val title: String, val cover: String?, val main: List<Item>, val extras: List<Item>, val adaptations: List<String>,
         // Atlas expansion: the book's own id (local progress) and every related work with status / date precision
         val mangaId: Long = -1L, val works: List<AtlasPlusWork> = emptyList(), val aniListId: Int = 0,
@@ -103,7 +103,7 @@ class MugiReadingAtlasScreen : Screen() {
         // the work's ids in every catalog (books AniList doesn't list are confirmed by these)
         val ids: Map<String, String> = emptyMap(),
     )
-    private data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
+    internal data class Result(val books: List<Book>, val unlinked: Int, val fromCache: Boolean, val failed: Boolean, val counts: MugiBookIdentity.Counts? = null)
 
     @Composable
     override fun Content() {
@@ -488,7 +488,8 @@ class MugiReadingAtlasScreen : Screen() {
         else -> "Tracked"
     }
 
-    private suspend fun load(context: Context, force: Boolean = false): Result {
+    /** Also used by Reading Atlas 2.0 (Story Paths): regular Library only, cached 1 day. */
+    internal suspend fun load(context: Context, force: Boolean = false): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
         val all = MugiBookIdentity.matches(context)
         val counts = MugiBookIdentity.counts(all)

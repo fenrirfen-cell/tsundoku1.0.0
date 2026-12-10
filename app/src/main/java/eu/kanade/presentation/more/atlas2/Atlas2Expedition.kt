@@ -1,0 +1,330 @@
+package eu.kanade.presentation.more.atlas2
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Landscape
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import eu.kanade.presentation.library.components.MugiSourceHealth
+import eu.kanade.presentation.more.MugiBookIdentity
+import eu.kanade.presentation.more.MugiDiscovery
+import eu.kanade.presentation.more.MugiExpedition
+import eu.kanade.presentation.more.MugiSourceFind
+import eu.kanade.presentation.more.findInSources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+private enum class ExpPanel { SIMILAR, LENGTH, THEMES, DETECTIVE, LOST }
+
+/** AniList's genre list (themes are AniList tags; the tag dictionary arrives with Expedition 2.0). */
+private val GENRES = listOf(
+    "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery",
+    "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+)
+
+/**
+ * Expedition: search, ready-made explorations (MugiExpedition presets / similarTo / detective), format filters and
+ * "only what my sources have". Every result says why it's here and whether your sources were actually searched.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh: Int) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var panel by remember { mutableStateOf<ExpPanel?>(null) }
+    var picks by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
+    LaunchedEffect(Unit) { model.loadLibrary() }
+    LaunchedEffect(panel) {
+        if ((panel == ExpPanel.SIMILAR || panel == ExpPanel.LENGTH) && picks == null) {
+            picks = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).filter { it.usable }.sortedBy { it.title.lowercase() } }.getOrDefault(emptyList()) }
+        }
+    }
+    // ↻ runs the last exploration again
+    var last by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    LaunchedEffect(refresh) { if (refresh > 0) last?.invoke() }
+    BackHandler(enabled = panel != null) { panel = null }
+
+    val base = MugiExpedition.Filters(formats = model.formats)
+    fun go(title: String, block: suspend () -> List<MugiDiscovery.Card>) {
+        panel = null
+        val run: suspend () -> Unit = { model.runExpedition(title, block) }
+        last = run
+        scope.launch { run() }
+    }
+    fun search() {
+        val q = query.trim()
+        if (q.length < 2) return
+        val words = q.split(Regex("\\s+"))
+        val genre = GENRES.firstOrNull { it.equals(q, true) }
+        if (genre != null) { go("$genre stories") { MugiExpedition.explore(context, base.copy(genres = setOf(genre))) }; return }
+        val clues = MugiExpedition.Clues(
+            characterNames = if (words.size <= 3) listOf(q) else emptyList(),
+            description = q, format = model.formats.singleOrNull(),
+        )
+        panel = null
+        val run: suspend () -> Unit = { model.runDetective(clues) }
+        last = run
+        scope.launch { run() }
+    }
+    val find: (MugiDiscovery.Card) -> Unit = { c -> findInSources(scope, context, navigator, c.title, c.aniListId, c.ref, c.kind == "Light novel", c.status) }
+
+    val controls: LazyListScope.() -> Unit = {
+        item("hero") {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).a2Card(radius = 20.dp)
+                    .background(Brush.verticalGradient(listOf(A2.Accent.copy(alpha = 0.10f), A2.Bg.copy(alpha = 0f)))).padding(16.dp),
+            ) {
+                A2Title("Find your next adventure", size = 24)
+                Text("Explore stories, formats and themes across the catalogs and your sources.", color = A2.Muted, fontSize = 13.sp)
+            }
+        }
+        item("search") {
+            A2TextField(query, { query = it }, "Search stories, themes, characters…", leading = Icons.Outlined.Search, onSubmit = { search() })
+        }
+        item("tiles") {
+            A2TileGrid(
+                Atlas2Rules.tileColumns(width),
+                listOf<@Composable (Modifier) -> Unit>(
+                    { m -> A2Tile(Icons.Outlined.Layers, "Similar stories", "Like a book you read", m) { panel = ExpPanel.SIMILAR } },
+                    { m -> A2Tile(Icons.AutoMirrored.Outlined.FormatListBulleted, "Similar length", "About as long as one of yours", m) { panel = ExpPanel.LENGTH } },
+                    { m -> A2Tile(Icons.Outlined.Bolt, "Short stories", "20 chapters or fewer", m) { go("Short stories") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.SHORT, base)) } } },
+                    { m -> A2Tile(Icons.Outlined.Landscape, "Long adventures", "200 chapters or more", m) { go("Long adventures") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.LONG, base)) } } },
+                    { m -> A2Tile(Icons.Outlined.TaskAlt, "Completed", "Stories that are finished", m) { go("Completed stories") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.COMPLETED, base)) } } },
+                    { m -> A2Tile(Icons.Outlined.Explore, "Theme explorer", "Browse by genre", m) { panel = ExpPanel.THEMES } },
+                    { m -> A2Tile(Icons.Outlined.TravelExplore, "Story Detective", "Find a story you half-remember", m) { panel = ExpPanel.DETECTIVE } },
+                    { m -> A2Tile(Icons.Outlined.Restore, "Lost Stories", "Books whose source stopped working", m) { panel = ExpPanel.LOST } },
+                ),
+            )
+        }
+        item("avail") {
+            A2Switch(
+                "Source availability", "Show only stories already found in your sources (checks a few results, one at a time)",
+                model.onlyAvailable, Icons.Outlined.Storage,
+            ) { on ->
+                model.onlyAvailable = on
+                if (on) scope.launch { model.checkResults() }
+            }
+        }
+        item("formats") {
+            A2Section("Format filters")
+            FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    MugiExpedition.Format.MANGA to "Manga", MugiExpedition.Format.MANHWA to "Manhwa",
+                    MugiExpedition.Format.MANHUA to "Manhua", MugiExpedition.Format.LIGHT_NOVEL to "Novel",
+                ).forEach { (f, l) ->
+                    A2Chip(l, f in model.formats, Icons.AutoMirrored.Outlined.MenuBook) {
+                        model.formats = if (f in model.formats) model.formats - f else model.formats + f
+                    }
+                }
+            }
+            A2Note("Web novels are found through your novel plugins, not catalog filters.")
+        }
+    }
+
+    val panelContent: LazyListScope.() -> Unit = {
+        when (panel) {
+            ExpPanel.SIMILAR, ExpPanel.LENGTH -> {
+                val p = panel
+                item("ph") { A2Section(if (p == ExpPanel.SIMILAR) "Similar to…" else "As long as…", "Pick one of your identified books") }
+                val list = picks
+                if (list == null) item("pl") { A2Skeleton(listOf(72.dp, 72.dp)) }
+                else if (list.isEmpty()) item("pe") { A2Empty("No identified books yet", "Identify books in Matching & sources to explore from them.") }
+                else items(list, key = { "pick-${it.mangaId}" }) { m ->
+                    val lib = model.libBook(m.mangaId)
+                    A2Row(
+                        cover = lib?.cover ?: m.cover, title = m.title, coverWidth = 40.dp,
+                        subtitle = if (p == ExpPanel.LENGTH) (lib?.total?.takeIf { it > 0 }?.let { "$it chapters on this phone" } ?: "Chapter count unknown") else m.kindLabel,
+                        onClickLabel = "Explore from ${m.title}",
+                        onClick = {
+                            if (p == ExpPanel.SIMILAR) go("Similar to ${m.title}") { MugiExpedition.similarTo(context, m.aniListId ?: 0, m.title) }
+                            else {
+                                val n = lib?.total?.takeIf { it > 0 }
+                                if (n != null) go("About $n chapters, like ${m.title}") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.SIMILAR_LENGTH, base, lengthOf = n)) }
+                            }
+                        },
+                    )
+                }
+            }
+            ExpPanel.THEMES -> {
+                item("th") { A2Section("Theme explorer", "Pick a genre") }
+                item("tg") {
+                    FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GENRES.forEach { g -> A2Chip(g, false) { go("$g stories") { MugiExpedition.explore(context, base.copy(genres = setOf(g))) } } }
+                    }
+                }
+            }
+            ExpPanel.DETECTIVE -> item("det") { DetectiveForm(model.formats.singleOrNull()) { clues -> panel = null; val run: suspend () -> Unit = { model.runDetective(clues) }; last = run; scope.launch { run() } } }
+            ExpPanel.LOST -> item("lost") { LostStories(model) { b -> findInSources(scope, context, navigator, b.title, null, "title:${b.title}", b.isNovel) } }
+            null -> {}
+        }
+    }
+
+    val results: LazyListScope.() -> Unit = {
+        val title = model.expTitle
+        if (title != null) {
+            item("rh") { A2Section(title, if (model.checking) "Checking your sources…" else null) }
+            when (model.expLoad) {
+                Atlas2Model.Load.LOADING -> item("rl") { A2Skeleton(listOf(96.dp, 96.dp, 96.dp)) }
+                Atlas2Model.Load.ERROR -> item("re") { A2Banner("The catalogs couldn't be reached.", "Retry") { last?.let { r -> scope.launch { r() } } } }
+                Atlas2Model.Load.EMPTY -> item("rz") { A2Empty("Nothing found", "Try another format, fewer filters or a different clue.") }
+                else -> {
+                    if (model.expCandidates.isNotEmpty()) {
+                        items(model.expCandidates, key = { "cand-${it.card.aniListId}" }) { c ->
+                            ResultRow(c.card, model.stateOf(c.card), { find(c.card) }, detail = "Possible match · " + c.evidence.joinToString(" · "))
+                        }
+                        item("cn") { A2Note("Candidates, never \"the answer\": each one lists the evidence that put it here.") }
+                    } else {
+                        val shown = Atlas2Rules.availableOnly(model.expResults, model.onlyAvailable) { model.stateOf(it) }
+                        if (shown.isEmpty() && model.onlyAvailable) item("ra") {
+                            A2Empty("None found in your sources yet", if (model.checking) "Still checking…" else "Turn off Source availability to see every result, or open one to search for it.")
+                        }
+                        items(shown, key = { "res-${it.aniListId}" }) { c -> ResultRow(c, model.stateOf(c), { find(c) }) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (width == Atlas2Rules.Width.EXPANDED) {
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(0.48f), contentPadding = PaddingValues(bottom = 24.dp)) { controls() }
+            LazyColumn(Modifier.weight(0.52f), contentPadding = PaddingValues(bottom = 24.dp)) {
+                panelContent()
+                if (panel == null) results()
+                if (panel == null && model.expTitle == null) item("hint") { A2Empty("Pick an expedition", "Choose a tile, a format or search on the left.") }
+            }
+        }
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (panel != null) {
+            item("back") { A2Button("‹ Back to Expedition", filled = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { panel = null } }
+            panelContent()
+        } else {
+            results()
+            controls()
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, onFind: () -> Unit, detail: String = c.reason) {
+    A2Row(
+        cover = c.cover, title = c.title, subtitle = Atlas2Rules.formatsLine(c), detail = detail,
+        onClickLabel = "Find ${c.title} in your sources", onClick = onFind,
+        pill = when {
+            Atlas2Rules.openable(state) -> ({ A2Pill(state!!.label, A2.Good, Icons.AutoMirrored.Outlined.MenuBook) })
+            state == MugiSourceFind.State.POSSIBLE -> ({ A2Pill(state.label, A2.Warn) })
+            state != null && state != MugiSourceFind.State.NOT_CHECKED -> ({ A2Pill(state.label, A2.Muted) })
+            else -> null
+        },
+    )
+}
+
+/** Story Detective (structured clues; Detective 2.0 adds fuzzy titles and plugins). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition.Clues) -> Unit) {
+    var names by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf("") }
+    var genres by remember { mutableStateOf<Set<String>>(emptySet()) }
+    Column {
+        A2Section("Story Detective", "Tell what you remember — candidates come with their evidence")
+        A2TextField(names, { names = it }, "Character names (comma separated)")
+        A2TextField(description, { description = it }, "What happens in it (a few words)", singleLine = false)
+        A2TextField(year.filter(Char::isDigit).take(4), { year = it }, "About which year? (optional)")
+        Text("Genres", color = A2.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GENRES.forEach { g -> A2Chip(g, g in genres) { genres = if (g in genres) genres - g else genres + g } }
+        }
+        val ready = names.isNotBlank() || description.isNotBlank() || genres.isNotEmpty()
+        A2Button("Investigate", modifier = Modifier.fillMaxWidth().padding(12.dp), icon = Icons.Outlined.TravelExplore, enabled = ready) {
+            onRun(
+                MugiExpedition.Clues(
+                    characterNames = names.split(',').map { it.trim() }.filter { it.length >= 2 },
+                    genres = genres, format = format, yearApprox = year.toIntOrNull(),
+                    description = description.trim().ifEmpty { null },
+                ),
+            )
+        }
+        A2Note("Searches AniList characters, genres and Wikipedia (keyword search). Every candidate stays a \"possible match\".")
+    }
+}
+
+/** Books in your regular Library whose source is unavailable or paused (read from Source Health; nothing changed). */
+@Composable
+private fun LostStories(model: Atlas2Model, onFind: (Atlas2Model.LibBook) -> Unit) {
+    val lib = model.library
+    val lost = remember(lib) {
+        lib.orEmpty().mapNotNull { b ->
+            val info = runCatching { MugiSourceHealth.info(b.source) }.getOrNull() ?: return@mapNotNull null
+            val why = when {
+                info.autoPaused -> "Source paused after repeated failures"
+                info.health == MugiSourceHealth.Health.UNAVAILABLE -> "Source unavailable"
+                else -> null
+            } ?: return@mapNotNull null
+            b to why
+        }
+    }
+    val names = remember(lost) { runCatching { Injekt.get<SourceManager>() }.getOrNull() }
+    Column {
+        A2Section("Lost Stories", "Books whose source stopped working — find them in a working source")
+        if (lib == null) A2Skeleton(listOf(72.dp, 72.dp))
+        else if (lost.isEmpty()) A2Empty("No lost stories", "Every book's source answered its last health check (or hasn't been checked yet).")
+        else lost.forEach { (b, why) ->
+            A2Row(
+                cover = b.cover, title = b.title, coverWidth = 44.dp,
+                subtitle = (names?.get(b.source)?.name?.let { "$it · " } ?: "") + why,
+                detail = "Read ${b.read} of ${b.total} chapters",
+                onClickLabel = "Find ${b.title} in another source", onClick = { onFind(b) },
+            )
+        }
+        A2Note("Never migrates anything by itself. Source health is only read here, never changed.")
+    }
+}

@@ -1,0 +1,187 @@
+package eu.kanade.presentation.more.atlas2
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import eu.kanade.presentation.more.MugiBookIdentity
+import eu.kanade.presentation.more.MugiDiscovery
+import eu.kanade.presentation.more.MugiExpedition
+import eu.kanade.presentation.more.MugiReadingAtlasScreen
+import eu.kanade.presentation.more.MugiSourceFind
+import eu.kanade.presentation.more.sourceWork
+import eu.kanade.tachiyomi.vault.Vault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.model.asMangaCover
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/**
+ * One state holder for the four tabs, kept while the screen is open. Each tab loads only when it is first opened
+ * (and on ↻); everything runs off the main thread; saved answers show at once and stay on screen while new ones load.
+ * Regular Library only: Secret Library books are filtered before anything else (MugiBookIdentity / Vault.isPrivate).
+ */
+internal class Atlas2Model(val context: Context) {
+
+    enum class Load { IDLE, LOADING, READY, OFFLINE, ERROR, EMPTY }
+
+    /** A regular-Library book as the tabs need it (your own copy's cover, chapters on this phone). */
+    data class LibBook(val mangaId: Long, val title: String, val cover: Any?, val isNovel: Boolean, val read: Int, val total: Int, val source: Long = 0L)
+
+    // ------------------------------------------------------------------ Discovery
+    var discovery by mutableStateOf<MugiDiscovery.Discovery?>(null)
+    var discoveryLoad by mutableStateOf(Load.IDLE)
+    var findStates by mutableStateOf<Map<String, MugiSourceFind.State?>>(emptyMap())
+    private var prefetched = false
+
+    suspend fun loadDiscovery(force: Boolean) {
+        if (discoveryLoad == Load.LOADING) return
+        discoveryLoad = Load.LOADING
+        val cached = withContext(Dispatchers.IO) { MugiDiscovery.cached(context) }
+        if (cached != null && discovery == null) {
+            discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, cached) }
+            refreshStates()
+        }
+        val fresh = withContext(Dispatchers.IO) { runCatching { MugiDiscovery.refresh(context, force) }.getOrNull() }
+        when {
+            fresh != null -> { discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, fresh) }; discoveryLoad = Load.READY }
+            cached != null -> discoveryLoad = Load.OFFLINE
+            else -> {
+                // nothing identified yet is an invitation, not an error
+                val usable = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).any { it.usable } }.getOrDefault(false) }
+                discoveryLoad = if (usable) Load.ERROR else Load.EMPTY
+            }
+        }
+        refreshStates()
+        // a capped background check of the first book cards (Discovery's own; steps aside while you read or search)
+        val d = discovery
+        if (d != null && !prefetched) {
+            prefetched = true
+            withContext(Dispatchers.IO) { runCatching { MugiDiscovery.prefetchAvailability(context, d, limit = 8) } }
+            discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, d) }
+            refreshStates()
+        }
+    }
+
+    /** Find states already saved on the phone (no new searches). */
+    suspend fun refreshStates(extra: List<MugiDiscovery.Card> = emptyList()) {
+        val d = discovery
+        val cards = (d?.let { it.missing + it.recommended + it.creators }.orEmpty() + extra + expResults).filter { !it.isAnime }.distinctBy { it.ref }
+        findStates = withContext(Dispatchers.IO) {
+            val fp = MugiSourceFind.fingerprint()
+            cards.associate { c -> c.ref to MugiSourceFind.cached(context, MugiSourceFind.Work(key = c.ref, title = c.title), fp)?.state }
+        }
+    }
+
+    fun stateOf(c: MugiDiscovery.Card): MugiSourceFind.State? = if (c.isAnime) null else findStates[c.ref]
+
+    // ------------------------------------------------------------------ Story Paths
+    var atlas by mutableStateOf<MugiReadingAtlasScreen.Result?>(null)
+    var atlasLoad by mutableStateOf(Load.IDLE)
+    var selectedBook by mutableStateOf<Long?>(null)
+    var kinds by mutableStateOf<Map<Long, String>>(emptyMap())
+
+    suspend fun loadAtlas(force: Boolean) {
+        if (atlasLoad == Load.LOADING) return
+        atlasLoad = Load.LOADING
+        val r = withContext(Dispatchers.IO) { runCatching { MugiReadingAtlasScreen().load(context, force) }.getOrNull() }
+        if (r != null) {
+            atlas = r
+            kinds = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).associate { it.mangaId to it.kindLabel } }.getOrDefault(emptyMap()) }
+        }
+        atlasLoad = when {
+            r == null -> if (atlas != null) Load.OFFLINE else Load.ERROR
+            r.books.isEmpty() -> Load.EMPTY
+            r.fromCache -> Load.OFFLINE
+            else -> Load.READY
+        }
+        if (selectedBook == null || atlas?.books?.none { it.mangaId == selectedBook } == true) {
+            selectedBook = atlas?.books?.firstOrNull { it.trusted && it.mangaId > 0 }?.mangaId ?: atlas?.books?.firstOrNull()?.mangaId
+        }
+    }
+
+    // ------------------------------------------------------------------ your regular Library (progress, novels)
+    var library by mutableStateOf<List<LibBook>?>(null)
+
+    suspend fun loadLibrary() {
+        if (library != null) return
+        library = withContext(Dispatchers.IO) {
+            runCatching {
+                Vault.ensureLoaded()
+                Injekt.get<GetLibraryManga>().await()
+                    .filter { it.manga.favorite && !Vault.isPrivate(it.manga.id) }
+                    .distinctBy { it.manga.id }
+                    .map { LibBook(it.manga.id, it.manga.title, it.manga.asMangaCover(), it.manga.isNovel, it.readCount.toInt(), it.totalChapters.toInt(), it.manga.source) }
+                    .sortedBy { it.title.lowercase() }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    fun libBook(mangaId: Long?): LibBook? = library?.firstOrNull { it.mangaId == mangaId }
+
+    // ------------------------------------------------------------------ Expedition
+    var expResults by mutableStateOf<List<MugiDiscovery.Card>>(emptyList())
+    var expTitle by mutableStateOf<String?>(null)
+    var expLoad by mutableStateOf(Load.IDLE)
+    var expCandidates by mutableStateOf<List<MugiExpedition.Candidate>>(emptyList())
+    var formats by mutableStateOf<Set<MugiExpedition.Format>>(emptySet())
+    var onlyAvailable by mutableStateOf(false)
+    var checking by mutableStateOf(false)
+
+    suspend fun runExpedition(title: String, block: suspend () -> List<MugiDiscovery.Card>) {
+        expTitle = title
+        expCandidates = emptyList()
+        expLoad = Load.LOADING
+        val r = withContext(Dispatchers.IO) { runCatching { block() }.getOrNull() }
+        expResults = r.orEmpty()
+        expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
+        refreshStates()
+        if (onlyAvailable) checkResults()
+    }
+
+    suspend fun runDetective(clues: MugiExpedition.Clues) {
+        expTitle = "Story Detective"
+        expResults = emptyList()
+        expLoad = Load.LOADING
+        val r = withContext(Dispatchers.IO) { runCatching { MugiExpedition.detective(context, clues) }.getOrNull() }
+        expCandidates = r.orEmpty()
+        expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
+        refreshStates(r.orEmpty().map { it.card })
+    }
+
+    /**
+     * Source availability: a capped check (deep = false) of the first results without a saved answer, one at a time;
+     * stops as soon as you read or search. Never changes source health or pausing.
+     */
+    suspend fun checkResults(limit: Int = 6) {
+        if (checking) return
+        checking = true
+        try {
+            val fp = withContext(Dispatchers.IO) { MugiSourceFind.fingerprint() }
+            var done = 0
+            for (c in expResults.filter { !it.isAnime }) {
+                if (done >= limit) break
+                if (findStates[c.ref] != null) continue
+                if (eu.kanade.presentation.library.components.MugiSourceHealth.busy()) break
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val work = sourceWork(context, c.title, c.aniListId, c.ref, c.kind == "Light novel", c.status)
+                        if (MugiSourceFind.cached(context, work, fp) == null) MugiSourceFind.check(context, work, deep = false)
+                    }
+                }
+                done++
+                refreshStates()
+            }
+        } finally { checking = false }
+    }
+
+    // ------------------------------------------------------------------ Companion
+    var companionBook by mutableStateOf<Long?>(null)
+
+    companion object {
+        /** Title, cover etc. of a Library book for the Story Paths header. */
+        internal fun coverOf(b: MugiReadingAtlasScreen.Book): Any? = b.localCover ?: b.cover
+    }
+}
