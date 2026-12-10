@@ -185,4 +185,19 @@ object Atlas2Rules {
 
     /** Leaving a story always returns to Spoiler-safe. */
     fun shieldOnStoryChange(previousStory: Any?, newStory: Any?, mode: Shield): Shield = if (previousStory != newStory) Shield.SAFE else mode
+
+    // ------------------------------------------------------------------ Companion 2.0
+
+    /** "Kael — brother → Seris" style text for a stated relationship. */
+    fun relationText(r: MugiCompanion.Relation): String = "${r.b} is ${r.a}'s ${r.label}".let { if (r.label.endsWith(" of")) "${r.a}, the ${r.label} ${r.b}" else it }
+
+    /** Tags from free text: "#plot theory" → ["plot", "theory"] (lower-case, unique). */
+    fun tagsOf(text: String): List<String> = text.split(Regex("[\\s,]+")).map { it.trim().trimStart('#').lowercase() }.filter { it.isNotEmpty() }.distinct()
+
+    /** Notes matching a search (text or tag) and an optional tag, newest first. */
+    fun filterNotes(notes: List<MugiCompanion.Note>, query: String, tag: String?): List<MugiCompanion.Note> {
+        val q = query.trim().lowercase()
+        return notes.filter { n -> (tag == null || tag in n.tags) && (q.isEmpty() || n.text.lowercase().contains(q) || n.tags.any { it.contains(q) }) }
+            .sortedByDescending { it.id }
+    }
 }

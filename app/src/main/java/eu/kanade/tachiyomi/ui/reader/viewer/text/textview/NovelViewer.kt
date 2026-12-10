@@ -756,6 +756,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
             if (!inGracePeriod && !isTtsDrivingVisibleChapter()) {
                 scheduleProgressSave(chapterProgress)
                 activity.onNovelProgressChanged(chapterProgress)
+                reportCompanionViewport(scrollY)
             }
             // Fenrir: "3 / 11" for page mode (pages of the chapter you're in)
             if (isTextPagedMode()) publishTextPageInfo(scrollY)
@@ -786,6 +787,17 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
                 }
             }
         }
+    }
+
+    /** Companion (opt-in, background): the part of the current chapter on screen, as fractions of its text height. */
+    private fun reportCompanionViewport(scrollY: Int) {
+        val loaded = loadedChapters.getOrNull(currentChapterIndex) ?: return
+        if (!loaded.isTextSet) return
+        val top = loaded.block.container.top
+        val h = loaded.block.container.bottom - top
+        if (h <= 0) return
+        val page = loaded.chapter.pages?.firstOrNull() ?: return
+        activity.reportNovelViewport(page, (scrollY - top).toFloat() / h, (scrollY + scrollView.height - top).toFloat() / h)
     }
 
     private fun calculateCurrentChapterProgress(scrollY: Int): Float {
@@ -891,6 +903,8 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         val page = loaded.chapter.pages?.firstOrNull() ?: return
         val percent = (((chunkIndex + 1) * 100f) / total).roundToInt().coerceIn(0, 100)
         activity.saveNovelProgress(page, percent)
+        // Companion: the chunk TTS just spoke counts as read
+        activity.reportNovelViewport(page, chunkIndex.toFloat() / total, (chunkIndex + 1f) / total, spoken = true)
         // Keep the slider in sync with TTS when the spoken chapter is on screen, since the scroll
         // path is suppressed for it (see isTtsDrivingVisibleChapter).
         if (isTtsDrivingVisibleChapter()) activity.onNovelProgressChanged(percent / 100f)

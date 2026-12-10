@@ -806,6 +806,18 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private var lastStampedHistoryChapterId: Long? = null
 
+    /** MugiVerse Companion 2.0: viewport dwell (opt-in per book, never in incognito, never Secret Library). */
+    fun reportNovelViewport(page: ReaderPage, top: Float, bottom: Float, spoken: Boolean = false) {
+        if (incognitoMode) return
+        val mid = manga?.id ?: return
+        val cid = page.chapter.chapter.id ?: return
+        runCatching {
+            eu.kanade.presentation.more.MugiCompanion.onViewport(
+                Injekt.get<Application>(), mid, cid, page.chapter.chapter.chapter_number, page.text, top, bottom, spoken,
+            )
+        }
+    }
+
     /**
      * Saves reading progress for novel chapters using percentage (0-100).
      * Used by NovelViewer to save scroll position.

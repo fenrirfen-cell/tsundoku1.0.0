@@ -85,6 +85,26 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
         scope.launch { MugiCompanion.edit(context, book.mangaId, change); version++ }
     }
     val openName: (String) -> Unit = { n -> selectedName = n; page = CPage.NAME }
+    // catalog verification (weekly, books identified on AniList only): names you met that the catalog lists → "catalog"
+    LaunchedEffect(book.mangaId, data?.enabled) {
+        if (data?.enabled != true) return@LaunchedEffect
+        val al = withContext(Dispatchers.IO) { runCatching { eu.kanade.presentation.more.MugiBookIdentity.matches(context).firstOrNull { it.mangaId == book.mangaId && it.usable }?.aniListId }.getOrNull() }
+        if (al != null) { withContext(Dispatchers.IO) { runCatching { MugiCompanion.verifyWithCatalog(context, book.mangaId, al) } }; version++ }
+    }
+    // backup / restore: this profile's Companion data through the system file picker (Secret Library never included)
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(MugiCompanion.export(context).toByteArray()) } != null }.getOrDefault(false) }
+            android.widget.Toast.makeText(context, if (ok) "Companion backup saved" else "Couldn't save the backup", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val n = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { MugiCompanion.import(context, it.readBytes().decodeToString()) } }.getOrNull() ?: -1 }
+            android.widget.Toast.makeText(context, if (n >= 0) "Merged Companion data for $n books" else "That file isn't a Companion backup", android.widget.Toast.LENGTH_SHORT).show()
+            version++
+        }
+    }
     val d = data
 
     val home: LazyListScope.() -> Unit = home@{
@@ -116,7 +136,7 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                     { m -> A2Tile(Icons.Outlined.AutoStories, "Glossary", "${d.glossary.size} terms, your definitions", m) { page = CPage.GLOSSARY } },
                     { m -> A2Tile(Icons.Outlined.Search, "Chapter search", "Find a moment in what you've read", m) { page = CPage.SEARCH } },
                     { m -> A2Tile(Icons.Outlined.History, "Story Memory", "Who you met in your last chapters", m) { page = CPage.MEMORY } },
-                    { m -> A2Tile(Icons.Outlined.EditNote, "Notes & theories", "${d.notes.size} notes", m) { page = CPage.NOTES } },
+                    { m -> A2Tile(Icons.Outlined.EditNote, "Notes & theories", "${d.noteItems.size} notes", m) { page = CPage.NOTES } },
                 ),
             )
         }
@@ -131,6 +151,12 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                         android.widget.Toast.makeText(context, "No unread chapter on this phone.", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
+            }
+        }
+        item("backup") {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                A2Button("Back up", filled = false) { exportLauncher.launch("mugiverse-companion.json") }
+                A2Button("Restore", filled = false) { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
             }
         }
         item("store") {
@@ -241,6 +267,28 @@ private fun NameDetail(d: MugiCompanion.Data, name: String?, edit: ((MugiCompani
             A2Section("Often mentioned with", "Counted from the same paragraphs — not a relationship")
             withNames.forEach { (o, c) -> A2Row(null, o, "$c paragraphs together", showCover = false, onClickLabel = "Open $o", onClick = { openName(o) }) }
         }
+        d.appearances[n.name]?.takeIf { it.isNotEmpty() }?.let { chs ->
+            A2Note("Met in chapters: " + chs.sorted().take(40).mapNotNull { Atlas2Rules.chapterNo(it) }.joinToString(", ") + if (chs.size > 40) "…" else "", color = A2.Text)
+        }
+        val rels = d.relations.filter { (it.a == n.name || it.b == n.name) && it.status != MugiCompanion.Status.DISMISSED }
+        if (rels.isNotEmpty()) {
+            A2Section("Relationships", "Only what a sentence you read states — tap Confirm or Not right")
+            rels.forEach { r ->
+                A2Row(
+                    null, Atlas2Rules.relationText(r), listOfNotNull(Atlas2Rules.chapterNo(r.chapter)?.let { "Chapter $it" }, r.quote).joinToString(" · "),
+                    showCover = false,
+                    pill = { A2Pill(Atlas2Rules.statusLabel(r.status), if (r.status == MugiCompanion.Status.CONFIRMED) A2.Good else A2.Muted) },
+                    trailing = {
+                        if (r.status != MugiCompanion.Status.CONFIRMED) Text("Confirm", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.a2ClickText("Confirm relationship") {
+                            edit { dd -> dd.copy(relations = dd.relations.map { if (it == r) it.copy(status = MugiCompanion.Status.CONFIRMED) else it }) }
+                        }.padding(8.dp))
+                        Text("Not right", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.a2ClickText("Dismiss relationship") {
+                            edit { dd -> dd.copy(relations = dd.relations.map { if (it == r) it.copy(status = MugiCompanion.Status.DISMISSED) else it }) }
+                        }.padding(8.dp))
+                    },
+                )
+            }
+        }
         A2Section("Your note")
         A2TextField(note, { note = it }, "What you know about ${n.name}", singleLine = false)
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,6 +311,13 @@ private fun GlossaryPage(d: MugiCompanion.Data, edit: ((MugiCompanion.Data) -> M
                 null, g.term, g.text, showCover = false,
                 trailing = { Text("Remove", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.padding(8.dp).a2ClickText("Remove ${g.term}") { edit { it.copy(glossary = it.glossary - g) } }) },
             )
+        }
+        val suggested = d.suggestedTerms.entries.filter { (t, c) -> c >= 2 && d.glossary.none { it.term.equals(t, true) } }.sortedByDescending { it.value }.take(8)
+        if (suggested.isNotEmpty()) {
+            A2Note("Terms you've met often (suggestions — tap one to define it):")
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(suggested.map { it.key }) { t -> A2Chip(t, term == t) { term = t } }
+            }
         }
         A2TextField(term, { term = it }, "Term")
         A2TextField(text, { text = it }, "Your definition", singleLine = false)
@@ -303,26 +358,53 @@ private fun MemoryPage(d: MugiCompanion.Data, openName: (String) -> Unit) {
             A2Panel {
                 Text(Atlas2Rules.chapterNo(d.chapterNumbers[id])?.let { "Chapter $it" } ?: "A recent chapter", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(names.joinToString { it.name }, color = A2.Muted, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                d.recaps[id]?.takeIf { it.isNotEmpty() }?.let { r ->
+                    A2Pill("extracted", A2.Muted, modifier = Modifier.padding(top = 6.dp))
+                    r.forEach { line -> Text("“$line”", color = A2.Text, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp)) }
+                }
             }
         }
-        A2Note("Recaps of what happened (extracted sentences, labelled) arrive with Companion 2.0.")
+        A2Note("Recaps are sentences taken from chapters you've read (chosen by names and terms), never rewritten or summarised by AI.")
     }
 }
 
 @Composable
 private fun NotesPage(d: MugiCompanion.Data, edit: ((MugiCompanion.Data) -> MugiCompanion.Data) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
+    var tags by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var tagFilter by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Long?>(null) }
+    val ch = Atlas2Rules.lastChapter(d)?.toFloatOrNull()
     Column {
         A2Section("Notes & theories", "Yours only — on this phone, for this profile")
-        d.notes.forEachIndexed { i, n ->
-            A2Row(
-                null, n, null, showCover = false,
-                trailing = { Text("Delete", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.padding(8.dp).a2ClickText("Delete note") { edit { it.copy(notes = it.notes.filterIndexed { j, _ -> j != i }) } }) },
+        A2TextField(query, { query = it }, "Search your notes", leading = Icons.Outlined.Search)
+        val allTags = d.noteItems.flatMap { it.tags }.distinct().sorted()
+        if (allTags.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(allTags) { t -> A2Chip("#$t", tagFilter == t) { tagFilter = if (tagFilter == t) null else t } }
+        }
+        Atlas2Rules.filterNotes(d.noteItems, query, tagFilter).forEach { n ->
+            if (editing == n.id) {
+                var draft by remember(n.id) { mutableStateOf(n.text) }
+                var draftTags by remember(n.id) { mutableStateOf(n.tags.joinToString(" ")) }
+                A2TextField(draft, { draft = it }, "Note", singleLine = false)
+                A2TextField(draftTags, { draftTags = it }, "Tags (space separated)")
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    A2Button("Save") { edit { dd -> dd.copy(noteItems = dd.noteItems.map { if (it.id == n.id) it.copy(text = draft.trim(), tags = Atlas2Rules.tagsOf(draftTags)) else it }) }; editing = null }
+                    A2Button("Cancel", filled = false) { editing = null }
+                }
+            } else A2Row(
+                null, n.text, listOfNotNull(n.chapter?.let { "Chapter ${Atlas2Rules.chapterNo(it)}" }, n.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }).joinToString(" · ").ifEmpty { null },
+                showCover = false, onClickLabel = "Edit note", onClick = { editing = n.id },
+                trailing = { Text("Delete", color = A2.Accent, fontSize = 13.sp, modifier = Modifier.a2ClickText("Delete note") { edit { dd -> dd.copy(noteItems = dd.noteItems.filter { it.id != n.id }) } }.padding(8.dp)) },
             )
         }
         A2TextField(text, { text = it }, "A note, a theory, a prediction…", singleLine = false)
+        A2TextField(tags, { tags = it }, "Tags (optional, space separated)")
         A2Button("Add note", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), enabled = text.isNotBlank()) {
-            val t = text.trim(); edit { it.copy(notes = it.notes + t) }; text = ""
+            val t = text.trim(); val tg = Atlas2Rules.tagsOf(tags)
+            edit { dd -> dd.copy(noteItems = dd.noteItems + MugiCompanion.Note((dd.noteItems.maxOfOrNull { it.id } ?: 0L) + 1, t, tg, System.currentTimeMillis(), ch)) }
+            text = ""; tags = ""
         }
     }
 }

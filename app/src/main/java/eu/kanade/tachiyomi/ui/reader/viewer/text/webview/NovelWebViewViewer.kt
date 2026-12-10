@@ -1052,6 +1052,19 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
         }
     }
 
+    /**
+     * Companion (opt-in, background): which part of the chapter is on screen. The WebView reports a ratio, so the
+     * window is estimated from the view height over the loaded content (a page in paged mode) — conservative.
+     */
+    private fun reportCompanionViewport(progress: Float) {
+        val page = currentPage ?: return
+        val pages = lastKnownPagedPageCount
+        val w = if (isPagedModeActive() && pages > 0) 1f / pages
+        else (webView.height.toFloat() / (webView.contentHeight * webView.resources.displayMetrics.density).coerceAtLeast(1f)).coerceIn(0.02f, 1f)
+        val top = (progress.coerceIn(0f, 1f) * (1f - w)).coerceIn(0f, 1f)
+        activity.reportNovelViewport(page, top, top + w)
+    }
+
     private var lastPersistedPercent = -1
     private fun saveProgress() {
         currentPage?.let { page ->
@@ -2168,6 +2181,7 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
                 awaitingFirstScrollSample = false
                 lastSavedProgress = progress
                 activity.onNovelProgressChanged(progress)
+                reportCompanionViewport(progress)
             }
         }
 
