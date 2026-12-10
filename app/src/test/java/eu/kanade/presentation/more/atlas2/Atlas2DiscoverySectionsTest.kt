@@ -21,4 +21,10 @@ class Atlas2DiscoverySectionsTest {
         val recs = listOf(card(1), card(2), card(3), card(4), card(5, "Manhwa"), card(6, "Light novel"), card(7, "Manhwa"))
         assertEquals(listOf(1, 5, 6, 2, 7, 3, 4), Atlas2Rules.balanced(recs).map { it.aniListId })
     }
+
+    @Test
+    fun measuredLoadIsShownPlainly() {
+        assertEquals("first content 180 ms · complete 3.4 s · warm · 139 books", discoveryTimingText(180, 3400, "warm", 139))
+        assertEquals("no content · complete 950 ms · offline (saved copy)", discoveryTimingText(null, 950, "offline (saved copy)", null))
+    }
 }

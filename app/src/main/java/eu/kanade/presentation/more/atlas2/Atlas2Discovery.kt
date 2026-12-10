@@ -152,6 +152,7 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
                     "Recommendations and adaptations come from public catalogs for books in your regular Library (${d.books} identified). " +
                         "Found / not found means your installed sources were actually searched.",
                 )
+                model.discoveryTiming?.let { A2Note("Last load on this phone: $it") }
                 MugiDataSourcesSection(A2.Text, A2.Muted, A2.Accent)
             }
         }

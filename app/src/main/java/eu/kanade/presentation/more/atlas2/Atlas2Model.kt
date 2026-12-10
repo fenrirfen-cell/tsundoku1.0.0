@@ -39,12 +39,18 @@ internal class Atlas2Model(val context: Context) {
     var findStates by mutableStateOf<Map<String, MugiSourceFind.State?>>(emptyMap())
     private var prefetched = false
 
+    /** The last Discovery load, measured on this phone ("first content 180 ms · complete 3.4 s · warm"). */
+    var discoveryTiming by mutableStateOf<String?>(null)
+
     suspend fun loadDiscovery(force: Boolean) {
         if (discoveryLoad == Load.LOADING) return
         discoveryLoad = Load.LOADING
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        var firstMs: Long? = if (discovery != null) 0L else null
         val cached = withContext(Dispatchers.IO) { MugiDiscovery.cached(context) }
         if (cached != null && discovery == null) {
             discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, cached) }
+            firstMs = android.os.SystemClock.elapsedRealtime() - t0
             refreshStates()
         }
         // cold start (nothing saved yet): show sections as each batch of answers arrives, not after all of them
@@ -52,10 +58,23 @@ internal class Atlas2Model(val context: Context) {
             runCatching {
                 MugiDiscovery.refresh(context, force, onPartial = if (cached != null) null else { partial ->
                     val ordered = MugiDiscovery.ordered(context, partial)
-                    withContext(Dispatchers.Main) { discovery = ordered }
+                    withContext(Dispatchers.Main) {
+                        discovery = ordered
+                        if (firstMs == null) firstMs = android.os.SystemClock.elapsedRealtime() - t0
+                    }
                 })
             }.getOrNull()
         }
+        val totalMs = android.os.SystemClock.elapsedRealtime() - t0
+        val scenario = when {
+            fresh == null && cached != null -> "offline (saved copy)"
+            force -> "refresh"
+            cached != null -> "warm"
+            else -> "cold"
+        }
+        if (fresh != null && firstMs == null) firstMs = totalMs
+        discoveryTiming = discoveryTimingText(firstMs, totalMs, scenario, (fresh ?: cached)?.let { it.books })
+        android.util.Log.i("MugiPerf", "discovery $scenario first=${firstMs ?: -1}ms total=${totalMs}ms books=${(fresh ?: cached)?.books}")
         when {
             fresh != null -> { discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, fresh) }; discoveryLoad = Load.READY }
             cached != null -> discoveryLoad = Load.OFFLINE
@@ -242,4 +261,10 @@ internal class Atlas2Model(val context: Context) {
         /** Title, cover etc. of a Library book for the Story Paths header. */
         internal fun coverOf(b: MugiReadingAtlasScreen.Book): Any? = b.localCover ?: b.cover
     }
+}
+
+/** Pure (tested): the measured Discovery load as shown in the tab ("first content 180 ms · complete 3.4 s · warm · 139 books"). */
+internal fun discoveryTimingText(firstMs: Long?, totalMs: Long, scenario: String, books: Int?): String {
+    fun t(ms: Long) = if (ms < 1000) "$ms ms" else "${ms / 100 / 10.0} s"
+    return listOfNotNull(firstMs?.let { "first content ${t(it)}" } ?: "no content", "complete ${t(totalMs)}", scenario, books?.let { "$it books" }).joinToString(" · ")
 }
