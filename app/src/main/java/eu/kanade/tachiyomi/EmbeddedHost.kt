@@ -62,6 +62,9 @@ object EmbeddedHost {
     /** The refs ("al:1", "mu:…") you follow from Reading Atlas, as Release Radar keeps them (this profile). */
     var followedWorks: (() -> Set<String>)? = null
 
+    /** Opens Cinema's Complete Franchise view for an AniList work. Args: activity, AniList id, title. */
+    var openFranchise: ((Activity, Int, String) -> Unit)? = null
+
     /** Opens Cinema's Release Radar (Calendar). */
     var openRadar: ((Activity) -> Unit)? = null
 

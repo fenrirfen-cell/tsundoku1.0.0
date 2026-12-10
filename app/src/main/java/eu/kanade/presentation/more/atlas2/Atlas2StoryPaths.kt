@@ -262,6 +262,13 @@ private fun Tools(model: Atlas2Model, book: MugiReadingAtlasScreen.Book) {
         return
     }
     val hasAnime = book.works.any { it.anime }
+    val franchise = eu.kanade.tachiyomi.EmbeddedHost.openFranchise?.takeIf { book.aniListId > 0 }
+    if (franchise != null) A2Row(
+        cover = null, showCover = false, title = "Complete Franchise",
+        subtitle = "Every work around this story — story, release and recommended order, with sources",
+        onClickLabel = "Open Complete Franchise", onClick = { context.activity()?.let { franchise(it, book.aniListId, book.title) } },
+        modifier = Modifier.padding(top = 6.dp),
+    )
     A2TileGrid(
         3,
         listOf<@Composable (Modifier) -> Unit>(
