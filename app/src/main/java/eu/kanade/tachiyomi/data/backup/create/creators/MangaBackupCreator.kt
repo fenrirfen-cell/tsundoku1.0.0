@@ -103,6 +103,15 @@ class MangaBackupCreator(
             }
         }
 
+        // MugiVerse: page bookmarks and notes, last spot, chosen backup source (by chapter link)
+        if (options.chapters || options.history) {
+            runCatching {
+                eu.kanade.tachiyomi.data.backup.MugiBackupData.fill(
+                    uy.kohesive.injekt.Injekt.get<android.app.Application>(), manga.id, mangaObject,
+                )
+            }
+        }
+
         return mangaObject
     }
 }

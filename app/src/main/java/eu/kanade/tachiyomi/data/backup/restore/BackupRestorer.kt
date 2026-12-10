@@ -142,6 +142,7 @@ class BackupRestorer(
 
             if (options.appSettings) {
                 restoreAppPreferences(summary.backupPreferences, summary.backupCategories.takeIf { options.categories })
+                runCatching { eu.kanade.tachiyomi.data.backup.MugiBackupData.restoreSettings(context, summary.mugiStores) }
             }
             if (options.sourceSettings) {
                 restoreSourcePreferences(summary.backupSourcePreferences)
@@ -163,6 +164,7 @@ class BackupRestorer(
         val backupPreferences = mutableListOf<BackupPreference>()
         val backupSourcePreferences = mutableListOf<BackupSourcePreferences>()
         val backupExtensionStores = mutableListOf<BackupExtensionStore>()
+        val mugiStores = mutableListOf<eu.kanade.tachiyomi.data.backup.models.BackupMugiStore>()
         var mangaCount = 0
 
         val reader = BackupProtoReader(context)
@@ -181,6 +183,9 @@ class BackupRestorer(
                         BackupProtoMigration.migrateExtensionStore(data),
                     ),
                 )
+                8100 -> runCatching {
+                    mugiStores.add(parser.decodeFromByteArray(eu.kanade.tachiyomi.data.backup.models.BackupMugiStore.serializer(), data))
+                }
             }
         }
 
@@ -191,6 +196,7 @@ class BackupRestorer(
             backupPreferences = backupPreferences,
             backupSourcePreferences = backupSourcePreferences,
             backupExtensionStores = backupExtensionStores,
+            mugiStores = mugiStores,
         )
     }
 
@@ -210,7 +216,11 @@ class BackupRestorer(
             )
             if ((!backupManga.isNovel && options.includeManga) || (backupManga.isNovel && options.includeNovels)) {
                 try {
-                    restoredMangaIds.add(mangaRestorer.restore(backupManga, backupCategories))
+                    val restoredId = mangaRestorer.restore(backupManga, backupCategories)
+                    restoredMangaIds.add(restoredId)
+                    // MugiVerse: page bookmarks, notes, last spot, chosen backup source
+                    runCatching { eu.kanade.tachiyomi.data.backup.MugiBackupData.restore(context, restoredId, backupManga) }
+                        .onFailure { errors.add(Date() to "${backupManga.title}: bookmarks and notes weren't restored (${it.message})") }
                 } catch (e: Exception) {
                     val sourceName = sourceMapping[backupManga.source] ?: backupManga.source.toString()
                     errors.add(Date() to "${backupManga.title} [$sourceName]: ${e.message}")
@@ -231,6 +241,7 @@ class BackupRestorer(
         val backupPreferences: List<BackupPreference>,
         val backupSourcePreferences: List<BackupSourcePreferences>,
         val backupExtensionStores: List<BackupExtensionStore>,
+        val mugiStores: List<eu.kanade.tachiyomi.data.backup.models.BackupMugiStore> = emptyList(),
     )
 
     private fun CoroutineScope.restoreCategories(backupCategories: List<BackupCategory>) = launch {

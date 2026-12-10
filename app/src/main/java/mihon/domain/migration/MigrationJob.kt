@@ -90,6 +90,11 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
         // out of order (the increment alone is atomic, but publishing it isn't tied to that
         // order without a lock spanning both).
         val progressMutex = Mutex()
+        // MugiVerse: failures are counted and shown, never only logged (titles of Secret Library
+        // books are never put in a notification)
+        val failed = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val failedPrivate = AtomicInteger(0)
+        val warned = AtomicInteger(0)
 
         suspend fun updateProgress() {
             progressMutex.withLock {
@@ -111,12 +116,24 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
                                 val current = getManga.await(currentIds[i])
                                 val target = getManga.await(targetIds[i])
                                 if (current != null && target != null) {
-                                    migrateManga(current = current, target = target, replace = replace)
+                                    try {
+                                        val outcome = migrateManga(current = current, target = target, replace = replace)
+                                        if (outcome.warnings.isNotEmpty()) warned.incrementAndGet()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        logcat(LogPriority.ERROR, e) { "Failed to migrate manga at index $i" }
+                                        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(current.id)) failedPrivate.incrementAndGet()
+                                        else failed += "${current.title}: ${e.message ?: "error"}"
+                                    }
+                                } else {
+                                    failed += "A book was no longer in the database"
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
                                 logcat(LogPriority.ERROR, e) { "Failed to migrate manga at index $i" }
+                                failed += "A book couldn't be read: ${e.message ?: "error"}"
                             } finally {
                                 updateProgress()
                             }
@@ -129,7 +146,23 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
                 .setOngoing(false)
                 .setProgress(0, 0, false)
                 .setContentText(
-                    context.stringResource(TDMR.strings.migrate_notification_result, completed.get(), total),
+                    run {
+                        val notDone = failed.size + failedPrivate.get()
+                        if (notDone == 0 && warned.get() == 0) {
+                            context.stringResource(TDMR.strings.migrate_notification_result, completed.get(), total)
+                        } else {
+                            "${total - notDone} of $total migrated" +
+                                (if (notDone > 0) ", $notDone not migrated (left unchanged)" else "") +
+                                (if (warned.get() > 0) ", ${warned.get()} with notes" else "")
+                        }
+                    },
+                )
+                .setStyle(
+                    androidx.core.app.NotificationCompat.BigTextStyle().bigText(
+                        (failed.take(5) + listOfNotNull(
+                            failedPrivate.get().takeIf { it > 0 }?.let { "$it private book(s) were not migrated, to keep them private" },
+                        )).joinToString("\n").ifEmpty { context.stringResource(TDMR.strings.migrate_notification_result, completed.get(), total) },
+                    ),
                 )
                 .clearActions()
             context.notify(Notifications.ID_MIGRATION_COMPLETE, notificationBuilder.build())

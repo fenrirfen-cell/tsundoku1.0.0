@@ -422,7 +422,7 @@ object MugiSourceHealth {
  */
 object MugiSourceOrder {
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_source_order", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_source_order"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val order = androidx.compose.runtime.mutableStateOf(

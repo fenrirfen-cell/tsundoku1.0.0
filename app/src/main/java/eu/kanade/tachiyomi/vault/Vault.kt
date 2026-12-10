@@ -327,16 +327,52 @@ object Vault {
 
     fun add(ids: Collection<Long>) {
         ensureLoaded()
-        val first = _privateIds.value.isEmpty() && ids.isNotEmpty()
-        save(_privateIds.value + ids)
+        val first: Boolean
+        synchronized(idsLock) {
+            first = _privateIds.value.isEmpty() && ids.isNotEmpty()
+            save(_privateIds.value + ids)
+        }
         // your first private book: "Lock private books" turns on (unless you already chose a setting)
         if (first && !prefs.contains("protect_private_library")) setProtectPrivateLibrary(true)
     }
 
     fun remove(ids: Collection<Long>) {
         ensureLoaded()
-        save(_privateIds.value - ids.toSet())
+        synchronized(idsLock) { save(_privateIds.value - ids.toSet()) }
     }
+
+    /**
+     * Marks books private and writes the flag to disk before returning (used before a migration
+     * or restore makes a book visible). The flag is set in memory first, so the book is hidden
+     * even while the write runs. Returns false if the write failed: the caller must then refuse
+     * to show the book; the in-memory flag stays on so nothing leaks for the rest of the session.
+     */
+    fun addNow(ids: Collection<Long>): Boolean {
+        ensureLoaded()
+        if (ids.isEmpty()) return true
+        val first: Boolean
+        val ok = synchronized(idsLock) {
+            first = _privateIds.value.isEmpty()
+            val next = _privateIds.value + ids
+            _privateIds.value = next
+            runCatching { prefs.edit().putStringSet("private_ids", next.map { it.toString() }.toSet()).commit() }.getOrDefault(false)
+        }
+        if (ok && first && !prefs.contains("protect_private_library")) setProtectPrivateLibrary(true)
+        return ok
+    }
+
+    /** Undoes [addNow] after a refused migration (written to disk before returning). */
+    fun removeNow(ids: Collection<Long>): Boolean {
+        ensureLoaded()
+        if (ids.isEmpty()) return true
+        return synchronized(idsLock) {
+            val next = _privateIds.value - ids.toSet()
+            _privateIds.value = next
+            runCatching { prefs.edit().putStringSet("private_ids", next.map { it.toString() }.toSet()).commit() }.getOrDefault(false)
+        }
+    }
+
+    private val idsLock = Any()
 
     /** The last Make private / Make public from the library selection (for the Undo / View bar). */
     val lastPrivacyChange = MutableStateFlow<PrivacyChange?>(null)

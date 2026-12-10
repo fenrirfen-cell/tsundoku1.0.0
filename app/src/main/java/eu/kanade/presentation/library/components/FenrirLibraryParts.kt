@@ -1393,7 +1393,7 @@ private fun InlineName(
 internal fun FenrirAlertsCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val libPrefs = remember { uy.kohesive.injekt.Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>() }
-    val prefs = remember { context.getSharedPreferences("fenrir_vault", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_vault"), android.content.Context.MODE_PRIVATE) }
     var dismissed by remember { mutableStateOf(prefs.getBoolean("alerts_card_dismissed", false)) }
     fun allowed() = android.os.Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED

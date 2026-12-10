@@ -90,7 +90,7 @@ fun HistoryScreen(
     val mugiContext = androidx.compose.ui.platform.LocalContext.current
     var mugiGrid by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(
-            mugiContext.getSharedPreferences("fenrir_ui", android.content.Context.MODE_PRIVATE).getBoolean("mugi_history_grid", false),
+            mugiContext.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE).getBoolean("mugi_history_grid", false),
         )
     }
     Box(if (mugi) Modifier.fillMaxSize().then(Modifier.mugiReadScreenBackground()) else Modifier.fillMaxSize()) {
@@ -123,7 +123,7 @@ fun HistoryScreen(
                                     icon = if (mugiGrid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
                                     onClick = {
                                         mugiGrid = !mugiGrid
-                                        mugiContext.getSharedPreferences("fenrir_ui", android.content.Context.MODE_PRIVATE)
+                                        mugiContext.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE)
                                             .edit().putBoolean("mugi_history_grid", mugiGrid).apply()
                                     },
                                 )

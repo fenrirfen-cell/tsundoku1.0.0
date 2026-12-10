@@ -95,7 +95,7 @@ object MugiCollections {
     val novelTypes = listOf("Light Novels", "Web Novels", "Traditional Novels")
 
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_collections", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_collections"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val primary = mutableStateOf(prefs()?.getString("primary", ALL) ?: ALL)

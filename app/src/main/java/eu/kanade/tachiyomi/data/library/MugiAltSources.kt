@@ -35,7 +35,7 @@ object MugiAltSources {
 
     // ---- storage (its own small database; nothing in the main tables changes) -------------------
 
-    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, "mugi_alt_sources.db", null, 1) {
+    private class Db(ctx: android.content.Context) : SQLiteOpenHelper(ctx, eu.kanade.tachiyomi.mugi.MugiProfileData.altDbName(ctx), null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE alt (manga_id INTEGER, source_id INTEGER, url TEXT, title TEXT, added_at INTEGER, checked_at INTEGER, PRIMARY KEY(manga_id, source_id))")
         }
@@ -78,7 +78,8 @@ object MugiAltSources {
     // ---- in the app's backup (by source + link, since ids change after a restore) --------------
 
     private fun backupPrefs() = runCatching {
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(Injekt.get<android.app.Application>())
+        // the active profile's settings (the owner's are the original file)
+        eu.kanade.tachiyomi.mugi.MugiProfileData.defaultPrefs(Injekt.get<android.app.Application>())
     }.getOrNull()
 
     private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -248,7 +249,7 @@ object MugiAltSources {
     // ---- "Read from": which source a book's chapters open from ---------------------------------
 
     private fun readFromPrefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_read_from", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_read_from"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     /** The source picked for this book (main or a backup); null = Auto (main, backup only on failure). */
@@ -353,50 +354,12 @@ object MugiAltSources {
         val src = Injekt.get<SourceManager>().get(alt.sourceId) as? eu.kanade.tachiyomi.source.CatalogueSource ?: return null
         val sm = SManga.create().also { it.url = alt.url; it.title = alt.title.ifBlank { current.title } }
         val target = Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(sm.toDomainManga(src.id, current.isNovel))
-        // a private book stays private: the new record is flagged BEFORE it joins the library
-        val wasPrivate = eu.kanade.tachiyomi.vault.Vault.isPrivate(current.id)
-        if (wasPrivate) eu.kanade.tachiyomi.vault.Vault.add(listOf(target.id))
-        try {
-            Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
-        } catch (e: Throwable) {
-            if (wasPrivate && !target.favorite) eu.kanade.tachiyomi.vault.Vault.remove(listOf(target.id))
-            throw e
-        }
-        // the migration moves read chapters, bookmarks, folders and trackers; Continue Reading and
-        // History also need the reading history and the page you were on, moved to the same
-        // chapter numbers (exact matches only). The old copy's history then goes, so it can't come
-        // back as an unsaved duplicate.
-        runCatching { carryReading(current.id, target.id) }
-        // backups move to the new book: the old main source becomes one
-        val others = backups(current.id).filter { it.sourceId != alt.sourceId }
-        add(target.id, current.source, current.url, current.title)
-        others.forEach { add(target.id, it.sourceId, it.url, it.title) }
-        backups(current.id).forEach { remove(current.id, it.sourceId) }
+        // the safe migration keeps a private book private (or refuses), moves reading history,
+        // progress, bookmarks and backup sources (the old main source becomes a backup), all or
+        // nothing for the library database; it throws MigrationException if nothing changed
+        Injekt.get<mihon.domain.migration.usecases.MigrateMangaUseCase>()(current, target, replace = true)
         MugiMetadata.cached(current.id)?.kind?.let { k -> if (MugiMetadata.cached(target.id) == null) MugiMetadata.setManualQuiet(target, k) }
         return target.id
-    }
-
-    private suspend fun carryReading(oldId: Long, newId: Long) {
-        val getCh = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
-        val oldCh = getCh.await(oldId)
-        val newCh = getCh.await(newId)
-        val pairs = MugiReadingChoice.pairByNumber(oldCh, newCh, { if (it.isRecognizedNumber) it.chapterNumber else -1.0 }, { if (it.isRecognizedNumber) it.chapterNumber else -1.0 })
-        // the page you were on in a chapter you hadn't finished
-        val pages = pairs.filter { (o, n) -> !o.read && o.lastPageRead > 0 && !n.read && n.lastPageRead == 0L }
-            .map { (o, n) -> tachiyomi.domain.chapter.model.ChapterUpdate(id = n.id, lastPageRead = o.lastPageRead) }
-        if (pages.isNotEmpty()) Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(pages)
-        // reading history (newest time kept), then the old copy's history is removed
-        val history = Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(oldId)
-        val newFor = pairs.associate { (o, n) -> o.id to n.id }
-        val upsert = Injekt.get<tachiyomi.domain.history.interactor.UpsertHistory>()
-        var moved = 0
-        for (h in history) {
-            val readAt = h.readAt ?: continue
-            val target = newFor[h.chapterId] ?: continue
-            upsert.await(tachiyomi.domain.history.model.HistoryUpdate(target, readAt, h.readDuration))
-            moved++
-        }
-        if (moved > 0) Injekt.get<tachiyomi.domain.history.interactor.RemoveHistory>().await(oldId)
     }
 
     // ---- the app finds backups for you (in the background) ---------------------------------------

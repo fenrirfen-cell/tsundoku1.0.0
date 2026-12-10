@@ -3185,6 +3185,7 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
 
     fun setProgressPercent(percent: Int) {
         val progress = percent.coerceIn(0, 100)
+        activity.markDeliberateNovelSeek(progress)
         lastSavedProgress = progress / 100f
         // An explicit user seek is a real sample, so drop the backward-entry baseline hold or a
         // flush on pause right after would skip persisting this position.

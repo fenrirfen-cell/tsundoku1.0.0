@@ -125,6 +125,13 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         Injekt.importModule(AppModule(this))
         Injekt.importModule(DomainModule())
 
+        // MugiVerse: sort personal data written before profiles had their own files (once, before
+        // any screen reads it), then finish any book migration that was interrupted.
+        if (isMainProcess) {
+            runCatching { eu.kanade.tachiyomi.mugi.MugiProfileData.attributeLegacyOnce(this) }
+            runCatching { mihon.domain.migration.MugiMigrationCarry.resumePending(this) }
+        }
+
         // Asynchronously init expensive components for a faster cold start. Must run after all
         // modules are imported
         Injekt.get<CoroutineScope>().launchIO {

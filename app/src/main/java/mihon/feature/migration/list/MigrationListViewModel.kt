@@ -387,14 +387,11 @@ class MigrationListViewModel(
         navigateBackChannel.send(Unit)
     }
 
+    /** Opens the preview for one book; it migrates only after the person confirms there. */
     fun migrateNow(mangaId: Long, replace: Boolean) {
-        viewModelScope.launchIO {
-            val manga = items.find { it.manga.id == mangaId } ?: return@launchIO
-            val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return@launchIO
-            migrateManga(current = manga.manga, target = target, replace = replace)
-
-            removeManga(mangaId)
-        }
+        val manga = items.find { it.manga.id == mangaId } ?: return
+        val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return
+        mutableState.update { it.copy(dialog = Dialog.Preview(manga.manga, target, replace)) }
     }
 
     fun removeManga(mangaId: Long) {
@@ -447,6 +444,7 @@ class MigrationListViewModel(
         data class Migrate(val copy: Boolean, val totalCount: Int, val skippedCount: Int) : Dialog
         data class Progress(@FloatRange(0.0, 1.0) val progress: Float) : Dialog
         data object Exit : Dialog
+        data class Preview(val current: tachiyomi.domain.manga.model.Manga, val target: tachiyomi.domain.manga.model.Manga, val replace: Boolean) : Dialog
     }
 
     data class State(

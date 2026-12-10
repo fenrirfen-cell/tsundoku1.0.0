@@ -192,6 +192,13 @@ class BackupCreator(
                     val bytes = parser.encodeToByteArray(BackupExtensionStore.serializer(), er)
                     writeProtoField(gzipOut.outputStream(), 106, bytes)
                 }
+                // Field 8100: MugiVerse's own settings files (allow-list; never PINs or credentials)
+                if (options.appSettings) {
+                    eu.kanade.tachiyomi.data.backup.MugiBackupData.settings(context).forEach { st ->
+                        val bytes = parser.encodeToByteArray(eu.kanade.tachiyomi.data.backup.models.BackupMugiStore.serializer(), st)
+                        writeProtoField(gzipOut.outputStream(), 8100, bytes)
+                    }
+                }
 
                 gzipOut.flush()
             } finally {

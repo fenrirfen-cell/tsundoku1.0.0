@@ -810,6 +810,15 @@ class ReaderViewModel @JvmOverloads constructor(
      * Saves reading progress for novel chapters using percentage (0-100).
      * Used by NovelViewer to save scroll position.
      */
+    @Volatile private var deliberateNovelSeek: eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelBackwardRule.Seek? = null
+
+    /** The reader is about to jump to [targetPercent] on purpose (slider, Back to top). */
+    fun markDeliberateNovelSeek(targetPercent: Int) {
+        deliberateNovelSeek = eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelBackwardRule.Seek(
+            targetPercent.coerceIn(0, 100), android.os.SystemClock.elapsedRealtime(),
+        )
+    }
+
     fun saveNovelProgress(page: ReaderPage, progressPercentage: Int, backwardJumpAllowancePercent: Int = 10) {
         val selectedChapter = page.chapter
 
@@ -838,12 +847,20 @@ class ReaderViewModel @JvmOverloads constructor(
                 // 10%; paged mode passes ceil(100/pageCount)% instead (see
                 // NovelWebViewViewer.saveProgress), since one page of a short chapter can
                 // legitimately be a >10% jump - but only that much, not an unconditional bypass.
-                if (clampedProgress < currentProgress - backwardJumpAllowancePercent) {
+                // MugiVerse: a deliberate jump back (slider, Back to top) announced by the viewer is
+                // saved; other big drops (stray 0% during relayout) are still refused.
+                val now = android.os.SystemClock.elapsedRealtime()
+                val seek = deliberateNovelSeek
+                if (!eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelBackwardRule.accept(
+                        currentProgress, clampedProgress, backwardJumpAllowancePercent, seek, now,
+                    )
+                ) {
                     logcat(LogPriority.DEBUG) {
                         "NovelProgress: Skipping save - new progress $clampedProgress% is much less than current $currentProgress%"
                     }
                     return@withLock
                 }
+                if (clampedProgress < currentProgress - backwardJumpAllowancePercent) deliberateNovelSeek = null
 
                 selectedChapter.chapter.last_page_read = clampedProgress
 

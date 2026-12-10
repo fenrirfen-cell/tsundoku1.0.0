@@ -867,7 +867,7 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
 @Composable
 private fun MugiLogoTip(modifier: Modifier) {
     val context = LocalContext.current
-    val prefs = androidx.compose.runtime.remember { context.getSharedPreferences("fenrir_ui", android.content.Context.MODE_PRIVATE) }
+    val prefs = androidx.compose.runtime.remember { context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE) }
     var show by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (prefs.getInt("mugi_logo_tip_seen", 0) >= 4) return@LaunchedEffect

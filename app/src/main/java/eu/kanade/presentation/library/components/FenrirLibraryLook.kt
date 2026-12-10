@@ -39,7 +39,7 @@ object FenrirLibraryLook {
 
     private const val KEY = "fenrir_library_look"
     private fun prefs() = runCatching {
-        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences("fenrir_ui", android.content.Context.MODE_PRIVATE)
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val current = mutableStateOf(

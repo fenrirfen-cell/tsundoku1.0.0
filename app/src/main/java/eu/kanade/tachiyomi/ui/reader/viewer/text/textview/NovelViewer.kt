@@ -2525,6 +2525,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
     }
 
     fun setProgressPercent(percent: Int) {
+        activity.markDeliberateNovelSeek(percent.coerceIn(0, 100))
         // Fenrir: in page mode the slider jumps to a whole page of the chapter
         if (isTextPagedMode() && jumpToPage(percent)) return
         val progress = percent.coerceIn(0, 100) / 100f

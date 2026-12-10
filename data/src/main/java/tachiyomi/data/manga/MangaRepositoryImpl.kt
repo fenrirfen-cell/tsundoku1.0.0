@@ -31,6 +31,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaSelectionMetric
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.MangaWithChapterCount
+import tachiyomi.domain.manga.model.MigrationWrite
 import tachiyomi.domain.manga.repository.DuplicateGroup
 import tachiyomi.domain.manga.repository.DuplicatePair
 import tachiyomi.domain.manga.repository.FavoriteMetadataMatches
@@ -1820,6 +1821,95 @@ class MangaRepositoryImpl(
             logcat(LogPriority.ERROR, e)
             false
         }
+    }
+
+    override suspend fun applyMigration(write: MigrationWrite) {
+        val normalizeTags = normalizeTagsOnUpdate
+        database.transaction {
+            write.chapterUpdates.forEach { c ->
+                database.chaptersQueries.update(
+                    mangaId = c.mangaId,
+                    url = c.url,
+                    name = c.name,
+                    scanlator = c.scanlator,
+                    read = c.read,
+                    bookmark = c.bookmark,
+                    lastPageRead = c.lastPageRead,
+                    chapterNumber = c.chapterNumber,
+                    sourceOrder = c.sourceOrder,
+                    dateFetch = c.dateFetch,
+                    dateUpload = c.dateUpload,
+                    chapterId = c.id,
+                    version = c.version,
+                    isSyncing = 0,
+                    memo = c.memo?.let(MemoColumnAdapter::encode),
+                )
+            }
+            write.clearHistoryOfMangaId?.let { oldId ->
+                database.historyQueries.resetHistoryByMangaId(oldId)
+                database.historyQueries.removeResettedHistory()
+            }
+            write.history.forEach { h ->
+                database.historyQueries.upsert(h.chapterId, java.util.Date(h.readAt), h.timeRead)
+            }
+            write.categoryIds?.let { ids ->
+                database.mangas_categoriesQueries.deleteMangaCategoryByMangaId(write.targetId)
+                ids.forEach { database.mangas_categoriesQueries.insert(write.targetId, it) }
+            }
+            write.tracks.forEach { t ->
+                database.manga_syncQueries.insert(
+                    mangaId = t.mangaId,
+                    syncId = t.trackerId,
+                    remoteId = t.remoteId,
+                    libraryId = t.libraryId,
+                    title = t.title,
+                    lastChapterRead = t.lastChapterRead,
+                    totalChapters = t.totalChapters,
+                    status = t.status,
+                    score = t.score,
+                    remoteUrl = t.remoteUrl,
+                    startDate = t.startDate,
+                    finishDate = t.finishDate,
+                    private = t.private,
+                )
+            }
+            write.mangaUpdates.forEach { value ->
+                val genre = if (normalizeTags) value.genre?.let { normalizeTagList(it) } else value.genre
+                database.mangasQueries.update(
+                    source = value.source,
+                    url = value.url,
+                    artist = value.artist,
+                    author = value.author,
+                    description = value.description,
+                    genre = genre?.let(StringListColumnAdapter::encode),
+                    title = value.title,
+                    alternativeTitles = value.alternativeTitles?.let(AlternativeTitlesColumnAdapter::encode),
+                    status = value.status,
+                    thumbnailUrl = value.thumbnailUrl,
+                    favorite = value.favorite,
+                    lastUpdate = value.lastUpdate,
+                    nextUpdate = value.nextUpdate,
+                    calculateInterval = value.fetchInterval?.toLong(),
+                    initialized = value.initialized,
+                    viewer = value.viewerFlags,
+                    chapterFlags = value.chapterFlags,
+                    coverLastModified = value.coverLastModified,
+                    dateAdded = value.dateAdded,
+                    mangaId = value.id,
+                    updateStrategy = value.updateStrategy?.let(UpdateStrategyColumnAdapter::encode),
+                    version = value.version,
+                    isSyncing = 0,
+                    notes = value.notes,
+                    isNovel = value.isNovel,
+                    memo = value.memo?.let(MemoColumnAdapter::encode),
+                )
+            }
+            (write.mangaUpdates.filter { it.favorite != null }.map { it.id } + write.targetId).distinct().forEach { id ->
+                database.mangasQueries.recomputeAggregatesForManga(id)
+            }
+        }
+        invalidateLibraryCacheInternal()
+        invalidateFavoriteUrlCache()
     }
 
     override suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {

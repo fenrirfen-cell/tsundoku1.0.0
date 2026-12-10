@@ -87,7 +87,7 @@ object MugiModeMemory {
      */
     private val pageIds = HashMap<Boolean, Long>()
     private val prefs by lazy {
-        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences("mugi_mode_memory", android.content.Context.MODE_PRIVATE)
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_mode_memory"), android.content.Context.MODE_PRIVATE)
     }
     fun categoryId(secret: Boolean): Long? = pageIds[secret]
         ?: if (secret) null else runCatching { prefs.getLong("regular_category", Long.MIN_VALUE) }.getOrNull()?.takeIf { it != Long.MIN_VALUE }

@@ -49,6 +49,11 @@ class BackupManga(
     // Fork fields use a reserved 8000+ ProtoNumber block so they never collide with new upstream fields.
     @ProtoNumber(8000) var isNovel: Boolean = false,
     @ProtoNumber(8001) var alternativeTitles: List<String> = emptyList(),
+    // MugiVerse personal data (8100-8119 reserved; older backups simply don't have them)
+    @ProtoNumber(8100) var mugiPageMarks: List<BackupMugiPageMark> = emptyList(),
+    @ProtoNumber(8101) var mugiLastChapterUrl: String? = null,
+    @ProtoNumber(8102) var mugiReadFromSource: Long? = null,
+    @ProtoNumber(8103) var mugiChapterEndNotNow: Boolean = false,
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

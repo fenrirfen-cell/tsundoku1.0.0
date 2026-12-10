@@ -8,6 +8,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaSelectionMetric
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.MangaWithChapterCount
+import tachiyomi.domain.manga.model.MigrationWrite
 
 data class FavoriteMetadataMatches(
     val author: Set<Long> = emptySet(),
@@ -311,6 +312,13 @@ interface MangaRepository {
      * Use this before forced refreshes to ensure fresh data.
      */
     fun invalidateLibraryCache()
+
+    /**
+     * MugiVerse: applies one book migration (chapters, history, categories, tracks and the two
+     * books' library flags) in a single database transaction. Throws if anything fails; nothing is
+     * kept in that case.
+     */
+    suspend fun applyMigration(write: MigrationWrite)
 
     /**
      * Normalize all tags/genres in the library.

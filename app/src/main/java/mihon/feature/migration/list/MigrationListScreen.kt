@@ -111,6 +111,18 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                     },
                 )
             }
+            is MigrationListViewModel.Dialog.Preview -> {
+                mihon.feature.migration.dialog.MigrationPreviewDialog(
+                    current = dialog.current,
+                    target = dialog.target,
+                    replace = dialog.replace,
+                    onDismiss = viewModel::dismissDialog,
+                    onMigrated = {
+                        viewModel.dismissDialog()
+                        viewModel.removeManga(dialog.current.id)
+                    },
+                )
+            }
             null -> Unit
         }
 

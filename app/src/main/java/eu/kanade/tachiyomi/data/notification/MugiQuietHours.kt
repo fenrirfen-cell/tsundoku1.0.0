@@ -44,7 +44,7 @@ object MugiQuietHours {
 
     /** Holds these books' new chapters until quiet hours end. */
     fun hold(context: Context, books: List<Pair<String, Int>>) {
-        val prefs = context.getSharedPreferences("mugi_notify", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_notify"), Context.MODE_PRIVATE)
         val held = LinkedHashMap<String, Int>()
         prefs.getString("held", null)?.lines()?.mapNotNull { line ->
             line.split('\t').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: 0) }
@@ -67,7 +67,7 @@ object MugiQuietHours {
 
     class Release(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
-            val prefs = applicationContext.getSharedPreferences("mugi_notify", Context.MODE_PRIVATE)
+            val prefs = applicationContext.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_notify"), Context.MODE_PRIVATE)
             val held = prefs.getString("held", null)?.lines()?.mapNotNull { line ->
                 line.split('\t').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: 0) }
             }.orEmpty()

@@ -12,4 +12,6 @@ data class Backup(
     @ProtoNumber(104) var backupPreferences: List<BackupPreference> = emptyList(),
     @ProtoNumber(105) var backupSourcePreferences: List<BackupSourcePreferences> = emptyList(),
     @ProtoNumber(106) var backupExtensionStores: List<BackupExtensionStore> = emptyList(),
+    // MugiVerse's own settings files (see MugiBackupData)
+    @ProtoNumber(8100) var mugiStores: List<BackupMugiStore> = emptyList(),
 )

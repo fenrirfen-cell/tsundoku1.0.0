@@ -340,6 +340,11 @@ object SettingsDataScreen : SearchableSettings {
                     )
                 },
 
+                // MugiVerse: the Secret Library is never in the backup above; this one is sealed with its own password
+                Preference.PreferenceItem.CustomPreference(title = "Secret Library backup") {
+                    eu.kanade.presentation.more.settings.screen.data.MugiSecretBackupPanel()
+                },
+
                 Preference.PreferenceItem.TextPreference(
                     title = "Import LNReader backup",
                     subtitle = lnReaderImportStatus ?: "Import novels from an LNReader backup file (.zip)",

@@ -818,7 +818,7 @@ fun FenrirMangaModeSheet(
  */
 private fun setRealPages(prefs: eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences, on: Boolean) {
     val store = runCatching {
-        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences("fenrir_ui", android.content.Context.MODE_PRIVATE)
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
     if (on) {
         store?.edit()

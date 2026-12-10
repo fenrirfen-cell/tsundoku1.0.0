@@ -73,7 +73,7 @@ import uy.kohesive.injekt.api.get
  */
 object MugiChapterEndPrompt {
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_chapter_end", Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_chapter_end"), Context.MODE_PRIVATE)
     }.getOrNull()
 
     /** Read settings → Notifications: "Suggest adding books you're reading". */

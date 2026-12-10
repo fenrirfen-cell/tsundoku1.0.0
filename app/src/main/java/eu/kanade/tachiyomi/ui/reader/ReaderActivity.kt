@@ -1982,6 +1982,11 @@ class ReaderActivity : BaseActivity() {
      * Called from the novel viewer to save reading progress with a percentage.
      * Progress is stored as percentage (0-100) in last_page_read.
      */
+    /** A deliberate jump in a novel (slider, Back to top): lets the position move back that far. */
+    fun markDeliberateNovelSeek(targetPercent: Int) {
+        viewModel.markDeliberateNovelSeek(targetPercent)
+    }
+
     fun saveNovelProgress(page: ReaderPage, progressPercentage: Int, backwardJumpAllowancePercent: Int = 10) {
         viewModel.saveNovelProgress(page, progressPercentage, backwardJumpAllowancePercent)
     }

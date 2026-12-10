@@ -92,7 +92,7 @@ object FenrirRatings {
 
     val showBadges = MutableStateFlow(true)
     private val prefs by lazy {
-        Injekt.get<android.app.Application>().getSharedPreferences("fenrir_ratings", Context.MODE_PRIVATE).also {
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ratings"), Context.MODE_PRIVATE).also {
             showBadges.value = it.getBoolean("show", true)
         }
     }

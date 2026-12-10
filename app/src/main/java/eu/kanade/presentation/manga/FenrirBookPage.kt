@@ -120,7 +120,7 @@ object FenrirPageBookmarks {
 
     val version = MutableStateFlow(0)
     private val prefs by lazy {
-        Injekt.get<android.app.Application>().getSharedPreferences("fenrir_page_bookmarks", Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_page_bookmarks"), Context.MODE_PRIVATE)
     }
 
     fun list(mangaId: Long): List<Mark> =
@@ -744,7 +744,7 @@ fun fenrirOpenAt(context: Context, mangaId: Long, chapter: Chapter, page: Int?) 
  */
 object FenrirSpot {
     private val prefs by lazy {
-        Injekt.get<android.app.Application>().getSharedPreferences("fenrir_spots", Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_spots"), Context.MODE_PRIVATE)
     }
     val version = MutableStateFlow(0)
 

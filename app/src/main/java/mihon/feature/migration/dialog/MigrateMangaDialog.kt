@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,8 +33,6 @@ import mihon.core.viewmodel.StateViewModel
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.feature.common.utils.getLabel
-import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.i18n.MR
@@ -51,7 +51,6 @@ internal fun Screen.MigrateMangaDialog(
     onDismissRequest: () -> Unit,
     onComplete: () -> Unit = onDismissRequest,
 ) {
-    val scope = rememberCoroutineScope()
 
     val viewModel = viewModel<MigrateDialogViewModel>()
     LaunchedEffect(current, target) {
@@ -60,6 +59,23 @@ internal fun Screen.MigrateMangaDialog(
     val state by viewModel.state.collectAsState()
 
     if (state.isMigrated) return
+
+    // MugiVerse: Copy / Migrate first show the preview (chapter matching, what moves); it commits
+    var pendingReplace by remember { mutableStateOf<Boolean?>(null) }
+    pendingReplace?.let { replace ->
+        MigrationPreviewDialog(
+            current = current,
+            target = target,
+            replace = replace,
+            onDismiss = { pendingReplace = null },
+            onMigrated = {
+                pendingReplace = null
+                viewModel.markMigrated()
+                onComplete()
+            },
+        )
+        return
+    }
 
     if (state.isMigrating) {
         LoadingScreen(
@@ -110,20 +126,16 @@ internal fun Screen.MigrateMangaDialog(
 
                 TextButton(
                     onClick = {
-                        scope.launchIO {
-                            viewModel.migrateManga(replace = false)
-                            withUIContext { onComplete() }
-                        }
+                        viewModel.saveFlags()
+                        pendingReplace = false
                     },
                 ) {
                     Text(text = stringResource(MR.strings.copy))
                 }
                 TextButton(
                     onClick = {
-                        scope.launchIO {
-                            viewModel.migrateManga(replace = true)
-                            withUIContext { onComplete() }
-                        }
+                        viewModel.saveFlags()
+                        pendingReplace = true
                     },
                 ) {
                     Text(text = stringResource(MR.strings.migrate))
@@ -149,7 +161,8 @@ class MigrateDialogViewModel(
                     MigrationFlag.CATEGORY -> true
                     MigrationFlag.CUSTOM_COVER -> current.hasCustomCover(coverCache)
                     MigrationFlag.NOTES -> current.notes.isNotBlank()
-                    MigrationFlag.REMOVE_DOWNLOAD -> downloadManager.getDownloadCount(current) > 0
+                    // asked separately, unticked, in the preview (never remembered between migrations)
+                    MigrationFlag.REMOVE_DOWNLOAD -> false
                 }
                 if (applicable) add(it)
             }
@@ -176,13 +189,11 @@ class MigrateDialogViewModel(
         }
     }
 
-    suspend fun migrateManga(replace: Boolean) {
-        val state = state.value
-        val current = state.current ?: return
-        val target = state.target ?: return
-        sourcePreference.migrationFlags.set(state.selectedFlags)
-        mutableState.update { it.copy(isMigrating = true) }
-        migrateManga(current, target, replace)
+    fun saveFlags() {
+        sourcePreference.migrationFlags.set(state.value.selectedFlags - MigrationFlag.REMOVE_DOWNLOAD)
+    }
+
+    fun markMigrated() {
         mutableState.update { it.copy(isMigrating = false, isMigrated = true) }
     }
 
