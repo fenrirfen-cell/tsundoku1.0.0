@@ -142,7 +142,11 @@ class MugiReadingAtlasScreen : Screen() {
             result = withContext(Dispatchers.IO) { load(context, force = force > 0) }
             refreshing = false
         }
-        val find: (String) -> Unit = { t -> navigator.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(t)) }
+        // Find: every known title in your working sources, checked against the work (MugiSourceFind)
+        val findScope = androidx.compose.runtime.rememberCoroutineScope()
+        val find: (Item) -> Unit = { w ->
+            findInSources(findScope, context, navigator, w.title, w.id.takeIf { it > 0 }, w.ref, w.format?.contains("ovel", ignoreCase = true) == true)
+        }
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,7 +271,7 @@ class MugiReadingAtlasScreen : Screen() {
                                         Text(
                                             "Find", color = onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(accent)
-                                                .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next.title) }
+                                                .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next) }
                                                 .padding(horizontal = 18.dp, vertical = 9.dp),
                                         )
                                     }
@@ -316,7 +320,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     items(related, key = { it.id }) { it ->
                                         Column(
                                             Modifier.width(104.dp).clip(RoundedCornerShape(10.dp))
-                                                .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) },
+                                                .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it) },
                                         ) {
                                             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(bg)) {
                                                 if (it.cover != null) AsyncImage(model = it.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -391,7 +395,7 @@ class MugiReadingAtlasScreen : Screen() {
                                 list.forEachIndexed { i, it ->
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                            .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it.title) }
+                                            .clickable(onClickLabel = "Find ${it.title} in your sources") { find(it) }
                                             .padding(vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {

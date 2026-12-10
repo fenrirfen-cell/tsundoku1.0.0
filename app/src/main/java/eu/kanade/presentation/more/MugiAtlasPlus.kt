@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -255,6 +256,7 @@ private fun WorkRow(w: AtlasPlusWork, onFind: () -> Unit, onWatch: (() -> Unit)?
 private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -> Unit) {
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     PlusPageFrame("Universe", title, onBack) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             val groups = listOf(
@@ -274,7 +276,7 @@ private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -
                             val w = list[i]
                             val action: (() -> Unit)? = if (w.anime) {
                                 if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null
-                            } else ({ onBack(); navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) })
+                            } else ({ onBack(); findInSources(scope, context, navigator, w.title, w.aniListId, w.ref, w.format == "Novel" || w.format == "NOVEL" || w.format == "Light Novel", w.status) })
                             PlusArtCard(w, action)
                         }
                     }
@@ -638,15 +640,68 @@ private fun PlanStepper(title: String, value: String, minus: () -> Unit, plus: (
 
 /* ───────────── Reading Radar row (in Reading Atlas) ───────────── */
 
+/**
+ * Find: looks for the work in your installed sources by all its known titles (KB + AniList names), then opens your
+ * Library copy or the one checked source result; otherwise a normal search with the title that worked best.
+ * The answer is kept for the status labels ([MugiSourceFind.cached]).
+ */
+fun findInSources(
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    navigator: cafe.adriel.voyager.navigator.Navigator?,
+    title: String,
+    aniListId: Int?,
+    ref: String,
+    novel: Boolean,
+    releaseStatus: String? = null,
+) {
+    scope.launch {
+        android.widget.Toast.makeText(context, "Looking for “$title” in your sources…", android.widget.Toast.LENGTH_SHORT).show()
+        val work = withContext(Dispatchers.IO) { sourceWork(context, title, aniListId, ref, novel, releaseStatus) }
+        val r = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(25_000) { MugiSourceFind.check(context, work, deep = true) }
+        }.getOrNull()
+        val id = r?.let { withContext(Dispatchers.IO) { MugiSourceFind.openableMangaId(it) } }
+        if (id != null) {
+            navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(id))
+            return@launch
+        }
+        r?.let { android.widget.Toast.makeText(context, it.state.label, android.widget.Toast.LENGTH_SHORT).show() }
+        val q = r?.bestQuery ?: title
+        navigator?.push(
+            if (novel) eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchScreen(q)
+            else eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(q),
+        )
+    }
+}
+
+/** The work as Find sees it: catalog identity, every known title (KB, AniList), authors. */
+suspend fun sourceWork(context: Context, title: String, aniListId: Int?, ref: String, novel: Boolean, releaseStatus: String? = null): MugiSourceFind.Work {
+    val al = aniListId?.takeIf { it > 0 }
+    val kb = al?.let { runCatching { MugiKnowledge.titleWork(context, it) }.getOrNull() }
+    val live = al?.let { runCatching { MugiCatalogs.anilist(null, it.toLong(), novel = null).hits.firstOrNull() }.getOrNull() }
+    val names = (listOf(title) + live?.names.orEmpty() + kb?.names.orEmpty()).filter { it.isNotBlank() }.distinct()
+    val ids = buildMap {
+        al?.let { put("al", it.toString()) }
+        ref.split(':', limit = 2).takeIf { it.size == 2 && it[0] != "title" && it[0] != "al" }?.let { put(it[0], it[1]) }
+    }
+    return MugiSourceFind.Work(
+        key = ref.ifEmpty { al?.let { "al:$it" } ?: "title:$title" }, title = title, names = names,
+        authors = (live?.staff.orEmpty() + kb?.staff.orEmpty()).distinct(), ids = ids, novel = novel,
+        kind = live?.kind ?: kb?.kind, releaseStatus = releaseStatus,
+    )
+}
+
 @Composable
 fun ReadingRadarRow(bookTitle: String, w: AtlasPlusWork) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     Column {
         Text(bookTitle, color = P.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         WorkRow(
             w,
-            onFind = { navigator?.push(eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(w.title)) },
+            onFind = { findInSources(scope, context, navigator, w.title, w.aniListId, w.ref, w.format == "Novel" || w.format == "NOVEL" || w.format == "Light Novel", w.status) },
             onWatch = if (eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle != null) ({ watch(context, w) }) else null,
         )
     }
@@ -838,6 +893,13 @@ object MugiKnowledge {
             (idx as Map<String, List<Int>> to ws as Map<Int, BookMatchRules.Candidate>).also { titleIndex = it }
         }
         return titles.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.flatMap { index[it].orEmpty() }.distinct().mapNotNull { works[it] }
+    }
+
+    /** Every known name and the authors of an AniList work in the title index (offline), or null. */
+    fun titleWork(context: Context, aniListId: Int): BookMatchRules.Candidate? {
+        if (aniListId <= 0) return null
+        titleCandidates(context, emptyList()) // loads the index
+        return titleIndex?.second?.get(aniListId)
     }
 
     @Volatile private var trackerIndex: Pair<Map<Long, Int>, Map<Long, Int>>? = null
