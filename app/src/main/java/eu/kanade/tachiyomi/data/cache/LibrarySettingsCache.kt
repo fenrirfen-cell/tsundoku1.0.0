@@ -14,7 +14,9 @@ import java.io.File
 class LibrarySettingsCache(private val context: Context) {
 
     private val cacheDir by lazy {
-        File(context.filesDir, "library_cache").apply { mkdirs() }
+        // MugiVerse: tags and source lists of one profile's library (the old shared copy is only a cache)
+        File(context.filesDir, "library_cache").deleteRecursively()
+        File(context.filesDir, "library_cache_" + eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)).apply { mkdirs() }
     }
 
     private val tagsFile by lazy { File(cacheDir, "tags.json") }

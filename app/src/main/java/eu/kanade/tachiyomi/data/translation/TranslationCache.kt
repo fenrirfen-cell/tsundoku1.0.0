@@ -12,7 +12,8 @@ class TranslationCache(
     private val context: Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val cacheDir = File(context.cacheDir, "translations")
+    // MugiVerse: files are named after book and chapter ids, which only mean something in one profile
+    private val cacheDir = File(context.cacheDir, eu.kanade.tachiyomi.mugi.MugiProfileData.translationsDir(context))
 
     init {
         if (!cacheDir.exists()) {

@@ -51,6 +51,8 @@ class LibraryClearJob(private val context: Context, workerParams: WorkerParamete
     private var lastNotificationTime = 0L
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val mangaIds = loadMangaIds() ?: return Result.failure()
         val operations = inputData.getString(KEY_OPERATIONS)
             ?.split(",")
@@ -218,7 +220,7 @@ class LibraryClearJob(private val context: Context, workerParams: WorkerParamete
 
             val workRequest = OneTimeWorkRequestBuilder<LibraryClearJob>()
                 .addTag(TAG)
-                .setInputData(inputDataBuilder.build())
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(inputDataBuilder.build()))
                 .build()
             context.workManager.enqueueUniqueWork(
                 TAG,

@@ -73,7 +73,7 @@ import uy.kohesive.injekt.api.get
 /** Searches you ran from Discover (newest first, removable). */
 object MugiRecentSearches {
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_sources", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_sources"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val list = mutableStateOf(prefs()?.getString("searches", null).orEmpty().split('\n').filter { it.isNotBlank() })

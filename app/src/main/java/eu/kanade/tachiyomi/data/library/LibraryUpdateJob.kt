@@ -110,6 +110,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private var skipChapterFetch = false
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         if (tags.contains(WORK_NAME_AUTO)) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 val preferences = Injekt.get<LibraryPreferences>()
@@ -737,7 +739,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
                 .addTag(TAG)
                 .addTag(WORK_NAME_MANUAL)
-                .setInputData(inputDataBuilder.build())
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(inputDataBuilder.build()))
                 .build()
             wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 

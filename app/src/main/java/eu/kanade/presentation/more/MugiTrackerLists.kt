@@ -35,7 +35,8 @@ object MugiTrackerLists {
     private const val DAY = 86_400_000L
     @Volatile private var mem: Saved? = null
 
-    private fun file(context: Context) = File(context.filesDir, "mugi_tracker_lists.json")
+    // MugiVerse: each profile's tracker lists (the owner keeps the original file)
+    private fun file(context: Context) = File(context.filesDir, eu.kanade.tachiyomi.mugi.MugiProfileData.trackerListsFile(context))
 
     fun incognito(): Boolean = runCatching { Injekt.get<BasePreferences>().incognitoMode.get() }.getOrDefault(false)
 

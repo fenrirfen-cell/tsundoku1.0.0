@@ -404,7 +404,8 @@ object Vault {
 
     private fun save(ids: Set<Long>) {
         _privateIds.value = ids
-        prefs.edit().putStringSet("private_ids", ids.map { it.toString() }.toSet()).apply()
+        // written to disk before returning: a profile switch right after (the app restarts) must not lose it
+        prefs.edit().putStringSet("private_ids", ids.map { it.toString() }.toSet()).commit()
     }
 
     fun setLockEntireRead(on: Boolean) {

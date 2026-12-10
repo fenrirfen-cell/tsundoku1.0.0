@@ -29,6 +29,8 @@ class LNReaderImportJob(private val context: Context, workerParams: WorkerParame
     private val notifier = BackupNotifier(context)
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val uri = inputData.getString(LOCATION_URI_KEY)?.toUri() ?: return Result.failure()
 
         setForegroundSafely()
@@ -124,7 +126,7 @@ class LNReaderImportJob(private val context: Context, workerParams: WorkerParame
             )
             val request = OneTimeWorkRequestBuilder<LNReaderImportJob>()
                 .addTag(TAG)
-                .setInputData(inputData)
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(inputData))
                 .build()
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
         }

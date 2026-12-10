@@ -54,11 +54,15 @@ fun MugiSecretBackupPanel() {
         if (uri != null) ask = Mode.RESTORE to uri
     }
 
+    var pinThen by remember { mutableStateOf<(() -> Unit)?>(null) }
+    pinThen?.let { next -> MugiAppPinDialog(onDismiss = { pinThen = null }, onOk = { pinThen = null; next() }) }
+
+    // the same check as opening the Secret Library: screen lock, then the MugiVerse PIN if one is set
     fun verifiedThen(title: String, block: () -> Unit) {
         val activity = context as? android.app.Activity
         scope.launch {
             val err = if (activity == null) "Unlocking isn't available here." else Vault.authenticateFrom(activity, title)
-            if (err == null) block() else status = err
+            if (err != null) status = err else if (Vault.hasAppPin()) pinThen = block else block()
         }
     }
 

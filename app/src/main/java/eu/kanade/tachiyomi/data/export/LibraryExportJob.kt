@@ -45,6 +45,8 @@ class LibraryExportJob(private val context: Context, workerParams: WorkerParamet
     }
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val uriString = inputData.getString(KEY_OUTPUT_URI) ?: return Result.failure()
         val options = exportOptionsFromData(inputData)
 
@@ -144,7 +146,7 @@ class LibraryExportJob(private val context: Context, workerParams: WorkerParamet
             )
             val request = OneTimeWorkRequestBuilder<LibraryExportJob>()
                 .addTag(TAG)
-                .setInputData(data)
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(data))
                 .build()
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
         }

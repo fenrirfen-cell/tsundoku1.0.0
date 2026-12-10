@@ -142,6 +142,8 @@ class MassImportJob(private val context: Context, workerParams: WorkerParameters
     }
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val urlsArray = inputData.getStringArray(KEY_URLS)
         val urlsFilePath = inputData.getString(KEY_URLS_FILE)
         val rawTextFilePath = inputData.getString(KEY_RAW_TEXT_FILE)
@@ -1561,7 +1563,7 @@ class MassImportJob(private val context: Context, workerParams: WorkerParameters
                 // periodically re-attempts and auto-resumes once the rolling 24h window frees.
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.MINUTES)
                 .apply { if (initialDelayMinutes > 0) setInitialDelay(initialDelayMinutes, TimeUnit.MINUTES) }
-                .setInputData(workDataOf(*payload.toTypedArray()))
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(workDataOf(*payload.toTypedArray())))
                 .build()
             context.workManager.enqueueUniqueWork(
                 "${TAG}_$batchId",

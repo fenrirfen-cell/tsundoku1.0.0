@@ -130,6 +130,13 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         if (isMainProcess) {
             runCatching { eu.kanade.tachiyomi.mugi.MugiProfileData.attributeLegacyOnce(this) }
             runCatching { mihon.domain.migration.MugiMigrationCarry.resumePending(this) }
+            // another profile was open last time: its notifications (book titles, downloads) go
+            runCatching {
+                val st = getSharedPreferences("mugi_profile_data", android.content.Context.MODE_PRIVATE)
+                val now = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(this)
+                if (st.getString("last_open_profile", now) != now) androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
+                st.edit().putString("last_open_profile", now).commit()
+            }
         }
 
         // Asynchronously init expensive components for a faster cold start. Must run after all
@@ -147,6 +154,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             if (isMainProcess) runCatching { eu.kanade.tachiyomi.data.download.MugiDownloadAttribution.runOnce(this@App) }
             // MugiVerse: a part of an all-profiles backup kept aside for this profile is restored now
             if (isMainProcess) runCatching { eu.kanade.tachiyomi.data.backup.MugiProfilesBackup.startStagedRestore(this@App) }
+            // the owner asked every profile to back itself up the next time it's opened
+            if (isMainProcess) runCatching { eu.kanade.tachiyomi.data.backup.MugiProfilesBackup.refreshIfRequested(this@App) }
         }
 
         setupNotificationChannels()

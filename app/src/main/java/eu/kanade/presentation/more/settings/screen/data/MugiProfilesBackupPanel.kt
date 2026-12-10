@@ -96,6 +96,12 @@ fun MugiProfilesBackupPanel() {
 
     if (showPlan) {
         val plan = remember { MugiProfilesBackup.plan(context) }
+        val pending = remember { MugiProfilesBackup.refreshRequested(context) }
+        val now = System.currentTimeMillis()
+        val stale = plan.filter { p ->
+            p.profileId != MugiProfileStore.activeId(context) &&
+                MugiProfilesBackup.freshness(p.takenAt, p.entry != null, now) != MugiProfilesBackup.Freshness.FRESH
+        }
         AlertDialog(
             onDismissRequest = { showPlan = false },
             title = { Text("Back up all profiles") },
@@ -103,20 +109,38 @@ fun MugiProfilesBackupPanel() {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     plan.forEach { p ->
                         val active = p.profileId == MugiProfileStore.activeId(context)
-                        Text("${p.name}: " + if (active) "backed up now" else age(p.takenAt), style = MaterialTheme.typography.bodySmall)
+                        val f = MugiProfilesBackup.freshness(p.takenAt, p.entry != null, now)
+                        Text(
+                            "${p.name}: " + when {
+                                active -> "backed up now"
+                                f == MugiProfilesBackup.Freshness.MISSING -> "MISSING: no backup of this profile yet (it won't be in the file)"
+                                f == MugiProfilesBackup.Freshness.OUTDATED -> "OUTDATED: " + age(p.takenAt)
+                                else -> age(p.takenAt)
+                            } + if (p.profileId in pending) " · will back itself up when next opened" else "",
+                            color = if (!active && f != MugiProfilesBackup.Freshness.FRESH) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                     Text(
-                        "Other profiles are included from their own newest backup.",
+                        "A profile's library can only be read while that profile is open, so other profiles are " +
+                            "included from their own newest backup.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    if (stale.isNotEmpty()) {
+                        TextButton(onClick = {
+                            MugiProfilesBackup.requestRefresh(context, stale.map { it.profileId })
+                            status = "Each of ${stale.joinToString { it.name }} will back itself up the next time it's opened."
+                            showPlan = false
+                        }) { Text("Ask outdated profiles to back up when next opened") }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showPlan = false
                     createFile.launch("mugiverse-all-profiles.${MugiProfilesBackup.EXTENSION}")
-                }) { Text("Save") }
+                }) { Text(if (stale.isEmpty()) "Save" else "Save anyway") }
             },
             dismissButton = { TextButton(onClick = { showPlan = false }) { Text("Cancel") } },
         )
@@ -130,7 +154,12 @@ fun MugiProfilesBackupPanel() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     parts.onSuccess { list ->
-                        list.forEach { Text("${it.name}: ${age(it.takenAt)}", style = MaterialTheme.typography.bodySmall) }
+                        list.forEach {
+                            Text(
+                                "${it.name}: ${age(it.takenAt)}" + if (it.hadPin) " (had a PIN: restored after it has one again)" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         Text(
                             "Each part goes back to its own profile (new profiles are created without a PIN). " +
                                 "Restoring adds to each library and never removes anything.",

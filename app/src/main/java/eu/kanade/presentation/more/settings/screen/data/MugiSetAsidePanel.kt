@@ -32,9 +32,9 @@ import kotlinx.coroutines.launch
 
 /**
  * MugiVerse: the owner's review of personal data whose profile couldn't be worked out when profiles
- * got their own files. Shown only in the owner profile; the contents (bookmark notes included) open
- * only after the phone's screen lock confirms it's the owner. Items are handed to a profile the
- * owner chooses; nothing here deletes personal data.
+ * got their own files. Shown only in the owner profile, after the screen lock (and the MugiVerse PIN if
+ * set). Contents are never shown (they may be another profile's Secret Library notes): only the kind
+ * and count. An item can only go to a profile that has its book, and never from private to public.
  */
 @Composable
 fun MugiSetAsidePanel() {
@@ -45,6 +45,8 @@ fun MugiSetAsidePanel() {
     val count = remember(refresh) { runCatching { MugiProfileData.setAside(context).size }.getOrDefault(0) }
     var open by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var askPin by remember { mutableStateOf(false) }
+    if (askPin) MugiAppPinDialog(onDismiss = { askPin = false }, onOk = { askPin = false; open = true })
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
         Text(
@@ -60,7 +62,8 @@ fun MugiSetAsidePanel() {
                 val activity = context as? android.app.Activity
                 scope.launch {
                     val err = if (activity == null) "Unlocking isn't available here." else Vault.authenticateFrom(activity, "Review set-aside data")
-                    if (err == null) open = true else status = err
+                    // the same check as the Secret Library: a MugiVerse PIN, if one is set, is asked too
+                    if (err != null) status = err else if (Vault.hasAppPin()) askPin = true else open = true
                 }
             }) { Text("Review") }
         }
@@ -83,12 +86,16 @@ fun MugiSetAsidePanel() {
                             if (item.recoverable) {
                                 var menu by remember(item.id) { mutableStateOf(false) }
                                 TextButton(onClick = { menu = true }) { Text("Give to…") }
+                                val allowed = remember(item.id, menu) { if (menu) MugiProfileData.recoverTargets(context, item.id).toSet() else emptySet() }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    profiles.forEach { p ->
+                                    if (allowed.isEmpty()) {
+                                        DropdownMenuItem(text = { Text("No profile can safely take this") }, onClick = { menu = false })
+                                    }
+                                    profiles.filter { it.id in allowed }.forEach { p ->
                                         DropdownMenuItem(text = { Text(p.name) }, onClick = {
                                             menu = false
                                             val ok = MugiProfileData.recover(context, item.id, p.id)
-                                            status = if (ok) "Given to ${p.name}." else "${p.name} already has this; it stays set aside."
+                                            status = if (ok) "Given to ${p.name}." else "Not given: ${p.name} already has this, or it isn't safe there. It stays set aside."
                                             refresh++
                                         })
                                     }
@@ -97,7 +104,7 @@ fun MugiSetAsidePanel() {
                                 TextButton(onClick = {
                                     MugiProfileData.dismissNote(context, item.id)
                                     refresh++
-                                }) { Text("Dismiss note (files stay)") }
+                                }) { Text("Dismiss (no reading data; files stay)") }
                             }
                         }
                         HorizontalDivider()

@@ -46,6 +46,8 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
 
         return try {
             BackupRestorer(context, notifier, isSync).restore(uri, options)
+            // MugiVerse: a part of an all-profiles backup is removed only once fully restored
+            eu.kanade.tachiyomi.data.backup.MugiProfilesBackup.restoreFinished(context, uri)
             Result.success()
         } catch (e: Exception) {
             if (e is CancellationException) {

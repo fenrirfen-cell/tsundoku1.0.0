@@ -205,6 +205,7 @@ class MigrateMangaUseCase(
             // reading history follows the matched chapters (newest time kept, reading time added up)
             val history = if (MigrationFlag.CHAPTER in flags) {
                 val targetHistory = getHistory.await(target.id).associate { it.chapterId to (it.readAt?.time ?: 0L) }
+                val targetDuration = getHistory.await(target.id).associate { it.chapterId to it.readDuration }
                 getHistory.await(current.id)
                     .mapNotNull { h -> a.historyMap[h.chapterId]?.let { it to h } }
                     .groupBy({ it.first }, { it.second })
@@ -212,7 +213,9 @@ class MigrateMangaUseCase(
                         MigrationWrite.HistoryWrite(
                             chapterId = newId,
                             readAt = maxOf(hs.maxOf { it.readAt?.time ?: 0L }, targetHistory[newId] ?: 0L),
-                            timeRead = hs.sumOf { it.readDuration },
+                            // the history upsert ADDS this, so only what's missing is added: running the
+                            // same migration again after an interruption doesn't count reading time twice
+                            timeRead = (hs.sumOf { it.readDuration } - (targetDuration[newId] ?: 0L)).coerceAtLeast(0L),
                         )
                     }
                     .filter { it.readAt > 0 }

@@ -87,6 +87,8 @@ class EpubExportJob(private val context: Context, workerParams: WorkerParameters
     }
 
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val mangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toList() ?: return Result.failure()
         val uriString = inputData.getString(KEY_OUTPUT_URI) ?: return Result.failure()
         val downloadedOnly = inputData.getBoolean(KEY_DOWNLOADED_ONLY, false)
@@ -1358,7 +1360,7 @@ class EpubExportJob(private val context: Context, workerParams: WorkerParameters
 
             val request = OneTimeWorkRequestBuilder<EpubExportJob>()
                 .addTag(TAG)
-                .setInputData(data)
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(data))
                 .build()
 
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)

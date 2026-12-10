@@ -97,7 +97,10 @@ class DownloadCache(
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     private val diskCacheFile: File
-        get() = File(context.cacheDir, "dl_index_cache_v3")
+        // MugiVerse: the index lists a profile's downloaded books, so each profile has its own
+        // (v3 was shared: one profile could load another's list; it's only a cache and is rebuilt)
+        get() = File(context.cacheDir, "dl_index_cache_v4_" + eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context))
+            .also { File(context.cacheDir, "dl_index_cache_v3").delete() }
 
     private val rootDownloadsDirMutex = Mutex()
     private var rootDownloadsDir = RootDirectory(storageManager.getDownloadsDirectory())

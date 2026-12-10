@@ -56,7 +56,7 @@ object UpcomingReminders {
             ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<UpcomingReminderWorker>()
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf("id" to mangaId, "title" to title))
+                .setInputData(eu.kanade.tachiyomi.mugi.MugiProfileJobs.stamp(workDataOf("id" to mangaId, "title" to title)))
                 .build(),
         )
     }
@@ -71,6 +71,8 @@ object UpcomingReminders {
 
 class UpcomingReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // MugiVerse: queued by another profile? wait until that profile is open again
+        if (!eu.kanade.tachiyomi.mugi.MugiProfileJobs.belongsHere(applicationContext, inputData)) return Result.retry()
         val id = inputData.getLong("id", -1L)
         if (id < 0) return Result.success()
         val title = inputData.getString("title").orEmpty()
