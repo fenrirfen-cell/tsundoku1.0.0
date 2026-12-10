@@ -19,7 +19,8 @@ import uy.kohesive.injekt.api.get
 /**
  * Optional web search for Story Detective / Expedition with YOUR OWN key (Tavily or Exa). Off unless you add a key.
  * - Keys are encrypted with an AES key kept in the Android Keystore and stored on this device only: the prefs file holds
- *   only ciphertext, useless anywhere else (the Keystore key never leaves the phone). Never synced, never logged.
+ *   only ciphertext, useless anywhere else (the Keystore key never leaves the phone). Per profile (another profile on
+ *   the phone can't use your key), never synced, never logged.
  * - Only the words you typed are sent, plus "manga OR manhwa OR novel"; nothing about your Library.
  * - Never billed by MugiVerse: requests go straight from your phone to the provider under your key.
  */
@@ -45,7 +46,7 @@ object MugiSearchKeys {
     }
 
     fun set(context: Context, p: Provider, key: String?) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(context, PREFS), Context.MODE_PRIVATE)
         if (key.isNullOrBlank()) { prefs.edit().remove(p.name).apply(); return }
         runCatching {
             val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey()) }
@@ -55,7 +56,7 @@ object MugiSearchKeys {
     }
 
     private fun get(context: Context, p: Provider): String? = runCatching {
-        val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(p.name, null) ?: return null
+        val v = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(context, PREFS), Context.MODE_PRIVATE).getString(p.name, null) ?: return null
         val (iv, enc) = v.split(':', limit = 2).let { Base64.decode(it[0], Base64.NO_WRAP) to Base64.decode(it[1], Base64.NO_WRAP) }
         val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(javax.crypto.Cipher.DECRYPT_MODE, secretKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
@@ -63,7 +64,7 @@ object MugiSearchKeys {
         String(c.doFinal(enc))
     }.getOrNull()
 
-    fun has(context: Context, p: Provider): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(p.name)
+    fun has(context: Context, p: Provider): Boolean = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(context, PREFS), Context.MODE_PRIVATE).contains(p.name)
 
     /** Titles of the top results from whichever provider has a key (Tavily first): (provider, title). */
     suspend fun search(context: Context, query: String): List<Pair<String, String>> {
