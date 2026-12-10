@@ -23,11 +23,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle as FilledCheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,14 +57,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.manga.MugiBook
-import eu.kanade.presentation.manga.mugiWalnut
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +99,105 @@ object MugiChapterEndPrompt {
 private fun chapterLabel(c: Chapter): String =
     if (c.chapterNumber >= 0) "Chapter ${formatChapterNumber(c.chapterNumber)}" else c.name
 
+/** Colours for the ending, from the reader's real background (never a card of our own). */
+private class EndInk(val light: Boolean, voyage: Boolean) {
+    val text = if (light) Color(0xFF15161A) else MugiBook.Text
+    val muted = if (light) Color(0xFF52525B) else MugiBook.Muted
+    /** Ice blue (gold in Voyage), darkened on light pages so it stays readable. */
+    val accent = when {
+        voyage -> if (light) Color(0xFF8A5A12) else MugiBook.Amber
+        light -> Color(0xFF0369A1)
+        else -> Color(0xFF7DD3FC)
+    }
+    val saved = if (light) Color(0xFF15803D) else Color(0xFF79D5AB)
+    val error = if (light) Color(0xFFB42318) else MugiBook.Down
+    val warn = if (light) Color(0xFF9A5B00) else MugiBook.Warn
+}
+
+/** The three approved illustrations, decoded once off the main thread and kept (≈0.6 MB each). */
+private object EndArt {
+    private val cache = HashMap<Int, androidx.compose.ui.graphics.ImageBitmap>()
+    /** Endings already played in this app session (animations play once per ending). */
+    private val played = LinkedHashSet<String>()
+
+    fun res(e: MugiChapterEndState.Ending): Int = when (e) {
+        MugiChapterEndState.Ending.CAUGHT_UP -> R.drawable.mugi_end_all_caught_up
+        MugiChapterEndState.Ending.STORY_COMPLETE -> R.drawable.mugi_end_story_complete
+        MugiChapterEndState.Ending.NEXT, MugiChapterEndState.Ending.UNKNOWN -> R.drawable.mugi_end_chapter_complete
+    }
+
+    @Synchronized fun cached(id: Int) = cache[id]
+
+    suspend fun load(res: android.content.res.Resources, id: Int): androidx.compose.ui.graphics.ImageBitmap? =
+        cached(id) ?: withContext(Dispatchers.IO) {
+            runCatching { android.graphics.BitmapFactory.decodeResource(res, id) }.getOrNull()
+                ?.asImageBitmap()
+                ?.also { synchronized(this@EndArt) { cache[id] = it } }
+        }
+
+    @Synchronized fun firstTime(key: String): Boolean {
+        val first = played.add(key)
+        while (played.size > 128) played.remove(played.first())
+        return first
+    }
+}
+
+private fun motionOff(ctx: Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
+
+/** Facts for the ending, read from the phone only (database, tracker rows, cached catalog info, source health). */
+private suspend fun endingFacts(ctx: Context, manga: Manga, finished: Chapter, hasNext: Boolean): MugiChapterEndState.Facts =
+    withContext(Dispatchers.IO) {
+        val fresh = runCatching { Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) }.getOrNull() ?: manga
+        val highest = runCatching {
+            Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)
+                .filter { it.chapterNumber >= 0 }.maxOfOrNull { it.chapterNumber } ?: finished.chapterNumber
+        }.getOrNull()
+        val trackerTotal = runCatching {
+            Injekt.get<tachiyomi.domain.track.interactor.GetTracks>().await(manga.id).maxOfOrNull { it.totalChapters }?.toInt()
+        }.getOrNull()?.takeIf { it > 0 }
+        // cached catalog info only (never fetched here); returns nothing for Secret Library books
+        val info = runCatching { eu.kanade.presentation.more.MugiWorkInfo.cached(ctx, manga.id) }.getOrNull()
+        val trustedCompleted = when (info?.status?.lowercase()) {
+            "completed", "finished" -> true
+            "publishing", "releasing", "ongoing", "on hiatus", "hiatus" -> false
+            else -> null
+        }
+        val sourceTrouble = runCatching {
+            val id = fresh.source
+            val health = eu.kanade.presentation.library.components.MugiSourceHealth.info(id).health
+            eu.kanade.presentation.library.components.MugiSourcePause.isPaused(id) ||
+                eu.kanade.presentation.library.components.MugiSourcePause.needsLogin(id) ||
+                health in setOf(
+                    eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE,
+                    eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED,
+                    eu.kanade.presentation.library.components.MugiSourceHealth.Health.VERIFICATION_REQUIRED,
+                    eu.kanade.presentation.library.components.MugiSourceHealth.Health.ACCESS_BLOCKED,
+                ) ||
+                (id != tachiyomi.source.local.LocalSource.ID && id != tachiyomi.source.local.LocalNovelSource.ID && Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(id) == null)
+        }.getOrDefault(true)
+        MugiChapterEndState.Facts(
+            hasNext = hasNext,
+            finishedNumber = finished.chapterNumber,
+            highestKnownNumber = highest,
+            sourceStatus = fresh.status,
+            sourceTrouble = sourceTrouble,
+            trustedCompleted = trustedCompleted,
+            trustedTotal = trackerTotal ?: info?.chapters?.takeIf { it > 0 },
+        )
+    }
+
+/**
+ * MugiVerse chapter ending (approved Dec 10 design): illustration, heading and subtitle, cover/title row,
+ * the two-button library row, a star divider and what happens next. No card, no toolbar: it sits on the
+ * reader's own background, above the reader's own footer.
+ *
+ * @param direction the ACTIVE reader layout (cue text and arrow).
+ * @param lightSurface the reader background is light (white page / light novel theme).
+ * @param availableHeight the page height when the panel lives on a fixed page (pager), so the illustration
+ *   shrinks before anything clips; null in scrolling readers.
+ */
 @Composable
 fun MugiChapterEnd(
     manga: Manga?,
@@ -98,114 +205,347 @@ fun MugiChapterEnd(
     next: Chapter?,
     gap: Int,
     onContinue: (() -> Unit)?,
+    direction: MugiChapterEndState.Direction = MugiChapterEndState.Direction.VERTICAL_SCROLL,
+    lightSurface: Boolean = false,
+    availableHeight: androidx.compose.ui.unit.Dp? = null,
+    showEnding: Boolean = true,
 ) {
-    val voyage = MugiBook.voyage
-    Column(
-        Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (voyage) {
-            Image(painterResource(R.drawable.mugi_compass), contentDescription = null, modifier = Modifier.size(48.dp))
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ink = remember(lightSurface, MugiBook.voyage) { EndInk(lightSurface, MugiBook.voyage) }
+    val hasNext = next != null
+
+    // the ending never depends on library state; with a next chapter it is known at once
+    var ending by remember(manga?.id, finished.id, hasNext) {
+        mutableStateOf(
+            when {
+                hasNext -> MugiChapterEndState.Ending.NEXT
+                !showEnding -> MugiChapterEndState.Ending.UNKNOWN // library row only: no ending to work out
+                else -> null
+            },
+        )
+    }
+    LaunchedEffect(manga?.id, finished.id, hasNext) {
+        if (ending != null) return@LaunchedEffect
+        ending = if (manga == null) {
+            MugiChapterEndState.Ending.UNKNOWN
         } else {
-            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MugiBook.Amber, modifier = Modifier.size(44.dp))
+            MugiChapterEndState.decide(endingFacts(ctx, manga, finished, hasNext = false))
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "${chapterLabel(finished)} complete",
-            color = MugiBook.Text, fontSize = if (voyage) 26.sp else 24.sp, fontWeight = FontWeight.SemiBold,
-            fontFamily = MugiBook.Heading, textAlign = TextAlign.Center,
-        )
-        Text(
-            if (next != null) "Next · ${chapterLabel(next)}" else "No next chapter yet",
-            color = MugiBook.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
-        )
-        if (gap > 0) {
-            Text(
-                if (gap == 1) "1 chapter is missing" else "$gap chapters are missing",
-                color = MugiBook.Warn, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-            )
+    }
+    val shown = ending ?: MugiChapterEndState.Ending.UNKNOWN
+
+    // entrance: once per ending, 280 ms fade + 12 dp rise, drawn only (layout never moves); off with reduced motion
+    val animKey = "${manga?.id}/${finished.id}/$shown"
+    val animate = remember(animKey, ending != null) { ending != null && !motionOff(ctx) && EndArt.firstTime(animKey) }
+    val enter = remember(animKey, ending != null) { androidx.compose.animation.core.Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animKey, ending != null) {
+        if (ending != null && enter.value < 1f) enter.animateTo(1f, androidx.compose.animation.core.tween(280))
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rise = with(density) { 12.dp.toPx() }
+    // until a no-next ending is known (a few ms of local reads) the panel keeps its space but draws nothing
+    val visible = if (ending == null) 0f else enter.value
+
+    val body: @Composable () -> Unit = {
+        EndBody(manga, finished, next, gap, onContinue, direction, ink, shown, showEnding)
+    }
+    val art: @Composable (androidx.compose.ui.unit.Dp?) -> Unit = { maxH -> EndIllustration(shown, ink, maxH) }
+
+    androidx.compose.ui.layout.SubcomposeLayout(
+        Modifier
+            .widthIn(max = 480.dp)
+            .fillMaxWidth()
+            .graphicsLayer { alpha = visible; translationY = (1f - visible) * rise },
+    ) { constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val bodyP = subcompose("body", body).map { it.measure(loose.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
+        val bodyH = bodyP.sumOf { it.height }
+        // a fixed page: the illustration gets what's left (hidden below 96 dp), so text never clips at large fonts
+        val artMax = when {
+            !showEnding -> 0
+            availableHeight != null -> (availableHeight.roundToPx() - bodyH).coerceAtLeast(0)
+            constraints.hasBoundedHeight -> (constraints.maxHeight - bodyH).coerceAtLeast(0)
+            else -> Int.MAX_VALUE
         }
-        if (next != null && onContinue != null) {
-            Row(
-                Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
-                    .background(MugiBook.Amber).clickable(onClickLabel = "Continue to the next chapter", onClick = onContinue),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text("Continue", color = MugiBook.OnAmber, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading)
-                Spacer(Modifier.width(10.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MugiBook.OnAmber)
-            }
+        val artP = if (artMax >= 96.dp.roundToPx()) {
+            subcompose("art") { art(if (artMax == Int.MAX_VALUE) null else artMax.toDp()) }.map { it.measure(loose.copy(maxHeight = artMax)) }
+        } else {
+            emptyList()
         }
-        if (manga != null) AddToLibraryCard(manga, finished)
+        val w = if (constraints.hasBoundedWidth) constraints.maxWidth else (artP + bodyP).maxOfOrNull { it.width } ?: 0
+        val h = constraints.constrainHeight(artP.sumOf { it.height } + bodyH)
+        layout(w, h) {
+            var y = 0
+            (artP + bodyP).forEach { p -> p.placeRelative((w - p.width) / 2, y); y += p.height }
+        }
     }
 }
 
-private sealed interface CardState {
-    data object Hidden : CardState
-    data class Offer(val target: Category?) : CardState
-    data class Added(val folder: String?, val ids: List<Long>) : CardState
+/** The approved artwork on a deliberate black vignette: edges fade out, so no bright rectangle on light pages. */
+@Composable
+private fun EndIllustration(ending: MugiChapterEndState.Ending, ink: EndInk, maxHeight: androidx.compose.ui.unit.Dp?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val id = EndArt.res(ending)
+    var bmp by remember(id) { mutableStateOf(EndArt.cached(id)) }
+    LaunchedEffect(id) { if (bmp == null) bmp = EndArt.load(ctx.resources, id) }
+    // 405 × 370 artwork, never wider than 360 dp and never taller than the page allows
+    val ratio = 405f / 370f
+    val cap = maxHeight?.let { minOf(it, 330.dp) } ?: 330.dp
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val width = minOf(this.maxWidth * 0.92f, 360.dp, cap * ratio)
+        Box(
+            Modifier
+                .width(width)
+                .height(width / ratio)
+                .then(if (ink.light) Modifier.clip(RoundedCornerShape(28.dp)).background(Color.Black) else Modifier)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    // soft vignette: the floor's light and the sides fade into black / the page
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.06f to Color.Black, 0.94f to Color.Black, 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
+        ) {
+            bmp?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null, // decorative: the heading says the same
+                    contentScale = ContentScale.Fit,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+    }
+}
+
+private val EndSerif = androidx.compose.ui.text.font.FontFamily.Serif
+
+@Composable
+private fun EndBody(
+    manga: Manga?,
+    finished: Chapter,
+    next: Chapter?,
+    gap: Int,
+    onContinue: (() -> Unit)?,
+    direction: MugiChapterEndState.Direction,
+    ink: EndInk,
+    ending: MugiChapterEndState.Ending,
+    showEnding: Boolean,
+) {
+    val current = chapterLabel(finished)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showEnding) {
+            val (title, sub) = when (ending) {
+                MugiChapterEndState.Ending.NEXT, MugiChapterEndState.Ending.UNKNOWN -> current to "Complete"
+                MugiChapterEndState.Ending.CAUGHT_UP -> "You're all caught up" to "$current complete"
+                MugiChapterEndState.Ending.STORY_COMPLETE -> "Story complete" to "The End"
+            }
+            Text(
+                title, color = ink.text, fontSize = 30.sp, lineHeight = 36.sp, fontFamily = EndSerif,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp).semantics { this.heading() },
+            )
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(36.dp).height(1.dp).background(ink.accent.copy(alpha = 0.55f)))
+                Text(
+                    sub, color = ink.text.copy(alpha = 0.92f), fontSize = 18.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    fontFamily = EndSerif, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp).weight(1f, fill = false),
+                )
+                Box(Modifier.width(36.dp).height(1.dp).background(ink.accent.copy(alpha = 0.55f)))
+            }
+        }
+        if (manga != null) {
+            EndBookRow(manga, ink)
+        }
+        if (showEnding) {
+            StarDivider(ink, Modifier.padding(top = 18.dp, bottom = 10.dp))
+            EndStatus(ending, next, gap, onContinue, direction, ink)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 @Composable
-private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
+private fun StarDivider(ink: EndInk, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, ink.accent.copy(alpha = 0.55f)))))
+        androidx.compose.foundation.Canvas(Modifier.padding(horizontal = 10.dp).size(18.dp)) {
+            // four-point star, thin and quiet
+            val c = center; val r = size.minDimension / 2; val k = r * 0.18f
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x, c.y - r); lineTo(c.x + k, c.y - k); lineTo(c.x + r, c.y); lineTo(c.x + k, c.y + k)
+                lineTo(c.x, c.y + r); lineTo(c.x - k, c.y + k); lineTo(c.x - r, c.y); lineTo(c.x - k, c.y - k); close()
+            }
+            drawPath(p, ink.text.copy(alpha = 0.9f))
+        }
+        Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(ink.accent.copy(alpha = 0.55f), Color.Transparent))))
+    }
+}
+
+@Composable
+private fun EndStatus(
+    ending: MugiChapterEndState.Ending,
+    next: Chapter?,
+    gap: Int,
+    onContinue: (() -> Unit)?,
+    direction: MugiChapterEndState.Direction,
+    ink: EndInk,
+) {
+    when (ending) {
+        MugiChapterEndState.Ending.NEXT -> {
+            val label = "Next · ${next?.let(::chapterLabel).orEmpty()}"
+            val arrow = MugiChapterEndState.arrow(direction)
+            // optional, non-blocking: the same "next chapter" the reader's own swipe/tap zones go to
+            Column(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(if (onContinue != null) Modifier.clickable(onClickLabel = "Continue to the next chapter", role = Role.Button, onClick = onContinue) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (arrow == MugiChapterEndState.Arrow.LEFT_BEFORE) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = ink.accent, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Text(label, color = ink.text, fontSize = 20.sp, fontFamily = EndSerif, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                    if (arrow != MugiChapterEndState.Arrow.LEFT_BEFORE) {
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            if (arrow == MugiChapterEndState.Arrow.RIGHT_AFTER) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.ArrowDownward,
+                            contentDescription = null, tint = ink.accent, modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Text(
+                    MugiChapterEndState.cueText(direction), color = ink.muted, fontSize = 14.sp,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontFamily = EndSerif, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (gap > 0) {
+                Text(
+                    if (gap == 1) "1 chapter is missing" else "$gap chapters are missing",
+                    color = ink.warn, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        MugiChapterEndState.Ending.CAUGHT_UP -> StatusLine(ink) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(ink.accent))
+            Spacer(Modifier.width(14.dp))
+            Text("Waiting for the next chapter", color = ink.text, fontSize = 18.sp, fontFamily = EndSerif)
+        }
+        MugiChapterEndState.Ending.STORY_COMPLETE -> StatusLine(ink) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = ink.saved, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Journey completed", color = ink.text, fontSize = 18.sp, fontFamily = EndSerif)
+        }
+        MugiChapterEndState.Ending.UNKNOWN -> StatusLine(ink) {
+            Text("No next chapter available", color = ink.muted, fontSize = 17.sp, fontFamily = EndSerif, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(ink: EndInk, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+// ---------------------------------------------------------------------------------------- book + library row
+
+private sealed interface RowUi {
+    data object None : RowUi
+    data class Offer(val auto: Category?, val folders: List<Category>) : RowUi
+    data class Saved(val folderIds: List<Long>, val folders: List<Category>) : RowUi
+    /** "Not now" tapped: the row keeps its height (no jump) and says how to add it later. */
+    data object Declined : RowUi
+}
+
+/** The existing prompt rules (no network): Mugi host, prompts on, not dismissed, not private, not in a private view. */
+private fun promptAllowedNow(mangaId: Long): Boolean = runCatching {
+    eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiChapterEndPrompt.enabled && !MugiChapterEndPrompt.dismissed(mangaId) &&
+        !eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) && !eu.kanade.tachiyomi.vault.Vault.currentView().secret &&
+        !eu.kanade.tachiyomi.vault.Vault.readLocked()
+}.getOrDefault(false)
+
+@Composable
+private fun EndBookRow(manga: Manga, ink: EndInk) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember(manga.id) { mutableStateOf<CardState>(CardState.Hidden) }
-    var folders by remember(manga.id) { mutableStateOf<List<Category>>(emptyList()) }
-    var picking by remember { mutableStateOf<((Category?) -> Unit)?>(null) }
+    val profile = remember { runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault("") }
+
+    // first guess from memory/prefs only, so the row's space is right on the first frame
+    var row by remember(manga.id, profile) {
+        val here = MugiChapterEndState.promptSave(profile, manga.id)
+        mutableStateOf<RowUi>(
+            when (MugiChapterEndState.row(manga.favorite || here != null, here != null, promptAllowedNow(manga.id))) {
+                MugiChapterEndState.Row.SAVED_HERE -> RowUi.Saved(here!!.categoryIds, emptyList())
+                MugiChapterEndState.Row.OFFER -> RowUi.Offer(null, emptyList())
+                MugiChapterEndState.Row.NONE -> RowUi.None
+            },
+        )
+    }
+    var inLibrary by remember(manga.id) { mutableStateOf(manga.favorite) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf<((Category) -> Unit)?>(null) }
 
-    // eligibility from what's on the phone already (no network): not saved, not dismissed, not
-    // incognito or private, prompts on; shown from the first chapter you finish
-    LaunchedEffect(manga.id, finished.id) {
-        if (state !is CardState.Hidden) return@LaunchedEffect
-        val offer = withContext(Dispatchers.IO) {
+    // confirm from the database (fresh favourite, incognito, folders, the sorter's answer); local only
+    LaunchedEffect(manga.id, profile) {
+        val resolved = withContext(Dispatchers.IO) {
             runCatching {
-                if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !MugiChapterEndPrompt.enabled) return@runCatching null
                 val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching null
-                if (fresh.favorite || MugiChapterEndPrompt.dismissed(manga.id)) return@runCatching null
-                if (Injekt.get<eu.kanade.domain.source.interactor.GetIncognitoState>().await(manga.source)) return@runCatching null
-                if (eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) return@runCatching null
-                val type = if (manga.isNovel) Category.CONTENT_TYPE_NOVEL else Category.CONTENT_TYPE_MANGA
-                val list = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().await()
-                    .filter { it.id != Category.UNCATEGORIZED_ID && (it.contentType == type || it.contentType == Category.CONTENT_TYPE_ALL) }
-                folders = list
-                // auto-sort on: the sorter's existing answer, only when that folder really exists
-                val target = if (eu.kanade.tachiyomi.data.library.SmartCategories.enabled) {
-                    eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
-                        ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(list, it) }
-                } else {
-                    null
+                val here = MugiChapterEndState.promptSave(profile, manga.id)
+                val incognito = Injekt.get<eu.kanade.domain.source.interactor.GetIncognitoState>().await(manga.source)
+                val eligible = !incognito && promptAllowedNow(manga.id)
+                when (MugiChapterEndState.row(fresh.favorite, here != null, eligible)) {
+                    MugiChapterEndState.Row.NONE -> fresh.favorite to RowUi.None
+                    MugiChapterEndState.Row.SAVED_HERE -> {
+                        val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
+                        true to RowUi.Saved(here!!.categoryIds, folders)
+                    }
+                    MugiChapterEndState.Row.OFFER -> {
+                        val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
+                        false to RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
+                    }
                 }
-                CardState.Offer(target)
             }.getOrNull()
         }
-        if (offer != null) state = offer
+        if (resolved != null && MugiChapterEndState.stillSameProfile(profile, runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault(""))) {
+            inLibrary = resolved.first
+            if (row !is RowUi.Declined) row = resolved.second
+        }
     }
 
-    fun save(ids: List<Long>, folderName: String?) {
-        if (busy) return
+    fun sameProfile() = MugiChapterEndState.stillSameProfile(profile, runCatching { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx) }.getOrDefault(""))
+
+    fun save(ids: List<Long>, folders: List<Category>) {
+        if (busy || !sameProfile()) return
         busy = true; error = null
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val update = Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>()
-                    val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching false
-                    if (fresh.favorite) return@runCatching true // already saved elsewhere: nothing to add twice
-                    if (!update.awaitUpdateFavorite(manga.id, true)) return@runCatching false
-                    Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, ids)
-                    eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(fresh, ids)
-                    Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(manga.source)?.let { src ->
-                        runCatching { Injekt.get<eu.kanade.domain.track.interactor.AddTracks>().bindEnhancedTrackers(fresh, src) }
-                    }
-                    true
-                }.getOrDefault(false)
-            }
+            // the shared save (duplicate taps ignored, Secret rules, sorter metadata, enhanced trackers)
+            val ok = eu.kanade.presentation.library.components.MugiAddToLibrary.save(manga.id, ids)
             busy = false
-            if (ok) eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
-            if (ok) state = CardState.Added(folderName, ids) else error = "Couldn't add it. Try again."
+            if (!sameProfile()) return@launch
+            if (ok) {
+                MugiChapterEndState.recordSave(MugiChapterEndState.PromptSave(profile, manga.id, ids))
+                inLibrary = true
+                row = RowUi.Saved(ids, folders)
+            } else {
+                error = "Couldn't add it. Try again." // stays unsaved; the offer stays
+            }
         }
     }
 
@@ -213,131 +553,182 @@ private fun AddToLibraryCard(manga: Manga, finished: Chapter) {
         if (busy) return
         busy = true
         scope.launch {
-            withContext(Dispatchers.IO) {
+            val done = withContext(Dispatchers.IO) {
                 runCatching {
-                    Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(manga.id, false)
+                    val fresh = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(manga.id) ?: return@runCatching false
+                    val mine = MugiChapterEndState.promptSave(profile, manga.id)
+                    val active = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(ctx)
+                    // only the save this prompt made; progress, downloads and trackers are left as they are
+                    if (!MugiChapterEndState.mayUndo(mine, active, manga.id, fresh.favorite)) return@runCatching false
+                    if (!Injekt.get<eu.kanade.domain.manga.interactor.UpdateManga>().awaitUpdateFavorite(manga.id, false)) return@runCatching false
                     Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, emptyList())
-                }
+                    true
+                }.getOrDefault(false)
             }
             busy = false
-            state = CardState.Offer((state as? CardState.Added)?.ids?.firstOrNull()?.let { id -> folders.firstOrNull { it.id == id } })
+            if (!sameProfile()) return@launch
+            if (done) {
+                MugiChapterEndState.forget(profile, manga.id)
+                eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
+                inLibrary = false
+                val folders = (row as? RowUi.Saved)?.folders.orEmpty()
+                row = RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
+            } else {
+                error = "Couldn't undo. It's still in your library."
+            }
         }
     }
 
-    fun move(to: Category?) {
+    fun move(to: Category) {
+        if (busy) return
+        busy = true
         scope.launch {
-            val ids = listOfNotNull(to?.id)
-            withContext(Dispatchers.IO) { runCatching { Injekt.get<tachiyomi.domain.category.interactor.SetMangaCategories>().await(manga.id, ids) } }
-            state = CardState.Added(to?.visualName(ctx), ids)
-            eu.kanade.presentation.library.components.MugiAddToLibrary.version.value += 1
+            eu.kanade.presentation.library.components.MugiAddToLibrary.move(manga.id, listOf(to.id))
+            busy = false
+            if (!sameProfile()) return@launch
+            MugiChapterEndState.updateFolders(profile, manga.id, listOf(to.id))
+            (row as? RowUi.Saved)?.let { row = it.copy(folderIds = listOf(to.id)) }
         }
     }
 
-    val voyage = MugiBook.voyage
-    val shape = RoundedCornerShape(16.dp)
-    val cardMod = Modifier
-        .padding(top = 18.dp)
-        .fillMaxWidth()
-        .clip(shape)
-        .background(if (voyage) MugiBook.Walnut else MugiBook.Card)
-        .mugiWalnut()
-        .border(if (voyage) 1.5.dp else 1.dp, if (voyage) MugiBook.Brass else MugiBook.Border, shape)
-
-    when (val s = state) {
-        CardState.Hidden -> Unit
-        is CardState.Offer -> Column(cardMod.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    if (voyage) Icons.Filled.Anchor else Icons.Outlined.CollectionsBookmark,
-                    contentDescription = null, tint = MugiBook.Amber, modifier = Modifier.size(28.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Enjoying ${manga.title}?", color = MugiBook.Text, fontSize = if (voyage) 20.sp else 18.sp,
-                        fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text("Save your place and follow new chapters.", color = MugiBook.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-            }
-            Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(MugiBook.Border))
-            val auto = s.target != null
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = folders.isNotEmpty(), onClickLabel = "Choose a library folder") {
-                        picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName(ctx)) }
-                    }
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Folder, contentDescription = null, tint = MugiBook.Muted, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(14.dp))
-                Text(
+    // ---- cover + title
+    Row(
+        Modifier.padding(top = 18.dp).fillMaxWidth().widthIn(max = 420.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        eu.kanade.presentation.manga.components.MangaCover.Book(
+            data = manga, // the app's cover cache (same model as the library)
+            modifier = Modifier.width(72.dp),
+            shape = RoundedCornerShape(6.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Box(Modifier.width(1.dp).height(84.dp).background(ink.muted.copy(alpha = 0.35f)))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                manga.title, color = ink.text, fontSize = 21.sp, lineHeight = 26.sp, fontFamily = EndSerif,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            // one line, always the same height: kind / auto-sort, "In your library", or an error
+            val r = row
+            Box(Modifier.padding(top = 6.dp).heightIn(min = 22.dp), contentAlignment = Alignment.CenterStart) {
+                androidx.compose.animation.Crossfade(
+                    targetState = Triple(error, inLibrary, (r as? RowUi.Offer)?.auto?.visualName(ctx)),
+                    animationSpec = androidx.compose.animation.core.tween(250),
+                    label = "endMeta",
+                ) { (err, saved, auto) ->
                     when {
-                        auto -> "Auto-sort · ${s.target!!.visualName(ctx)}"
-                        folders.isEmpty() -> "Goes to your library"
-                        else -> "Choose a library folder"
-                    },
-                    color = MugiBook.Text, fontSize = 15.sp, modifier = Modifier.weight(1f),
-                )
-                if (!auto && folders.isNotEmpty()) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MugiBook.Muted)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
-            error?.let { Text(it, color = MugiBook.Down, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-            Box(
-                Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
-                    .background(MugiBook.Amber)
-                    .clickable(enabled = !busy) {
-                        when {
-                            // the sorter is sure and the folder exists: save there
-                            auto -> save(listOf(s.target!!.id), s.target.visualName(ctx))
-                            // no folders of your own: the library itself
-                            folders.isEmpty() -> save(emptyList(), null)
-                            // otherwise you pick (nothing is chosen for you)
-                            else -> picking = { picked -> save(listOfNotNull(picked?.id), picked?.visualName(ctx)) }
+                        err != null -> Text(err, color = ink.error, fontSize = 14.sp)
+                        saved -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.FilledCheckCircle, contentDescription = null, tint = ink.saved, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("In your library", color = ink.saved, fontSize = 15.sp, fontFamily = EndSerif)
                         }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (busy) "Adding…" else "Add to library", color = MugiBook.OnAmber, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading)
-            }
-            Box(
-                Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { MugiChapterEndPrompt.dismiss(manga.id); state = CardState.Hidden },
-                contentAlignment = Alignment.Center,
-            ) { Text("Not now", color = MugiBook.Text, fontSize = 16.sp) }
-        }
-        is CardState.Added -> Column(cardMod.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = if (voyage) MugiBook.Amber else MugiBook.Online, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    if (s.folder != null) "Added to ${s.folder}" else "Added to your library",
-                    color = MugiBook.Text, fontSize = if (voyage) 20.sp else 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading,
-                )
-            }
-            Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(MugiBook.Border))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (folders.isNotEmpty()) {
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                            .clickable { picking = { picked -> move(picked) } },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("Change folder", color = MugiBook.Text, fontSize = 15.sp) }
-                    Box(Modifier.width(1.dp).height(24.dp).background(MugiBook.Border))
+                        auto != null -> Text("$auto · Auto-sort", color = ink.muted, fontSize = 14.sp, fontFamily = EndSerif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else -> Text(if (manga.isNovel) "Novel" else "Comic", color = ink.muted, fontSize = 14.sp, fontFamily = EndSerif)
+                    }
                 }
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy) { undo() },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Undo", color = MugiBook.Text, fontSize = 15.sp) }
+            }
+        }
+    }
+
+    // ---- the two buttons: same geometry before and after saving; nothing floats
+    if (row !is RowUi.None) {
+        Box(Modifier.padding(top = 16.dp).fillMaxWidth().widthIn(max = 420.dp)) {
+            androidx.compose.animation.Crossfade(row, animationSpec = androidx.compose.animation.core.tween(250), label = "endRow") { s ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (s) {
+                        is RowUi.Offer -> {
+                            val auto = s.auto
+                            val label = when {
+                                busy -> "Adding…"
+                                auto != null || s.folders.isEmpty() -> "Add to library"
+                                else -> "Choose folder"
+                            }
+                            EndButton(
+                                label, ink, primary = true, enabled = !busy,
+                                leading = if (auto != null || s.folders.isEmpty()) Icons.Filled.Add else Icons.Outlined.Folder,
+                                a11y = when {
+                                    auto != null -> "Add ${manga.title} to your library, folder ${auto.visualName(ctx)}"
+                                    s.folders.isEmpty() -> "Add ${manga.title} to your library"
+                                    else -> "Choose a folder and add ${manga.title} to your library"
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                when {
+                                    auto != null -> save(listOf(auto.id), s.folders)
+                                    s.folders.isEmpty() -> save(emptyList(), s.folders)
+                                    else -> picking = { picked -> save(listOf(picked.id), s.folders) }
+                                }
+                            }
+                            EndButton("Not now", ink, primary = false, enabled = !busy, a11y = "Not now, don't suggest this book again", modifier = Modifier.weight(1f)) {
+                                MugiChapterEndPrompt.dismiss(manga.id)
+                                row = RowUi.Declined
+                            }
+                        }
+                        is RowUi.Saved -> {
+                            val folder = s.folders.firstOrNull { it.id == s.folderIds.firstOrNull() }?.visualName(ctx) ?: "Library"
+                            EndButton(
+                                folder, ink, primary = true, enabled = !busy && s.folders.isNotEmpty(), trailing = Icons.Filled.KeyboardArrowDown,
+                                a11y = "Folder: $folder. Change folder", modifier = Modifier.weight(1f),
+                            ) { picking = { picked -> move(picked) } }
+                            EndButton("Undo", ink, primary = false, enabled = !busy, a11y = "Undo, remove ${manga.title} from your library", modifier = Modifier.weight(1f)) { undo() }
+                        }
+                        RowUi.Declined -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Text("You can add it any time from the book page.", color = ink.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+                        }
+                        RowUi.None -> Unit
+                    }
+                }
             }
         }
     }
 
     picking?.let { onPicked ->
-        FolderPicker(folders, onDismiss = { picking = null }) { picked -> picking = null; onPicked(picked) }
+        val folders = when (val s = row) {
+            is RowUi.Offer -> s.folders
+            is RowUi.Saved -> s.folders
+            else -> emptyList()
+        }
+        FolderPicker(
+            folders, onDismiss = { picking = null },
+            action = if (row is RowUi.Saved) "Move" else "Add",
+        ) { picked -> picking = null; onPicked(picked) }
     }
 }
+
+/** Thin outlined button, 48 dp tall; primary has the brighter edge, secondary the quieter one. */
+@Composable
+private fun EndButton(
+    text: String,
+    ink: EndInk,
+    primary: Boolean,
+    enabled: Boolean,
+    a11y: String,
+    modifier: Modifier = Modifier,
+    leading: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    trailing: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .border(1.dp, ink.accent.copy(alpha = if (primary) 0.85f else 0.38f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = a11y }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val color = if (enabled) ink.text else ink.muted
+        leading?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, color = color, fontSize = 17.sp, fontFamily = EndSerif, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+        trailing?.let { Spacer(Modifier.width(6.dp)); Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
+    }
+}
+
 
 /** The library folders (your own ones included); Add stays off until one is chosen. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -409,8 +800,8 @@ fun MugiRopeCorner(modifier: Modifier = Modifier) {
 }
 
 
-/** The add-to-library card alone, for readers without the chapter-end panel (the novel reader). */
+/** The cover/title + library row alone (the novel reader between chapters when infinite scroll goes on). */
 @Composable
-fun MugiAddToLibraryPrompt(manga: Manga, finished: Chapter) {
-    AddToLibraryCard(manga, finished)
+fun MugiAddToLibraryPrompt(manga: Manga, finished: Chapter, lightSurface: Boolean = false) {
+    MugiChapterEnd(manga, finished, next = null, gap = 0, onContinue = null, lightSurface = lightSurface, showEnding = false)
 }

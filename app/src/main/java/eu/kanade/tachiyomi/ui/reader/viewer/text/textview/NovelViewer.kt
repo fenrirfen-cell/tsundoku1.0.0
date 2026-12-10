@@ -2,6 +2,7 @@
 
 package eu.kanade.tachiyomi.ui.reader.viewer.text.textview
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import android.graphics.Canvas
 import android.graphics.text.LineBreaker
 import android.text.Spanned
@@ -2095,11 +2096,11 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         val chapters = currentChapters ?: return
         val hasNext = chapters.nextChapter != null
 
-        // MugiVerse: the "add to library" card after a chapter of a book you haven't saved
-        // (the same card and rules as the comic reader's chapter end; it hides itself otherwise)
+        // MugiVerse: the chapter ending (same panel and rules as the comic reader). Its "Next" line is the
+        // way on (tap, or the reader's own swipe/paging), so the old separate Next button isn't added.
         addMugiLibraryPrompt(chapters)
 
-        if (!hasNext) return
+        if (!hasNext || eu.kanade.tachiyomi.EmbeddedHost.isMugi) return
 
         val buttonContainer = LinearLayout(activity).apply {
             tag = NEXT_CHAPTER_BUTTON_TAG
@@ -2138,13 +2139,47 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
         contentContainer.findViewWithTag<View>(MUGI_ADD_PROMPT_TAG)?.let { contentContainer.removeView(it) }
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return
         val manga = activity.viewModel.manga ?: return
-        if (manga.favorite) return
         val finished = runCatching { chapters.currChapter.chapter.toDomainChapter() }.getOrNull() ?: return
+        val next = runCatching { chapters.nextChapter?.chapter?.toDomainChapter() }.getOrNull()
+        // infinite scroll appends the next chapter by itself: there only the library row sits between chapters;
+        // the full ending is shown at a chapter end you move on from yourself, and after the last chapter
+        val fullEnding = !preferences.novelInfiniteScroll.get() || next == null
+        val direction = if (isTextPagedMode()) {
+            eu.kanade.presentation.reader.MugiChapterEndState.Direction.LTR
+        } else {
+            eu.kanade.presentation.reader.MugiChapterEndState.Direction.VERTICAL_SCROLL
+        }
+        val light = runCatching {
+            val theme = preferences.novelTheme.get()
+            val customBg = preferences.novelBackgroundColor.get()
+            val bg = if (theme == "custom" && customBg != 0) customBg else getThemeColors(theme).first
+            androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.5
+        }.getOrDefault(false)
+        val gap = tachiyomi.domain.chapter.service.calculateChapterGap(next, finished)
         val view = androidx.compose.ui.platform.ComposeView(activity).apply {
             tag = MUGI_ADD_PROMPT_TAG
             setPadding(32, 24, 32, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            setContent { eu.kanade.presentation.reader.MugiAddToLibraryPrompt(manga, finished) }
+            setContent {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.fillMaxWidth(),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    if (fullEnding) {
+                        eu.kanade.presentation.reader.MugiChapterEnd(
+                            manga = manga,
+                            finished = finished,
+                            next = next,
+                            gap = gap,
+                            onContinue = if (next != null) ({ activity.loadNextChapter() }) else null,
+                            direction = direction,
+                            lightSurface = light,
+                        )
+                    } else {
+                        eu.kanade.presentation.reader.MugiAddToLibraryPrompt(manga, finished, lightSurface = light)
+                    }
+                }
+            }
         }
         contentContainer.addView(view)
     }

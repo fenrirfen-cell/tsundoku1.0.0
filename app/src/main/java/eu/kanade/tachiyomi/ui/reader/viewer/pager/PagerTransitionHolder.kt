@@ -63,7 +63,13 @@ class PagerTransitionHolder(
         addView(transitionView)
         addView(pagesContainer)
 
-        transitionView.bind(transition, viewer.downloadManager, viewer.activity.viewModel.manga) { viewer.activity.loadNextChapter() }
+        // MugiVerse: the cue follows the ACTIVE layout (never the book's category)
+        val direction = when (viewer) {
+            is R2LPagerViewer -> eu.kanade.presentation.reader.MugiChapterEndState.Direction.RTL
+            is VerticalPagerViewer -> eu.kanade.presentation.reader.MugiChapterEndState.Direction.VERTICAL_PAGED
+            else -> eu.kanade.presentation.reader.MugiChapterEndState.Direction.LTR
+        }
+        transitionView.bind(transition, viewer.downloadManager, viewer.activity.viewModel.manga, { viewer.activity.loadNextChapter() }, direction)
 
         transition.to?.let(::observeStatus)
     }

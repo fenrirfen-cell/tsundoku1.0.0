@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
@@ -54,25 +55,25 @@ fun ChapterTransition(
     goingToChapterDownloaded: Boolean,
     manga: tachiyomi.domain.manga.model.Manga? = null,
     onContinue: (() -> Unit)? = null,
+    direction: MugiChapterEndState.Direction = MugiChapterEndState.Direction.VERTICAL_SCROLL,
+    lightSurface: Boolean = false,
 ) {
     val currChapter = transition.from.chapter.toDomainChapter()
     val goingToChapter = transition.to?.chapter?.toDomainChapter()
 
-    // MugiVerse: the chapter-end panel (Chapter N complete, Continue, and the add-to-library card)
+    // MugiVerse: the chapter ending (approved design). No card of its own: it sits on the reader's background.
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && transition is ChapterTransition.Next && currChapter != null) {
-        val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-        androidx.compose.foundation.layout.Box(
-            Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .then(androidx.compose.ui.Modifier.clip(shape)),
-        ) {
-            androidx.compose.foundation.layout.Column(
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val paged = direction != MugiChapterEndState.Direction.VERTICAL_SCROLL && constraints.hasBoundedHeight
+            // on a fixed page leave room for the existing "loading / retry" views under the panel
+            val room = if (paged) (maxHeight - if (goingToChapter != null) 96.dp else 16.dp).coerceAtLeast(0.dp) else null
+            // horizontal pages can also scroll vertically if a huge font still doesn't fit (never on a vertical pager)
+            val scroll = paged && direction != MugiChapterEndState.Direction.VERTICAL_PAGED
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .then(androidx.compose.ui.Modifier.background(eu.kanade.presentation.manga.MugiBook.Bg))
-                    .then(androidx.compose.ui.Modifier.border(1.dp, eu.kanade.presentation.manga.MugiBook.Border, shape))
-                    .padding(horizontal = 18.dp, vertical = 24.dp),
+                    .then(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 MugiChapterEnd(
                     manga = manga,
@@ -80,9 +81,11 @@ fun ChapterTransition(
                     next = goingToChapter,
                     gap = calculateChapterGap(goingToChapter, currChapter),
                     onContinue = onContinue,
+                    direction = direction,
+                    lightSurface = lightSurface,
+                    availableHeight = room,
                 )
             }
-            MugiRopeCorner(Modifier.align(Alignment.TopEnd))
         }
         return
     }
