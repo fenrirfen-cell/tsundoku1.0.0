@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -57,17 +58,17 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(refresh) { model.loadDiscovery(force = refresh > 0) }
-    val follows by MugiAtlasFollows.all.collectAsState()
+    val followedRefs by MugiAtlasFollows.refs.collectAsState()
     LaunchedEffect(Unit) { MugiAtlasFollows.load(context) }
     val d = model.discovery
     val find: (MugiDiscovery.Card) -> Unit = { c ->
         findInSources(scope, context, navigator, c.title, c.aniListId, c.ref, c.kind == "Light novel", c.status)
     }
     val follow: (MugiDiscovery.Card) -> Unit = { c ->
-        MugiAtlasFollows.toggle(context, MugiAtlasFollows.Follow(c.ref, c.title, c.cover, c.kind, c.status, c.dateText, c.isAnime))
+        MugiAtlasFollows.toggle(context, MugiAtlasFollows.Follow(c.ref, c.title, c.cover, c.kind, c.status, c.dateText, c.isAnime, isMovie = c.format == "MOVIE", malId = c.malId))
     }
     val retry: () -> Unit = { scope.launch { model.loadDiscovery(force = false) } }
-    val followed = remember(follows) { follows.map { it.ref }.toSet() }
+    val followed = followedRefs
 
     val header: LazyListScope.() -> Unit = {
         when (model.discoveryLoad) {
@@ -108,6 +109,13 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
         if (d.recommended.isNotEmpty()) {
             item("rec-h") { A2Section("Recommended for you", "From catalog recommendations for books you read") }
             items(d.recommended.take(20), key = { "rec-${it.aniListId}" }) { c -> CardRow(c, model.stateOf(c), c.ref in followed, { find(c) }, { follow(c) }) }
+        }
+        if (followed.isNotEmpty() && eu.kanade.tachiyomi.EmbeddedHost.openRadar != null) item("following") {
+            A2Row(
+                cover = null, showCover = false, title = "Following · ${followed.size}",
+                subtitle = "Dates, announcements and reminders live in Release Radar (Calendar)",
+                onClickLabel = "Open Release Radar", onClick = { context.activity()?.let { a -> eu.kanade.tachiyomi.EmbeddedHost.openRadar?.invoke(a) } },
+            )
         }
         item("related") {
             A2Row(
@@ -176,7 +184,7 @@ private fun PosterCard(c: MugiDiscovery.Card, followed: Boolean, onWatch: () -> 
             Text(c.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = A2.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(c.kind, c.dateText, Atlas2Rules.unitsText(c.units)).joinToString(" · "), color = Color(0xFFDDE2EA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(c.reason, color = Color(0xFFC9CFD9), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (c.isAnime && access != null && !c.canFollow) Text(access, color = if (canPlay) A2.Good else A2.Warn, fontSize = 11.sp, maxLines = 1)
+            if (c.isAnime && !c.canFollow) WatchStates(c, access)
             Spacer(Modifier.height(4.dp))
             when (action) {
                 Atlas2Rules.CardAction.WATCH -> A2Button("Watch", icon = Icons.Outlined.PlayArrow, onClick = onWatch)
@@ -209,5 +217,32 @@ private fun CardRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, followe
                 contentDescription = null, tint = A2.Accent, modifier = Modifier.padding(horizontal = 8.dp),
             )
         },
+    )
+}
+
+/**
+ * Four separate watch facts: Released (catalog) · Add-on coverage · Streams found (on request) · Verified playback.
+ * Nothing is opened or played by checking.
+ */
+@Composable
+private fun WatchStates(c: MugiDiscovery.Card, access: String?) {
+    val ids = remember(c) { listOfNotNull("al" to c.aniListId.toString(), c.malId?.let { "mal" to it.toString() }).toMap() }
+    val verified = remember(c) { runCatching { eu.kanade.tachiyomi.EmbeddedHost.verifiedPlayback?.invoke(ids) }.getOrNull() == true }
+    var streams by remember(c) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var asking by remember(c) { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lines = buildList {
+        add((if (c.canWatch) "Released" else "Not released") to (if (c.canWatch) A2.Good else A2.Muted))
+        if (access != null) add(access to (if (access.startsWith("None")) A2.Warn else A2.Good))
+        if (verified) add("Played in Cinema" to A2.Good)
+        streams?.let { add(it to if (it.startsWith("Streams found")) A2.Good else A2.Muted) }
+    }
+    Text(lines.joinToString(" · ") { it.first }, color = lines.lastOrNull()?.second ?: A2.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val find = eu.kanade.tachiyomi.EmbeddedHost.findStreams
+    if (find != null && c.canWatch && streams == null && access != null && !access.startsWith("None")) Text(
+        if (asking) "Asking your add-ons…" else "Check streams", color = A2.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.a2ClickText("Check streams for ${c.title}") {
+            if (!asking) { asking = true; scope.launch { streams = runCatching { find(ids, c.format == "MOVIE") }.getOrNull() ?: "Couldn't ask the add-ons"; asking = false } }
+        }.padding(vertical = 4.dp),
     )
 }

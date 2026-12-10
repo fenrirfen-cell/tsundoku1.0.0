@@ -105,4 +105,11 @@ class Atlas2RulesTest {
         assertEquals(Atlas2Rules.Shield.SAFE, Atlas2Rules.shieldOnStoryChange(1, 2, Atlas2Rules.Shield.FULL))
         assertEquals(Atlas2Rules.Shield.FULL, Atlas2Rules.shieldOnStoryChange(1, 1, Atlas2Rules.Shield.FULL))
     }
+
+    @Test
+    fun followFieldsCarryOnlyStatedData() {
+        val f = MugiAtlasFollows.fields(MugiAtlasFollows.Follow("al:5", "Film", status = "NOT_YET_RELEASED", dateText = "Mar 2027", isAnime = true, isMovie = true, malId = 7))
+        assertEquals("al:5", f["ref"]); assertEquals("Mar 2027", f["dateText"]); assertEquals("true", f["isMovie"]); assertEquals("7", f["malId"])
+        assertNull(f["cover"])
+    }
 }

@@ -47,10 +47,32 @@ object EmbeddedHost {
 
     /**
      * Can your Cinema add-ons play this anime? Args: exact ids ("al", "mal", "kitsu", "imdb", "tmdbTv"), is a movie.
-     * Returns a short label ("Your add-ons can play this" / "None of your add-ons cover this" / "Not checked"), or
+     * Returns a short label ("Your add-ons cover this" / "None of your add-ons cover this" / "Not checked"), or
      * null outside MugiVerse. Released (catalog) and available (your add-ons) are separate facts.
      */
     var watchAccess: ((Map<String, String>, Boolean) -> String)? = null
+
+    /**
+     * Reading Atlas 2.0: one following system. Follow / unfollow a work in Cinema's Release Radar (which also feeds the
+     * existing release alerts). Fields: ref, title, cover, kind, status, dateText, isAnime ("true"), isMovie, malId.
+     * Null outside MugiVerse (then follows stay on the Library side only).
+     */
+    var followWork: ((Map<String, String>, Boolean) -> Unit)? = null
+
+    /** The refs ("al:1", "mu:…") you follow from Reading Atlas, as Release Radar keeps them (this profile). */
+    var followedWorks: (() -> Set<String>)? = null
+
+    /** Opens Cinema's Release Radar (Calendar). */
+    var openRadar: ((Activity) -> Unit)? = null
+
+    /** Verified playback: Cinema's playback progress has a position for one of these exact ids (this profile). */
+    var verifiedPlayback: ((Map<String, String>) -> Boolean)? = null
+
+    /**
+     * Streams found, on request only: asks the covering add-ons for the exact id; returns a short label ("Streams
+     * found (3)", "No streams found", …). Nothing is opened or played.
+     */
+    var findStreams: (suspend (Map<String, String>, Boolean) -> String)? = null
 
     fun voyage(context: android.content.Context, screen: String) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
