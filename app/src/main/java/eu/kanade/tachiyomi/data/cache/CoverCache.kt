@@ -27,7 +27,8 @@ class CoverCache(private val context: Context) {
      */
     private val cacheDir = getCacheDir(COVERS_DIR)
 
-    private val customCoverCacheDir = getCacheDir(CUSTOM_COVERS_DIR)
+    // MugiVerse: custom covers are stored by book id, which only means something inside one profile
+    private val customCoverCacheDir = getCacheDir(eu.kanade.tachiyomi.mugi.MugiProfileData.customCoverDir(context))
 
     /**
      * Returns the cover from cache.

@@ -28,7 +28,7 @@ class DownloadStore(
     /**
      * Preference file where active downloads are stored.
      */
-    private val preferences = context.getSharedPreferences("active_downloads", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("active_downloads"), Context.MODE_PRIVATE)
 
     /**
      * Counter used to keep the queue order.

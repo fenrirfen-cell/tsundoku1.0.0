@@ -64,6 +64,11 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
     }
 
     override suspend fun doWork(): Result {
+        // MugiVerse: book ids belong to the profile that started this job. If the app has since
+        // switched profile, wait (nothing is touched) until that profile is active again.
+        inputData.getString("mugi_profile")?.let { owner ->
+            if (owner != eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(applicationContext)) return Result.retry()
+        }
         val dataFile = inputData.getString(KEY_DATA_FILE)?.let { File(it) }
         val replace = inputData.getBoolean(KEY_REPLACE, true)
 
@@ -256,6 +261,7 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
             val data = workDataOf(
                 KEY_DATA_FILE to dataFile.absolutePath,
                 KEY_REPLACE to replace,
+                "mugi_profile" to eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context),
             )
             val request = OneTimeWorkRequestBuilder<MigrationJob>()
                 .addTag(TAG)
@@ -275,7 +281,7 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
             // isRunningFor() can already see isRunning() == true right after the enqueue above,
             // so an async apply() would leave a window where active ids aren't visible yet and
             // isRunningFor() wrongly returns false for this job's own manga set.
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE).edit()
                 .putStringSet(KEY_ACTIVE_CURRENT_IDS, activeIds.mapTo(mutableSetOf()) { it.toString() })
                 .commit()
             return true
@@ -296,7 +302,7 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
         // would skip its own search phase and report false success once the unrelated job ends.
         fun isRunningFor(context: Context, mangaIds: Collection<Long>): Boolean {
             if (!isRunning(context)) return false
-            val active = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val active = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE)
                 .getStringSet(KEY_ACTIVE_CURRENT_IDS, null)
                 ?: return false
             // Full-set match, not partial overlap: two unrelated selections that merely share
@@ -305,7 +311,7 @@ class MigrationJob(private val context: Context, workerParams: WorkerParameters)
         }
 
         private fun clearActiveIds(context: Context) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE).edit()
                 .remove(KEY_ACTIVE_CURRENT_IDS)
                 .apply()
         }

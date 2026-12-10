@@ -41,6 +41,11 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
         if (isAutoBackup && BackupRestoreJob.isRunning(context)) return Result.retry()
 
+        // MugiVerse: a backup to a chosen file belongs to the profile that asked for it
+        inputData.getString("mugi_profile")?.let { owner ->
+            if (owner != eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)) return Result.retry()
+        }
+
         val uri = inputData.getString(LOCATION_URI_KEY)?.toUri()
             ?: getAutomaticBackupLocation()
             ?: return Result.failure()
@@ -52,6 +57,8 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
         return try {
             val location = BackupCreator(context, isAutoBackup).backup(uri, options)
+            // MugiVerse: remembered per profile, for the optional all-profiles backup
+            runCatching { eu.kanade.tachiyomi.data.backup.MugiProfilesBackup.recordBackup(context, location) }
             if (!isAutoBackup) {
                 notifier.showBackupComplete(UniFile.fromUri(context, location.toUri())!!)
             }
@@ -118,6 +125,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
                 IS_AUTO_BACKUP_KEY to false,
                 LOCATION_URI_KEY to uri.toString(),
                 OPTIONS_KEY to options.asBooleanArray(),
+                "mugi_profile" to eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context),
             )
             val request = OneTimeWorkRequestBuilder<BackupCreateJob>()
                 .addTag(TAG_MANUAL)

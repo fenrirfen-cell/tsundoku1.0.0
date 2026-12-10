@@ -142,6 +142,11 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             Injekt.get<Database>()
 
             Injekt.get<DownloadManager>()
+
+            // MugiVerse: move another profile's old downloads out of the owner's folder (once)
+            if (isMainProcess) runCatching { eu.kanade.tachiyomi.data.download.MugiDownloadAttribution.runOnce(this@App) }
+            // MugiVerse: a part of an all-profiles backup kept aside for this profile is restored now
+            if (isMainProcess) runCatching { eu.kanade.tachiyomi.data.backup.MugiProfilesBackup.startStagedRestore(this@App) }
         }
 
         setupNotificationChannels()

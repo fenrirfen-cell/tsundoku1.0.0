@@ -73,7 +73,19 @@ class StorageManager(
     }
 
     fun getAutomaticBackupsDirectory(): UniFile? {
-        return getOrCreateDirectory(baseDir, AUTOMATIC_BACKUPS_PATH)
+        // MugiVerse profiles: each profile's automatic backups stay with that profile
+        val folder = profileFolder ?: return getOrCreateDirectory(baseDir, AUTOMATIC_BACKUPS_PATH)
+        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, folder), AUTOMATIC_BACKUPS_PATH)
+    }
+
+    /** The owner's (original) downloads folder, for the one-time sorting of old downloads. */
+    fun getOwnerDownloadsDirectory(): UniFile? = getOrCreateDirectory(baseDir, DOWNLOADS_PATH)
+
+    /** Another profile's downloads folder (created if needed), for the one-time sorting of old downloads. */
+    fun getProfileDownloadsDirectory(profileFolderName: String): UniFile? {
+        val profiles = getOrCreateDirectory(baseDir, PROFILES_PATH) ?: return null
+        return getOrCreateDirectory(getOrCreateDirectory(profiles, profileFolderName), DOWNLOADS_PATH)
     }
 
     fun getDownloadsDirectory(): UniFile? {

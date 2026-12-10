@@ -30,7 +30,7 @@ object UpcomingReminders {
     val ids: StateFlow<Set<Long>> = _ids.asStateFlow()
     private var loaded = false
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS), Context.MODE_PRIVATE)
 
     fun load(context: Context) {
         if (loaded) return

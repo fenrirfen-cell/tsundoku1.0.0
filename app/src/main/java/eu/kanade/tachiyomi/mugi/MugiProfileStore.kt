@@ -115,7 +115,8 @@ object MugiProfileStore {
     /** The same settings file for every profile on the phone (to check what others still use). */
     fun allScopedPrefsNames(context: Context, base: String): List<String> = profiles(context).map { scopedPrefsName(it.id, base) }
 
-    private val SCOPED_BASES = listOf("fenrir_aniyomi", "fenrir_cloudstream", "fenrir_anidrama", "mugi_voyage", "mugi_vault")
+    private val SCOPED_BASES = listOf("fenrir_aniyomi", "fenrir_cloudstream", "fenrir_anidrama", "mugi_voyage", "mugi_vault") +
+        MugiProfileData.ALL_SCOPED
 
     /** Read settings file for a profile, or null for the owner (the existing default settings). */
     fun preferencesName(id: String): String? = if (id == OWNER_ID) null else "profile-${id}_preferences"
@@ -170,6 +171,8 @@ object MugiProfileStore {
         app.deleteDatabase(databaseName(id))
         preferencesName(id)?.let { app.deleteSharedPreferences(it) }
         SCOPED_BASES.forEach { app.deleteSharedPreferences(scopedPrefsName(id, it)) }
+        app.deleteDatabase(MugiProfileData.altDbName(id))
+        // its downloads folder (profiles/p-<id>/downloads) is kept on purpose: files are never deleted here
     }
 
     /* ------------------------------------------------------------------ PINs */

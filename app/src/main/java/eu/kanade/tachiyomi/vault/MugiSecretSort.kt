@@ -18,7 +18,7 @@ object MugiSecretSort {
     @Volatile private var loaded = false
 
     private fun prefs() = runCatching {
-        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     fun ensureLoaded() {

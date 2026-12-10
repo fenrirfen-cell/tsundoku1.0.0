@@ -288,7 +288,12 @@ class MigrationListViewModel(
         migrateMangas(replace = false)
     }
 
-    private fun migrateMangas(replace: Boolean) {
+    /** MugiVerse: after the summary preview, migrates only the books the person kept ticked. */
+    fun migrateSelected(replace: Boolean, ids: Set<Long>) {
+        migrateMangas(replace, ids)
+    }
+
+    private fun migrateMangas(replace: Boolean, only: Set<Long>? = null) {
         // Guards against a fast double-tap racing two calls in before either has enqueued its
         // WorkManager job: the dialog is otherwise only swapped to Dialog.Progress asynchronously
         // inside observeMigrationJob() below, leaving a window where the confirm dialog is still
@@ -297,7 +302,7 @@ class MigrationListViewModel(
 
         val pairs = items.mapNotNull { manga ->
             (manga.searchResult.value as? SearchResult.Success)?.let { manga.manga.id to it.manga.id }
-        }
+        }.filter { only == null || it.first in only }
         if (pairs.isEmpty()) return
 
         mutableState.update { it.copy(dialog = Dialog.Progress(0f)) }
@@ -415,11 +420,14 @@ class MigrationListViewModel(
 
     fun showMigrateDialog(copy: Boolean) {
         mutableState.update { state ->
+            // MugiVerse: a summary preview of every proposed replacement comes first
             state.copy(
-                dialog = Dialog.Migrate(
+                dialog = Dialog.BulkReview(
                     copy = copy,
-                    totalCount = items.size,
-                    skippedCount = items.count { it.searchResult.value == SearchResult.NotFound },
+                    candidates = items.mapNotNull { m ->
+                        (m.searchResult.value as? SearchResult.Success)?.let { m.manga to it.manga }
+                    },
+                    notFound = items.count { it.searchResult.value == SearchResult.NotFound },
                 ),
             )
         }
@@ -445,6 +453,11 @@ class MigrationListViewModel(
         data class Progress(@FloatRange(0.0, 1.0) val progress: Float) : Dialog
         data object Exit : Dialog
         data class Preview(val current: tachiyomi.domain.manga.model.Manga, val target: tachiyomi.domain.manga.model.Manga, val replace: Boolean) : Dialog
+        data class BulkReview(
+            val copy: Boolean,
+            val candidates: List<Pair<tachiyomi.domain.manga.model.Manga, tachiyomi.domain.manga.model.Manga>>,
+            val notFound: Int,
+        ) : Dialog
     }
 
     data class State(

@@ -345,6 +345,16 @@ object SettingsDataScreen : SearchableSettings {
                     eu.kanade.presentation.more.settings.screen.data.MugiSecretBackupPanel()
                 },
 
+                // MugiVerse: owner-only backup of every profile in one file (ordinary data only)
+                Preference.PreferenceItem.CustomPreference(title = "All-profiles backup") {
+                    eu.kanade.presentation.more.settings.screen.data.MugiProfilesBackupPanel()
+                },
+
+                // MugiVerse: owner-only review of personal data that couldn't be matched to one profile
+                Preference.PreferenceItem.CustomPreference(title = "Set-aside profile data") {
+                    eu.kanade.presentation.more.settings.screen.data.MugiSetAsidePanel()
+                },
+
                 Preference.PreferenceItem.TextPreference(
                     title = "Import LNReader backup",
                     subtitle = lnReaderImportStatus ?: "Import novels from an LNReader backup file (.zip)",

@@ -285,7 +285,7 @@ object MugiAltSources {
 
     /** Books in your library saved twice under the same title (same kind), the furthest-read one to keep. */
     suspend fun duplicates(): List<Pair2> {
-        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull()
+        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), android.content.Context.MODE_PRIVATE) }.getOrNull()
         val notSame = prefs?.getStringSet("not_same", emptySet()).orEmpty()
         val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().distinctBy { it.manga.id }
             .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
@@ -303,7 +303,7 @@ object MugiAltSources {
 
     /** "Not the same": never ask about this pair again. */
     fun notTheSame(p: Pair2) {
-        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE) }.getOrNull() ?: return
+        val prefs = runCatching { Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), android.content.Context.MODE_PRIVATE) }.getOrNull() ?: return
         val set = prefs.getStringSet("not_same", emptySet()).orEmpty().toMutableSet()
         set += "${minOf(p.keep.id, p.other.id)}-${maxOf(p.keep.id, p.other.id)}"
         prefs.edit().putStringSet("not_same", set).apply()
@@ -375,7 +375,7 @@ object MugiAltSources {
     // ---- the app finds backups for you (in the background) ---------------------------------------
 
     private fun metaPrefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_metadata", android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_metadata"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val autoFind = kotlinx.coroutines.flow.MutableStateFlow(metaPrefs()?.getBoolean("auto_backups", true) != false)

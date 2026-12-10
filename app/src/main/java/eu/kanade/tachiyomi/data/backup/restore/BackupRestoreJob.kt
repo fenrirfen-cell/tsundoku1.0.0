@@ -35,6 +35,10 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         if (uri == null || options == null) {
             return Result.failure()
         }
+        // MugiVerse: a restore belongs to the profile that started it; after a profile switch it waits
+        inputData.getString("mugi_profile")?.let { owner ->
+            if (owner != eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)) return Result.retry()
+        }
 
         val isSync = inputData.getBoolean(SYNC_KEY, false)
 
@@ -83,6 +87,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             val inputData = workDataOf(
                 LOCATION_URI_KEY to uri.toString(),
                 SYNC_KEY to sync,
+                "mugi_profile" to eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context),
                 OPTIONS_KEY to options.asBooleanArray(),
             )
             val request = OneTimeWorkRequestBuilder<BackupRestoreJob>()

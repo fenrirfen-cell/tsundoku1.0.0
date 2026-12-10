@@ -93,6 +93,11 @@ class QuickMigrateJob(private val context: Context, workerParams: WorkerParamete
     }
 
     override suspend fun doWork(): Result {
+        // MugiVerse: book ids belong to the profile that started this job. If the app has since
+        // switched profile, wait (nothing is touched) until that profile is active again.
+        inputData.getString("mugi_profile")?.let { owner ->
+            if (owner != eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(applicationContext)) return Result.retry()
+        }
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
         val targetSourceId = inputData.getLong(KEY_TARGET_SOURCE_ID, -1L)
         val mangaIdsFile = inputData.getString(KEY_MANGA_IDS_FILE)?.let { File(it) }
@@ -498,6 +503,7 @@ class QuickMigrateJob(private val context: Context, workerParams: WorkerParamete
             val data = workDataOf(
                 KEY_SOURCE_ID to sourceId,
                 KEY_TARGET_SOURCE_ID to targetSourceId,
+                "mugi_profile" to eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context),
                 KEY_MANGA_IDS_FILE to mangaIdsFile.absolutePath,
                 KEY_CATEGORY_NAME to categoryName,
                 KEY_REMOVE_SKIPPED to removeSkipped,
@@ -517,7 +523,7 @@ class QuickMigrateJob(private val context: Context, workerParams: WorkerParamete
             // with commit() rather than apply() to avoid the same race MigrationJob.start() had:
             // a concurrently (re)created ViewModel's isRunningFor() can already see
             // isRunning() == true right after the enqueue above.
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE).edit()
                 .putLong(KEY_ACTIVE_SOURCE_ID, sourceId)
                 .commit()
             return true
@@ -539,13 +545,13 @@ class QuickMigrateJob(private val context: Context, workerParams: WorkerParamete
         // wrong screen.
         fun isRunningFor(context: Context, sourceId: Long): Boolean {
             if (!isRunning(context)) return false
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE)
             if (!prefs.contains(KEY_ACTIVE_SOURCE_ID)) return false
             return prefs.getLong(KEY_ACTIVE_SOURCE_ID, -1L) == sourceId
         }
 
         private fun clearActiveSourceId(context: Context) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS_NAME), Context.MODE_PRIVATE).edit()
                 .remove(KEY_ACTIVE_SOURCE_ID)
                 .apply()
         }

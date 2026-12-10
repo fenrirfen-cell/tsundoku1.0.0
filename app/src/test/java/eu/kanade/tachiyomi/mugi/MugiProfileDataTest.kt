@@ -73,3 +73,42 @@ class MugiProfileDataTest {
         assertEquals("mugi_alt_sources-p-mira.db", MugiProfileData.altDbName("mira"))
     }
 }
+
+class MugiProfileDataQueuesTest {
+    private val owner = MugiProfileStore.OWNER_ID
+    private val l = object : MugiProfileData.Lookup {
+        override fun profiles() = listOf(owner, "mira")
+        override fun hasBook(profile: String, mangaId: Long) = mangaId == 5L
+        override fun chapterIn(profile: String, mangaId: Long, chapterId: Long) = profile == "mira" && chapterId == 71L
+        override fun titleOf(profile: String, mangaId: Long) = if (profile == owner) "The Lantern Keeper" else "Harbor of Glass"
+        override fun sourceOf(profile: String, mangaId: Long) = if (profile == owner) 100L else 200L
+        override fun hasTrack(profile: String, trackId: Long) = trackId == 3L
+        override fun bookIds(profile: String) = if (profile == owner) listOf(5L, 6L) else listOf(5L, 9L)
+    }
+
+    @Test
+    fun queuedDeletionGoesOnlyToTheBookWithTheSameTitleAndSource() {
+        val json = """{"chapters":[{"id":71,"url":"/c/71","name":"Ch 2"}],"manga":{"id":5,"url":"/n/5","title":"Harbor of Glass","source":200}}"""
+        val manga = json.substringAfter("\"manga\"")
+        assertEquals("Harbor of Glass", MugiProfileData.jsonString(manga, "title"))
+        assertEquals(200L, MugiProfileData.jsonLong(manga, "source"))
+        assertEquals(
+            MugiProfileData.Owner.To("mira"),
+            MugiProfileData.ownerOfPendingDelete(l, 5L, MugiProfileData.jsonString(manga, "title"), MugiProfileData.jsonLong(manga, "source")),
+        )
+        assertEquals(MugiProfileData.Owner.Quarantine, MugiProfileData.ownerOfPendingDelete(l, 5L, null, null))
+    }
+
+    @Test
+    fun aTrackerUpdateBothProfilesCouldOwnIsSetAside() {
+        assertEquals(MugiProfileData.Owner.Quarantine, MugiProfileData.ownerOfTrack(l, 3L))
+    }
+
+    @Test
+    fun customCoversFollowTheOnlyProfileWithThatBookId() {
+        val md5 = MugiProfileData::md5
+        assertEquals(MugiProfileData.Owner.To("mira"), MugiProfileData.ownerOfCoverHash(l, md5("9"), md5))
+        assertEquals(MugiProfileData.Owner.To(owner), MugiProfileData.ownerOfCoverHash(l, md5("6"), md5))
+        assertEquals(MugiProfileData.Owner.Quarantine, MugiProfileData.ownerOfCoverHash(l, md5("5"), md5))
+    }
+}

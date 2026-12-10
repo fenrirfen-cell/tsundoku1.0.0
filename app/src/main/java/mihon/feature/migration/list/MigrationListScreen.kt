@@ -111,6 +111,15 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                     },
                 )
             }
+            is MigrationListViewModel.Dialog.BulkReview -> {
+                mihon.feature.migration.dialog.BulkMigrationReviewDialog(
+                    candidates = dialog.candidates,
+                    replace = !dialog.copy,
+                    notFound = dialog.notFound,
+                    onDismiss = viewModel::dismissDialog,
+                    onConfirm = { ids -> viewModel.migrateSelected(replace = !dialog.copy, ids = ids) },
+                )
+            }
             is MigrationListViewModel.Dialog.Preview -> {
                 mihon.feature.migration.dialog.MigrationPreviewDialog(
                     current = dialog.current,

@@ -73,7 +73,7 @@ import uy.kohesive.injekt.api.get
 object MugiRecentSources {
     private const val PREFS = "mugi_sources"
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
     val recent = mutableStateOf(prefs()?.getString("recent", null).orEmpty().split(',').mapNotNull { it.toLongOrNull() })

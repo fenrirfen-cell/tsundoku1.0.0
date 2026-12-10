@@ -24,7 +24,7 @@ object MugiSecretFilters {
     private const val PREFS = "mugi_secret_filters"
     private const val ACTIVE = "active_secret"
     private val prefs by lazy {
-        Injekt.get<android.app.Application>().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName(PREFS), android.content.Context.MODE_PRIVATE)
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile private var started = false

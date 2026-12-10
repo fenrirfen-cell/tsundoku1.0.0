@@ -42,9 +42,36 @@ object MugiProfileData {
     const val SOURCE_ORDER = "mugi_source_order"
     const val VAULT_UI = "fenrir_vault"
 
+    /** Per-book queues and job state (book/chapter/track ids belong to one profile's database). */
+    const val DOWNLOAD_QUEUE = "active_downloads"
+    const val PENDING_DELETE = "chapters_to_delete"
+    const val TRACK_QUEUE = "tracking_queue"
+    const val UPCOMING = "mugi_upcoming_reminders"
+    const val MIGRATION_JOB = "migration_job_state"
+    const val QUICK_MIGRATE_JOB = "quick_migrate_job_state"
+    /** Personal UI stores, owner keeps, others start fresh. */
+    const val CONTINUE = "mugi_continue"
+    const val SECRET_FILTERS = "mugi_secret_filters"
+    const val SECRET_SORT = "mugi_secret_sort"
+    const val QUICK_SOURCES = "mugi_sources"
+
+    /** Every per-profile file this object manages (removed with a deleted profile). */
+    val ALL_SCOPED = listOf(
+        BOOKMARKS, SPOTS, READ_FROM, CHAPTER_END, NOTIFY, COLLECTIONS, UI, MODE_MEMORY, RATINGS, SOURCE_ORDER,
+        VAULT_UI, DOWNLOAD_QUEUE, PENDING_DELETE, TRACK_QUEUE, UPCOMING, MIGRATION_JOB, QUICK_MIGRATE_JOB,
+        CONTINUE, SECRET_FILTERS, SECRET_SORT, QUICK_SOURCES, "mugi_migration_journal",
+    )
+
     const val QUARANTINE = "mugi_profile_quarantine"
+    const val QUARANTINE_COVERS = "covers/custom_quarantine"
     private const val STATE = "mugi_profile_data"
     private const val DONE = "attributed_v1"
+    private const val DONE_V2 = "attributed_v2"
+
+    /** Custom covers are files named after the book id, so each profile has its own folder. */
+    fun customCoverDir(context: Context): String = customCoverDir(MugiProfileStore.activeId(context))
+    fun customCoverDir(profileId: String): String =
+        if (profileId == MugiProfileStore.OWNER_ID) "covers/custom" else "covers/custom_p_$profileId"
 
     /** The active profile's file name for [base] (an empty, unused name if the profile can't be read). */
     fun scopedName(base: String): String = runCatching {
@@ -74,6 +101,8 @@ object MugiProfileData {
         fun chapterIn(profile: String, mangaId: Long, chapterId: Long): Boolean
         fun titleOf(profile: String, mangaId: Long): String?
         fun sourceOf(profile: String, mangaId: Long): Long?
+        fun hasTrack(profile: String, trackId: Long): Boolean = false
+        fun bookIds(profile: String): List<Long> = emptyList()
     }
 
     sealed interface Owner {
@@ -95,6 +124,20 @@ object MugiProfileData {
                     (l.sourceOf(p, mangaId) == sourceId || (altTitle != null && titlesAgree(l.titleOf(p, mangaId), altTitle)))
             },
         )
+
+    fun ownerOfTrack(l: Lookup, trackId: Long): Owner = only(l.profiles().filter { l.hasTrack(it, trackId) })
+
+    /** A queued deletion names the book's id, title and source: all three must agree. */
+    fun ownerOfPendingDelete(l: Lookup, mangaId: Long, title: String?, source: Long?): Owner =
+        only(
+            l.profiles().filter { p ->
+                l.hasBook(p, mangaId) && (title == null || l.titleOf(p, mangaId) == title) && (source == null || l.sourceOf(p, mangaId) == source)
+            },
+        )
+
+    /** Custom covers are named md5(book id): a cover goes to the one profile that has that id. */
+    fun ownerOfCoverHash(l: Lookup, hash: String, md5: (String) -> String): Owner =
+        only(l.profiles().filter { p -> l.bookIds(p).any { md5(it.toString()) == hash } })
 
     fun ownerOfAlt(l: Lookup, mangaId: Long, altTitle: String): Owner =
         only(l.profiles().filter { p -> l.hasBook(p, mangaId) && titlesAgree(l.titleOf(p, mangaId), altTitle) })
@@ -125,15 +168,40 @@ object MugiProfileData {
      */
     fun attributeLegacyOnce(context: Context) {
         val state = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
-        if (state.getBoolean(DONE, false)) return
+        if (state.getBoolean(DONE, false) && state.getBoolean(DONE_V2, false)) return
         val lookup = DbLookup(context)
         try {
-            sortStringSetStore(context, lookup, BOOKMARKS, "m_")
-            sortSpots(context, lookup)
-            sortReadFrom(context, lookup)
-            sortChapterEnd(context, lookup)
-            sortAltDb(context, lookup)
-            state.edit().putBoolean(DONE, true).commit()
+            if (!state.getBoolean(DONE, false)) {
+                sortStringSetStore(context, lookup, BOOKMARKS, "m_")
+                sortSpots(context, lookup)
+                sortReadFrom(context, lookup)
+                sortChapterEnd(context, lookup)
+                sortAltDb(context, lookup)
+                state.edit().putBoolean(DONE, true).commit()
+            }
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e) { "Profile data attribution stopped; it will retry on the next start" }
+            lookup.close()
+            return
+        }
+        try {
+            if (!state.getBoolean(DONE_V2, false)) {
+                sortJsonKeyedStore(context, lookup, DOWNLOAD_QUEUE) { _, json ->
+                    val m = jsonLong(json, "mangaId"); val c = jsonLong(json, "chapterId")
+                    if (m == null || c == null) Owner.Quarantine else ownerOfChapterEntry(lookup, m, c)
+                }
+                sortJsonKeyedStore(context, lookup, PENDING_DELETE) { key, json ->
+                    val m = key.toLongOrNull() ?: return@sortJsonKeyedStore Owner.Quarantine
+                    val manga = json.substringAfter("\"manga\"", "")
+                    ownerOfPendingDelete(lookup, m, jsonString(manga, "title"), jsonLong(manga, "source"))
+                }
+                sortTrackQueue(context, lookup)
+                sortIdSet(context, lookup, UPCOMING, "ids")
+                sortWholeIfShared(context, lookup, MIGRATION_JOB)
+                sortWholeIfShared(context, lookup, QUICK_MIGRATE_JOB)
+                sortCustomCovers(context, lookup)
+                state.edit().putBoolean(DONE_V2, true).commit()
+            }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Profile data attribution stopped; it will retry on the next start" }
         } finally {
@@ -245,6 +313,112 @@ object MugiProfileData {
         }
     }
 
+    fun jsonLong(json: String, field: String): Long? =
+        Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*(-?\\d+)").find(json)?.groupValues?.get(1)?.toLongOrNull()
+
+    fun jsonString(json: String, field: String): String? =
+        Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(json)?.groupValues?.get(1)
+            ?.replace("\\\"", "\"")?.replace("\\\\", "\\")
+
+    /** Stores whose keys are ids and whose values are JSON strings (download queue, pending deletions). */
+    private fun sortJsonKeyedStore(context: Context, l: Lookup, base: String, owner: (String, String) -> Owner) {
+        val legacy = file(context, MugiProfileStore.OWNER_ID, base)
+        for ((key, value) in legacy.all) {
+            val json = value as? String ?: continue
+            moveString(context, legacy, base, key, json, owner(key, json))
+        }
+    }
+
+    private fun sortTrackQueue(context: Context, l: Lookup) {
+        val legacy = file(context, MugiProfileStore.OWNER_ID, TRACK_QUEUE)
+        for ((key, value) in legacy.all) {
+            val v = value as? Float ?: continue
+            val id = key.toLongOrNull()
+            when (val owner = if (id == null) Owner.Quarantine else ownerOfTrack(l, id)) {
+                is Owner.To -> if (owner.profile != MugiProfileStore.OWNER_ID) {
+                    must(file(context, owner.profile, TRACK_QUEUE).edit().putFloat(key, v).commit())
+                    must(legacy.edit().remove(key).commit())
+                }
+                Owner.Quarantine -> {
+                    must(quarantine(context).edit().putFloat("$TRACK_QUEUE:$key", v).commit())
+                    must(legacy.edit().remove(key).commit())
+                }
+            }
+        }
+    }
+
+    /** A string set of book ids under [setKey] (upcoming reminders). */
+    private fun sortIdSet(context: Context, l: Lookup, base: String, setKey: String) {
+        val legacy = file(context, MugiProfileStore.OWNER_ID, base)
+        val ids = legacy.getStringSet(setKey, null) ?: return
+        val keep = mutableSetOf<String>()
+        for (s in ids) {
+            val id = s.toLongOrNull()
+            when (val owner = if (id == null) Owner.Quarantine else ownerOfBookEntry(l, id)) {
+                is Owner.To -> if (owner.profile == MugiProfileStore.OWNER_ID) {
+                    keep += s
+                } else {
+                    val dest = file(context, owner.profile, base)
+                    must(dest.edit().putStringSet(setKey, dest.getStringSet(setKey, emptySet()).orEmpty() + s).commit())
+                }
+                Owner.Quarantine -> {
+                    val q = quarantine(context)
+                    must(q.edit().putStringSet("$base:$setKey", q.getStringSet("$base:$setKey", emptySet()).orEmpty() + s).commit())
+                }
+            }
+        }
+        if (keep.size != ids.size) must(legacy.edit().putStringSet(setKey, keep).commit())
+    }
+
+    /** Job state naming books: with only the owner it stays; with other profiles it can't be placed, so it's set aside. */
+    private fun sortWholeIfShared(context: Context, l: Lookup, base: String) {
+        if (l.profiles().size <= 1) return
+        val legacy = file(context, MugiProfileStore.OWNER_ID, base)
+        val all = legacy.all
+        if (all.isEmpty()) return
+        val q = quarantine(context).edit()
+        for ((k, v) in all) {
+            when (v) {
+                is String -> q.putString("$base:$k", v)
+                is Long -> q.putLong("$base:$k", v)
+                is Int -> q.putInt("$base:$k", v)
+                is Boolean -> q.putBoolean("$base:$k", v)
+                is Float -> q.putFloat("$base:$k", v)
+                is Set<*> -> q.putStringSet("$base:$k", v.filterIsInstance<String>().toSet())
+            }
+        }
+        must(q.commit())
+        must(legacy.edit().clear().commit())
+    }
+
+    fun md5(s: String): String =
+        java.security.MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun coverRoot(context: Context, dir: String): java.io.File =
+        runCatching { context.getExternalFilesDir(dir) }.getOrNull() ?: java.io.File(context.filesDir, dir).also { it.mkdirs() }
+
+    private fun sortCustomCovers(context: Context, l: Lookup) {
+        val legacy = coverRoot(context, customCoverDir(MugiProfileStore.OWNER_ID))
+        val files = legacy.listFiles().orEmpty().filter { it.isFile }
+        if (files.isEmpty()) return
+        val hashes = l.profiles().associateWith { p -> l.bookIds(p).map { md5(it.toString()) }.toHashSet() }
+        for (f in files) {
+            val owners = hashes.filterValues { f.name in it }.keys
+            val owner = owners.singleOrNull()
+            if (owner == MugiProfileStore.OWNER_ID) continue
+            val destDir = if (owner != null) coverRoot(context, customCoverDir(owner)) else coverRoot(context, QUARANTINE_COVERS)
+            val dest = java.io.File(destDir, f.name)
+            if (!dest.exists()) {
+                if (!f.renameTo(dest)) {
+                    f.copyTo(dest, overwrite = false)
+                    f.delete()
+                }
+            } else {
+                f.delete() // an identical name already moved there in an earlier, interrupted pass
+            }
+        }
+    }
+
     private fun legacyAltTitles(context: Context): Map<Pair<Long, Long>, String> {
         val f = context.getDatabasePath(altDbName(MugiProfileStore.OWNER_ID))
         if (!f.exists()) return emptyMap()
@@ -285,6 +459,111 @@ object MugiProfileData {
         }
     }
 
+    /* ───────── set-aside (quarantined) data: owner-only review and recovery ───────── */
+
+    data class SetAside(
+        val id: String,
+        /** What kind of data, in plain words. */
+        val kind: String,
+        /** The content (notes included): only shown after the owner confirms it's them. */
+        val detail: String,
+        /** False for notes about files left in place, which have nothing to hand over. */
+        val recoverable: Boolean,
+    )
+
+    private val KIND = mapOf(
+        BOOKMARKS to "Page bookmarks and notes",
+        SPOTS to "Last chapter read",
+        READ_FROM to "Chosen source",
+        CHAPTER_END to "Chapter-end choice",
+        DOWNLOAD_QUEUE to "Queued download",
+        PENDING_DELETE to "Queued deletion (files were kept)",
+        TRACK_QUEUE to "Tracker update waiting to be sent",
+        UPCOMING to "Upcoming-chapter reminder",
+        MIGRATION_JOB to "Unfinished migration job",
+        QUICK_MIGRATE_JOB to "Unfinished quick-migrate job",
+        "alt" to "Backup source link",
+        "download" to "Downloaded book folder",
+    )
+
+    fun setAside(context: Context): List<SetAside> {
+        val out = mutableListOf<SetAside>()
+        for ((k, v) in quarantine(context).all) {
+            val base = k.substringBefore(':')
+            val detail = when (v) {
+                is Set<*> -> v.joinToString("\n") { line -> line.toString().split('|', limit = 4).let { p -> if (base == BOOKMARKS && p.size == 4) "Chapter ${p[0]}, page ${p[1]}: ${p[3]}" else line.toString() } }
+                is String -> if (base == "alt") v.split('\u0001').let { "Book ${it.getOrNull(0)} → ${it.getOrNull(3)} (${it.getOrNull(2)})" } else v
+                else -> "${k.substringAfter(':')} = $v"
+            }
+            out += SetAside(k, KIND[base] ?: base, detail, recoverable = base != "download" && base != PENDING_DELETE)
+        }
+        coverRoot(context, QUARANTINE_COVERS).listFiles().orEmpty().filter { it.isFile }.forEach {
+            out += SetAside("cover:${it.name}", "Custom cover", it.name, recoverable = true)
+        }
+        return out.sortedBy { it.kind }
+    }
+
+    /**
+     * Hands one set-aside item to [profile] (merged with what that profile already has; nothing of
+     * theirs is overwritten). Returns false, and keeps the item, if it can't be placed.
+     */
+    fun recover(context: Context, id: String, profile: String): Boolean {
+        return recoverInner(context, id, profile)
+    }
+
+    private fun recoverInner(context: Context, id: String, profile: String): Boolean {
+      try {
+        if (id.startsWith("cover:")) {
+            val f = java.io.File(coverRoot(context, QUARANTINE_COVERS), id.removePrefix("cover:"))
+            val dest = java.io.File(coverRoot(context, customCoverDir(profile)), f.name)
+            if (dest.exists()) return false
+            return f.renameTo(dest) || (f.copyTo(dest).exists() && f.delete())
+        }
+        val q = quarantine(context)
+        val v = q.all[id] ?: return false
+        val base = id.substringBefore(':')
+        if (base == "download" || base == PENDING_DELETE) return false
+        if (base == "alt") {
+            val r = (v as String).split('\u0001')
+            val dest = context.getDatabasePath(altDbName(profile))
+            dest.parentFile?.mkdirs()
+            SQLiteDatabase.openOrCreateDatabase(dest, null).use { d ->
+                d.execSQL("CREATE TABLE IF NOT EXISTS alt (manga_id INTEGER, source_id INTEGER, url TEXT, title TEXT, added_at INTEGER, checked_at INTEGER, PRIMARY KEY(manga_id, source_id))")
+                if (d.version == 0) d.version = 1
+                d.execSQL("INSERT OR IGNORE INTO alt VALUES (?, ?, ?, ?, ?, ?)", arrayOf<Any?>(r[0].toLong(), r[1].toLong(), r[2], r[3], r.getOrNull(4)?.toLongOrNull() ?: 0L, r.getOrNull(5)?.toLongOrNull() ?: 0L))
+            }
+            return q.edit().remove(id).commit()
+        }
+        val key = id.substringAfter(':')
+        val dest = file(context, profile, base)
+        val e = dest.edit()
+        when (v) {
+            is Set<*> -> e.putStringSet(key, dest.getStringSet(key, emptySet()).orEmpty() + v.filterIsInstance<String>())
+            else -> {
+                if (dest.contains(key)) return false
+                when (v) {
+                    is String -> e.putString(key, v)
+                    is Long -> e.putLong(key, v)
+                    is Int -> e.putInt(key, v)
+                    is Float -> e.putFloat(key, v)
+                    is Boolean -> e.putBoolean(key, v)
+                    else -> return false
+                }
+            }
+        }
+        return e.commit() && q.edit().remove(id).commit()
+      } catch (_: Exception) {
+        return false
+      }
+    }
+
+    /** Clears a note about files left in place (the files themselves are not touched). */
+    fun dismissNote(context: Context, id: String): Boolean {
+        val base = id.substringBefore(':')
+        if (base != "download" && base != PENDING_DELETE) return false
+        return quarantine(context).edit().remove(id).commit()
+    }
+
     /** Reads every profile's library database (read-only), one connection each. */
     private class DbLookup(private val context: Context) : Lookup, AutoCloseable {
         private val dbs = HashMap<String, SQLiteDatabase?>()
@@ -311,6 +590,16 @@ object MugiProfileData {
         override fun sourceOf(profile: String, mangaId: Long): Long? =
             db(profile)?.rawQuery("SELECT source FROM mangas WHERE _id = ?", arrayOf(mangaId.toString()))
                 ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+
+        override fun hasTrack(profile: String, trackId: Long) =
+            db(profile)?.rawQuery("SELECT 1 FROM manga_sync WHERE _id = ?", arrayOf(trackId.toString()))?.use { it.moveToFirst() } == true
+
+        private val bookIdCache = HashMap<String, List<Long>>()
+        override fun bookIds(profile: String): List<Long> = bookIdCache.getOrPut(profile) {
+            db(profile)?.rawQuery("SELECT _id FROM mangas", null)?.use { c ->
+                buildList { while (c.moveToNext()) add(c.getLong(0)) }
+            }.orEmpty()
+        }
 
         override fun close() { dbs.values.forEach { runCatching { it?.close() } } }
     }
