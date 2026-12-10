@@ -106,6 +106,12 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.platform.launcher)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
+    // MugiVerse Companion: optional on-device text recognition for image chapters (ML Kit through Google Play
+    // services: models are downloaded by Play services on first use; recognition runs on the phone, nothing is sent)
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.1")
     // Fenrir: Aniyomi extensions (local video server used by some of them).
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     api(projects.i18n)

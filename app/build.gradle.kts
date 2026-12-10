@@ -220,6 +220,11 @@ baselineProfile {
 
 dependencies {
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    // Companion OCR (see embedded/build.gradle.kts)
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.1")
     baselineProfile(projects.baselineProfile)
 
     implementation(projects.i18n)

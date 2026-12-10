@@ -72,10 +72,12 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     val lib = model.library
     if (lib == null) { A2Skeleton(listOf(120.dp, 150.dp, 150.dp)); return }
     // recently read first (the picker searches and filters; image books are listed as not supported)
-    val novels = remember(lib) { MugiCompanionBackfill.pickerOrder(lib.filter { it.isNovel }, "", { it.title }, { it.lastRead }) }
+    // every book: novels from their text, image books (manga, manhwa, manhua, webtoons) through optional on-device
+    // text recognition of downloaded chapters
+    val novels = remember(lib) { MugiCompanionBackfill.pickerOrder(lib, "", { it.title }, { it.lastRead }) }
     var picking by remember { mutableStateOf(false) }
     if (novels.isEmpty()) {
-        A2Empty("No novels in your Library", "Companion keeps a private directory of characters, places and terms for novels you read. Add a novel to your Library to start.")
+        A2Empty("No books in your Library", "Companion keeps a private directory of characters, places and terms for books you read. Add a book to your Library to start.")
         return
     }
     val book = novels.firstOrNull { it.mangaId == model.companionBook } ?: novels.first()
@@ -114,7 +116,7 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     val home: LazyListScope.() -> Unit = home@{
         if (width != Atlas2Rules.Width.EXPANDED && novels.size > 1) item("pick") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${novels.size} novels · recently read first", color = A2.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("${novels.size} books · recently read first", color = A2.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 A2Button("Change book", filled = false, icon = Icons.Outlined.Search) { picking = true }
             }
         }
@@ -128,12 +130,13 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                 scope.launch {
                     MugiCompanion.setEnabled(context, book.mangaId, on); version++
                     // turning it on for a book you've been reading: process what you've already read (offline only)
-                    if (on && book.read > 0) MugiCompanionBackfill.start(context, book.mangaId, online = false)
+                    // (image books: text recognition is a separate choice in the card below)
+                    if (on && book.read > 0 && book.isNovel) MugiCompanionBackfill.start(context, book.mangaId, online = false)
                     if (!on) MugiCompanionBackfill.cancel(book.mangaId)
                 }
             }
         }
-        if (d.enabled) item("backfill") { BackfillCard(book, d) { version++ } }
+        if (d.enabled) item("backfill") { BackfillCard(book, d, ocrScript(model.kinds[book.mangaId].orEmpty())) { version++ } }
         if (!d.enabled && d.names.isEmpty()) {
             item("inv") {
                 A2Empty(
@@ -440,7 +443,7 @@ internal fun Modifier.a2ClickText(label: String, onClick: () -> Unit): Modifier 
  * only when asked) with progress, pause / resume, cancel and retry. Counts are what really happened.
  */
 @Composable
-private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, onChanged: () -> Unit) {
+private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, script: eu.kanade.presentation.more.MugiOcr.Script, onChanged: () -> Unit) {
     val context = LocalContext.current
     val all by MugiCompanionBackfill.progress.collectAsState()
     val p = all[book.mangaId]
@@ -467,6 +470,21 @@ private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, onCha
             else -> {
                 p?.note?.let { Text(it, color = A2.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
                 p?.skipped?.filterValues { it > 0 }?.forEach { (why, n) -> Text("• $n ${why.label}", color = A2.Muted, fontSize = 12.sp) }
+                if (!book.isNovel) {
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        A2Button("Recognise text in read chapters", filled = true) {
+                            MugiCompanionBackfill.start(context, book.mangaId, online = false, ocr = true, script = script)
+                        }
+                        if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
+                    }
+                    A2Note(
+                        "Optional. Speech bubbles and captions of your downloaded, read chapters are recognised on this phone " +
+                            "(ML Kit through Google Play services, which downloads the models on first use). No page leaves the phone. " +
+                            "Chapters that aren't downloaded are listed, not fetched.",
+                        Modifier.padding(top = 4.dp),
+                    )
+                    return@A2Panel
+                }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     A2Button("Process read chapters", filled = true) { MugiCompanionBackfill.start(context, book.mangaId, online = false) }
                     if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
@@ -489,7 +507,7 @@ private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, onCha
 @Composable
 private fun CompanionBookPicker(lib: List<Atlas2Model.LibBook>, current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     var q by remember { mutableStateOf("") }
-    var novelsOnly by remember { mutableStateOf(true) }
+    var novelsOnly by remember { mutableStateOf(false) }
     val list = remember(lib, q, novelsOnly) {
         MugiCompanionBackfill.pickerOrder(lib.filter { !novelsOnly || it.isNovel }, q, { it.title }, { it.lastRead }).take(200)
     }
@@ -507,16 +525,24 @@ private fun CompanionBookPicker(lib: List<Atlas2Model.LibBook>, current: Long, o
                     A2Row(
                         b.cover, b.title,
                         listOfNotNull(
-                            if (b.isNovel) "Read ${b.read} of ${b.total}" else "Image chapters — Companion needs text recognition (not in this build)",
+                            "Read ${b.read} of ${b.total}" + if (b.isNovel) "" else " · image chapters (text recognised on this phone, optional)",
                             "Current".takeIf { b.mangaId == current },
                         ).joinToString(" · "),
                         coverWidth = 40.dp,
-                        onClickLabel = if (b.isNovel) "Use Companion for ${b.title}" else null,
-                        onClick = if (b.isNovel) ({ onPick(b.mangaId) }) else null,
+                        onClickLabel = "Use Companion for ${b.title}",
+                        onClick = { onPick(b.mangaId) },
                     )
                 }
             }
             A2Button("Close", filled = false, modifier = Modifier.padding(horizontal = 12.dp)) { onDismiss() }
         }
     }
+}
+
+/** Which recogniser to try first for a book (Latin is always tried too: most translated pages are in English). */
+private fun ocrScript(kind: String): eu.kanade.presentation.more.MugiOcr.Script = when {
+    kind.contains("manhwa", true) -> eu.kanade.presentation.more.MugiOcr.Script.KOREAN
+    kind.contains("manhua", true) -> eu.kanade.presentation.more.MugiOcr.Script.CHINESE
+    kind.contains("manga", true) -> eu.kanade.presentation.more.MugiOcr.Script.JAPANESE
+    else -> eu.kanade.presentation.more.MugiOcr.Script.LATIN
 }
