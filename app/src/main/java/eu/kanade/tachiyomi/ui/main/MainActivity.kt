@@ -648,6 +648,10 @@ class MainActivity : BaseActivity() {
                         when {
                             id != null -> navigator.push(MangaScreen(id))
                             filter != null && isNovelExtensionPackage(filter) -> navigator.push(NovelGlobalSearchScreen(query, filter))
+                            // a catalog-identified work: search by every name it has, not just one translated title
+                            mugiIds["al"]?.toLongOrNull() != null -> navigator.push(
+                                eu.kanade.tachiyomi.ui.deeplink.MugiFindWorkScreen(query, mugiIds["al"]?.toLongOrNull(), filter),
+                            )
                             else -> navigator.push(GlobalSearchScreen(query, filter))
                         }
                     }
