@@ -247,6 +247,8 @@ object MugiCompanionBackfill {
         }
         if (!source.isNovelSource) return null
         val pages = source.getPageList(ch.toSChapter())
-        return pages.joinToString("\n") { p -> p.text?.takeIf { it.isNotBlank() } ?: source.fetchPageText(Page(p.index, p.url, p.imageUrl)) }
+        val parts = ArrayList<String>(pages.size)
+        for (p in pages) parts += p.text?.takeIf { it.isNotBlank() } ?: source.fetchPageText(Page(p.index, p.url, p.imageUrl))
+        return parts.joinToString("\n")
     }
 }
