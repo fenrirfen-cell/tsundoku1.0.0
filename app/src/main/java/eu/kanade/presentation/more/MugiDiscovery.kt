@@ -44,7 +44,7 @@ import java.io.File
  */
 object MugiDiscovery {
 
-    enum class Section { ADAPTATION, MISSING, RECOMMENDED, CREATOR }
+    enum class Section { ADAPTATION, MISSING, RECOMMENDED, CREATOR, EXPEDITION, DETECTIVE }
 
     @Serializable
     data class Card(
@@ -241,6 +241,11 @@ object MugiDiscovery {
         result
     }
 
+    /** For an anime card: can your Cinema add-ons play it (null outside MugiVerse / not an anime). */
+    fun watchAccess(c: Card): String? = if (!c.isAnime) null else eu.kanade.tachiyomi.EmbeddedHost.watchAccess?.invoke(
+        listOfNotNull("al" to c.aniListId.toString(), c.malId?.let { "mal" to it.toString() }).toMap(), c.format == "MOVIE",
+    )
+
     /** Discovery with what your sources can open first (answers already on the phone; no new searches). */
     fun ordered(context: Context, d: Discovery): Discovery {
         val fp = MugiSourceFind.fingerprint()
@@ -270,7 +275,7 @@ object MugiDiscovery {
 
     private fun relScore(type: String) = when (type) { "SEQUEL", "PREQUEL" -> 3.0; "PARENT" -> 2.5; "SIDE_STORY" -> 1.5; else -> 1.0 }
 
-    private fun card(section: Section, n: JsonObject, relation: String?, reason: String): Card {
+    internal fun card(section: Section, n: JsonObject, relation: String?, reason: String): Card {
         val t = n["title"] as? JsonObject
         val anime = n.str("type") == "ANIME"
         val format = n.str("format")
@@ -303,10 +308,10 @@ object MugiDiscovery {
         )
     }
 
-    private const val NODE = "id idMal type format status episodes chapters volumes isAdult countryOfOrigin genres bannerImage " +
+    internal const val NODE = "id idMal type format status episodes chapters volumes isAdult countryOfOrigin genres bannerImage " +
         "title{romaji english native} coverImage{large medium} startDate{year month day}"
 
-    private suspend fun post(query: String, variables: JsonObject): JsonObject? = MugiCatalogs.paced("graphql.anilist.co", 2_100) {
+    internal suspend fun post(query: String, variables: JsonObject): JsonObject? = MugiCatalogs.paced("graphql.anilist.co", 2_100) {
         val body = buildJsonObject { put("query", query); put("variables", variables) }.toString().toRequestBody("application/json".toMediaType())
         Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use {
             Json.parseToJsonElement(it.body.string()) as? JsonObject

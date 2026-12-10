@@ -890,6 +890,21 @@ object MugiKnowledge {
                 )
                 names.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.toSet().forEach { idx.getOrPut(it) { ArrayList() } += al }
             }
+            // Korean / Chinese works AniList doesn't list ("mu:…", "nu:…"): negative keys inside the index only
+            var next = -1
+            (o["other"] as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
+                val e = v as? kotlinx.serialization.json.JsonObject ?: return@forEach
+                val (cat, id) = k.split(':', limit = 2).takeIf { it.size == 2 } ?: return@forEach
+                fun list(key: String) = (e[key] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+                val names = list("n")
+                val key = next--
+                ws[key] = BookMatchRules.Candidate(
+                    id = 0, names = names, format = null, staff = list("a"),
+                    kind = BookMatchRules.kindOf(e["k"]?.jsonPrimitive?.contentOrNull), year = e["y"]?.jsonPrimitive?.intOrNull,
+                    ids = mapOf(cat to if (cat == "nu") "/series/${id.trim('/')}/" else id), providers = listOf("Knowledge Base"),
+                )
+                names.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.toSet().forEach { idx.getOrPut(it) { ArrayList() } += key }
+            }
             (idx as Map<String, List<Int>> to ws as Map<Int, BookMatchRules.Candidate>).also { titleIndex = it }
         }
         return titles.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.flatMap { index[it].orEmpty() }.distinct().mapNotNull { works[it] }
@@ -899,7 +914,7 @@ object MugiKnowledge {
     fun titleWork(context: Context, aniListId: Int): BookMatchRules.Candidate? {
         if (aniListId <= 0) return null
         titleCandidates(context, emptyList()) // loads the index
-        return titleIndex?.second?.get(aniListId)
+        return titleIndex?.second?.get(aniListId) // positive keys only (AniList ids)
     }
 
     @Volatile private var trackerIndex: Pair<Map<Long, Int>, Map<Long, Int>>? = null

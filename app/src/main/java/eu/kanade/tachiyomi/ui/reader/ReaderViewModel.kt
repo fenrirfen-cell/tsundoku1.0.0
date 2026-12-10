@@ -818,6 +818,14 @@ class ReaderViewModel @JvmOverloads constructor(
         // MugiVerse: a genuine novel reread (from the start to the end again, in this session)
         val rMid = manga?.id
         val rCid = selectedChapter.chapter.id
+        // MugiVerse Companion (opt-in per book; background; only the part you stayed past; never Secret Library)
+        if (rMid != null && rCid != null) {
+            runCatching {
+                eu.kanade.presentation.more.MugiCompanion.onReadProgress(
+                    Injekt.get<Application>(), rMid, rCid, selectedChapter.chapter.chapter_number, page.text, progressPercentage.coerceIn(0, 100),
+                )
+            }
+        }
         if (rMid != null && rCid != null && rereadSession.onNovelProgress(rCid, selectedChapter.chapter.read, progressPercentage.coerceIn(0, 100))) {
             runCatching { eu.kanade.presentation.more.MugiRereadLog.record(Injekt.get<Application>(), rMid, rCid) }
         }

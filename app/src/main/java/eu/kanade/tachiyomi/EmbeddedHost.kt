@@ -45,6 +45,13 @@ object EmbeddedHost {
      */
     var openWatchIds: ((Activity, Map<String, String>, Boolean, String, String?) -> Unit)? = null
 
+    /**
+     * Can your Cinema add-ons play this anime? Args: exact ids ("al", "mal", "kitsu", "imdb", "tmdbTv"), is a movie.
+     * Returns a short label ("Your add-ons can play this" / "None of your add-ons cover this" / "Not checked"), or
+     * null outside MugiVerse. Released (catalog) and available (your add-ons) are separate facts.
+     */
+    var watchAccess: ((Map<String, String>, Boolean) -> String)? = null
+
     fun voyage(context: android.content.Context, screen: String) {
         val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>().firstOrNull() ?: return
