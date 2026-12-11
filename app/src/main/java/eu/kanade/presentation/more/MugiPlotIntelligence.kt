@@ -13,6 +13,7 @@ import kotlinx.serialization.json.*
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.net.URLEncoder
+import okhttp3.Headers
 
 /** Explicit detective search only. Never reads book content, history, tracker credentials or private library entries. */
 internal object MugiPlotIntelligence {
@@ -41,19 +42,27 @@ internal object MugiPlotIntelligence {
     }
 
     // Wikipedia search is discovery, never proof of identity. Use full sentence (not a bag of keywords).
-    private suspend fun wiki(query: String, language: String = "en"): List<Hit> {
+    private suspend fun wiki(query: String, language: String = "en", diagnostics: MutableMap<String, Int>? = null): List<Hit> {
         require(language in setOf("en", "ko", "zh", "ja", "es"))
         val host = "$language.wikipedia.org"
         val q = URLEncoder.encode(query.take(400), "UTF-8")
+        val headers = Headers.Builder().add("User-Agent", "MugiVerse/1.0 (https://github.com/fenrirfen-cell/Mugiverse; story identification)").build()
         val root = MugiCatalogs.paced(host, 1_000) {
-            Injekt.get<NetworkHelper>().client.newCall(GET("https://$host/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch=$q")).awaitSuccess().use {
+            Injekt.get<NetworkHelper>().client.newCall(GET("https://$host/w/api.php?action=query&list=search&format=json&srnamespace=0&srlimit=12&srprop=snippet%7Credirecttitle%7Credirectsnippet&srsearch=$q", headers)).awaitSuccess().use {
                 Json.parseToJsonElement(it.body.string()) as? JsonObject
             }
         }
-        return root.obj("query").array("search").mapIndexedNotNull { i, e ->
-            val o = e as? JsonObject ?: return@mapIndexedNotNull null
-            val title = o.string("title") ?: return@mapIndexedNotNull null
-            Hit(title.replace(Regex("\\s*\\((manga|manhwa|manhua|novel|light novel|web novel|anime|TV series)\\)$", RegexOption.IGNORE_CASE), ""), clean(o.string("snippet").orEmpty()), i + 1)
+        val rows = root.obj("query").array("search")
+        diagnostics?.let {
+            it["wikiResponses"] = (it["wikiResponses"] ?: 0) + if (root != null) 1 else 0
+            it["wikiHits"] = (it["wikiHits"] ?: 0) + rows.size
+        }
+        return rows.flatMapIndexed { i, e ->
+            val o = e as? JsonObject ?: return@flatMapIndexed emptyList()
+            val title = o.string("title") ?: return@flatMapIndexed emptyList()
+            val snippet = clean(o.string("snippet").orEmpty())
+            val names = listOf(title, o.string("redirecttitle")).filterNotNull().map { PlotIntelligenceRanker.wikiTitle(it) }.distinct()
+            names.filter { it.isNotBlank() }.map { Hit(it, snippet, i + 1) }
         }
     }
 
@@ -66,7 +75,7 @@ internal object MugiPlotIntelligence {
         catalogRef = c.key,
     )
 
-    suspend fun find(context: Context, input: MugiExpedition.Clues, title: String?): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
+    suspend fun find(context: Context, input: MugiExpedition.Clues, title: String?, diagnostics: MutableMap<String, Int>? = null): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
         if (!allowed()) return@withContext emptyList()
         val profile = MugiProfileStore.activeId(context)
         val started = android.os.SystemClock.elapsedRealtime()
@@ -125,11 +134,12 @@ internal object MugiPlotIntelligence {
             val lists = mutableListOf<List<Hit>>()
             for (query in queries) {
                 if (!stillAllowed() || !budget(12_000)) break
-                lists += withTimeoutOrNull(4_000) { wiki(query.text, query.language) }.orEmpty()
+                lists += withTimeoutOrNull(4_000) { wiki(query.text, query.language, diagnostics) }.orEmpty()
             }
             // Interleave providers/queries instead of letting the first search consume every slot.
-            val hits = (0 until 8).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
-                .distinctBy { BookMatchRules.compact(it.title) }.take(8)
+            val hits = (0 until 12).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+                .distinctBy { BookMatchRules.compact(it.title) }.take(12)
+            diagnostics?.put("wikiUniqueCandidates", hits.size)
             if (novel) hits.take(3).forEach { novelNames.putIfAbsent(it.title, it) }
             // Resolve every offline alias before spending the time budget on remote calls.
             // Otherwise a slow early hit can prevent a later, already-indexed correct work from being considered.
@@ -141,6 +151,7 @@ internal object MugiPlotIntelligence {
                         kind(c).let { if (it == "Light novel") "Novel" else it } == requested(clues) }
                 if (local.isEmpty()) unresolved += h else local.forEach { add(it, h.text, h.rank) }
             }
+            diagnostics?.put("wikiLocalVerified", verified.size)
             // A second catalog route can recover concepts absent from Wikipedia; only precise labels.
             if (verified.isEmpty() && stillAllowed() && budget(14_000)) {
                 val precise = PlotIntelligenceRanker.concepts(d).filter { it in setOf(
@@ -151,6 +162,7 @@ internal object MugiPlotIntelligence {
                     val tagHits = withTimeoutOrNull(9_000) {
                         MugiCatalogs.mangaBakaPlotTags(precise.take(1), requested(clues))
                     }.orEmpty()
+                    diagnostics?.put("mangaBakaTagHits", tagHits.size)
                     tagHits.forEachIndexed { index, (c, synopsis) ->
                         if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3)
                     }
@@ -176,6 +188,7 @@ internal object MugiPlotIntelligence {
                 }
             }
         }
+        diagnostics?.put("verifiedAfterWiki", verified.size)
         // Prefer existing installed novel sources for titles missing from public catalogs.
         // At most two plugin searches total, no extension install, scraping or new persistence.
         if (novel && stillAllowed() && budget(25_000) &&
@@ -271,6 +284,7 @@ internal object MugiPlotIntelligence {
             }
         }
         if (!stillAllowed()) return@withContext emptyList()
+        diagnostics?.put("verifiedBeforeRank", verified.size)
         val docs = verified.values.map { v -> PlotIntelligenceRanker.Doc(v.candidate.key, v.candidate.names, v.text, if (kind(v.candidate) == "Light novel") "Novel" else kind(v.candidate), v.candidate.year ?: 0, v.rank) }
         val matches = PlotIntelligenceRanker.rank(d, requested(clues), clues.yearApprox ?: 0, docs).associateBy { it.doc.key }
         verified.values.mapNotNull { v ->

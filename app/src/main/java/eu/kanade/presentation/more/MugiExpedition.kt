@@ -389,12 +389,12 @@ object MugiExpedition {
      * tags, genres), your installed sources (title search, a few sources) and — only with your own key — a web search
      * (Tavily / Exa). Wikipedia keyword search stays as a free fallback for descriptions.
      */
-    suspend fun detective2(context: Context, c: Clues, title: String? = null): List<Candidate2> = withContext(Dispatchers.IO) {
+    suspend fun detective2(context: Context, c: Clues, title: String? = null, diagnostics: MutableMap<String, Int>? = null): List<Candidate2> = withContext(Dispatchers.IO) {
         if (MugiTrackerLists.incognito() || eu.kanade.tachiyomi.vault.Vault.secretView.value || eu.kanade.tachiyomi.vault.Vault.readLocked()) return@withContext emptyList()
         // Explicit request only. Preserve existing title/character behavior; plot-only queries use V2.
         val profileBefore = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
         val v2 = if (!c.description.isNullOrBlank() || !title.isNullOrBlank()) {
-            kotlinx.coroutines.withTimeoutOrNull(45_000) { MugiPlotIntelligence.find(context, c, title) }.orEmpty()
+            kotlinx.coroutines.withTimeoutOrNull(45_000) { MugiPlotIntelligence.find(context, c, title, diagnostics) }.orEmpty()
         } else emptyList()
         if (MugiTrackerLists.incognito() || eu.kanade.tachiyomi.vault.Vault.secretView.value || eu.kanade.tachiyomi.vault.Vault.readLocked() || eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) != profileBefore) return@withContext emptyList()
         if (!c.description.isNullOrBlank() && title.isNullOrBlank() && c.characterNames.isEmpty()) return@withContext v2

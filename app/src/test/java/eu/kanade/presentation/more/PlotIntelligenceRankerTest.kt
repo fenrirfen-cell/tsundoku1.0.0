@@ -64,6 +64,12 @@ class PlotIntelligenceRankerTest {
         assertEquals("", PlotIntelligenceRanker.leadingFormat("webtoon about a detective"))
     }
 
+    @Test fun wikipediaDisambiguatorsDoNotChangeWorkTitle() {
+        assertEquals("Example", PlotIntelligenceRanker.wikiTitle("Example (webtoon)"))
+        assertEquals("Example", PlotIntelligenceRanker.wikiTitle("Example (Chinese novel)"))
+        assertEquals("Example (Part Two)", PlotIntelligenceRanker.wikiTitle("Example (Part Two)"))
+    }
+
     @Test fun deterministicTieBreakAndBoundedPool() {
         val docs = (1..100).map { doc(it.toString(), "cultivation") }
         val results = PlotIntelligenceRanker.rank("cultivation", "", 0, docs)

@@ -208,6 +208,11 @@ public final class PlotIntelligenceRanker {
         return 0.90 * Math.min(1.0, Math.log1p(Math.max(0, popularity)) / Math.log1p(100000));
     }
 
+    /** Strip only recognized encyclopedia media disambiguators, not substantive title suffixes. */
+    public static String wikiTitle(String title) {
+        return title.replaceFirst("(?i)\\s*\\((?:(?:south korean|korean|chinese|japanese|american|western) )?(?:manga|manhwa|manhua|webtoon|comic|comics|graphic novel|novel|light novel|web novel|web serial|anime|donghua|tv series)(?: series)?\\)$", "").trim();
+    }
+
     public static final class RetrievalQuery {
         public final String text, language;
         RetrievalQuery(String text, String language) { this.text = text; this.language = language; }
@@ -237,7 +242,7 @@ public final class PlotIntelligenceRanker {
                 compact.add(terms.get(0));
                 compact.add(terms.get(1));
                 compact.add(terms.get(terms.size()-1));
-                out.add(new RetrievalQuery(String.join(" ", compact) + " " + hint, "en"));
+                out.add(new RetrievalQuery(String.join(" ", compact), "en"));
             }
         }
         return out;

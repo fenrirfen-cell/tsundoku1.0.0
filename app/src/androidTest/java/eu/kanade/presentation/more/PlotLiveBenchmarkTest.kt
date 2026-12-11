@@ -32,17 +32,20 @@ class PlotLiveBenchmarkTest {
         require(mode == "plot" || mode == "title")
         val format = str("format_hint")?.let { MugiExpedition.Format.valueOf(it) }
         val started = SystemClock.elapsedRealtime()
+        val diagnostics = linkedMapOf<String, Int>()
         val candidates = withTimeout(60_000) {
             MugiExpedition.detective2(
                 ctx,
                 MugiExpedition.Clues(format = format, description = clue.takeIf { mode == "plot" }),
                 title = clue.takeIf { mode == "title" },
+                diagnostics = diagnostics,
             )
         }
         val result = buildJsonObject {
             put("case_id", id)
             put("elapsed_ms", SystemClock.elapsedRealtime() - started)
             putJsonArray("ranked_ids") { candidates.forEach { add(it.card.ref) } }
+            putJsonObject("retrieval_counts") { diagnostics.forEach { (key, value) -> put(key, value) } }
         }
         // Do not log the query, titles, descriptions, credentials or library content.
         val payload = Base64.encodeToString(result.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
