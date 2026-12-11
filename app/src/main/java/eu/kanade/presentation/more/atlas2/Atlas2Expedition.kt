@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,19 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var panel by remember { mutableStateOf<ExpPanel?>(null) }
+    val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+    val secret by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+    val privateMode = secret || eu.kanade.tachiyomi.vault.Vault.readLocked() ||
+        eu.kanade.presentation.more.MugiTrackerLists.incognito()
+    // A refinement draft belongs to this profile and screen only; never persisted or saved in a Bundle.
+    var draft by remember(profile, privateMode) { mutableStateOf<MugiExpedition.Clues?>(null) }
+    var draftTitle by remember(profile, privateMode) { mutableStateOf<String?>(null) }
+    fun refine() { if (!privateMode) panel = ExpPanel.DETECTIVE }
+    fun newDetective() {
+        draft = null
+        draftTitle = null
+        refine()
+    }
     var picks by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
     LaunchedEffect(Unit) { model.loadLibrary() }
     LaunchedEffect(panel) {
@@ -89,7 +103,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         }
     }
     // ↻ runs the last exploration again
-    var last by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    var last by remember(profile, privateMode) { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(refresh) { if (refresh > 0) last?.invoke() }
     BackHandler(enabled = panel != null) { panel = null }
 
@@ -111,6 +125,10 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                 characterNames = if (words.size <= 3) listOf(q) else emptyList(),
                 description = q, format = model.formats.singleOrNull(),
             );
+            if (!privateMode) {
+                draft = clues
+                draftTitle = q.takeIf { words.size <= 8 }
+            }
             { model.runDetective(clues, title = q.takeIf { words.size <= 8 }) }
         }
         last = run
@@ -141,7 +159,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     { m -> A2Tile(Icons.Outlined.Landscape, "Long adventures", "200 chapters or more", m) { go("Long adventures") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.LONG, base)) } } },
                     { m -> A2Tile(Icons.Outlined.TaskAlt, "Completed", "Stories that are finished", m) { go("Completed stories") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.COMPLETED, base)) } } },
                     { m -> A2Tile(Icons.Outlined.Explore, "Theme explorer", "Browse by genre", m) { panel = ExpPanel.THEMES } },
-                    { m -> A2Tile(Icons.Outlined.TravelExplore, "Story Detective", "Find a story you half-remember", m) { panel = ExpPanel.DETECTIVE } },
+                    { m -> A2Tile(Icons.Outlined.TravelExplore, "Story Detective", "Find a story you half-remember", m) { newDetective() } },
                     { m -> A2Tile(Icons.Outlined.Restore, "Lost Stories", "Books whose source stopped working", m) { panel = ExpPanel.LOST } },
                     { m -> A2Tile(Icons.Outlined.Favorite, "For you", "From books you liked, with reasons", m) { go("For you") { eu.kanade.presentation.more.MugiDiscovery.cached(context)?.recommended.orEmpty() } } },
                     { m -> A2Tile(Icons.Outlined.Diamond, "Hidden gems", "Well rated, little known", m) { go("Hidden gems") { MugiExpedition.explore(context, MugiExpedition.preset(MugiExpedition.Mode.HIDDEN_GEMS, base)) } } },
@@ -205,7 +223,16 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     }
                 }
             }
-            ExpPanel.DETECTIVE -> item("det") { DetectiveForm(model.formats.singleOrNull()) { clues, t -> panel = null; val run: suspend () -> Unit = { model.runDetective(clues, t) }; last = run; scope.launch { run() } } }
+            ExpPanel.DETECTIVE -> if (!privateMode) item("det-$profile") {
+                DetectiveForm(model.formats.singleOrNull(), draft, draftTitle) { clues, t ->
+                    draft = clues
+                    draftTitle = t
+                    panel = null
+                    val run: suspend () -> Unit = { model.runDetective(clues, t) }
+                    last = run
+                    scope.launch { run() }
+                }
+            }
             ExpPanel.LOST -> item("lost") { LostStories(model) { b -> findInSources(scope, context, navigator, b.title, null, "title:${b.title}", b.isNovel) } }
             null -> {}
         }
@@ -236,7 +263,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                 Atlas2Model.Load.ERROR -> item("re") { A2Banner("The catalogs couldn't be reached.", "Retry") { last?.let { r -> scope.launch { r() } } } }
                 Atlas2Model.Load.EMPTY -> item("rz") {
                     A2Empty("Nothing found", "Try another format, fewer filters or a different clue.")
-                    if (model.expTitle == "Story Detective") A2Button("Add a clue", filled = false) { panel = ExpPanel.DETECTIVE }
+                    if (model.expTitle == "Story Detective") A2Button("Add a clue", filled = false) { refine() }
                 }
                 else -> {
                     if (model.expCandidates.isNotEmpty()) {
@@ -244,7 +271,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                             A2Panel {
                                 Text("A few answers would narrow this down", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 model.expQuestions.forEach { qq -> Text("• $qq", color = A2.Muted, fontSize = 13.sp) }
-                                A2Button("Refine", filled = false, modifier = Modifier.padding(top = 6.dp)) { panel = ExpPanel.DETECTIVE }
+                                A2Button("Refine", filled = false, modifier = Modifier.padding(top = 6.dp)) { refine() }
                             }
                         }
                         items(model.expCandidates, key = { "cand-${it.card.ref}" }) { c ->
@@ -305,28 +332,41 @@ private fun ResultRow(c: MugiDiscovery.Card, state: MugiSourceFind.State?, onFin
 /** Story Detective (structured clues; Detective 2.0 adds fuzzy titles and plugins). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition.Clues, String?) -> Unit) {
-    var titleGuess by rememberSaveable { mutableStateOf("") }
-    var names by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var year by rememberSaveable { mutableStateOf("") }
-    var genres by remember { mutableStateOf<Set<String>>(emptySet()) }
+private fun DetectiveForm(
+    format: MugiExpedition.Format?,
+    initial: MugiExpedition.Clues?,
+    initialTitle: String?,
+    onRun: (MugiExpedition.Clues, String?) -> Unit,
+) {
+    var titleGuess by remember(initialTitle) { mutableStateOf(initialTitle.orEmpty()) }
+    var names by remember(initial) { mutableStateOf(initial?.characterNames.orEmpty().joinToString(", ")) }
+    var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var year by remember(initial) { mutableStateOf(initial?.yearApprox?.toString().orEmpty()) }
+    var genres by remember(initial) { mutableStateOf(initial?.genres.orEmpty()) }
+    var selectedFormat by remember(initial, format) { mutableStateOf(if (initial == null) format else initial.format) }
     Column {
         A2Section("Story Detective", "Tell what you remember — candidates come with their evidence")
         A2TextField(titleGuess, { titleGuess = it }, "Part of the title, any language or spelling (optional)")
         A2TextField(names, { names = it }, "Character names (comma separated)")
         A2TextField(description, { description = it }, "What happens in it (a few words)", singleLine = false)
         A2TextField(year.filter(Char::isDigit).take(4), { year = it }, "About which year? (optional)")
+        Text("Format (optional)", color = A2.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            A2Chip("Any", selectedFormat == null) { selectedFormat = null }
+            MugiExpedition.Format.entries.forEach { f ->
+                A2Chip(if (f == MugiExpedition.Format.LIGHT_NOVEL) "Novel" else f.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }, selectedFormat == f) { selectedFormat = f }
+            }
+        }
         Text("Genres", color = A2.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
         FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GENRES.forEach { g -> A2Chip(g, g in genres) { genres = if (g in genres) genres - g else genres + g } }
         }
-        val ready = titleGuess.isNotBlank() || names.isNotBlank() || description.isNotBlank() || genres.isNotEmpty()
+        val ready = titleGuess.isNotBlank() || names.isNotBlank() || description.isNotBlank()
         A2Button("Investigate", modifier = Modifier.fillMaxWidth().padding(12.dp), icon = Icons.Outlined.TravelExplore, enabled = ready) {
             onRun(
                 MugiExpedition.Clues(
                     characterNames = names.split(',').map { it.trim() }.filter { it.length >= 2 },
-                    genres = genres, format = format, yearApprox = year.toIntOrNull(),
+                    genres = genres, format = selectedFormat, yearApprox = year.toIntOrNull(),
                     description = description.trim().ifEmpty { null },
                 ),
                 titleGuess.trim().ifEmpty { null },
