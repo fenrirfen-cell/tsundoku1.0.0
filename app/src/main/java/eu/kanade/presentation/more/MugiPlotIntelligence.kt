@@ -75,7 +75,10 @@ internal object MugiPlotIntelligence {
         catalogRef = c.key,
     )
 
-    suspend fun find(context: Context, input: MugiExpedition.Clues, title: String?, diagnostics: MutableMap<String, Int>? = null): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
+    suspend fun find(context: Context, input: MugiExpedition.Clues, title: String?, diagnostics: MutableMap<String, Int>? = null): List<MugiExpedition.Candidate2> =
+        MugiPlotIndex.whileSearching { findNow(context, input, title, diagnostics) }
+
+    private suspend fun findNow(context: Context, input: MugiExpedition.Clues, title: String?, diagnostics: MutableMap<String, Int>?): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
         if (!allowed()) return@withContext emptyList()
         val profile = MugiProfileStore.activeId(context)
         val started = android.os.SystemClock.elapsedRealtime()
@@ -192,6 +195,7 @@ internal object MugiPlotIntelligence {
             val local = MugiPlotIndex.search(context, d, requested(clues), 30)
             diagnostics?.put("localIndexDocs", MugiPlotIndex.size(context))
             diagnostics?.put("localIndexHits", local.size)
+            diagnostics?.put("localIndexLoadMs", MugiPlotIndex.lastLoadMs.toInt())
             local.forEach { (c, text, rank) -> add(c, text, rank, fullSynopsis = text.isNotBlank()) }
         }
         // Start with public structured metadata: one request can yield both candidates and synopses.
