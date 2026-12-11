@@ -45,8 +45,21 @@ class PlotIntelligenceRankerTest {
         val results = PlotIntelligenceRanker.retrievalQueries(query, "Manhwa")
         assertEquals(2, results.size)
         assertEquals(query, results.first().text)
-        assertEquals("$query Manhwa", results.last().text)
+        assertEquals("hunter enters dungeon Manhwa", results.last().text)
         assertTrue(PlotIntelligenceRanker.retrievalQueries(" ", "").isEmpty())
+    }
+
+    @Test fun titleRankingUsesProviderOrderAndPrimaryAliases() {
+        assertTrue(PlotIntelligenceRanker.titlePrior(1, true, true) > PlotIntelligenceRanker.titlePrior(4, true, true))
+        assertTrue(PlotIntelligenceRanker.titlePrior(2, true, true) > PlotIntelligenceRanker.titlePrior(2, false, true))
+    }
+
+    @Test fun formatIsInferredOnlyFromExplicitLeadingClue() {
+        assertEquals("Novel", PlotIntelligenceRanker.leadingFormat("a chinese web novel about a cultivator"))
+        assertEquals("Manhua", PlotIntelligenceRanker.leadingFormat("chinese comic about esports"))
+        assertEquals("Manga", PlotIntelligenceRanker.leadingFormat("manga where a boy travels"))
+        assertEquals("", PlotIntelligenceRanker.leadingFormat("a man reads a novel that becomes reality"))
+        assertEquals("", PlotIntelligenceRanker.leadingFormat("webtoon about a detective"))
     }
 
     @Test fun deterministicTieBreakAndBoundedPool() {

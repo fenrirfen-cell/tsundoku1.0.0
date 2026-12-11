@@ -17,7 +17,7 @@ import java.net.URLEncoder
 /** Explicit detective search only. Never reads book content, history, tracker credentials or private library entries. */
 internal object MugiPlotIntelligence {
     private data class Hit(val title: String, val text: String, val rank: Int)
-    private data class Verified(val candidate: BookMatchRules.Candidate, val text: String, val rank: Int)
+    private data class Verified(val candidate: BookMatchRules.Candidate, val text: String, val rank: Int, val titlePrior: Double = 0.0)
     private fun JsonObject?.string(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
     private fun JsonObject?.obj(key: String): JsonObject? = this?.get(key) as? JsonObject
     private fun JsonObject?.array(key: String): List<JsonElement> = (this?.get(key) as? JsonArray).orEmpty()
@@ -66,13 +66,21 @@ internal object MugiPlotIntelligence {
         catalogRef = c.key,
     )
 
-    suspend fun find(context: Context, clues: MugiExpedition.Clues, title: String?): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
+    suspend fun find(context: Context, input: MugiExpedition.Clues, title: String?): List<MugiExpedition.Candidate2> = withContext(Dispatchers.IO) {
         if (!allowed()) return@withContext emptyList()
         val profile = MugiProfileStore.activeId(context)
         val started = android.os.SystemClock.elapsedRealtime()
         fun budget(ms: Long) = android.os.SystemClock.elapsedRealtime() - started < ms
         fun stillAllowed() = allowed() && MugiProfileStore.activeId(context) == profile
-        val d = clues.description?.trim()?.take(400).orEmpty()
+        val d = input.description?.trim()?.take(400).orEmpty()
+        val inferred = when (PlotIntelligenceRanker.leadingFormat(d)) {
+            "Novel" -> MugiExpedition.Format.LIGHT_NOVEL
+            "Manhua" -> MugiExpedition.Format.MANHUA
+            "Manhwa" -> MugiExpedition.Format.MANHWA
+            "Manga" -> MugiExpedition.Format.MANGA
+            else -> null
+        }
+        val clues = if (input.format == null && inferred != null) input.copy(format = inferred) else input
         val t = title?.trim()?.take(200).orEmpty()
         val verified = LinkedHashMap<String, Verified>()
         val trackerLinks = MugiKnowledge.mangaByTracker(context)
@@ -82,7 +90,7 @@ internal object MugiPlotIntelligence {
                 c.ids["mal"]?.toLongOrNull()?.let { trackerLinks.first[it] }).distinct()
             return if (ids.size == 1) c.copy(id = ids.single(), ids = c.ids + ("al" to ids.single().toString())) else c
         }
-        fun add(raw: BookMatchRules.Candidate, text: String, rank: Int) {
+        fun add(raw: BookMatchRules.Candidate, text: String, rank: Int, titlePrior: Double = 0.0) {
             val c = canonical(raw)
             if (c.conflict || c.kind == "DOUJINSHI" || c.names.isEmpty() || c.ids.isEmpty() || c.key.startsWith("n:")) return
             val wanted = requested(clues)
@@ -90,7 +98,7 @@ internal object MugiPlotIntelligence {
             if (wanted.isNotEmpty() && actual != "Unknown" && actual != wanted) return
             val old = verified[c.key]
             val merged = if (old == null) c else c.copy(names = (old.candidate.names + c.names).distinct(), providers = (old.candidate.providers + c.providers).distinct(), ids = old.candidate.ids + c.ids, cover = c.cover ?: old.candidate.cover)
-            verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank))
+            verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank), maxOf(old?.titlePrior ?: 0.0, titlePrior))
         }
         val novel = clues.format == MugiExpedition.Format.LIGHT_NOVEL
         val novelNames = LinkedHashMap<String, Hit>()
@@ -99,9 +107,16 @@ internal object MugiPlotIntelligence {
         // Exact-title branch also covers KB entries without AniList. No plot query is sent to title-only catalogs.
         if (t.isNotEmpty()) {
             MugiKnowledge.fuzzyTitles(context, t, 8).filter { it.second >= 0.65 }.forEach { (c, _) -> add(c, "", 1) }
-            if (stillAllowed()) MugiCatalogs.mangaUpdates(t, novel).hits.take(8).forEach { add(it, "", 1) }
-            if (stillAllowed() && clues.format == null) MugiCatalogs.mangaUpdates(t, true).hits.take(8).forEach { add(it, "", 1) }
-            if (stillAllowed()) MugiCatalogs.anilist(t, novel = if (novel) true else null).hits.take(8).forEach { add(it, "", 1) }
+            fun addTitleResults(hits: List<BookMatchRules.Candidate>, primaryCount: Int) {
+                hits.take(8).forEachIndexed { i, c ->
+                    val query = BookMatchRules.compact(t)
+                    val primary = c.names.take(primaryCount).any { BookMatchRules.compact(it) == query }
+                    add(c, "", i + 1, PlotIntelligenceRanker.titlePrior(i + 1, primary, exact(t, c)))
+                }
+            }
+            if (stillAllowed()) addTitleResults(MugiCatalogs.mangaUpdates(t, novel).hits, 1)
+            if (stillAllowed() && clues.format == null) addTitleResults(MugiCatalogs.mangaUpdates(t, true).hits, 1)
+            if (stillAllowed()) addTitleResults(MugiCatalogs.anilist(t, novel = if (novel) true else null).hits, 3)
         }
         if (d.isNotEmpty() && stillAllowed()) {
             // Bounded alternate query for search recall, including the clue’s original script.
@@ -246,13 +261,14 @@ internal object MugiPlotIntelligence {
             val c = v.candidate
             val m = matches[c.key]
             val titleScore = if (t.isEmpty()) 0.0 else c.names.maxOf { BookMatchRules.similarity(it, t) }
-            if (m == null && titleScore < 0.65) return@mapNotNull null
+            if (m == null && titleScore < 0.65 && (v.rank > 2 || v.text.isBlank())) return@mapNotNull null
             val desired = requested(clues)
             val actual = kind(c).let { if (it == "Light novel") "Novel" else it }
             if (desired.isNotEmpty() && actual != "Unknown" && actual != desired) return@mapNotNull null
             val evidence = buildList {
                 add("Catalog identity: " + c.providers.joinToString())
                 if (titleScore >= 0.65) add(if (exact(t, c)) "Exact title alias" else "Similar title")
+                if (m == null && titleScore < 0.65) add("Retrieved catalog title; plot evidence is weak")
                 if (m != null) {
                     add("Retrieved description: ${m.matchedWords} clue words overlap")
                     if (m.matchedLexicalFeatures > m.matchedWords) add("Related word forms or synonyms")
@@ -261,7 +277,7 @@ internal object MugiPlotIntelligence {
             }
             // Not calibrated probabilities. No plot-only hit is promoted to High.
             val conf = if (titleScore >= 0.9 || (m != null && m.matchedWords >= 4 && m.score >= 0.5)) MugiExpedition.Confidence.MEDIUM else MugiExpedition.Confidence.LOW
-            MugiExpedition.Candidate2(card(c), evidence, conf, ((titleScore * 2 + (m?.score ?: 0.0)) * 100).toInt(), PlotIntelligenceRanker.concepts(v.text))
+            MugiExpedition.Candidate2(card(c), evidence, conf, ((titleScore * 2 + (m?.score ?: 0.0) + v.titlePrior) * 100).toInt(), PlotIntelligenceRanker.concepts(v.text))
         }.sortedWith(compareByDescending<MugiExpedition.Candidate2> { it.points }.thenBy { it.card.ref }).take(15)
     }
 }

@@ -11,7 +11,7 @@ public final class PlotIntelligenceRanker {
     private static final Pattern LATIN_WORD = Pattern.compile("[a-z]+");
     private static final Pattern MARK = Pattern.compile("\\p{M}+");
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(
-        "the","a","an","and","or","of","to","in","on","is","was","with","who","that","his","her","their","it","i","remember","story","book","about","where","which","has","have","from","this","after","then","manga","manhwa","manhua","novel","webtoon"));
+        "the","a","an","and","or","of","to","in","on","is","was","with","who","that","his","her","their","it","i","remember","story","book","about","where","which","has","have","from","this","after","then","manga","manhwa","manhua","novel","webtoon","comic","web","light","chinese","korean","japanese","story","young","man","woman","boy","girl","person","becomes","gets","finds","one","can","but","into","for","about","by","as","at","are","were","been","through","during","whose"));
     // General concepts, not title-specific rules. Translation aliases are intentionally conservative.
     private static final String[][] CONCEPTS = {
         {"reincarnation","reincarnated","reborn","rebirth","转生","重生","환생","転生"},
@@ -171,6 +171,36 @@ public final class PlotIntelligenceRanker {
         return new ArrayList<>(result.subList(0, Math.min(result.size(), 2)));
     }
 
+    /** Only explicit leading format language is a format hint; an in-story novel is not. */
+    public static String leadingFormat(String plot) {
+        String n = normalize(plot).replaceFirst("^(a|an|the) ", "");
+        if (n.matches("^(?:chinese |korean |japanese )?(?:web novel|light novel|novel)(?: |$).*")) return "Novel";
+        if (n.matches("^(?:manhua|chinese comic)(?: |$).*")) return "Manhua";
+        if (n.matches("^(?:manhwa|korean comic)(?: |$).*")) return "Manhwa";
+        if (n.matches("^(?:manga|japanese comic)(?: |$).*")) return "Manga";
+        return "";
+    }
+
+    /** Alternate text search keeps important words in original order, omitting generic framing. */
+    private static String compactQuery(String query) {
+        List<String> words = new ArrayList<>();
+        for (String w : normalize(query).split(" ")) {
+            if (w.length() >= 3 && !STOP.contains(w) && !words.contains(w)) words.add(w);
+        }
+        if (words.size() <= 6) return String.join(" ", words);
+        List<String> ranked = new ArrayList<>(words);
+        ranked.sort(Comparator.comparingInt(String::length).reversed());
+        Set<String> selected = new HashSet<>(ranked.subList(0, 6));
+        words.removeIf(w -> !selected.contains(w));
+        return String.join(" ", words);
+    }
+
+    /** Provider order is supporting evidence, never proof or an edition override. */
+    public static double titlePrior(int rank, boolean primaryAlias, boolean exactAlias) {
+        if (rank <= 0) return 0;
+        return (exactAlias ? 0.25 : 0.05) + (primaryAlias ? 0.30 : 0) + 0.60 / rank;
+    }
+
     public static final class RetrievalQuery {
         public final String text, language;
         RetrievalQuery(String text, String language) { this.text = text; this.language = language; }
@@ -189,11 +219,9 @@ public final class PlotIntelligenceRanker {
         if (!lang.equals("en")) {
             out.add(new RetrievalQuery(q, lang));
         } else {
-            List<String> concepts = new ArrayList<>(concepts(q));
-            Collections.sort(concepts);
             String hint = format.isEmpty() ? "(manga OR manhwa OR manhua OR novel)" : format;
-            String alternate = q + " " + hint;
-            if (q.length() > 320 && !concepts.isEmpty()) alternate = String.join(" ", concepts) + " " + hint;
+            String words = compactQuery(q);
+            String alternate = (words.isEmpty() ? q : words) + " " + hint;
             out.add(new RetrievalQuery(alternate, "en"));
         }
         return out;
