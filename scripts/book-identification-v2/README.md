@@ -56,3 +56,30 @@ unindexed near-title: expected=null top=25 verdict=UNSURE
 known top1=10/10; automatic correct=1/1; false automatic=0; negative abstention=8/8; total=18
 
 Known top-1 improved 8/10 to 10/10, false automatic 1 to 0, negative abstention 7/8 to 8/8. Automatic coverage fell to 1/10 known; nine need review. Do not advertise 100% real-world identification. The prior KB probe has 92 confirmed title tasks and excludes nine unindexed works; it must be rerun independently including unindexed and misleading candidates. No live API benchmark or Android build was run here. Review existing tests (especially changed verdict expectations), race guards, actual network throughput and category migration behavior before integration. No merge or release.
+
+## Independent pre-existing query set, offline catalog snapshot (follow-up)
+
+Executed on the unchanged pre-existing 100 title queries from mugiverse-kb's probe-catalogs branch, tools/search_benchmark_data.py, blob e3b48a985524bfed3fe5934802001aa7250d4bba. The bundled titles.json contains 10,189 actual records. No queries were added or dropped. Labels are accepted names and media kinds, not verified unique IDs; unknown-kind records are conservatively not counted as correct. This is an offline catalog comparison, not live catalog or full Android pipeline accuracy. The same actual Kotlin BookMatchRules is used in both runs; candidate retrieval reproduces the exact index and the existing fuzzy trigram fallback (with deterministic tie ordering).
+
+| Kind | Queries | Indexed with matching label + kind | Baseline top 1 | V2 top 1 |
+|---|---:|---:|---:|---:|
+| Manga | 20 | 20 | 17 | 19 |
+| Manhwa | 20 | 16 | 10 | 12 |
+| Manhua | 20 | 1 | 1 | 1 |
+| Light novel | 20 | 18 | 10 | 14 |
+| Web novel | 20 | 0 | 0 | 0 |
+| Total | 100 | 55 | 38 | 46 |
+
+Candidate retrieval improved 40/100 to 49/100; top-1 among label-and-kind indexed queries improved 38/55 to 46/55 (69.1% to 83.6%). All-query top-1 is 46%. Of 45 queries without a matching label-and-kind record, baseline abstained from automatic acceptance on 44, V2 on all 45. Baseline automatically accepted 31 (one incorrect under the label/kind criterion), V2 automatically accepted zero, as expected for a single catalog. This does not measure automatic coverage when two independently retrieved catalogs agree. Web novels and manhua need additional coverage, and the benchmark labels must eventually use independent catalog IDs and include obscure works.
+
+Reproduce: obtain the exact existing benchmark file above in a local checkout (do not copy private repository data into this public repository). Run:
+```sh
+python scripts/book-identification-v2/prepare_catalog_benchmark.py app/src/main/assets/mugi_kb/v1/titles.json /path/to/search_benchmark_data.py /tmp/mugi-catalog
+git show 2b7b6cb3e3dd32212d32708516c95042773c8575:app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt > /tmp/Baseline.kt
+kotlinc /tmp/Baseline.kt scripts/book-identification-v2/CatalogBenchmark.kt -include-runtime -d /tmp/catalog-base.jar
+java -Xmx1g -jar /tmp/catalog-base.jar /tmp/mugi-catalog/works.tsv /tmp/mugi-catalog/queries.tsv exact
+kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/book-identification-v2/CatalogBenchmark.kt -include-runtime -d /tmp/catalog-v2.jar
+java -Xmx1g -jar /tmp/catalog-v2.jar /tmp/mugi-catalog/works.tsv /tmp/mugi-catalog/queries.tsv fuzzy
+```
+
+Follow-up guard changes: enforce the 10-request budget even on MangaUpdates detail enrichment; stop further enrichment and skip cache writes when a title becomes private. In-flight requests cannot be recalled and device-level privacy tests remain mandatory. Full Android tests still not executed (no installed SDK).

@@ -162,6 +162,7 @@ object MugiBookIdentity {
 
     /** "Not this one": that entry is never suggested again for this book. */
     fun reject(context: Context, mangaId: Long, aniListId: Int) {
+        if (Vault.isPrivate(mangaId)) return
         val p = prefs(context)
         val set = p.getString("x$mangaId", "").orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet().apply { add(aniListId.toString()) }
         p.edit().putString("x$mangaId", set.joinToString(",")).apply {
@@ -171,7 +172,7 @@ object MugiBookIdentity {
     }
 
     /** "None of these": the book stays unmatched until you choose otherwise or its details change. */
-    fun markNone(context: Context, mangaId: Long) { prefs(context).edit().putInt("u$mangaId", -1).apply(); _changed.value++ }
+    fun markNone(context: Context, mangaId: Long) { if (Vault.isPrivate(mangaId)) return; prefs(context).edit().putInt("u$mangaId", -1).apply(); _changed.value++ }
 
     /** Confirms only strong, unambiguous suggestions; anything else needs a look of its own. */
     fun confirmAll(context: Context, matches: List<Match>) {
@@ -191,6 +192,7 @@ object MugiBookIdentity {
 
     /** "Not this" on a suggestion or an automatic match: never offered again for this book. */
     fun rejectMatch(context: Context, m: Match) {
+        if (Vault.isPrivate(m.mangaId)) return
         m.aniListId?.let { reject(context, m.mangaId, it) }
         val key = m.workKey ?: return
         val p = prefs(context)
@@ -590,7 +592,7 @@ object MugiBookIdentity {
             putJsonObject("ids") { ids.forEach { (k, v) -> put(k, v) } }
             put("pv", buildJsonArray { found.flatMap { it.providers }.distinct().forEach { add(it) } })
         }
-        prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id)) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /**
@@ -690,9 +692,9 @@ object MugiBookIdentity {
         //    accepted on its own name alone unless it's an exact, specific title with nothing competing)
         pool += runCatching { MugiTrackerLists.candidates(context, local) }.getOrDefault(emptyList())
         // 2) Smart Sort's saved ids, fetched by id (one cached request each; no new search)
-        info?.anilistId?.let { take("AniList", MugiCatalogs.anilist(null, it, novel)) }
-        if (info?.anilistId == null) info?.malId?.let { take("AniList", MugiCatalogs.anilist(null, null, novel, idMal = it)) }
-        info?.bakaId?.let { take("MangaBaka", MugiCatalogs.mangaBakaById(it)) }
+        if (!Vault.isPrivate(lm.manga.id)) info?.anilistId?.let { take("AniList", MugiCatalogs.anilist(null, it, novel)) }
+        if (!Vault.isPrivate(lm.manga.id) && info?.anilistId == null) info?.malId?.let { take("AniList", MugiCatalogs.anilist(null, null, novel, idMal = it)) }
+        if (!Vault.isPrivate(lm.manga.id)) info?.bakaId?.let { take("MangaBaka", MugiCatalogs.mangaBakaById(it)) }
         // 3) the catalogs by title, in the order that suits the format; other names when the first answers are weak.
         //    Catalogs that keep failing are skipped for a while; it stops as soon as the evidence is sufficient.
         val names = listOf(local.title) + local.altTitles
@@ -718,13 +720,13 @@ object MugiBookIdentity {
             val answer = askPublic(p, local.title) ?: continue
             take(p, answer)
             asked++
-            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool)
+            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool, lm.manga.id, MAX_REQUESTS - requests)
             if (asked >= 2 && settled(asked)) break
             val b = judge()
             if (asked == 2 && !altDone && local.altTitles.isNotEmpty() && (b == null || b.second.verdict.ordinal >= Verdict.LIKELY.ordinal)) {
                 altDone = true
                 for (alt in local.altTitles.take(2)) for (q in order.take(2)) if (requests < MAX_REQUESTS) take(q, askPublic(q, alt))
-                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool)
+                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool, lm.manga.id, MAX_REQUESTS - requests)
             }
         }
         // stopped half-way (look-ups turned off): keep the last saved answer
@@ -794,17 +796,24 @@ object MugiBookIdentity {
             val offered = (listOfNotNull(bestWork?.takeIf { status == Status.SUGGESTED || status == Status.VERIFIED || status == Status.STRONG }) + choices).distinctBy { it.key }
             put("ch", buildJsonArray { offered.forEach { c -> add(choiceJson(local, c)) } })
         }
-        prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id)) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /** MangaUpdates' other names and authors for its two closest results (one extra request each, cached). */
-    private suspend fun enrichMangaUpdates(local: BookMatchRules.Local, pool: MutableList<Candidate>): Int {
+    private suspend fun enrichMangaUpdates(local: BookMatchRules.Local, pool: MutableList<Candidate>, mangaId: Long, remaining: Int): Int {
+        if (remaining <= 0 || Vault.isPrivate(mangaId)) return 0
         val done = pool.filter { it.providers == listOf("MangaUpdates") && it.staff.isNotEmpty() }.mapNotNull { it.ids["mu"] }.toSet()
         val todo = pool.filter { it.providers == listOf("MangaUpdates") && it.staff.isEmpty() && it.ids["mu"] !in done }
             .map { it to BookMatchRules.titleScore(local, it) }.filter { it.second >= 0.6 }
-            .sortedByDescending { it.second }.take(2)
-        todo.forEach { (c, _) -> MugiCatalogs.mangaUpdatesDetails(c.ids["mu"]!!)?.let { pool += it } }
-        return todo.size
+            .sortedByDescending { it.second }.take(minOf(2, remaining))
+        var used = 0
+        for ((c, _) in todo) {
+            if (Vault.isPrivate(mangaId)) break
+            val id = c.ids["mu"] ?: continue
+            used++
+            MugiCatalogs.mangaUpdatesDetails(id)?.let { pool += it }
+        }
+        return used
     }
 
     /** Smart Sort reads the identified work's type (MANGA / MANHWA / MANHUA / NOVEL), for exact or verified books only. */
