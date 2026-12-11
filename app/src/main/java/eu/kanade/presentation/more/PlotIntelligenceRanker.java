@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 public final class PlotIntelligenceRanker {
     private PlotIntelligenceRanker() {}
     private static final Pattern WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern LATIN_WORD = Pattern.compile("[a-z]+");
     private static final Pattern MARK = Pattern.compile("\\p{M}+");
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(
         "the","a","an","and","or","of","to","in","on","is","was","with","who","that","his","her","their","it","i","remember","story","book","about","where","which","has","have","from","this","after","then","manga","manhwa","manhua","novel","webtoon"));
@@ -51,6 +52,62 @@ public final class PlotIntelligenceRanker {
         {"family","parents","siblings","家庭","가족"},
         {"mentor","teacher","trains disciples","师父","스승"}
     };
+
+    // Small general lexical equivalence classes. These are NOT embeddings; no model download.
+    // Keep these separate from plot concepts so labels/questions stay human-readable.
+    private static final String[][] LEXICAL = {
+        {"kill","murder","slay","assassinate","homicide"},
+        {"poison","toxin","venom"}, {"cure","remedy","antidote","treatment"},
+        {"physician","doctor","medic","healer"}, {"royal","royalty","monarch"},
+        {"palace","court"}, {"kingdom","realm","nation"}, {"war","conflict","battle","fighting"},
+        {"marry","wed","marriage","wedding"}, {"enemy","rival","opponent"},
+        {"astronaut","space traveler","cosmonaut"}, {"farm","agriculture","crop"},
+        {"trap","strand","imprison"}, {"magic","magical","enchanted","supernatural"},
+        {"thief","burglar","robber"}, {"steal","rob","theft"}, {"artifact","relic"},
+        {"noble","aristocrat"}, {"forge","craft","create"}, {"weapon","blade","sword"},
+        {"village","settlement"}, {"protect","defend","guard"}, {"train","railway"},
+        {"missing","disappearance"}, {"investigate","investigation","detective","investigator"},
+        {"jail","prison"}, {"escape","break out"}, {"hide","conceal"},
+        {"merchant","trader","businesswoman","businessman"}, {"trade","commerce","buy","sell"},
+        {"scientist","researcher"}, {"clone","duplicate"}, {"orphan","parentless"},
+        {"insect","bug"}, {"control","command"}, {"monster","beast","creature"},
+        {"companion","ally"}, {"music","musician","composer","compose"},
+        {"deaf","hearing loss"}, {"student","pupil"}, {"athlete","sports"},
+        {"tournament","contest","competition"}, {"mentor","teacher"}, {"revenge","avenge"}
+    };
+    private static final Map<String,String> LEXICAL_MAP = buildLexicalMap();
+
+    private static Map<String,String> buildLexicalMap() {
+        Map<String,String> map = new HashMap<>();
+        for (int i=0;i<LEXICAL.length;i++) {
+            for (String alias:LEXICAL[i]) map.put(stem(alias), "lex:"+i);
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static String stem(String word) {
+        if (!LATIN_WORD.matcher(word).matches() || word.length()<4) return word;
+        if (word.endsWith("ies") && word.length()>4) return word.substring(0,word.length()-3)+"y";
+        if (word.endsWith("ing") && word.length()>6) return word.substring(0,word.length()-3);
+        if (word.endsWith("ed") && word.length()>5) return word.substring(0,word.length()-2);
+        if (word.endsWith("s") && !word.endsWith("ss")) return word.substring(0,word.length()-1);
+        return word;
+    }
+
+    private static Set<String> lexicalFeatures(String text) {
+        Set<String> out = new HashSet<>();
+        String normalized = " " + normalize(text) + " ";
+        for (String token:tokens(text)) {
+            String root=stem(token);
+            out.add("stem:"+root);
+            String key=LEXICAL_MAP.get(root);
+            if(key!=null) out.add(key);
+        }
+        for (Map.Entry<String,String> alias:LEXICAL_MAP.entrySet()) {
+            if(alias.getKey().contains(" ") && normalized.contains(" "+alias.getKey()+" ")) out.add(alias.getValue());
+        }
+        return out;
+    }
 
     public static String normalize(String s) {
         return WORD.matcher(Normalizer.normalize(MARK.matcher(Normalizer.normalize(s, Normalizer.Form.NFKD)).replaceAll(""), Normalizer.Form.NFC)
@@ -154,16 +211,17 @@ public final class PlotIntelligenceRanker {
     public static final class Match {
         public final Doc doc;
         public final double score;
-        public final int matchedWords;
+        public final int matchedWords, matchedLexicalFeatures;
         public final Set<String> matchedConcepts;
-        Match(Doc doc, double score, int matchedWords, Set<String> matchedConcepts) {
-            this.doc = doc; this.score = score; this.matchedWords = matchedWords; this.matchedConcepts = matchedConcepts;
+        Match(Doc doc, double score, int matchedWords, Set<String> matchedConcepts, int matchedLexicalFeatures) {
+            this.doc = doc; this.score = score; this.matchedWords = matchedWords; this.matchedConcepts = matchedConcepts; this.matchedLexicalFeatures = matchedLexicalFeatures;
         }
     }
     /** IDF-weighted query coverage, concept overlap and bounded rank prior; missing metadata is neutral. */
     public static List<Match> rank(String plot, String format, int year, List<Doc> input) {
         Set<String> q = tokens(plot);
         Set<String> concepts = concepts(plot);
+        Set<String> semanticQuery = lexicalFeatures(plot);
         List<Doc> docs = input.subList(0, Math.min(input.size(), 80));
         Map<String,Integer> df = new HashMap<>();
         List<Set<String>> words = new ArrayList<>();
@@ -182,10 +240,13 @@ public final class PlotIntelligenceRanker {
             Set<String> matched = concepts(doc.synopsis); matched.retainAll(concepts);
             double relevance = total == 0 ? 0 : weighted/total;
             double semantic = concepts.isEmpty() ? 0 : (double)matched.size()/concepts.size();
-            double score = 0.65*relevance + 0.25*semantic + (doc.retrievalRank > 0 ? 0.10/doc.retrievalRank : 0);
+            Set<String> related = lexicalFeatures(doc.synopsis);
+            related.retainAll(semanticQuery);
+            double lexical = semanticQuery.isEmpty() ? 0 : (double)related.size()/semanticQuery.size();
+            double score = 0.42*relevance + 0.25*semantic + 0.28*lexical + (doc.retrievalRank > 0 ? 0.05/doc.retrievalRank : 0);
             if (!format.isEmpty() && !doc.format.isEmpty() && !format.equalsIgnoreCase(doc.format)) score *= 0.35;
             if (year > 0 && doc.year > 0 && Math.abs(year-doc.year)>5) score *= 0.75;
-            if (!overlap.isEmpty() || !matched.isEmpty()) out.add(new Match(doc, score, overlap.size(), matched));
+            if (!overlap.isEmpty() || !matched.isEmpty() || !related.isEmpty()) out.add(new Match(doc, score, overlap.size(), matched, related.size()));
         }
         out.sort(Comparator.comparingDouble((Match m)->m.score).reversed().thenComparing(m->m.doc.key));
         return out;

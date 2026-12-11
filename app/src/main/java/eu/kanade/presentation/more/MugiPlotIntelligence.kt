@@ -246,6 +246,7 @@ internal object MugiPlotIntelligence {
                 if (titleScore >= 0.65) add(if (exact(t, c)) "Exact title alias" else "Similar title")
                 if (m != null) {
                     add("Retrieved description: ${m.matchedWords} clue words overlap")
+                    if (m.matchedLexicalFeatures > m.matchedWords) add("Related word forms or synonyms")
                     if (m.matchedConcepts.isNotEmpty()) add("Related concepts: " + m.matchedConcepts.sorted().joinToString())
                 }
             }
