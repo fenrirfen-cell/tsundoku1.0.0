@@ -163,6 +163,28 @@ object MugiCompanionBackfill {
         if (p.failed.isNotEmpty()) start(context, mangaId, p.online, p.failed.toSet(), p.ocr)
     }
 
+    /** Reading / searching come first; battery saver pauses recognition and fetching too. */
+    private fun shouldWait(context: Context): Boolean =
+        eu.kanade.presentation.library.components.MugiSourceHealth.busy() ||
+            (context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+
+    private fun waitReason(context: Context): String =
+        if (eu.kanade.presentation.library.components.MugiSourceHealth.busy()) "Waiting while you read…" else "Paused while battery saver is on…"
+
+    /** Between pages too: pause, reading and battery saver take effect within a page, not only between chapters. */
+    private suspend fun checkpoint(context: Context, mangaId: Long) {
+        paused.first { mangaId !in it }
+        var waited = 0
+        while (shouldWait(context) && waited < 30 * 60) { delay(5_000); waited += 5 }
+    }
+
+    /** Books moved to the Secret Library: their runs stop and their recognised text is deleted at once. */
+    fun onMadePrivate(ids: Set<Long>) {
+        ids.forEach { cancel(it); _progress.update { m -> m - it } }
+        val app = runCatching { Injekt.get<android.app.Application>() }.getOrNull() ?: return
+        scope.launch { ids.forEach { MugiOcr.clear(app, it) } }
+    }
+
     /** Stops every run (profile switch, Secret Library opened). */
     fun cancelAll() { synchronized(jobs) { jobs.values.forEach { it.cancel() }; jobs.clear() } }
 
@@ -210,8 +232,8 @@ object MugiCompanionBackfill {
             paused.first { mangaId !in it }
             // reading and searching come first: wait while a book is open (never slows normal reading)
             var waited = 0
-            while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) {
-                if (waited == 0) set(mangaId) { it.copy(current = "Waiting while you read…") }
+            while (shouldWait(context) && waited < 30 * 60) {
+                if (waited == 0) set(mangaId) { it.copy(current = waitReason(context)) }
                 delay(5_000); waited += 5
             }
             if (eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) != profile) return stop("Stopped: the profile changed.")
@@ -221,7 +243,7 @@ object MugiCompanionBackfill {
             if (!novel) {
                 val r = try {
                     MugiOcr.cached(context, mangaId, t.chapterId)?.let { ImageText.Found(it) }
-                        ?: withTimeoutOrNull(180_000) { imageTextOf(manga, source, ch, script, offline = t.offline) }
+                        ?: withTimeoutOrNull(600_000) { imageTextOf(context, mangaId, manga, source, ch, script, offline = t.offline) }
                             ?.also { if (it is ImageText.Found) MugiOcr.store(context, mangaId, t.chapterId, it.text) }
                 } catch (e: CancellationException) {
                     throw e
@@ -279,7 +301,7 @@ object MugiCompanionBackfill {
     }
 
     /** A downloaded image chapter's text, recognised page by page on the phone (speech bubbles / captions as paragraphs). */
-    private suspend fun imageTextOf(manga: tachiyomi.domain.manga.model.Manga, source: Source?, ch: Chapter, script: MugiOcr.Script, offline: Boolean): ImageText {
+    private suspend fun imageTextOf(context: Context, mangaId: Long, manga: tachiyomi.domain.manga.model.Manga, source: Source?, ch: Chapter, script: MugiOcr.Script, offline: Boolean): ImageText {
         source ?: return ImageText.Failed
         if (!offline) {
             // only on request: the book's own source, page by page, exactly as the reader would load them; the images
@@ -288,6 +310,7 @@ object MugiCompanionBackfill {
             val pages = http.getPageList(ch.toSChapter())
             val out = ArrayList<String>()
             for (p in pages) {
+                checkpoint(context, mangaId)
                 if (p.imageUrl.isNullOrBlank()) p.imageUrl = http.getImageUrl(p)
                 val bytes = http.getImage(p).use { it.body.bytes() }
                 val ps = MugiOcr.pageTextOf(bytes, script) ?: return ImageText.Unavailable
@@ -301,6 +324,7 @@ object MugiCompanionBackfill {
             val pages = loader.getPages()
             val out = ArrayList<String>()
             for (p in pages) {
+                checkpoint(context, mangaId)
                 val open = p.stream ?: continue
                 val ps = MugiOcr.pageText(open, script) ?: return ImageText.Unavailable
                 out += ps

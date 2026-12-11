@@ -25,6 +25,9 @@ import uy.kohesive.injekt.api.get
  */
 internal class Atlas2Model(val context: Context) {
 
+    /** The Reading Atlas tab you were on (restored when the screen is recreated). */
+    var lastTab: Int = 0
+
     /** Story Paths list position (kept with the model). */
     val pathsList = androidx.compose.foundation.lazy.LazyListState()
 

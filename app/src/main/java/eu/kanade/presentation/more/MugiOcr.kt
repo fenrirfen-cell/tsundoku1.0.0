@@ -106,10 +106,13 @@ object MugiOcr {
         java.io.File(context.filesDir, "mugi_companion/${eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)}/ocr/$mangaId").apply { mkdirs() }
 
     /** Recognised text of a chapter, kept so a chapter is never recognised twice (removed with Companion's Clear). */
-    fun cached(context: android.content.Context, mangaId: Long, chapterId: Long): String? =
-        java.io.File(cacheDir(context, mangaId), "$chapterId.txt").takeIf { it.exists() }?.readText()
+    fun cached(context: android.content.Context, mangaId: Long, chapterId: Long): String? {
+        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) return null // Secret Library: never read back
+        return java.io.File(cacheDir(context, mangaId), "$chapterId.txt").takeIf { it.exists() }?.readText()
+    }
 
     fun store(context: android.content.Context, mangaId: Long, chapterId: Long, text: String) {
+        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) return
         runCatching { java.io.File(cacheDir(context, mangaId), "$chapterId.txt").writeText(text) }
     }
 

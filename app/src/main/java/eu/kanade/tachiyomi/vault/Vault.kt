@@ -383,6 +383,8 @@ object Vault {
         val newly = ids.toSet() - _privateIds.value
         if (newly.isEmpty()) return null
         add(newly)
+        // Companion: stop any background processing of these books and drop their recognised (OCR) text
+        runCatching { eu.kanade.presentation.more.MugiCompanionBackfill.onMadePrivate(newly) }
         return PrivacyChange(newly, madePrivate = true, generation = _sessionGen.value).also { lastPrivacyChange.value = it }
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +67,10 @@ class MugiAtlas2Screen(private val startTab: Int = 0) : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val model = remember { Atlas2Model.shared(context.applicationContext) }
-        var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 3)) }
+        // kept through rotation, folding / unfolding (saved state) and also in the per-profile model, so a recreated
+        // screen (activity recreated by a window-size change) reopens the tab you were on
+        var tab by rememberSaveable { mutableIntStateOf((if (startTab == 0) model.lastTab else startTab).coerceIn(0, 3)) }
+        LaunchedEffect(tab) { model.lastTab = tab }
         // ↻ refreshes the open tab only (skips its 1-day cache)
         var refresh by remember { mutableIntStateOf(0) }
         val busy = when (tab) {
