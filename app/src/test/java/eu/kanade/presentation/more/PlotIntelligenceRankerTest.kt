@@ -78,9 +78,9 @@ class PlotIntelligenceRankerTest {
     }
 
     @Test fun deterministicTieBreakAndBoundedPool() {
-        val docs = (1..100).map { doc(it.toString(), "cultivation") }
+        val docs = (1..150).map { doc(it.toString(), "cultivation") }
         val results = PlotIntelligenceRanker.rank("cultivation", "", 0, docs)
-        assertEquals(80, results.size)
+        assertEquals(120, results.size)
         assertEquals("1", results.first().doc.key)
     }
 }
