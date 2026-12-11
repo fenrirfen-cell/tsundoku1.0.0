@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 object MugiBookIdentity {
 
     /** Bump when the matching rules change: books checked by older rules are checked again in the background. */
-    private const val ENGINE = 8
+    private const val ENGINE = 9 // 9: one catalog + the same work in your tracker list can confirm
 
     enum class Status { LINKED, VERIFIED, STRONG, SUGGESTED, UNSURE, UNMATCHED, SOURCE_ONLY }
 

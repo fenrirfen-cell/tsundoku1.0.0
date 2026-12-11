@@ -162,6 +162,25 @@ object BookMatchRules {
             matching.any { authorsAgree(local, it) == true }
     }
 
+    /** An entry from your own tracker list (read only): the work you track there, linked to catalogs by id. */
+    fun fromYourList(c: Candidate): Boolean = c.providers.singleOrNull()?.let { it.startsWith("your ") && it.endsWith(" list") } == true
+
+    /**
+     * Your own tracker list as the second witness: the work in your list carries the same catalog id as the
+     * direct catalog record (they were clustered by id, never by title), both have the exact title, the catalog
+     * record supplies the matching author, and no direct record conflicts (author, format, version, year).
+     */
+    fun listCorroborated(local: Local, c: Candidate): Boolean {
+        val obs = observations(c)
+        val direct = obs.filter { it.providers.singleOrNull() in directProviders }
+        if (direct.isEmpty() || direct.any { authorsAgree(local, it) == false || formatCheck(local, it) != 0 ||
+                (local.year != null && it.year != null && kotlin.math.abs(local.year - it.year) > 1) }) return false
+        val catalog = direct.any { exactTitle(local, it) && !versionDiffers(local, it) && (it.format != null || it.kind != null) &&
+            !it.conflict && authorsAgree(local, it) == true }
+        val list = obs.any { fromYourList(it) && exactTitle(local, it) && !it.conflict && it.ids.isNotEmpty() }
+        return catalog && list
+    }
+
     /** A conservative, suggestion-only web-fiction hint from a public catalog description. */
     fun webSerialDescription(description: String?): Boolean {
         val d = description?.lowercase().orEmpty()
@@ -469,8 +488,12 @@ object BookMatchRules {
         if (version) reasons += "different part, sequel or version"
         if (c.conflict) reasons += "catalogs disagree on the format"
         val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty() && !version && !c.conflict
+        val listed = !twoCatalogs && clear && a == true && exactTitle(local, c) && listCorroborated(local, c)
+        if (listed) reasons += "in your tracker list"
         val verdict = when {
             exactTitle(local, c) && a == true && twoCatalogs && clear && corroborated(local, c) -> Verdict.VERIFIED
+            // one direct catalog + the same work (same id) in your own tracker list
+            listed -> Verdict.VERIFIED
             // two catalogs: the same name (not merely one title containing the other) and nothing competing
             exactTitle(local, c) && clear -> Verdict.LIKELY
             t >= 0.8 && a == true && yearOk && close.isEmpty() && !version && !c.conflict -> Verdict.LIKELY

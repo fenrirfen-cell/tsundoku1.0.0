@@ -89,4 +89,23 @@ class BookMatchRulesTest {
         assertNotEquals(a, BookMatchRules.fingerprint(Local("X"), 5L))
         assertEquals(a, BookMatchRules.fingerprint(Local("X"), null))
     }
+
+    @Test
+    fun oneCatalogPlusYourTrackerListIsVerified() {
+        val local = Local("Solo Leveling", authors = listOf("Chugong"), kind = "MANHWA")
+        val catalog = sololevManhwa.copy(ids = mapOf("al" to "105398"), providers = listOf("AniList"))
+        val listed = Candidate(105398, listOf("Solo Leveling"), null, kind = "MANHWA", ids = mapOf("al" to "105398"), providers = listOf("your AniList list"))
+        val work = BookMatchRules.cluster(listOf(catalog, listed)).single()
+        assertEquals(Verdict.VERIFIED, BookMatchRules.assess(local, work, listOf(work)).verdict)
+        // without the list entry the single catalog stays a suggestion
+        assertEquals(Verdict.LIKELY, BookMatchRules.assess(local, catalog, listOf(catalog)).verdict)
+        // the list never stands in for the author: no author on the book, no automatic answer
+        val noAuthor = Local("Solo Leveling", kind = "MANHWA")
+        assertNotEquals(Verdict.VERIFIED, BookMatchRules.assess(noAuthor, work, listOf(work)).verdict)
+        // a list entry alone (no direct catalog record) is never enough
+        assertNotEquals(Verdict.VERIFIED, BookMatchRules.assess(local, listed, listOf(listed)).verdict)
+        // a competing entry keeps it in review
+        val rival = Candidate(999, listOf("Solo Leveling"), "MANGA", "KR", 2018, listOf("Chugong"))
+        assertNotEquals(Verdict.VERIFIED, BookMatchRules.assess(local, work, listOf(work, rival)).verdict)
+    }
 }
