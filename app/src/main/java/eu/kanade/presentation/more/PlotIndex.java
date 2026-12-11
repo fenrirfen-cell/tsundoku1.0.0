@@ -12,9 +12,15 @@ public final class PlotIndex {
         public final String key, format, text;
         public final List<String> titles;
         public final int year, popularity;
+        /** Precomputed term bag from {@link #encodeTerms}; null computes it from [text]. */
+        public final String encodedTerms;
         public Entry(String key, List<String> titles, String format, int year, int popularity, String text) {
+            this(key, titles, format, year, popularity, text, null);
+        }
+        public Entry(String key, List<String> titles, String format, int year, int popularity, String text, String encodedTerms) {
             this.key = key; this.titles = titles; this.format = format == null ? "" : format;
             this.year = year; this.popularity = popularity; this.text = text == null ? "" : text;
+            this.encodedTerms = encodedTerms;
         }
     }
 
@@ -36,7 +42,8 @@ public final class PlotIndex {
         Map<String, List<int[]>> build = new HashMap<>();
         long total = 0;
         for (int i = 0; i < this.entries.size(); i++) {
-            Map<String, Integer> tf = terms(this.entries.get(i).text);
+            Entry entry = this.entries.get(i);
+            Map<String, Integer> tf = entry.encodedTerms != null ? decodeTerms(entry.encodedTerms) : terms(entry.text);
             int len = 0;
             for (Map.Entry<String, Integer> t : tf.entrySet()) {
                 build.computeIfAbsent(t.getKey(), k -> new ArrayList<>()).add(new int[]{i, t.getValue()});
@@ -63,12 +70,34 @@ public final class PlotIndex {
         Map<String, Integer> tf = new HashMap<>();
         String n = PlotIntelligenceRanker.normalize(text);
         for (String word : n.split(" ")) {
-            if (word.length() < 2) continue;
-            Set<String> one = PlotIntelligenceRanker.tokens(word);
-            for (String t : one) tf.merge(t, 1, Integer::sum);
+            if (word.length() < 2 || PlotIntelligenceRanker.isStop(word)) continue;
+            if (word.codePoints().anyMatch(c -> Character.isIdeographic(c) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af))) {
+                int[] cp = word.codePoints().toArray();
+                for (int i = 0; i + 1 < cp.length; i++) tf.merge(new String(cp, i, 2), 1, Integer::sum);
+            } else tf.merge(word, 1, Integer::sum);
         }
-        for (String c : PlotIntelligenceRanker.concepts(text)) tf.merge("c:" + c, 1, Integer::sum);
+        for (String c : PlotIntelligenceRanker.conceptsOfNormalized(" " + n + " ")) tf.merge("c:" + c, 1, Integer::sum);
         for (String l : PlotIntelligenceRanker.lexicalTerms(text)) tf.merge(l, 1, Integer::sum);
+        return tf;
+    }
+
+
+    /** Term bag as "term count term count ..." (terms never contain spaces), computed once at download time. */
+    public static String encodeTerms(String text) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : terms(text).entrySet()) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    static Map<String, Integer> decodeTerms(String encoded) {
+        Map<String, Integer> tf = new HashMap<>();
+        String[] parts = encoded.split(" ");
+        for (int i = 0; i + 1 < parts.length; i += 2) {
+            try { tf.put(parts[i], Integer.parseInt(parts[i + 1])); } catch (NumberFormatException ignored) { }
+        }
         return tf;
     }
 

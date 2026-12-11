@@ -117,6 +117,8 @@ public final class PlotIntelligenceRanker {
         return out;
     }
 
+    static boolean isStop(String word) { return STOP.contains(word); }
+
     public static String normalize(String s) {
         return WORD.matcher(Normalizer.normalize(MARK.matcher(Normalizer.normalize(s, Normalizer.Form.NFKD)).replaceAll(""), Normalizer.Form.NFC)
             .toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
@@ -134,16 +136,39 @@ public final class PlotIntelligenceRanker {
         return out;
     }
 
+    /** Concept aliases normalized once (with surrounding spaces for whole-word Latin matches). */
+    private static volatile String[][] conceptNeedles;
+    private static String[][] needles() {
+        String[][] n = conceptNeedles;
+        if (n != null) return n;
+        n = new String[CONCEPTS.length][];
+        for (int g = 0; g < CONCEPTS.length; g++) {
+            n[g] = new String[CONCEPTS[g].length];
+            for (int i = 0; i < CONCEPTS[g].length; i++) {
+                String alias = CONCEPTS[g][i];
+                String a = normalize(alias);
+                boolean cjk = alias.codePoints().anyMatch(c -> c > 0x2fff);
+                n[g][i] = cjk ? a : " " + a + " ";
+            }
+        }
+        conceptNeedles = n;
+        return n;
+    }
+
     public static Set<String> concepts(String text) {
-        String n = " " + normalize(text) + " ";
+        return conceptsOfNormalized(" " + normalize(text) + " ");
+    }
+
+    /** [n] must be normalize(text) with one space on each side. */
+    static Set<String> conceptsOfNormalized(String n) {
+        String[][] needles = needles();
         Set<String> out = new HashSet<>();
-        for (String[] group : CONCEPTS) for (String alias : group) {
-            String a = normalize(alias);
-            boolean cjk = alias.codePoints().anyMatch(c -> c > 0x2fff);
-            if (n.contains(cjk ? a : " " + a + " ")) { out.add(group[0]); break; }
+        for (int g = 0; g < needles.length; g++) for (String a : needles[g]) {
+            if (n.contains(a)) { out.add(CONCEPTS[g][0]); break; }
         }
         return out;
     }
+
 
     // Questions are generated only from candidate evidence, never from a guessed plot.
     private static final String[][] QUESTIONS = {
