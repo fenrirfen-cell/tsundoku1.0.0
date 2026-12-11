@@ -16,6 +16,28 @@ import org.junit.runner.RunWith
 /** Explicit opt-in, public benchmark clues only, disposable emulator profile. Skipped by ordinary test runs. */
 @RunWith(AndroidJUnit4::class)
 class PlotLiveBenchmarkTest {
+    /** Opt-in: enable and build the device-local plot index from public AniList pages before the cases run. */
+    @Test
+    fun buildPlotIndex() = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Index build is opt-in", args.getString("plot_public_only") == "yes" && args.getString("plot_index") != null)
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val on = args.getString("plot_index") == "on"
+        MugiPlotIndex.setEnabled(ctx, on)
+        val started = SystemClock.elapsedRealtime()
+        val pages = if (on) withTimeout(30 * 60_000) { MugiPlotIndex.build(ctx, waitWhileBusy = false) } else 0
+        val result = buildJsonObject {
+            put("enabled", on)
+            put("pages", pages)
+            put("docs", if (on) MugiPlotIndex.size(ctx) else 0)
+            put("elapsed_ms", SystemClock.elapsedRealtime() - started)
+            putJsonObject("requests") { MugiCatalogs.outcomes().forEach { (k, v) -> put(k, v) } }
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("plot_index_result", Base64.encodeToString(result.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+        })
+    }
+
     @Test
     fun runPublicCase() = runBlocking {
         val args = InstrumentationRegistry.getArguments()

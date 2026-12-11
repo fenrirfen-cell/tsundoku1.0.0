@@ -102,6 +102,10 @@ object MugiCatalogs {
 
     private class Gate { val lock = Mutex(); var last = 0L; var pausedUntil = 0L }
     private val gates = HashMap<String, Gate>()
+    // In-memory per-process request outcomes (host:ok / host:fail / host:paused), for public benchmark diagnostics only.
+    private val counts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    private fun count(k: String) { counts.getOrPut(k) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet() }
+    fun outcomes(): Map<String, Int> = counts.mapValues { it.value.get() }
 
     /**
      * Runs [block] for [host] at most once per [gapMs] (one at a time, app-wide). Errors give null; "too many
@@ -111,17 +115,19 @@ object MugiCatalogs {
         val g = synchronized(gates) { gates.getOrPut(host) { Gate() } }
         return g.lock.withLock {
             val now = System.currentTimeMillis()
-            if (now < g.pausedUntil) return@withLock null
+            if (now < g.pausedUntil) { count("$host:paused"); return@withLock null }
             val wait = g.last + gapMs - now
             if (wait > 0) delay(wait)
             try {
                 val r = withTimeoutOrNull(15_000) { block() }
                 if (r == null) note(host, false, "timed out") else note(host, true, null)
+                count(if (r == null) "$host:timeout" else "$host:ok")
                 r
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 val code = (e as? eu.kanade.tachiyomi.network.HttpException)?.code
+                count(if (code == 429) "$host:429" else "$host:fail")
                 if (code == 429 || code == 412) g.pausedUntil = System.currentTimeMillis() + if (host == "mangadex") 600_000 else 60_000
                 if (code == 403 && host == "mangadex") g.pausedUntil = System.currentTimeMillis() + 3_600_000
                 note(host, false, code?.let { "HTTP $it" } ?: e::class.simpleName ?: "error")

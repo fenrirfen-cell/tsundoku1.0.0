@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - engine/plot-intelligence-v2
+      - claude/plot-v2
 
 permissions:
   contents: read
@@ -14,9 +15,9 @@ concurrency:
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/engine/plot-intelligence-v2'
+    if: github.ref == 'refs/heads/engine/plot-intelligence-v2' || github.ref == 'refs/heads/claude/plot-v2'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -33,6 +34,8 @@ jobs:
           javac -d /tmp/plotclasses app/src/main/java/eu/kanade/presentation/more/PlotIntelligenceRanker.java
           java -cp /tmp/plotclasses scripts/plot-v2/RankerBenchmark.java
           java -cp /tmp/plotclasses scripts/plot-v2/ParaphraseBenchmark.java
+          javac -d /tmp/plotclasses app/src/main/java/eu/kanade/presentation/more/PlotIndex.java -cp /tmp/plotclasses
+          java -cp /tmp/plotclasses scripts/plot-v2/IndexBenchmark.java
           cd scripts/plot-v2
           python3 -m unittest -v test_score_benchmark.py test_live_benchmark.py
       - name: Compile Android and benchmark instrumentation

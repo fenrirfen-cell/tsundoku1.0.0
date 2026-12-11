@@ -16,7 +16,7 @@ def main():
     p.add_argument("queries")
     p.add_argument("truth_out")
     p.add_argument("queries_out")
-    p.add_argument("--exclude-truth", help="Exclude all works whose verified IDs were used in development")
+    p.add_argument("--exclude-truth", action="append", default=[], help="Exclude all works whose verified IDs were used before (repeatable)")
     p.add_argument("--per-bucket", type=int, default=0, help="Deterministic bounded diagnostic sample per mode/format")
     a=p.parse_args()
     audit, queries=load(a.audit), load(a.queries)
@@ -24,7 +24,7 @@ def main():
         raise ValueError("Audit and query IDs differ")
     rows=[r for r in audit.values() if r["status"]=="catalog_page_verified"]
     if a.exclude_truth:
-        excluded = {canonical_id(x) for r in load(a.exclude_truth).values() for x in r["accepted_ids"]}
+        excluded = {canonical_id(x) for f in a.exclude_truth for r in load(f).values() for x in r["accepted_ids"]}
         rows = [r for r in rows if not excluded.intersection(canonical_id(x) for x in r["accepted_ids"])]
     if a.per_bucket < 0:
         raise ValueError("Invalid per-bucket value")

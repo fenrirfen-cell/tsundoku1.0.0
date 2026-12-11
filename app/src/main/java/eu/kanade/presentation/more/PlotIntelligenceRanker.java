@@ -99,6 +99,9 @@ public final class PlotIntelligenceRanker {
         return word;
     }
 
+    /** Stems and paraphrase-class keys, also used as retrieval terms by {@link PlotIndex}. */
+    public static Set<String> lexicalTerms(String text) { return lexicalFeatures(text); }
+
     private static Set<String> lexicalFeatures(String text) {
         Set<String> out = new HashSet<>();
         String normalized = " " + normalize(text) + " ";
@@ -278,7 +281,7 @@ public final class PlotIntelligenceRanker {
         Set<String> q = tokens(plot);
         Set<String> concepts = concepts(plot);
         Set<String> semanticQuery = lexicalFeatures(plot);
-        List<Doc> docs = input.subList(0, Math.min(input.size(), 80));
+        List<Doc> docs = input.subList(0, Math.min(input.size(), 120));
         Map<String,Integer> df = new HashMap<>();
         List<Set<String>> words = new ArrayList<>();
         for (Doc doc : docs) {

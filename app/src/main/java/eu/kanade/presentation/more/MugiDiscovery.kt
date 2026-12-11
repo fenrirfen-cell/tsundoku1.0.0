@@ -316,7 +316,7 @@ object MugiDiscovery {
     internal const val NODE = "id idMal type format status episodes chapters volumes isAdult countryOfOrigin genres bannerImage " +
         "title{romaji english native} coverImage{large medium} startDate{year month day}"
 
-    internal suspend fun post(query: String, variables: JsonObject): JsonObject? = MugiCatalogs.paced("graphql.anilist.co", 2_100) {
+    internal suspend fun post(query: String, variables: JsonObject): JsonObject? = MugiCatalogs.paced("anilist", 2_400) {
         val body = buildJsonObject { put("query", query); put("variables", variables) }.toString().toRequestBody("application/json".toMediaType())
         Injekt.get<NetworkHelper>().client.newCall(POST("https://graphql.anilist.co", body = body)).awaitSuccess().use {
             Json.parseToJsonElement(it.body.string()) as? JsonObject

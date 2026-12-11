@@ -186,6 +186,14 @@ internal object MugiPlotIntelligence {
             if (stillAllowed() && clues.format == null) addTitleResults(MugiCatalogs.mangaUpdates(t, true).hits, 1)
             if (stillAllowed()) addTitleResults(MugiCatalogs.anilist(t, novel = if (novel) true else null).hits, 3)
         }
+        // Device-local synopsis cache of popular works (opt-in, public data only): no network, milliseconds.
+        if (d.isNotEmpty() && stillAllowed()) {
+            MugiPlotIndex.ensure(context)
+            val local = MugiPlotIndex.search(context, d, requested(clues), 30)
+            diagnostics?.put("localIndexDocs", MugiPlotIndex.size(context))
+            diagnostics?.put("localIndexHits", local.size)
+            local.forEach { (c, text, rank) -> add(c, text, rank, fullSynopsis = text.isNotBlank()) }
+        }
         // Start with public structured metadata: one request can yield both candidates and synopses.
         if (d.isNotEmpty() && stillAllowed()) structuredPlot()
         val decisive = d.isNotEmpty() && t.isEmpty() && strongStructuredMatch()
@@ -332,6 +340,7 @@ internal object MugiPlotIntelligence {
         }
         if (!stillAllowed()) return@withContext emptyList()
         diagnostics?.put("verifiedBeforeRank", verified.size)
+        diagnostics?.let { MugiCatalogs.outcomes().forEach { (k, v) -> it[k] = v } }
         val docs = verified.values.map { v -> PlotIntelligenceRanker.Doc(v.candidate.key, v.candidate.names, v.text, if (kind(v.candidate) == "Light novel") "Novel" else kind(v.candidate), v.candidate.year ?: 0, v.rank) }
         val matches = PlotIntelligenceRanker.rank(d, requested(clues), clues.yearApprox ?: 0, docs).associateBy { it.doc.key }
         verified.values.mapNotNull { v ->
