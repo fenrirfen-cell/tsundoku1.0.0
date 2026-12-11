@@ -290,6 +290,9 @@ dependencies {
     // Data serialization (JSON, protobuf, xml)
     implementation(libs.bundles.serialization)
 
+    // Shared reader AI sources also compile in :app; match the existing :embedded dependency.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
+
     // HTML parser
     implementation(libs.jsoup)
 
