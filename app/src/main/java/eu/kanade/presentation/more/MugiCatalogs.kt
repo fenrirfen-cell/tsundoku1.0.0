@@ -253,7 +253,7 @@ object MugiCatalogs {
         if ((id != null && id <= 0) || (idMal != null && idMal <= 0) || (search == null && id == null && idMal == null)) return null
         val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
         val q = "query(\$s:String,\$id:Int,\$mal:Int){Page(perPage:8){media(search:\$s,id:\$id,idMal:\$mal,type:MANGA$fmt){id idMal format countryOfOrigin " +
-            "title{romaji english native} synonyms genres tags{name} startDate{year} coverImage{medium} " +
+            "title{romaji english native} synonyms description(asHtml:false) genres tags{name} startDate{year} coverImage{medium} " +
             "staff(perPage:6){edges{role node{name{full native alternative}}}}}}}"
         val body = buildJsonObject {
             put("query", q)
@@ -300,6 +300,7 @@ object MugiCatalogs {
                 kind = if (o.s("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(country),
                 ids = listOfNotNull("al" to id.toString(), mal?.let { "mal" to it }).toMap(),
                 providers = listOf("AniList"),
+                synopsis = o.s("description")?.take(2000),
             )
         }
 

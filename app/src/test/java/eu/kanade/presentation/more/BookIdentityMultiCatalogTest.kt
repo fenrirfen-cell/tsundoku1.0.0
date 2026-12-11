@@ -126,14 +126,14 @@ class BookIdentityMultiCatalogTest {
         val al = Candidate(119257, listOf("Jeonjijeok Dokja Sijeom", "Omniscient Reader's Viewpoint"), "MANGA", "KR", ids = mapOf("al" to "119257"))
         val mu = Candidate(0, listOf("Omniscient Reader's Viewpoint"), null, kind = "MANHWA", ids = mapOf("mu" to "x1y2z3a", "al" to "119257"), providers = listOf("MangaBaka"))
         val works = BookMatchRules.cluster(listOf(al, mu))
-        assertEquals(Verdict.VERIFIED, BookMatchRules.best(local, works)!!.second.verdict)
+        assertEquals(Verdict.LIKELY, BookMatchRules.best(local, works)!!.second.verdict)
     }
 
     @Test
     fun exactTitleAloneIsStrongNotVerified() {
         val local = Local("Vinland Saga", kind = "MANGA")
         val c = Candidate(30642, listOf("Vinland Saga"), "MANGA", "JP", ids = mapOf("al" to "30642"))
-        assertEquals(Verdict.STRONG, BookMatchRules.assess(local, c, listOf(c)).verdict)
+        assertEquals(Verdict.LIKELY, BookMatchRules.assess(local, c, listOf(c)).verdict)
         // without the search (rivals unchecked) it's only a suggestion
         assertNotEquals(Verdict.STRONG, BookMatchRules.assess(local, c, null).verdict)
         // a same-named rival keeps it for review
@@ -148,7 +148,7 @@ class BookIdentityMultiCatalogTest {
         val md = Candidate(0, listOf("Some Manhua"), "MANGA", kind = "MANHUA", ids = mapOf("md" to "u", "mu" to "abcdefg"), providers = listOf("MangaDex"))
         val best = BookMatchRules.best(local, BookMatchRules.cluster(listOf(mu, md)))!!
         assertEquals(0, best.first.id)
-        assertEquals(Verdict.VERIFIED, best.second.verdict)
+        assertEquals(Verdict.LIKELY, best.second.verdict)
     }
 
     // ------------------------------------------------------------------ catalog answers (sample responses)

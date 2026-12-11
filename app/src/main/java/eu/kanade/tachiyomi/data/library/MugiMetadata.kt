@@ -273,11 +273,7 @@ object MugiMetadata {
             "oel", "comic", "comics", "french", "spanish", "nordic", "filipino", "thai", "indonesian", "vietnamese", "malaysian" -> Kind.COMICS
             "light novel" -> Kind.LIGHT_NOVEL
             "web novel" -> Kind.WEB_NOVEL
-            "novel" -> when (c) {
-                "JP" -> Kind.LIGHT_NOVEL
-                "KR", "CN", "TW", "HK" -> Kind.WEB_NOVEL
-                else -> Kind.NOVEL
-            }
+            "novel" -> Kind.NOVEL
             "published novel" -> Kind.NOVEL
             else -> null
         }
@@ -528,10 +524,10 @@ object MugiMetadata {
     private fun pick(ours: List<String>, hits: List<TrackSearch>, novel: Boolean): Pair<TrackSearch, Double>? {
         val scored = hits.map { h -> h to ours.maxOf { bestMatch(it, listOf(h.title) + h.synonyms) } }.sortedByDescending { it.second }
         val top = scored.firstOrNull() ?: return null
-        if (top.second < 0.8) return null
+        if (top.second < 0.97) return null
         // two equally good matches that disagree on type: don't guess
         val rival = scored.getOrNull(1)
-        if (rival != null && rival.second >= top.second - 0.02 && kindOf(rival.first.publishing_type) != kindOf(top.first.publishing_type)) return null
+        if (rival != null && rival.second >= top.second - 0.02) return null
         return top
     }
 
@@ -551,7 +547,7 @@ object MugiMetadata {
             val scored = hits.map { h -> h to ours.maxOf { bestMatch(it, h.names) } }.sortedByDescending { it.second }
             val top = scored.firstOrNull()
             val rival = scored.getOrNull(1)
-            if (top != null && top.second >= 0.8 && !(rival != null && rival.second >= top.second - 0.02 && alKind(rival.first) != alKind(top.first))) {
+            if (top != null && top.second >= 0.97 && !(rival != null && rival.second >= top.second - 0.02)) {
                 ids.anilist = top.first.id; ids.mal = ids.mal ?: top.first.malId; ids.genres += top.first.genres; ids.year = ids.year ?: top.first.year
                 ids.longStrip = ids.longStrip || top.first.longStrip
                 alKind(top.first).takeIf { fits(it, novel) }?.let { v.add(it, top.second, "AniList") }
@@ -639,6 +635,9 @@ object MugiMetadata {
 
     /** Works a book out (or returns the cached answer). Network is only touched when needed. */
     suspend fun resolve(manga: Manga, force: Boolean = false): Info {
+        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) {
+            return Info(manga.id, null, 0.0, "", emptyList(), false, now())
+        }
         loadAll()
         val key = titleKey(manga.title)
         mem[manga.id]?.let { old ->
@@ -646,13 +645,7 @@ object MugiMetadata {
             if (!force && old.kind != null) return old
             if (!force && System.currentTimeMillis() - old.checkedAt < 24 * 3600_000L) return old
         }
-        // the same title already worked out for another copy of the book (another source)
-        sameTitle(key, manga.isNovel, manga.id)?.let { other ->
-            if (other.manual || other.confidence >= 0.75) {
-                val copy = other.copy(mangaId = manga.id, manual = false, why = "Same title as another of your books (" + other.why + ")", checkedAt = now())
-                save(copy, key, manga.isNovel); return copy
-            }
-        }
+        // A title alone cannot identify a duplicate edition or adaptation.
         val v = Votes(); val ids = IdBag()
         sourceEvidence(manga, v, ids)
         // a clear format tag from the source is enough on its own: no network
@@ -664,7 +657,7 @@ object MugiMetadata {
             pluginEvidence(manga, v)
         }
         val info = decide(manga, v, ids)
-        save(info, key, manga.isNovel)
+        if (!eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) save(info, key, manga.isNovel)
         return info
     }
 

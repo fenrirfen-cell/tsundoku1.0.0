@@ -34,6 +34,7 @@ object BookMatchRules {
         val kind: String? = null,
         val year: Int? = null,
         val kindSure: Boolean = false,
+        val synopsis: String? = null,
     )
 
     /**
@@ -55,6 +56,7 @@ object BookMatchRules {
         val providers: List<String> = listOf("AniList"),
         /** Catalogs merged into this work disagree on its format (manga / manhwa / manhua / novel): never automatic. */
         val conflict: Boolean = false,
+        val synopsis: String? = null,
     ) {
         /** One stable key per work: its AniList id when known, otherwise its first catalog id. */
         val key: String get() = if (id > 0) "al:$id" else ids.entries.sortedBy { it.key }.firstOrNull()?.let { "${it.key}:${it.value}" } ?: "n:${names.firstOrNull()}"
@@ -116,7 +118,37 @@ object BookMatchRules {
         val dice = 2.0 * tx.intersect(ty).size / (tx.size + ty.size)
         val contained = (x.length >= 6 && y.contains(x)) || (y.length >= 6 && x.contains(y)) ||
             (cx.length >= 8 && cy.contains(cx)) || (cy.length >= 8 && cx.contains(cy))
-        return minOf(0.97, if (contained) maxOf(dice, 0.85) else dice)
+        return minOf(0.97, maxOf(if (contained) maxOf(dice, 0.85) else dice, typoScore(cx, cy)))
+    }
+
+    /** Bounded edit distance, only for substantial titles; fuzzy evidence never verifies a work. */
+    private fun typoScore(a: String, b: String): Double {
+        if (minOf(a.length, b.length) < 6 || maxOf(a.length, b.length) > 160 || kotlin.math.abs(a.length - b.length) > 3) return 0.0
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val next = IntArray(b.length + 1)
+            next[0] = i + 1
+            for (j in b.indices) next[j + 1] = minOf(next[j] + 1, previous[j + 1] + 1, previous[j] + if (a[i] == b[j]) 0 else 1)
+            previous = next
+        }
+        val distance = previous.last()
+        return if (distance <= 2) minOf(0.89, 1.0 - distance.toDouble() / maxOf(a.length, b.length)) else 0.0
+    }
+
+    private fun exactTitle(local: Local, c: Candidate): Boolean =
+        (listOf(local.title) + local.altTitles).any { t ->
+            compact(t).isNotEmpty() && c.names.any { compact(t) == compact(it) && versionMarks(t) == versionMarks(it) }
+        }
+
+    /** Aggregators and mirrors cannot independently corroborate their own upstream data. */
+    fun independentCatalogs(c: Candidate): Int =
+        c.providers.filter { it in setOf("AniList", "MangaUpdates", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "RanobeDB", "Novel Updates", "Royal Road", "Webnovel") }.distinct().size
+
+    private fun synopsisOverlap(a: String?, b: String?): Double {
+        fun tokens(s: String?) = normalize(s.orEmpty().take(2000)).split(' ').filter { it.length >= 4 }.toSet()
+        val x = tokens(a); val y = tokens(b)
+        if (minOf(x.size, y.size) < 8) return 0.0
+        return 2.0 * x.intersect(y).size / (x.size + y.size)
     }
 
     fun titleScore(local: Local, c: Candidate): Double =
@@ -247,7 +279,7 @@ object BookMatchRules {
         if (mine.isEmpty() || theirs.isEmpty()) return null
         if (mine.any { a -> theirs.any { sameName(a, it) } }) return true
         // only a conflict when the names could have been compared (same script on both sides)
-        val comparable = mine.any { a -> theirs.any { isCjk(it) == isCjk(a) } }
+        val comparable = mine.any { a -> theirs.any { scriptOf(it) == scriptOf(a) } }
         return if (comparable) false else null
     }
 
@@ -325,7 +357,9 @@ object BookMatchRules {
             if (hit < 0) { groups += c0; continue }
             val g = groups[hit]
             fun originOf(x: Candidate) = if (isNovelEntry(x)) "NOVEL" else comicOrigin(x)
-            val clash = originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)
+            val clash = (originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)) ||
+                g.ids.any { (k, v) -> c0.ids[k]?.let { it != v } == true } ||
+                (g.year != null && c0.year != null && kotlin.math.abs(g.year - c0.year) > 1)
             val first = listOf(g, c0).minByOrNull { x -> x.providers.minOf { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } }!!
             groups[hit] = Candidate(
                 id = if (g.id > 0) g.id else c0.id,
@@ -339,6 +373,7 @@ object BookMatchRules {
                 ids = c0.ids + g.ids,
                 providers = (g.providers + c0.providers).distinct(),
                 conflict = g.conflict || c0.conflict || clash,
+                synopsis = first.synopsis ?: g.synopsis ?: c0.synopsis,
             )
         }
         return groups
@@ -370,7 +405,7 @@ object BookMatchRules {
         if (close.isNotEmpty()) reasons += "${close.size} similar entr" + if (close.size == 1) "y" else "ies"
         reasons += "title " + (t * 100).toInt() + "%"
         if (a == true) reasons += "author matches"
-        val twoCatalogs = c.providers.distinct().size >= 2
+        val twoCatalogs = independentCatalogs(c) >= 2
         if (twoCatalogs) reasons += "found in " + c.providers.distinct().joinToString(" and ")
         // safeguards: another part / sequel / remake, catalogs disagreeing on the format
         val version = versionDiffers(local, c)
@@ -378,15 +413,14 @@ object BookMatchRules {
         if (c.conflict) reasons += "catalogs disagree on the format"
         val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty() && !version && !c.conflict
         val verdict = when {
-            t >= 0.9 && a == true && clear -> Verdict.VERIFIED
+            exactTitle(local, c) && a == true && twoCatalogs && clear && (c.format != null || c.kind != null) -> Verdict.VERIFIED
             // two catalogs: the same name (not merely one title containing the other) and nothing competing
-            t >= 0.92 && twoCatalogs && clear -> Verdict.VERIFIED
-            t >= 0.95 && clear && distinctive(local.title) -> Verdict.STRONG
+            exactTitle(local, c) && clear -> Verdict.LIKELY
             t >= 0.8 && a == true && yearOk && close.isEmpty() && !version && !c.conflict -> Verdict.LIKELY
             t >= 0.6 -> Verdict.UNSURE
             else -> Verdict.REJECTED
         }
-        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0), reasons)
+        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0) + 0.15 * synopsisOverlap(local.synopsis, c.synopsis), reasons)
     }
 
     /** The best entry for a book from a list (search results), or null when none is at least UNSURE. */
@@ -405,6 +439,6 @@ object BookMatchRules {
     /** Changes when anything the phone knows about the book changes, so its match is reconsidered automatically. */
     fun fingerprint(local: Local, smartSortId: Long?): String =
         listOf(normalize(local.title), local.altTitles.joinToString("|") { normalize(it) }, local.authors.joinToString("|") { normalize(it) },
-            local.isNovel.toString(), local.kind.orEmpty(), local.year?.toString().orEmpty(), smartSortId?.toString().orEmpty())
+            local.isNovel.toString(), local.kind.orEmpty(), local.kindSure.toString(), local.synopsis.orEmpty().take(2000), local.year?.toString().orEmpty(), smartSortId?.toString().orEmpty())
             .joinToString("\u0001").hashCode().toString(16)
 }
