@@ -174,3 +174,7 @@ Offset 10 selects the remaining ten manhua and ten web-novel queries in the hist
 Across both subsets: 34/40 primary, 36/40 with fallback (20/20 manhua, 16/20 web novels). Zero automatic acceptances in these title-only queries. The additional subset contains distinct query cases but some aliases of earlier works: it is not a work-disjoint, independently ID-labelled benchmark. The fallback improved the first subset but not the second. Do not interpret 90% as deployment accuracy.
 
 Catalog calls made by identity now inherit a per-book coroutine access guard. It rechecks the private flag and online setting before queued requests run, before cache access and after fetches, including plugin detail follow-ups. It cannot retract a request already transmitted; device-level concurrency and privacy testing remains required. A branch-only Android unit-test workflow has been added; it has no release or signing steps.
+
+### Standalone compilation prerequisite
+
+Run 48784233934 reached Kotlin compilation but failed exclusively on the inherited BubbleAi and PanelAi unresolved ONNX Runtime imports. The selected engine/combined baseline did not declare the runtime. The standalone branch declares the Android runtime dependency, without altering reader logic. Claude 3 should reconcile this isolated build prerequisite with the app's reviewed dependency when integrating; it is not a dependency of book identification itself.

@@ -341,6 +341,9 @@ dependencies {
     // String similarity
     implementation(libs.stringSimilarity)
 
+    // Existing BubbleAi and PanelAi imports require this runtime in standalone builds.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+
     // Tests
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
