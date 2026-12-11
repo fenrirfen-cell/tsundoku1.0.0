@@ -304,6 +304,26 @@ object MugiCatalogs {
             )
         }
 
+    /** Detective-only title verification with synopsis in the same response. The normal title lookup/cache is unchanged. */
+    suspend fun anilistPlotTitle(search: String, novel: Boolean?): List<Pair<Candidate, String>> {
+        val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
+        val q = "query(\$s:String){Page(perPage:8){media(search:\$s,type:MANGA,isAdult:false$fmt){id idMal format countryOfOrigin " +
+            "title{romaji english native} synonyms startDate{year} coverImage{medium} popularity description(asHtml:false)}}}"
+        val body = buildJsonObject {
+            put("query", q)
+            putJsonObject("variables") { put("s", search) }
+        }.toString()
+        val text = paced("anilist", 2_400) {
+            client.newCall(
+                Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
+                    .post(body.toRequestBody("application/json".toMediaType())).build(),
+            ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+        } ?: return emptyList()
+        val descriptions = parse(text).obj()?.get("data").obj()?.get("Page").obj()?.get("media").arr()
+            .mapNotNull { e -> val o = e.obj() ?: return@mapNotNull null; val id = o.s("id")?.toIntOrNull() ?: return@mapNotNull null; id to o.s("description").orEmpty() }.toMap()
+        return parseAniList(text).map { c -> c to descriptions[c.id].orEmpty() }
+    }
+
     // ------------------------------------------------------------------ MangaBaka (lists every catalog's id)
 
     suspend fun mangaBaka(search: String, novel: Boolean): Outcome {

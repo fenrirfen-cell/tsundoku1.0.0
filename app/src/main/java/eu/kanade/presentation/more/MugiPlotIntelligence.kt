@@ -18,7 +18,7 @@ import okhttp3.Headers
 /** Explicit detective search only. Never reads book content, history, tracker credentials or private library entries. */
 internal object MugiPlotIntelligence {
     private data class Hit(val title: String, val text: String, val rank: Int)
-    private data class Verified(val candidate: BookMatchRules.Candidate, val text: String, val rank: Int, val titlePrior: Double = 0.0)
+    private data class Verified(val candidate: BookMatchRules.Candidate, val text: String, val rank: Int, val titlePrior: Double = 0.0, val fullSynopsis: Boolean = false)
     private fun JsonObject?.string(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
     private fun JsonObject?.obj(key: String): JsonObject? = this?.get(key) as? JsonObject
     private fun JsonObject?.array(key: String): List<JsonElement> = (this?.get(key) as? JsonArray).orEmpty()
@@ -99,7 +99,7 @@ internal object MugiPlotIntelligence {
                 c.ids["mal"]?.toLongOrNull()?.let { trackerLinks.first[it] }).distinct()
             return if (ids.size == 1) c.copy(id = ids.single(), ids = c.ids + ("al" to ids.single().toString())) else c
         }
-        fun add(raw: BookMatchRules.Candidate, text: String, rank: Int, titlePrior: Double = 0.0) {
+        fun add(raw: BookMatchRules.Candidate, text: String, rank: Int, titlePrior: Double = 0.0, fullSynopsis: Boolean = false) {
             val c = canonical(raw)
             if (c.conflict || c.kind == "DOUJINSHI" || c.names.isEmpty() || c.ids.isEmpty() || c.key.startsWith("n:")) return
             val wanted = requested(clues)
@@ -107,7 +107,7 @@ internal object MugiPlotIntelligence {
             if (wanted.isNotEmpty() && actual != "Unknown" && actual != wanted) return
             val old = verified[c.key]
             val merged = if (old == null) c else c.copy(names = (old.candidate.names + c.names).distinct(), providers = (old.candidate.providers + c.providers).distinct(), ids = old.candidate.ids + c.ids, cover = c.cover ?: old.candidate.cover)
-            verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank), maxOf(old?.titlePrior ?: 0.0, titlePrior))
+            verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank), maxOf(old?.titlePrior ?: 0.0, titlePrior), old?.fullSynopsis == true || fullSynopsis)
         }
         val novel = clues.format == MugiExpedition.Format.LIGHT_NOVEL
         val novelNames = LinkedHashMap<String, Hit>()
@@ -164,15 +164,19 @@ internal object MugiPlotIntelligence {
                     }.orEmpty()
                     diagnostics?.put("mangaBakaTagHits", tagHits.size)
                     tagHits.forEachIndexed { index, (c, synopsis) ->
-                        if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3)
+                        if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3, fullSynopsis = true)
                     }
                 }
             }
             val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 21_000 else 27_000)
-            for (h in unresolved) {
+            val snippets = unresolved.map { PlotIntelligenceRanker.Doc(it.title, listOf(it.title), it.text, "", 0, it.rank) }
+            val scores = PlotIntelligenceRanker.rank(d, "", 0, snippets).associate { it.doc.key to it.score }
+            val ordered = unresolved.sortedWith(compareByDescending<Hit> { scores[it.title] ?: 0.0 }.thenBy { it.rank })
+            for (h in ordered) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
-                val al = withTimeoutOrNull(3_500) { MugiCatalogs.anilist(h.title, novel = if (novel) true else null).hits }.orEmpty().filter { exact(h.title, it) }
-                al.forEach { add(it, h.text, h.rank) }
+                val al = withTimeoutOrNull(4_500) { MugiCatalogs.anilistPlotTitle(h.title, if (novel) true else null) }
+                    .orEmpty().filter { exact(h.title, it.first) }
+                al.forEach { (c, synopsis) -> add(c, (clean(synopsis).take(2500) + " " + h.text).trim(), h.rank, fullSynopsis = synopsis.isNotBlank()) }
                 if (al.isEmpty() && stillAllowed()) {
                     val mu = withTimeoutOrNull(3_500) { MugiCatalogs.mangaUpdates(h.title, novel).hits }.orEmpty().filter { exact(h.title, it) }
                     mu.forEach { add(it, h.text, h.rank) }
@@ -237,7 +241,7 @@ internal object MugiPlotIntelligence {
                         country = o.string("countryOfOrigin"), year = o.obj("startDate").string("year")?.toIntOrNull(),
                         cover = o.obj("coverImage").string("medium"), kind = if (o.string("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(o.string("countryOfOrigin")),
                         ids = mapOf("al" to id.toString()), providers = listOf("AniList"))
-                    add(c, clean(o.string("description").orEmpty()), 9)
+                    add(c, clean(o.string("description").orEmpty()), 9, fullSynopsis = !o.string("description").isNullOrBlank())
                 }
             }
         }
@@ -245,7 +249,7 @@ internal object MugiPlotIntelligence {
         // Batch synopsis retrieval rather than one request per work. Only live licensed metadata;
         // don't put catalog descriptions or Wikipedia excerpts into a redistributed KB.
         if (d.isNotEmpty()) {
-            val ids = verified.values.map { it.candidate.id }.filter { it > 0 }.distinct().take(20)
+            val ids = verified.values.filterNot { it.fullSynopsis }.map { it.candidate.id }.filter { it > 0 }.distinct().take(20)
             if (ids.isNotEmpty() && stillAllowed() && budget(32_000)) {
                 val root = withTimeoutOrNull(6_000) {
                     MugiDiscovery.post(
@@ -268,7 +272,7 @@ internal object MugiPlotIntelligence {
         }
         if (d.isNotEmpty()) {
             // Non-AniList works deserve synopsis evidence too. Reuse existing ID-based catalog cache.
-            for (entry in verified.entries.filter { it.value.candidate.id <= 0 }.take(3)) {
+            for (entry in verified.entries.filter { it.value.candidate.id <= 0 && !it.value.fullSynopsis }.take(3)) {
                 if (!stillAllowed() || !budget(39_000)) break
                 val v = entry.value
                 val synopsis = withTimeoutOrNull(3_000) {
