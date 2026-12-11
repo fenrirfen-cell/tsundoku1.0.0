@@ -9,10 +9,9 @@ import java.text.Normalizer
  * Bangumi, RanobeDB, the Knowledge Base). Entries that share an id across catalogs are merged into one work
  * ([cluster]); a work found independently in two catalogs is stronger evidence than one search.
  *
- * - VERIFIED: title agrees closely and an author agrees (or two catalogs agree and no author conflicts), the format
- *   fits, and no competing entry fits as well.
- * - STRONG: the title is (almost) exactly the same, no author is known to compare, the format fits and nothing
- *   competes. Good enough for story discovery, never for chapter mappings, recaps or continuation points.
+ * - VERIFIED: separate direct catalog observations support the exact title and format, an author agrees,
+ *   no observation conflicts, and no competing entry fits as well.
+ * - STRONG: legacy verdict retained for compatibility; V2 does not generate title-only automatic matches.
  * - LIKELY / UNSURE: a suggestion, or several possible entries (the person decides).
  * - A novel is never its manga/webtoon adaptation, and manga, manhwa and manhua are never interchangeable.
  * - Missing or placeholder authors ("Unknown", "Updating", "-") are unknown, never a conflict. Names written in
@@ -57,6 +56,8 @@ object BookMatchRules {
         /** Catalogs merged into this work disagree on its format (manga / manhwa / manhua / novel): never automatic. */
         val conflict: Boolean = false,
         val synopsis: String? = null,
+        /** Individual catalog responses retained for verification; never infer corroboration from merged labels. */
+        val observations: List<Candidate> = emptyList(),
     ) {
         /** One stable key per work: its AniList id when known, otherwise its first catalog id. */
         val key: String get() = if (id > 0) "al:$id" else ids.entries.sortedBy { it.key }.firstOrNull()?.let { "${it.key}:${it.value}" } ?: "n:${names.firstOrNull()}"
@@ -142,8 +143,23 @@ object BookMatchRules {
         }
 
     /** Aggregators and mirrors cannot independently corroborate their own upstream data. */
-    fun independentCatalogs(c: Candidate): Int =
-        c.providers.filter { it in setOf("AniList", "MangaUpdates", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "RanobeDB", "Novel Updates", "Royal Road", "Webnovel") }.distinct().size
+    private val directProviders = setOf("AniList", "MangaUpdates", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "RanobeDB", "Novel Updates", "Royal Road", "Webnovel")
+
+    fun independentCatalogs(c: Candidate): Int = c.providers.filter { it in directProviders }.distinct().size
+
+    private fun observations(c: Candidate): List<Candidate> = c.observations.ifEmpty { listOf(c) }
+
+    /** Each direct provider must independently support the exact title and format. At least one supplies the author;
+     * a conflicting author, version, country or year from another direct record blocks verification. */
+    private fun corroborated(local: Local, c: Candidate): Boolean {
+        val direct = observations(c).filter { it.providers.singleOrNull() in directProviders }
+        if (direct.any { authorsAgree(local, it) == false || formatCheck(local, it) != 0 ||
+                (local.year != null && it.year != null && kotlin.math.abs(local.year - it.year) > 1) }) return false
+        val matching = direct.filter { exactTitle(local, it) && !versionDiffers(local, it) &&
+            (it.format != null || it.kind != null) && !it.conflict }
+        return matching.mapNotNull { it.providers.singleOrNull() }.distinct().size >= 2 &&
+            matching.any { authorsAgree(local, it) == true }
+    }
 
     private fun synopsisOverlap(a: String?, b: String?): Double {
         fun tokens(s: String?) = normalize(s.orEmpty().take(2000)).split(' ').filter { it.length >= 4 }.toSet()
@@ -343,23 +359,24 @@ object BookMatchRules {
      */
     fun cluster(cands: List<Candidate>, malToAl: Map<Long, Int> = emptyMap(), muToAl: Map<Long, Int> = emptyMap()): List<Candidate> {
         fun withAl(c: Candidate): Candidate {
-            if (c.id > 0) return c.copy(ids = c.ids + ("al" to c.id.toString()))
-            val al = c.ids["al"]?.toIntOrNull()
-                ?: c.ids["mal"]?.toLongOrNull()?.let { malToAl[it] }
-                ?: c.ids["mu"]?.let { muNumeric(it) }?.let { muToAl[it] }
+            val mapped = listOfNotNull(c.id.takeIf { it > 0 }, c.ids["al"]?.toIntOrNull(),
+                c.ids["mal"]?.toLongOrNull()?.let { malToAl[it] },
+                c.ids["mu"]?.let { muNumeric(it) }?.let { muToAl[it] }).filter { it > 0 }.distinct()
+            if (mapped.size > 1) return c.copy(conflict = true)
+            val al = mapped.singleOrNull()
             return if (al != null && al > 0) c.copy(id = al, ids = c.ids + ("al" to al.toString())) else c
         }
         val groups = ArrayList<Candidate>()
         for (c0 in cands.map(::withAl)) {
             val hit = groups.indexOfFirst { g ->
-                val sameKey = c0.ids.any { (k, v) -> k != "al" && g.ids[k] == v } || (c0.id > 0 && c0.id == g.id)
+                val sameKey = c0.ids.any { (k, v) -> k != "al" && g.ids[k]?.let { sameCatalogId(k, it, v) } == true } || (c0.id > 0 && c0.id == g.id)
                 sameKey && !(c0.id > 0 && g.id > 0 && c0.id != g.id)
             }
             if (hit < 0) { groups += c0; continue }
             val g = groups[hit]
             fun originOf(x: Candidate) = if (isNovelEntry(x)) "NOVEL" else comicOrigin(x)
             val clash = (originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)) ||
-                g.ids.any { (k, v) -> c0.ids[k]?.let { it != v } == true } ||
+                g.ids.any { (k, v) -> c0.ids[k]?.let { !sameCatalogId(k, it, v) } == true } ||
                 (g.year != null && c0.year != null && kotlin.math.abs(g.year - c0.year) > 1)
             val first = listOf(g, c0).minByOrNull { x -> x.providers.minOfOrNull { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } ?: 99 }!!
             groups[hit] = Candidate(
@@ -375,10 +392,15 @@ object BookMatchRules {
                 providers = (g.providers + c0.providers).distinct(),
                 conflict = g.conflict || c0.conflict || clash,
                 synopsis = first.synopsis ?: g.synopsis ?: c0.synopsis,
+                observations = (observations(g) + observations(c0)).distinct(),
             )
         }
         return groups
     }
+
+    /** Compare IDs without changing the forms stored for catalog links. */
+    fun sameCatalogId(namespace: String, a: String, b: String): Boolean =
+        a == b || (namespace == "mu" && muNumeric(a)?.let { it == muNumeric(b) } == true)
 
     /** MangaUpdates ids: the API's number, or the base-36 id in its links. */
     fun muNumeric(raw: String): Long? = raw.trim().let { r ->
@@ -414,7 +436,7 @@ object BookMatchRules {
         if (c.conflict) reasons += "catalogs disagree on the format"
         val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty() && !version && !c.conflict
         val verdict = when {
-            exactTitle(local, c) && a == true && twoCatalogs && clear && (c.format != null || c.kind != null) -> Verdict.VERIFIED
+            exactTitle(local, c) && a == true && twoCatalogs && clear && corroborated(local, c) -> Verdict.VERIFIED
             // two catalogs: the same name (not merely one title containing the other) and nothing competing
             exactTitle(local, c) && clear -> Verdict.LIKELY
             t >= 0.8 && a == true && yearOk && close.isEmpty() && !version && !c.conflict -> Verdict.LIKELY

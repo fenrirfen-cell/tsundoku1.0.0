@@ -183,6 +183,17 @@ class BookIdentityMultiCatalogTest {
     }
 
     @Test
+    fun mangaBakaNativeAndSecondaryTitles() {
+        val o = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"id":871,"type":"manhua","title":"Martial Peak","native_title":"武炼巅峰","romanized_title":"Wu Lian Dianfeng","secondary_titles":{"unknown":[{"title":"Wu Lian Dian Feng"}]},"description":"A public synopsis."}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val c = MugiCatalogs.parseMangaBaka(o)!!
+        assertTrue("武炼巅峰" in c.names)
+        assertTrue("Wu Lian Dian Feng" in c.names)
+        assertEquals("A public synopsis.", c.synopsis)
+    }
+
+    @Test
     fun mangaUpdatesAnswer() {
         val text = """{"results":[{"record":{"series_id":15180124327,"title":"Solo Leveling","type":"Manhwa","year":"2018","image":{"url":{"thumb":"t"}}},"hit_title":"Only I Level Up"}]}"""
         val c = MugiCatalogs.parseMangaUpdatesSearch(text).single()

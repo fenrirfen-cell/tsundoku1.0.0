@@ -12,6 +12,25 @@ fun main() {
     check(BookMatchRules.compact("A Story (The Lost Kingdom)") != BookMatchRules.compact("A Story (The Final Kingdom)"))
     check(BookMatchRules.compact("A Story (Official)") == BookMatchRules.compact("A Story"))
 
+    val local = Local("The Horizon", authors=listOf("JH"), kind="MANHWA")
+    val al = entry(17,"The Horizon","MANHWA","JH")
+    val mu = entry(17,"The Horizon","MANHWA","JH",providers=listOf("MangaUpdates"))
+    fun verdict(vararg c: Candidate) = BookMatchRules.best(local, BookMatchRules.cluster(c.toList()))?.second?.verdict
+    check(verdict(al,mu) == Verdict.VERIFIED)
+    check(verdict(al,mu.copy(staff=listOf("Different Author"))) != Verdict.VERIFIED)
+    check(verdict(al,mu.copy(names=listOf("The Horizon 2"))) != Verdict.VERIFIED)
+    check(verdict(al.copy(providers=listOf("AniList","MangaUpdates"))) != Verdict.VERIFIED)
+    check(verdict(al,al) != Verdict.VERIFIED)
+    check(BookMatchRules.cluster(listOf(al.copy(ids=mapOf("mal" to "88"))), mapOf(88L to 99)).single().conflict)
+    val muNumeric = "19455438921"
+    val muSlug = "8xr9kqx"
+    check(BookMatchRules.sameCatalogId("mu",muNumeric,muSlug))
+    check(!BookMatchRules.sameCatalogId("mal",muNumeric,muSlug))
+    val linked = BookMatchRules.cluster(listOf(
+        entry(0,"Martial Peak","MANHUA",providers=listOf("MangaUpdates")).copy(ids=mapOf("mu" to muNumeric)),
+        entry(104494,"Martial Peak","MANHUA",providers=listOf("MangaBaka")).copy(ids=mapOf("mu" to muSlug))
+    ))
+    check(linked.size == 1 && !linked.single().conflict)
     val trials = listOf(
         Trial("manga typo", Local("Shingeki no Kyojn"), listOf(entry(1,"Shingeki no Kyojin"),entry(2,"Shingeki no Kyojin Before the Fall")),1),
         Trial("manhwa typo", Local("Solo Levelling",kind="MANHWA"), listOf(entry(3,"Solo Leveling","MANHWA"),entry(4,"Solo Leveling Ragnarok","MANHWA")),3),
@@ -22,7 +41,7 @@ fun main() {
         Trial("light novel vs manga",Local("Spice and Wolf",isNovel=true),listOf(entry(11,"Spice and Wolf"),entry(12,"Spice and Wolf","NOVEL")),12),
         Trial("web novel alias",Local("Lord of the Mysteries",isNovel=true),listOf(entry(13,"Lord of Mysteries","NOVEL",aliases=listOf("Lord of the Mysteries")),entry(14,"Lord of Mysteries")),13),
         Trial("author distinguishes",Local("Wind Breaker",authors=listOf("Jo Yongseok"),kind="MANHWA"),listOf(entry(15,"Wind Breaker","MANHWA","Jo Yongseok"),entry(16,"Wind Breaker","MANGA","Satoru Nii")),15),
-        Trial("independent exact",Local("The Horizon",authors=listOf("JH"),kind="MANHWA"),listOf(entry(17,"The Horizon","MANHWA","JH",providers=listOf("AniList","MangaUpdates"))),17),
+        Trial("independent exact",Local("The Horizon",authors=listOf("JH"),kind="MANHWA"),BookMatchRules.cluster(listOf(entry(17,"The Horizon","MANHWA","JH"),entry(17,"The Horizon","MANHWA","JH",providers=listOf("MangaUpdates")))),17),
         Trial("unindexed empty",Local("Unindexed original serial",isNovel=true),emptyList(),null),
         Trial("unindexed unrelated",Local("The Wandering Inn",isNovel=true),listOf(entry(18,"The King's Avatar","NOVEL")),null),
         Trial("wrong author",Local("The Horizon",authors=listOf("JH")),listOf(entry(19,"The Horizon",author="Other Author")),null),

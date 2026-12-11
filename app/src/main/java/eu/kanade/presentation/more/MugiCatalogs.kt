@@ -334,7 +334,9 @@ object MugiCatalogs {
         }
         return Candidate(
             id = ids["al"]?.toIntOrNull() ?: 0,
-            names = o["titles"].arr().mapNotNull { it.obj().s("title") } + listOfNotNull(o.s("title")),
+            names = (o["titles"].arr().mapNotNull { it.obj().s("title") } +
+                listOfNotNull(o.s("title"), o.s("native_title"), o.s("romanized_title")) +
+                o["secondary_titles"].obj().orEmpty().values.flatMap { group -> group.arr().mapNotNull { it.obj().s("title") } }).distinct().take(80),
             format = null,
             year = yearOf(o["published"].obj().s("start_date")) ?: o.s("year")?.toIntOrNull(),
             staff = o["authors"].arr().mapNotNull { it.str() } + o["artists"].arr().mapNotNull { it.str() },
@@ -342,6 +344,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(o.s("type")),
             ids = ids,
             providers = listOf("MangaBaka"),
+            synopsis = o.s("description")?.take(2000),
         )
     }
 
@@ -374,6 +377,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(rec.s("type")),
             ids = mapOf("mu" to id),
             providers = listOf("MangaUpdates"),
+            synopsis = rec.s("description")?.take(2000),
         )
     }
 
@@ -392,6 +396,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(o.s("type")),
             ids = mapOf("mu" to (o.s("series_id") ?: id)),
             providers = listOf("MangaUpdates"),
+            synopsis = o.s("description")?.take(2000),
         )
     }
 

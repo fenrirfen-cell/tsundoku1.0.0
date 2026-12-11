@@ -104,3 +104,28 @@ Separately previewed the 70 non-AniList records from KB's unmerged add-kr-cn-tit
 Preview had 59 indexed queries, 52/59 (88.1%) top-1 and 54 retrieved; 0 automatic acceptances, all 41 unavailable queries abstained. Novel subtype labels are collapsed to NOVEL in the identification benchmark and do not validate light-vs-web-novel sorting. The preview confirms catalog expansion is necessary, but the KB must go through its own approval workflow. Android and live catalog tests remain outstanding.
 
 Reproduction: the existing prepare_catalog_benchmark.py now accepts an optional other object in the input snapshot. Append only the 70 other entries locally to the bundled titles.json; do not publish the data or overwrite the app asset. Use the previous command and replace the final argument fuzzy with fuzzy-compatible in the V2 invocation. The standalone runner uses negative surrogate keys only for non-AniList benchmark records. Actual app IDs remain namespaced.
+
+## Follow-up: direct response provenance and live catalog capture
+
+Verification now preserves individual observations when clustering. Two separate direct providers must independently match exact title and format; one must support the local author, and comparable conflicting author/year/format observations block verification. No verification based on a merged list of provider names. Conflicting AniList mappings are flagged rather than silently choosing the first. MangaUpdates decimal API and base-36 link IDs compare equivalently without changing stored IDs. The live Martial Peak response demonstrated these two forms (19455438921 / 8xr9kqx).
+
+MangaBaka now consumes native, romanized and secondary titles in addition to titles[] and retains a bounded synopsis. MangaUpdates search/details also retain bounded synopsis. The ranker already uses synopsis only as supplementary ranking evidence. Cached ID lookups no longer count as title searches; budget reserves core provider searches and charges two units for novel plugin search/details. Up to two author-supported public aliases can be used as hints but never as local evidence. Exact tracker conflicts, stale derived IDs and privacy changes get additional checks. Engine cache version is 6. The 18-case JVM regression passed 10/10 known top-1, 1/1 automatic correct, 0 false automatic, 8/8 negative abstentions, plus 12 normalization/provenance/ID assertions. Full Android tests and parser JUnit test not executed.
+
+### Live public-title benchmark, 2026-12-11
+
+Captured the first 10 manhua and first 10 web novel title queries from the existing independent Atlas labels; no library data or user identifiers were sent. One worker per service with minimum 2.5 seconds pacing, no retries. Both providers answered all 20 queries (40 calls total). Candidate names and format labels, not verified unique IDs, determine correctness. The standalone harness runs production Kotlin ranking but Python mirrors the search response parsing; it does not run the Android parser, detail lookups, plugin calls or full runtime routing. MangaBaka is an aggregator, not independent corroboration. No automatic acceptances because this benchmark supplies no local author.
+
+| Provider | Manhua top1 | Web novel top1 | Total |
+|---|---:|---:|---:|
+| MangaUpdates | 10/10 | 4/10 | 14/20 |
+| MangaBaka | 10/10 | 6/10 | 16/20 |
+| Combined | 10/10 | 7/10 | 17/20 |
+
+Previous rules/parser field set and revised rules/expanded fields both scored 17/20 on the same capture. This shows online fallback coverage, not a ranking gain from this particular revision. Raw catalog responses are not committed. Reproduce with:
+```sh
+python scripts/book-identification-v2/live_catalog_capture.py /path/to/search_benchmark_data.py /tmp/mugi-live.json
+python scripts/book-identification-v2/prepare_live_benchmark.py /tmp/mugi-live.json /tmp/live.tsv expanded
+kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/book-identification-v2/LiveBenchmark.kt -include-runtime -d /tmp/live.jar
+java -jar /tmp/live.jar /tmp/live.tsv
+```
+Use original instead of expanded to reproduce prior parser fields and compile the prior BookMatchRules revision for the baseline. Live catalog results can change. Additional independent ID-labelled cases and coverage for obscure web novels remain necessary. No paid services were added. No Android build or device-level privacy/performance validation was performed.
