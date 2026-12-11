@@ -156,6 +156,17 @@ class BookIdentitySafeguardsTest {
     }
 
     @Test
+    fun novelPlotMetadataStaysAttachedToItsOwnSourceId() {
+        val text = """[{"url":"/fiction/123","title":"A Tale","desc":"A mage opens an inn"},{"url":"/fiction/456","title":"Another Tale"}]"""
+        val hits = MugiCatalogs.parseNovelPlotHits(MugiCatalogs.NovelPlugin.ROYAL_ROAD, text)
+        assertEquals(2, hits.size)
+        assertEquals("/fiction/123", hits[0].candidate.ids["rr"])
+        assertEquals("A mage opens an inn", hits[0].description)
+        assertEquals("", hits[1].description)
+        assertTrue(MugiCatalogs.parseNovelPlotHits(MugiCatalogs.NovelPlugin.ROYAL_ROAD, null).isEmpty())
+    }
+
+    @Test
     fun doujinshiIsNeverTheWork() {
         assertEquals("DOUJINSHI", BookMatchRules.kindOf("Doujinshi"))
         val dj = Candidate(0, listOf("Mushoku Tensei"), null, kind = "DOUJINSHI", ids = mapOf("mu" to "x"), providers = listOf("MangaUpdates"))

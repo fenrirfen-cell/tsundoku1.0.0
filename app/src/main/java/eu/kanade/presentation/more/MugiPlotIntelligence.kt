@@ -90,6 +90,9 @@ internal object MugiPlotIntelligence {
             verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank))
         }
         val novel = clues.format == MugiExpedition.Format.LIGHT_NOVEL
+        val novelNames = LinkedHashMap<String, Hit>()
+        // The plugin only receives a discovered/remembered TITLE, not the plot or private reading data.
+        if (novel && t.isNotEmpty()) novelNames[t] = Hit(t, "", 1)
         // Exact-title branch also covers KB entries without AniList. No plot query is sent to title-only catalogs.
         if (t.isNotEmpty()) {
             MugiKnowledge.fuzzyTitles(context, t, 8).filter { it.second >= 0.65 }.forEach { (c, _) -> add(c, "", 1) }
@@ -108,7 +111,8 @@ internal object MugiPlotIntelligence {
             // Interleave providers/queries instead of letting the first search consume every slot.
             val hits = (0 until 8).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
                 .distinctBy { BookMatchRules.compact(it.title) }.take(8)
-            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + 25_000)
+            if (novel) hits.take(3).forEach { novelNames.putIfAbsent(it.title, it) }
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 19_000 else 25_000)
             for (h in hits) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
                 // Local exact multilingual aliases are preferred; live catalog verifies title, not plot.
@@ -132,13 +136,43 @@ internal object MugiPlotIntelligence {
                 }
             }
         }
+        // Prefer existing installed novel sources for titles missing from public catalogs.
+        // At most two plugin searches total, no extension install, scraping or new persistence.
+        if (novel && stillAllowed() && budget(25_000) &&
+            !eu.kanade.presentation.library.components.MugiSourceHealth.busy()
+        ) {
+            val unresolved = novelNames.values.filter { h -> verified.values.none { exact(h.title, it.candidate) } }
+            val plugins = MugiCatalogs.NovelPlugin.entries.filter { MugiCatalogs.installedPlugin(it) != null }
+            var attempts = 0
+            for (h in unresolved.take(2)) {
+                for (plugin in plugins) {
+                    if (attempts >= 2 || !stillAllowed() || !budget(27_000) ||
+                        eu.kanade.presentation.library.components.MugiSourceHealth.busy()) break
+                    attempts++
+                    val found = withTimeoutOrNull(3_500) { MugiCatalogs.novelPluginPlot(plugin, h.title) }.orEmpty()
+                        .filter { exact(h.title, it.candidate) }
+                    found.forEach { add(it.candidate, h.text + " " + clean(it.description), h.rank) }
+                    if (found.isNotEmpty()) break
+                }
+            }
+        }
         if (d.isNotEmpty() && stillAllowed() && budget(27_000)) {
-            val themes = MugiExpedition.TAGS.filterKeys { phrase -> PlotIntelligenceRanker.normalize(d).contains(PlotIntelligenceRanker.normalize(phrase)) }.values.distinct().take(3)
+            val concepts = PlotIntelligenceRanker.concepts(d)
+            val normalized = " " + PlotIntelligenceRanker.normalize(d) + " "
+            val themes = (clues.themes + MugiExpedition.TAGS.filterKeys { phrase ->
+                phrase in concepts || normalized.contains(" " + PlotIntelligenceRanker.normalize(phrase) + " ")
+            }.values).distinct().take(3)
             if (themes.isNotEmpty()) {
                 val root = withTimeoutOrNull(5_000) {
                     MugiDiscovery.post(
-                        "query(\$tags:[String]){Page(perPage:12){media(type:MANGA,isAdult:false,tag_in:\$tags,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false)}}}",
-                        buildJsonObject { putJsonArray("tags") { themes.forEach { add(it) } } },
+                        "query(\$tags:[String],\$format:[MediaFormat],\$country:CountryCode){Page(perPage:12){media(type:MANGA,isAdult:false,tag_in:\$tags,format_in:\$format,countryOfOrigin:\$country,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false)}}}",
+                        buildJsonObject {
+                            putJsonArray("tags") { themes.forEach { add(it) } }
+                            clues.format?.let { f ->
+                                putJsonArray("format") { add(f.aniList) }
+                                f.country?.let { put("country", it) }
+                            }
+                        },
                     )
                 }
                 root.obj("data").obj("Page").array("media").forEach { e ->

@@ -631,7 +631,31 @@ object MugiCatalogs {
      * Search through an installed plugin: its closest results, with details (other names, authors, genres, status,
      * cover) for the closest one. Null when the plugin isn't installed. Cached two weeks; one request every 3 s.
      */
+    data class NovelPlotHit(val candidate: Candidate, val description: String)
+
     suspend fun novelPlugin(p: NovelPlugin, search: String): Outcome? {
+        val (text, ok) = novelPluginResponse(p, search) ?: return null
+        return Outcome(parsePlugin(p, text), ok)
+    }
+
+    /** Reuse the normal plugin title lookup and its existing cache, never send a free-form plot to plugins. */
+    suspend fun novelPluginPlot(p: NovelPlugin, title: String): List<NovelPlotHit> {
+        val (text, _) = novelPluginResponse(p, title) ?: return emptyList()
+        return parseNovelPlotHits(p, text)
+    }
+
+    internal fun parseNovelPlotHits(p: NovelPlugin, text: String?): List<NovelPlotHit> {
+        val descriptions = parse(text).arr().mapNotNull { e ->
+            val o = e.obj() ?: return@mapNotNull null
+            val url = o.s("url") ?: return@mapNotNull null
+            url to o.s("desc").orEmpty()
+        }.toMap()
+        return parsePlugin(p, text).map { candidate ->
+            NovelPlotHit(candidate, descriptions[candidate.ids[p.idKey]].orEmpty())
+        }
+    }
+
+    private suspend fun novelPluginResponse(p: NovelPlugin, search: String): Pair<String?, Boolean>? {
         val src = installedPlugin(p) ?: return null
         val (text, ok) = cached("plugin|${p.idKey}|${src.id}|$search", 14) {
             paced("plugin-${p.idKey}", 3_000) {
@@ -641,7 +665,13 @@ object MugiCatalogs {
                 buildJsonArray {
                     top.forEachIndexed { i, (m, _) ->
                         // details only for the closest result (one more request)
-                        val d = if (i == 0) runCatching { src.getMangaDetails(m) }.getOrNull() else null
+                        val d = if (i == 0) try {
+                            src.getMangaDetails(m)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        } else null
                         add(
                             buildJsonObject {
                                 put("url", m.url); put("title", m.title)
@@ -656,7 +686,7 @@ object MugiCatalogs {
                 }.toString()
             }
         }
-        return Outcome(parsePlugin(p, text), ok)
+        return text to ok
     }
 
     /** The names a plugin's details list besides the title ("Associated Names", "Alternative titles"). */
