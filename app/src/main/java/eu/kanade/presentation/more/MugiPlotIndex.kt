@@ -40,6 +40,13 @@ object MugiPlotIndex {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var loaded: Pair<Long, PlotIndex>? = null
     @Volatile private var building = false
+    private val searching = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Runs a user's plot search; the background build yields the AniList lane until it ends. */
+    suspend fun <T> whileSearching(block: suspend () -> T): T {
+        searching.incrementAndGet()
+        try { return block() } finally { searching.decrementAndGet() }
+    }
 
     private fun dir(context: Context) = File(context.filesDir, "mugi_plot_index").apply { mkdirs() }
     private fun data(context: Context) = File(dir(context), "v$VERSION.jsonl.gz")
@@ -103,11 +110,19 @@ object MugiPlotIndex {
                             kotlinx.coroutines.delay(5_000); waited += 5
                         }
                     }
-                    val root = MugiDiscovery.post(
+                    // Never compete with a user's own search for AniList's rate limit.
+                    while (searching.get() > 0) kotlinx.coroutines.delay(1_000)
+                    var root: JsonObject? = null
+                    for (attempt in 0 until 3) {
+                        if (attempt > 0) kotlinx.coroutines.delay(30_000L * attempt) // outlasts the 60 s pause after a 429
+                        while (searching.get() > 0) kotlinx.coroutines.delay(1_000)
+                        root = MugiDiscovery.post(
                         "query(\$page:Int){Page(page:\$page,perPage:$PAGE){pageInfo{hasNextPage} media(type:MANGA,isAdult:false,sort:POPULARITY_DESC)" +
                             "{id format countryOfOrigin popularity title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false) tags{name rank isMediaSpoiler}}}}",
                         buildJsonObject { put("page", page + 1) },
-                    )
+                        )
+                        if (root != null) break
+                    }
                     if (root == null) { stop = true; continue } // rate limited / offline: keep what we have, resume later
                     val p = root.obj()?.get("data").obj()?.get("Page").obj()
                     val media = p.a("media")
@@ -174,6 +189,7 @@ object MugiPlotIndex {
         val f = data(context)
         if (!f.exists()) return null
         loaded?.takeIf { it.first == f.lastModified() }?.let { return it.second }
+        val t0 = android.os.SystemClock.elapsedRealtime()
         val entries = ArrayList<PlotIndex.Entry>()
         val byKey = HashMap<String, Row>()
         readLines(context).forEach { line ->
@@ -201,6 +217,7 @@ object MugiPlotIndex {
         val idx = PlotIndex(entries)
         rows = byKey
         loaded = f.lastModified() to idx
+        lastLoadMs = android.os.SystemClock.elapsedRealtime() - t0
         return idx
     }
 
@@ -214,6 +231,8 @@ object MugiPlotIndex {
             Triple(r.candidate, r.synopsis, h.rank)
         }
     }
+
+    @Volatile var lastLoadMs: Long = 0; private set
 
     fun size(context: Context): Int = runCatching { index(context)?.size() ?: 0 }.getOrDefault(0)
 }
