@@ -76,7 +76,9 @@ public final class PlotIntelligenceRanker {
         {"insect","bug"}, {"control","command"}, {"monster","beast","creature"},
         {"companion","ally"}, {"music","musician","composer","compose"},
         {"deaf","hearing loss"}, {"student","pupil"}, {"athlete","sports"},
-        {"tournament","contest","competition"}, {"mentor","teacher"}, {"revenge","avenge"}
+        {"tournament","contest","competition"}, {"mentor","teacher"}, {"revenge","avenge"},
+        {"team","squad","party","crew"}, {"former","previous","old","veteran"},
+        {"rebuild","restore","reform","reconstruct"}, {"champion","expert","professional","master"}
     };
     private static final Map<String,String> LEXICAL_MAP = buildLexicalMap();
 

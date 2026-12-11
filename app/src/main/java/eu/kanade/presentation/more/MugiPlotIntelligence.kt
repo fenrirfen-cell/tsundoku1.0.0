@@ -82,6 +82,13 @@ internal object MugiPlotIntelligence {
         fun budget(ms: Long) = android.os.SystemClock.elapsedRealtime() - started < ms
         fun stillAllowed() = allowed() && MugiProfileStore.activeId(context) == profile
         val d = input.description?.trim()?.take(400).orEmpty()
+        // Keep partial verified results, rather than cancel the entire investigation at its ceiling.
+        val plotDeadline = started + 24_000
+        suspend fun <T> plotTime(maxMs: Long, block: suspend () -> T): T? {
+            val left = minOf(maxMs, plotDeadline - android.os.SystemClock.elapsedRealtime())
+            if (left <= 0 || !stillAllowed()) return null
+            return withTimeoutOrNull(left) { block() }
+        }
         val inferred = when (PlotIntelligenceRanker.leadingFormat(d)) {
             "Novel" -> MugiExpedition.Format.LIGHT_NOVEL
             "Manhua" -> MugiExpedition.Format.MANHUA
@@ -119,9 +126,9 @@ internal object MugiPlotIntelligence {
                 phrase in concepts || normalized.contains(" " + PlotIntelligenceRanker.normalize(phrase) + " ")
             }.values).distinct().take(3)
             if (themes.isNotEmpty()) {
-                val root = withTimeoutOrNull(5_000) {
+                val root = plotTime(5_000) {
                     MugiDiscovery.post(
-                        "query(\$tags:[String],\$format:[MediaFormat],\$country:CountryCode){Page(perPage:24){media(type:MANGA,isAdult:false,tag_in:\$tags,format_in:\$format,countryOfOrigin:\$country,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false)}}}",
+                        "query(\$tags:[String],\$format:[MediaFormat],\$country:CountryCode){Page(perPage:24){media(type:MANGA,isAdult:false,tag_in:\$tags,format_in:\$format,countryOfOrigin:\$country,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false) tags{name isMediaSpoiler}}}}",
                         buildJsonObject {
                             putJsonArray("tags") { themes.forEach { add(it) } }
                             clues.format?.let { f ->
@@ -142,7 +149,12 @@ internal object MugiPlotIntelligence {
                         country = o.string("countryOfOrigin"), year = o.obj("startDate").string("year")?.toIntOrNull(),
                         cover = o.obj("coverImage").string("medium"), kind = if (o.string("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(o.string("countryOfOrigin")),
                         ids = mapOf("al" to id.toString()), providers = listOf("AniList"))
-                    add(c, clean(o.string("description").orEmpty()), 9, fullSynopsis = !o.string("description").isNullOrBlank())
+                    val synopsis = clean(o.string("description").orEmpty())
+                    val tags = o.array("tags").mapNotNull { e ->
+                        val tag = e as? JsonObject ?: return@mapNotNull null
+                        tag.string("name")?.takeIf { tag.string("isMediaSpoiler") == "false" }
+                    }.take(12).joinToString(" ")
+                    add(c, "$synopsis $tags".trim(), 9, fullSynopsis = synopsis.isNotBlank())
                 }
             }
         }
@@ -184,7 +196,7 @@ internal object MugiPlotIntelligence {
             val lists = mutableListOf<List<Hit>>()
             for (query in queries) {
                 if (!stillAllowed() || !budget(12_000)) break
-                lists += withTimeoutOrNull(4_000) { wiki(query.text, query.language, diagnostics) }.orEmpty()
+                lists += plotTime(4_000) { wiki(query.text, query.language, diagnostics) }.orEmpty()
             }
             // Interleave providers/queries instead of letting the first search consume every slot.
             val hits = (0 until 12).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
@@ -209,7 +221,7 @@ internal object MugiPlotIntelligence {
                     "time loop", "alchemy", "monster taming", "insect control", "world war",
                 ) }.sorted().take(2)
                 if (precise.isNotEmpty()) {
-                    val tagHits = withTimeoutOrNull(9_000) {
+                    val tagHits = plotTime(7_000) {
                         MugiCatalogs.mangaBakaPlotTags(precise.take(1), requested(clues))
                     }.orEmpty()
                     diagnostics?.put("mangaBakaTagHits", tagHits.size)
@@ -218,25 +230,25 @@ internal object MugiPlotIntelligence {
                     }
                 }
             }
-            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 14_000, started + if (novel) 19_000 else 23_000)
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 14_000, started + if (novel) 18_000 else 20_000)
             val snippets = unresolved.map { PlotIntelligenceRanker.Doc(it.title, listOf(it.title), it.text, "", 0, it.rank) }
             val scores = PlotIntelligenceRanker.rank(d, "", 0, snippets).associate { it.doc.key to it.score }
             val ordered = unresolved.sortedWith(compareByDescending<Hit> { scores[it.title] ?: 0.0 }.thenBy { it.rank })
             for (h in ordered) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
-                val al = withTimeoutOrNull(4_500) { MugiCatalogs.anilistPlotTitle(h.title, if (novel) true else null) }
+                val al = plotTime(4_000) { MugiCatalogs.anilistPlotTitle(h.title, if (novel) true else null) }
                     .orEmpty().filter { exact(h.title, it.first) }
                 al.forEach { (c, synopsis) -> add(c, (clean(synopsis).take(2500) + " " + h.text).trim(), h.rank, fullSynopsis = synopsis.isNotBlank()) }
                 if (al.isEmpty() && stillAllowed()) {
-                    val mu = withTimeoutOrNull(3_500) { MugiCatalogs.mangaUpdates(h.title, novel).hits }.orEmpty().filter { exact(h.title, it) }
+                    val mu = plotTime(3_000) { MugiCatalogs.mangaUpdates(h.title, novel).hits }.orEmpty().filter { exact(h.title, it) }
                     mu.forEach { add(it, h.text, h.rank) }
-                    if (mu.isEmpty() && clues.format == null && stillAllowed()) withTimeoutOrNull(3_500) { MugiCatalogs.mangaUpdates(h.title, true).hits }.orEmpty().filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
+                    if (mu.isEmpty() && clues.format == null && stillAllowed()) plotTime(3_000) { MugiCatalogs.mangaUpdates(h.title, true).hits }.orEmpty().filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
                     if (mu.isEmpty() && stillAllowed() && android.os.SystemClock.elapsedRealtime() < deadline) {
-                        withTimeoutOrNull(3_000) { MugiCatalogs.mangaBaka(h.title, novel).hits }.orEmpty()
+                        plotTime(3_000) { MugiCatalogs.mangaBaka(h.title, novel).hits }.orEmpty()
                             .filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
                     }
                     if (novel && stillAllowed() && android.os.SystemClock.elapsedRealtime() < deadline) {
-                        withTimeoutOrNull(2_500) { MugiCatalogs.ranobeDb(h.title).hits }.orEmpty()
+                        plotTime(2_500) { MugiCatalogs.ranobeDb(h.title).hits }.orEmpty()
                             .filter { exact(h.title, it) }.forEach { add(it, h.text, h.rank) }
                     }
                 }
@@ -245,7 +257,7 @@ internal object MugiPlotIntelligence {
         diagnostics?.put("verifiedAfterWiki", verified.size)
         // Prefer existing installed novel sources for titles missing from public catalogs.
         // At most two plugin searches total, no extension install, scraping or new persistence.
-        if (!decisive && novel && stillAllowed() && budget(25_000) &&
+        if (!decisive && novel && stillAllowed() && budget(22_000) &&
             !eu.kanade.presentation.library.components.MugiSourceHealth.busy()
         ) {
             val unresolved = novelNames.values.filter { h -> verified.values.none { exact(h.title, it.candidate) } }
@@ -253,10 +265,10 @@ internal object MugiPlotIntelligence {
             var attempts = 0
             for (h in unresolved.take(2)) {
                 for (plugin in plugins) {
-                    if (attempts >= 2 || !stillAllowed() || !budget(27_000) ||
+                    if (attempts >= 2 || !stillAllowed() || !budget(24_000) ||
                         eu.kanade.presentation.library.components.MugiSourceHealth.busy()) break
                     attempts++
-                    val found = withTimeoutOrNull(3_500) { MugiCatalogs.novelPluginPlot(plugin, h.title) }.orEmpty()
+                    val found = plotTime(3_500) { MugiCatalogs.novelPluginPlot(plugin, h.title) }.orEmpty()
                         .filter { exact(h.title, it.candidate) }
                     found.forEach { add(it.candidate, h.text + " " + clean(it.description), h.rank) }
                     if (found.isNotEmpty()) break
@@ -268,8 +280,8 @@ internal object MugiPlotIntelligence {
         // don't put catalog descriptions or Wikipedia excerpts into a redistributed KB.
         if (d.isNotEmpty() && !decisive) {
             val ids = verified.values.filterNot { it.fullSynopsis }.map { it.candidate.id }.filter { it > 0 }.distinct().take(20)
-            if (ids.isNotEmpty() && stillAllowed() && budget(32_000)) {
-                val root = withTimeoutOrNull(6_000) {
+            if (ids.isNotEmpty() && stillAllowed() && budget(24_000)) {
+                val root = plotTime(5_000) {
                     MugiDiscovery.post(
                         "query(\$ids:[Int]){Page(perPage:20){media(id_in:\$ids,type:MANGA,isAdult:false){id description(asHtml:false)}}}",
                         buildJsonObject { putJsonArray("ids") { ids.forEach { add(it) } } },
@@ -291,9 +303,9 @@ internal object MugiPlotIntelligence {
         if (d.isNotEmpty() && !decisive) {
             // Non-AniList works deserve synopsis evidence too. Reuse existing ID-based catalog cache.
             for (entry in verified.entries.filter { it.value.candidate.id <= 0 && !it.value.fullSynopsis }.take(3)) {
-                if (!stillAllowed() || !budget(39_000)) break
+                if (!stillAllowed() || !budget(24_000)) break
                 val v = entry.value
-                val synopsis = withTimeoutOrNull(3_000) {
+                val synopsis = plotTime(3_000) {
                     val mu = v.candidate.ids["mu"]
                     val mb = v.candidate.ids["mb"]?.toLongOrNull()
                     when {
@@ -322,7 +334,7 @@ internal object MugiPlotIntelligence {
                 if (titleScore >= 0.65) add(if (exact(t, c)) "Exact title alias" else "Similar title")
                 if (m == null && titleScore < 0.65) add("Retrieved catalog title; plot evidence is weak")
                 if (m != null) {
-                    add("Retrieved description: ${m.matchedWords} clue words overlap")
+                    add("Retrieved catalog description/tags: ${m.matchedWords} clue words overlap")
                     if (m.matchedLexicalFeatures > m.matchedWords) add("Related word forms or synonyms")
                     if (m.matchedConcepts.isNotEmpty()) add("Related concepts: " + m.matchedConcepts.sorted().joinToString())
                 }

@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -219,7 +220,7 @@ object MugiCatalogs {
     private suspend fun get(host: String, gap: Long, key: String, days: Int, request: () -> Request): Pair<String?, Boolean> =
         cached(key, days) {
             paced(host, gap) {
-                client.newCall(request()).execute().use { r ->
+                client.newCall(request()).await().use { r ->
                     when {
                         r.isSuccessful -> r.body.string()
                         r.code == 404 -> "" // no such entry: a valid, empty answer
@@ -265,7 +266,7 @@ object MugiCatalogs {
                 client.newCall(
                     Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
                         .post(body.toRequestBody("application/json".toMediaType())).build(),
-                ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+                ).await().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
             }
         }.first
     }
@@ -407,7 +408,7 @@ object MugiCatalogs {
                 client.newCall(
                     Request.Builder().url("https://api.mangaupdates.com/v1/series/search").header("User-Agent", ua)
                         .post(body.toRequestBody("application/json".toMediaType())).build(),
-                ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+                ).await().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
             }
         }
         val hits = parseMangaUpdatesSearch(text).filter { (it.kind == "NOVEL") == novel }
