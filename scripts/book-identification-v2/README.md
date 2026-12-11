@@ -83,3 +83,24 @@ java -Xmx1g -jar /tmp/catalog-v2.jar /tmp/mugi-catalog/works.tsv /tmp/mugi-catal
 ```
 
 Follow-up guard changes: enforce the 10-request budget even on MangaUpdates detail enrichment; stop further enrichment and skip cache writes when a title becomes private. In-flight requests cannot be recalled and device-level privacy tests remain mandatory. Full Android tests still not executed (no installed SDK).
+
+## Follow-up: normalization and non-AniList catalog preview
+
+Preserve bracketed title content (e.g. [Oshi No Ko]) and edition subtitles; only strip known catalog labels. Penalize mismatching comic origin in ranking without confirming uncertain entries. Trigger bounded fuzzy retrieval when exact records are incompatible with the book format or author, and reserve remaining requests for core providers before alternate-name searches. Empty provider lists no longer crash clustering. The controlled 18-case regression still gives 10/10 known top-1, 1/1 automatic correct, 0 false automatic and 8/8 negative abstentions; three added normalization assertions pass.
+
+Using the same existing 100 queries and the bundled 10,189 records: 49/100 top-1, 50/100 retrieved, 49/55 (89.1%) on matching name-and-kind indexed queries, no automatic acceptances and all 45 unavailable queries abstained. This is a modest but measurable improvement over the previous 46/100.
+
+Separately previewed the 70 non-AniList records from KB's unmerged add-kr-cn-titles branch (titles.json SHA256 d046b61b94096ece09c90fed267fc4cd81dce1ddfbfbe2cb3a606fcc0317cebc), appended in memory to the original bundled works. This is an experimental mixed snapshot, not the complete proposed KB branch. The records themselves are not included or merged here.
+
+| Kind | Bundled top-1 | With 70 preview records |
+|---|---:|---:|
+| Manga | 19/20 | 19/20 |
+| Manhwa | 14/20 | 14/20 |
+| Manhua | 1/20 | 3/20 |
+| Light novel | 15/20 | 15/20 |
+| Web novel | 0/20 | 1/20 |
+| Total | 49/100 | 52/100 |
+
+Preview had 59 indexed queries, 52/59 (88.1%) top-1 and 54 retrieved; 0 automatic acceptances, all 41 unavailable queries abstained. Novel subtype labels are collapsed to NOVEL in the identification benchmark and do not validate light-vs-web-novel sorting. The preview confirms catalog expansion is necessary, but the KB must go through its own approval workflow. Android and live catalog tests remain outstanding.
+
+Reproduction: the existing prepare_catalog_benchmark.py now accepts an optional other object in the input snapshot. Append only the 70 other entries locally to the bundled titles.json; do not publish the data or overwrite the app asset. Use the previous command and replace the final argument fuzzy with fuzzy-compatible in the V2 invocation. The standalone runner uses negative surrogate keys only for non-AniList benchmark records. Actual app IDs remain namespaced.

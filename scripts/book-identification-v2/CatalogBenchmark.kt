@@ -9,7 +9,7 @@ private fun variants(s: String) = listOf(s, s.lowercase().replace("ou","o").repl
 private fun decode(line: String) = line.split('\t').map { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) }
 fun main(args: Array<String>) {
     val works = File(args[0]).readLines().map { decode(it) }.map { v ->
-        Candidate(v[0].toInt(), v.drop(3), null, year=v[2].toIntOrNull(), kind=Rules.kindOf(v[1]), providers=listOf("Knowledge Base"))
+        Candidate(v[0].toInt().coerceAtLeast(0), v.drop(3), null, year=v[2].toIntOrNull(), kind=Rules.kindOf(v[1]), ids=mapOf("fixture" to v[0]), providers=listOf("Knowledge Base"))
     }
     val index = mutableMapOf<String, MutableList<Candidate>>()
     works.forEach { work -> work.names.map(Rules::compact).distinct().filter { it.length >= 2 }.forEach { index.getOrPut(it){mutableListOf()}.add(work) } }
@@ -22,14 +22,14 @@ fun main(args: Array<String>) {
         val match: (Candidate)->Boolean = { c -> c.names.any{Rules.compact(it) in gold} && c.kind == local.kind }
         val indexed = works.any(match)
         val exact=index[Rules.compact(title)].orEmpty()
-        val pool=if(exact.isNotEmpty() || args[2]=="exact" || title.length<6) exact else {
+        val pool=if((if(args[2]=="fuzzy-compatible") exact.any{Rules.formatFits(local,it)} else exact.isNotEmpty()) || args[2]=="exact" || title.length<6) exact else {
             val qs=variants(title).map(::grams)
-            val scores=mutableMapOf<Int,Pair<Candidate,Double>>()
+            val scores=mutableMapOf<String,Pair<Candidate,Double>>()
             gramIndex.forEach { (name,g) -> if(name.length>=3) {
                 val score=qs.maxOfOrNull { q -> q.intersect(g).size.toDouble()/q.union(g).size } ?: 0.0
-                if(score>=0.45) index.getValue(name).forEach { c -> if(score>(scores[c.id]?.second?:0.0)) scores[c.id]=c to score }
+                if(score>=0.45) index.getValue(name).forEach { c -> if(score>(scores[c.key]?.second?:0.0)) scores[c.key]=c to score }
             } }
-            scores.values.sortedWith(compareByDescending<Pair<Candidate,Double>>{it.second}.thenBy{it.first.id}).take(8).map{it.first}
+            (exact + scores.values.sortedWith(compareByDescending<Pair<Candidate,Double>>{it.second}.thenBy{it.first.key}).take(8).map{it.first}).distinctBy{it.key}
         }
         val b=Rules.best(local,pool); val auto=b?.second?.verdict in setOf(Verdict.VERIFIED,Verdict.STRONG)
         val correct=b?.first?.let(match)==true

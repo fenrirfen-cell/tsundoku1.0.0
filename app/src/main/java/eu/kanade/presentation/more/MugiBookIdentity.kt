@@ -685,7 +685,7 @@ object MugiBookIdentity {
         // cheapest first: 1) the Knowledge Base's multilingual title index (on the phone, no request)
         pool += runCatching { MugiKnowledge.titleCandidates(context, listOf(local.title) + local.altTitles) }.getOrDefault(emptyList())
         // Reuse Story Detective's offline fuzzy retrieval only when exact aliases missed.
-        if (pool.isEmpty() && !Vault.isPrivate(lm.manga.id) && local.title.length >= 6) {
+        if (pool.none { BookMatchRules.formatFits(local, it) && BookMatchRules.authorsAgree(local, it) != false } && !Vault.isPrivate(lm.manga.id) && local.title.length >= 6) {
             pool += runCatching { MugiKnowledge.fuzzyTitles(context, local.title, 8).map { it.first } }.getOrDefault(emptyList())
         }
         //    and your own tracker lists (read only, on the phone; checked by the same rules — a list entry is never
@@ -725,7 +725,7 @@ object MugiBookIdentity {
             val b = judge()
             if (asked == 2 && !altDone && local.altTitles.isNotEmpty() && (b == null || b.second.verdict.ordinal >= Verdict.LIKELY.ordinal)) {
                 altDone = true
-                for (alt in local.altTitles.take(2)) for (q in order.take(2)) if (requests < MAX_REQUESTS) take(q, askPublic(q, alt))
+                for (alt in local.altTitles.take(2)) for (q in order.take(2)) if (requests < MAX_REQUESTS - order.count { it !in tried && it in setOf("AniList", "MangaUpdates", "MangaBaka") }) take(q, askPublic(q, alt))
                 if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool, lm.manga.id, MAX_REQUESTS - requests)
             }
         }

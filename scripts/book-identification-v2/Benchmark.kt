@@ -8,6 +8,10 @@ private fun entry(id: Int, title: String, kind: String = "MANGA", author: String
     Candidate(id, listOf(title) + aliases, if (kind == "NOVEL") "NOVEL" else "MANGA", kind = kind, staff = listOf(author), year = year, providers = providers)
 
 fun main() {
+    check(BookMatchRules.compact("[Oshi No Ko]") == BookMatchRules.compact("Oshi No Ko"))
+    check(BookMatchRules.compact("A Story (The Lost Kingdom)") != BookMatchRules.compact("A Story (The Final Kingdom)"))
+    check(BookMatchRules.compact("A Story (Official)") == BookMatchRules.compact("A Story"))
+
     val trials = listOf(
         Trial("manga typo", Local("Shingeki no Kyojn"), listOf(entry(1,"Shingeki no Kyojin"),entry(2,"Shingeki no Kyojin Before the Fall")),1),
         Trial("manhwa typo", Local("Solo Levelling",kind="MANHWA"), listOf(entry(3,"Solo Leveling","MANHWA"),entry(4,"Solo Leveling Ragnarok","MANHWA")),3),

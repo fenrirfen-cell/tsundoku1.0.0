@@ -69,7 +69,8 @@ object BookMatchRules {
     fun normalize(s: String): String {
         val n = Normalizer.normalize(s, Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "").lowercase()
         return n.replace('’', '\'').replace("&", " and ")
-            .replace(Regex("[\\[(（【].*?[\\])）】]"), " ") // drop bracketed notes: (Novel), [Official]
+            // Strip only known catalog/format labels; preserve meaningful bracketed title text and editions.
+            .replace(Regex("[\\[(（【]\\s*(?:official|novel|web novel|light novel|manhua|manhwa|manga|comic|the comic|webtoon|소설|웹소설)\\s*[\\])）】]"), " ")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
     }
 
@@ -360,7 +361,7 @@ object BookMatchRules {
             val clash = (originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)) ||
                 g.ids.any { (k, v) -> c0.ids[k]?.let { it != v } == true } ||
                 (g.year != null && c0.year != null && kotlin.math.abs(g.year - c0.year) > 1)
-            val first = listOf(g, c0).minByOrNull { x -> x.providers.minOf { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } }!!
+            val first = listOf(g, c0).minByOrNull { x -> x.providers.minOfOrNull { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } ?: 99 }!!
             groups[hit] = Candidate(
                 id = if (g.id > 0) g.id else c0.id,
                 names = (g.names + c0.names).filter { it.isNotBlank() }.distinct(),
@@ -420,7 +421,7 @@ object BookMatchRules {
             t >= 0.6 -> Verdict.UNSURE
             else -> Verdict.REJECTED
         }
-        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0) + 0.15 * synopsisOverlap(local.synopsis, c.synopsis), reasons)
+        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0) + 0.15 * synopsisOverlap(local.synopsis, c.synopsis) - (if (fmt == 1) 0.25 else 0.0), reasons)
     }
 
     /** The best entry for a book from a list (search results), or null when none is at least UNSURE. */
