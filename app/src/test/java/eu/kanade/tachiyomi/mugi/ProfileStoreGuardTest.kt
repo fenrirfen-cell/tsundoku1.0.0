@@ -16,6 +16,7 @@ class ProfileStoreGuardTest {
         "mugi_profile_data", // which profile was open, one-time sorting state
         "fenrir_browse", // extension repository settings
         "fenrir_source_health", "fenrir_repo_health", // source/site reachability
+        "mugi_plot_index", "mugi_plot_index_settings", // public AniList synopsis cache for plot search (opt-in, phone-wide)
     )
 
     /**
