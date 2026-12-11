@@ -550,7 +550,11 @@ object MugiBookIdentity {
                 while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
                 if (Vault.isPrivate(lm.manga.id)) return@forEachIndexed
                 val current = all[lm.manga.id]
-                runCatching { if (current?.status == Status.LINKED) checkExact(app, lm, current) else check(app, lm) }
+                runCatching {
+                    withContext(MugiCatalogs.AccessGuard { !Vault.isPrivate(lm.manga.id) && lookupsOn(app) }) {
+                        if (current?.status == Status.LINKED) checkExact(app, lm, current) else check(app, lm)
+                    }
+                }
                 _progress.value = Progress(i + 1 < todo.size, i + 1, todo.size)
                 _changed.value++
             }
@@ -895,7 +899,7 @@ object MugiBookIdentity {
     data class ManualSearchResult(val choices: List<Choice>, val message: String)
 
     /** Explicit search from review. Offline first; never confirm a search result. */
-    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult = withContext(Dispatchers.IO) {
+    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult = withContext(Dispatchers.IO + MugiCatalogs.AccessGuard { !Vault.isPrivate(mangaId) && lookupsOn(context) }) {
         val lm = regularLibrary().firstOrNull { it.manga.id == mangaId }
             ?: return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
         val local = localOf(lm)

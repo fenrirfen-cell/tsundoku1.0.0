@@ -28,6 +28,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.net.URLEncoder
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 
 /**
  * Public book catalogs, read without any account (book identification and Smart Sort share this).
@@ -44,6 +47,13 @@ object MugiCatalogs {
 
     /** What one catalog answered: its entries, and whether it answered at all ([ok] = false: try again later). */
     data class Outcome(val hits: List<Candidate>, val ok: Boolean)
+
+    /** Optional book-specific gate inherited by child coroutines, rechecked after pacing and before cache writes. */
+    class AccessGuard(val allowed: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<AccessGuard>
+    }
+
+    private suspend fun allowed(): Boolean = coroutineContext[AccessGuard]?.allowed?.invoke() != false
 
     // ------------------------------------------------------------------ provider registry (what each service allows)
 
@@ -108,14 +118,17 @@ object MugiCatalogs {
      * requests" (429 / 412) leaves the service alone for a while, a 403 from MangaDex (its temporary ban) for an hour.
      */
     suspend fun <T> paced(host: String, gapMs: Long, block: suspend () -> T): T? {
+        if (!allowed()) return null
         val g = synchronized(gates) { gates.getOrPut(host) { Gate() } }
         return g.lock.withLock {
             val now = System.currentTimeMillis()
             if (now < g.pausedUntil) return@withLock null
             val wait = g.last + gapMs - now
             if (wait > 0) delay(wait)
+            if (!allowed()) return@withLock null
             try {
-                val r = withTimeoutOrNull(15_000) { block() }
+                val r = withTimeoutOrNull(15_000) { if (allowed()) block() else null }
+                if (!allowed()) return@withLock null
                 if (r == null) note(host, false, "timed out") else note(host, true, null)
                 r
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -199,11 +212,13 @@ object MugiCatalogs {
      * successful answers are kept. Returns the text and whether the service answered.
      */
     suspend fun cached(key: String, days: Int, fetch: suspend () -> String?): Pair<String?, Boolean> {
+        if (!allowed()) return null to false
         val f = java.io.File(cacheDir(), sha(key))
         if (f.exists() && System.currentTimeMillis() - f.lastModified() < days * 86_400_000L) {
             runCatching { f.readText() }.getOrNull()?.let { return it to true }
         }
         val text = fetch() ?: return null to false
+        if (!allowed()) return null to false
         runCatching { f.writeText(text) }
         trim()
         return text to true
@@ -649,7 +664,7 @@ object MugiCatalogs {
                 buildJsonArray {
                     top.forEachIndexed { i, (m, _) ->
                         // details only for the closest result (one more request)
-                        val d = if (i == 0) runCatching { src.getMangaDetails(m) }.getOrNull() else null
+                        val d = if (i == 0 && allowed()) runCatching { src.getMangaDetails(m) }.getOrNull() else null
                         add(
                             buildJsonObject {
                                 put("url", m.url); put("title", m.title)

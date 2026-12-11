@@ -160,3 +160,17 @@ The search source uses Wikimedia's documented Action API (https://www.wikidata.o
 Both existing review styles expose manual correction for ambiguous, source-only and already-linked books. Linked choices are visible rather than disappearing from review; a confirmed catalog title is shown when available. Manual search now uses the offline index before public catalogs, respects the online lookup setting, excludes incompatible novel/comic formats, still allows fixing uncertain guessed origins or previous rejections, and reports unavailable catalogs separately from no result. Explicit URL use is separate from numeric title search (e.g. "86" is no longer treated as a pasted AniList ID by the review screen). The no-match choice clears an older explicit link. No bulk confirmation is shown. Search feedback prevents duplicate taps and shows whether results are offline-only. Privacy changes immediately exclude books and clear transient search fields/results; requests check privacy before and after search. A device-level race audit is still required. No reading progress, library category or tracker writes were added.
 
 The live capture script accepts offset 10 for a held-out query subset. Android compilation and emulator testing are still necessary before the review UX can be considered delivered in the app.
+
+### Additional live query subset
+
+Offset 10 selects the remaining ten manhua and ten web-novel queries in the historical Atlas dataset. All 40 primary catalog requests and 15/20 Wikidata requests succeeded in this capture.
+
+| Format | MangaUpdates | MangaBaka | Combined primary | With fallback |
+|---|---:|---:|---:|---:|
+| Manhua | 9/10 | 10/10 | 10/10 | 10/10 |
+| Web novel | 7/10 | 6/10 | 7/10 | 7/10 |
+| Total | 16/20 | 16/20 | 17/20 | 17/20 |
+
+Across both subsets: 34/40 primary, 36/40 with fallback (20/20 manhua, 16/20 web novels). Zero automatic acceptances in these title-only queries. The additional subset contains distinct query cases but some aliases of earlier works: it is not a work-disjoint, independently ID-labelled benchmark. The fallback improved the first subset but not the second. Do not interpret 90% as deployment accuracy.
+
+Catalog calls made by identity now inherit a per-book coroutine access guard. It rechecks the private flag and online setting before queued requests run, before cache access and after fetches, including plugin detail follow-ups. It cannot retract a request already transmitted; device-level concurrency and privacy testing remains required. A branch-only Android unit-test workflow has been added; it has no release or signing steps.
