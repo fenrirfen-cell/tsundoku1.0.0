@@ -2,10 +2,10 @@ package eu.kanade.presentation.more
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
 
 class BookIdentityAccessGuardTest {
     @Test
@@ -21,7 +21,7 @@ class BookIdentityAccessGuardTest {
     fun revokedGuardCannotResumeWithinSameOperation() {
         var permitted = true
         val guard = MugiCatalogs.AccessGuard { permitted }
-        org.junit.Assert.assertTrue(guard.allowed())
+        org.junit.jupiter.api.Assertions.assertTrue(guard.allowed())
         permitted = false
         assertFalse(guard.allowed())
         permitted = true

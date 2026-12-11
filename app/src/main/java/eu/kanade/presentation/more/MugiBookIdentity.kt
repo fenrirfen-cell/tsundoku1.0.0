@@ -904,55 +904,64 @@ object MugiBookIdentity {
     data class ManualSearchResult(val choices: List<Choice>, val message: String)
 
     /** Explicit search from review. Offline first; never confirm a search result. */
-    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult = withContext(Dispatchers.IO + MugiCatalogs.AccessGuard { !Vault.isPrivate(mangaId) && lookupsOn(context) }) {
-        val lm = regularLibrary().firstOrNull { it.manga.id == mangaId }
-            ?: return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
-        val local = localOf(lm)
-        val novel = local.isNovel || local.kind == "NOVEL"
-        val q = text.trim().takeIf { it.length in 1..160 }
-            ?: return@withContext ManualSearchResult(emptyList(), "Enter a title (up to 160 characters).")
-        val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
-        val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)
-        val found = ArrayList<Candidate>()
-        found += runCatching { MugiKnowledge.titleCandidates(context, listOf(q)) }.getOrDefault(emptyList())
-        if (found.isEmpty() && !Vault.isPrivate(mangaId) && q.length >= 6) {
-            found += runCatching { MugiKnowledge.fuzzyTitles(context, q, 8).map { it.first } }.getOrDefault(emptyList())
-        }
-        var failures = 0
-        val online = lookupsOn(context)
-        if (online && !Vault.isPrivate(mangaId)) {
-            val asks = (listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
-                (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex")))
-                .filter { p -> MugiCatalogs.available(p) && (MugiCatalogs.NovelPlugin.of(p)?.let { MugiCatalogs.installedPlugin(it) != null } ?: true) }
-            val results = kotlinx.coroutines.coroutineScope {
-                asks.map { p -> async {
-                    if (Vault.isPrivate(mangaId) || !lookupsOn(context)) null
-                    else runCatching { ask(p, q, novel) }.getOrElse { MugiCatalogs.Outcome(emptyList(), false) }
-                } }.map { it.await() }
+    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult {
+        val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+        fun visible() = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) == profile && !Vault.isPrivate(mangaId)
+        return withContext(Dispatchers.IO + MugiCatalogs.AccessGuard { visible() && lookupsOn(context) }) {
+            if (!visible()) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val lm = regularLibrary().firstOrNull { it.manga.id == mangaId }
+                ?: return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val local = localOf(lm)
+            val novel = local.isNovel || local.kind == "NOVEL"
+            val q = text.trim().takeIf { it.length in 1..160 }
+                ?: return@withContext ManualSearchResult(emptyList(), "Enter a title (up to 160 characters).")
+            val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
+            val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)
+            val found = ArrayList<Candidate>()
+            found += runCatching { MugiKnowledge.titleCandidates(context, listOf(q)) }.getOrDefault(emptyList())
+            if (found.isEmpty() && !Vault.isPrivate(mangaId) && q.length >= 6) {
+                found += runCatching { MugiKnowledge.fuzzyTitles(context, q, 8).map { it.first } }.getOrDefault(emptyList())
             }
-            failures = results.count { it?.ok == false }
-            found += results.filterNotNull().flatMap { it.hits }
-            if (novel && BookMatchRules.needsWebSerialFallback(search, BookMatchRules.cluster(found, malMap, muMap))) {
-                for (query in listOf(q, "$q (web serial)")) {
-                    if (Vault.isPrivate(mangaId) || !lookupsOn(context) || !MugiCatalogs.available("Wikidata search")) break
-                    val result = MugiCatalogs.webSerialSearch(q, query)
-                    found += result.hits
-                    if (!result.ok) { failures++; break }
-                    if (result.hits.isNotEmpty()) break
+            val offline = found.toList()
+            var failures = 0
+            val online = lookupsOn(context)
+            if (online && !Vault.isPrivate(mangaId)) {
+                val asks = (listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
+                    (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex")))
+                    .filter { p -> MugiCatalogs.available(p) && (MugiCatalogs.NovelPlugin.of(p)?.let { MugiCatalogs.installedPlugin(it) != null } ?: true) }
+                val results = kotlinx.coroutines.coroutineScope {
+                    asks.map { p -> async {
+                        if (Vault.isPrivate(mangaId) || !lookupsOn(context)) null
+                        else runCatching { ask(p, q, novel) }.getOrElse { MugiCatalogs.Outcome(emptyList(), false) }
+                    } }.map { it.await() }
+                }
+                failures = results.count { it?.ok == false }
+                found += results.filterNotNull().flatMap { it.hits }
+                if (novel && BookMatchRules.needsWebSerialFallback(search, BookMatchRules.cluster(found, malMap, muMap))) {
+                    for (query in listOf(q, "$q (web serial)")) {
+                        if (Vault.isPrivate(mangaId) || !lookupsOn(context) || !MugiCatalogs.available("Wikidata search")) break
+                        val result = MugiCatalogs.webSerialSearch(q, query)
+                        found += result.hits
+                        if (!result.ok) { failures++; break }
+                        if (result.hits.isNotEmpty()) break
+                    }
                 }
             }
+            if (!visible()) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val interrupted = online && (!lookupsOn(context) || !MugiCatalogs.allowed())
+            if (interrupted) { found.clear(); found.addAll(offline) }
+            val works = BookMatchRules.cluster(found, malMap, muMap).filter { BookMatchRules.formatCheck(local, it) != 2 }
+            val choices = works.sortedByDescending { BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
+                .take(12).map { toChoice(it, local) }
+            val message = when {
+                interrupted -> "Online search stopped — showing offline results only."
+                !online -> "Online lookups are off — showing offline results only."
+                failures > 0 -> "Some catalogs could not be reached. Try again later or use a catalog link."
+                choices.isEmpty() -> "No matching format found. Try an alternate title or a catalog link."
+                else -> "Choose only if the title, author and format match your book."
+            }
+            ManualSearchResult(choices, message)
         }
-        if (Vault.isPrivate(mangaId)) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
-        val works = BookMatchRules.cluster(found, malMap, muMap).filter { BookMatchRules.formatCheck(local, it) != 2 }
-        val choices = works.sortedByDescending { BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
-            .take(12).map { toChoice(it, local) }
-        val message = when {
-            !online -> "Online lookups are off — showing offline results only."
-            failures > 0 -> "Some catalogs could not be reached. Try again later or use a catalog link."
-            choices.isEmpty() -> "No matching format found. Try an alternate title or a catalog link."
-            else -> "Choose only if the title, author and format match your book."
-        }
-        ManualSearchResult(choices, message)
     }
 
     private fun detail(c: Candidate) = listOfNotNull(

@@ -233,4 +233,14 @@ class BookIdentityMultiCatalogTest {
         assertEquals(105398, k.id)
         assertEquals("MANHWA", k.kind)
     }
+    @Test
+    fun smartSortRequiresTwoIndependentCategoryObservations() {
+        val al = Candidate(1, listOf("Fixture"), "MANGA", "KR", ids = mapOf("al" to "1"))
+        val mu = Candidate(1, listOf("Fixture"), "MANGA", kind = "MANHWA", providers = listOf("MangaUpdates"))
+        val mb = mu.copy(providers = listOf("MangaBaka"))
+        assertEquals("MANHWA", BookMatchRules.corroboratedKind(BookMatchRules.cluster(listOf(al, mu)).single()))
+        assertNull(BookMatchRules.corroboratedKind(BookMatchRules.cluster(listOf(al, mb)).single()))
+        assertNull(BookMatchRules.corroboratedKind(BookMatchRules.cluster(listOf(al, mu.copy(kind = "MANHUA"))).single()))
+        assertNull(BookMatchRules.corroboratedKind(al))
+    }
 }
