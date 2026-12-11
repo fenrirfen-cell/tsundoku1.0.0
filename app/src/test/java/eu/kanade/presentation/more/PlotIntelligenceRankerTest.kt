@@ -70,6 +70,13 @@ class PlotIntelligenceRankerTest {
         assertEquals("Example (Part Two)", PlotIntelligenceRanker.wikiTitle("Example (Part Two)"))
     }
 
+    @Test fun earlyReturnRequiresStrongAndDistinctEvidence() {
+        assertTrue(PlotIntelligenceRanker.decisive(0.70, 0.40, 4))
+        assertFalse(PlotIntelligenceRanker.decisive(0.70, 0.68, 6))
+        assertFalse(PlotIntelligenceRanker.decisive(0.70, 0.20, 2))
+        assertFalse(PlotIntelligenceRanker.decisive(0.40, 0.10, 5))
+    }
+
     @Test fun deterministicTieBreakAndBoundedPool() {
         val docs = (1..100).map { doc(it.toString(), "cultivation") }
         val results = PlotIntelligenceRanker.rank("cultivation", "", 0, docs)

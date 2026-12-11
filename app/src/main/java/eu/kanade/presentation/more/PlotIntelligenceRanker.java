@@ -248,6 +248,11 @@ public final class PlotIntelligenceRanker {
         return out;
     }
 
+    /** Early return is only a latency decision, never a confirmation of identity. */
+    public static boolean decisive(double best, double second, int exactWords) {
+        return exactWords >= 3 && best >= 0.52 && best-second >= 0.15;
+    }
+
     public static final class Doc {
         public final String key, synopsis, format;
         public final List<String> titles;

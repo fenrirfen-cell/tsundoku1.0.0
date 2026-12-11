@@ -109,6 +109,52 @@ internal object MugiPlotIntelligence {
             val merged = if (old == null) c else c.copy(names = (old.candidate.names + c.names).distinct(), providers = (old.candidate.providers + c.providers).distinct(), ids = old.candidate.ids + c.ids, cover = c.cover ?: old.candidate.cover)
             verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank), maxOf(old?.titlePrior ?: 0.0, titlePrior), old?.fullSynopsis == true || fullSynopsis)
         }
+        suspend fun structuredPlot() {
+            if (d.isBlank() || !stillAllowed()) return
+            val concepts = PlotIntelligenceRanker.concepts(d)
+            val normalized = " " + PlotIntelligenceRanker.normalize(d) + " "
+            val specific = mapOf("esports" to "E-Sports", "serial killer" to "Crime", "world war" to "Military")
+            val exactTags = concepts.mapNotNull { specific[it] }
+            val themes = (clues.themes + if (exactTags.isNotEmpty()) exactTags else MugiExpedition.TAGS.filterKeys { phrase ->
+                phrase in concepts || normalized.contains(" " + PlotIntelligenceRanker.normalize(phrase) + " ")
+            }.values).distinct().take(3)
+            if (themes.isNotEmpty()) {
+                val root = withTimeoutOrNull(5_000) {
+                    MugiDiscovery.post(
+                        "query(\$tags:[String],\$format:[MediaFormat],\$country:CountryCode){Page(perPage:24){media(type:MANGA,isAdult:false,tag_in:\$tags,format_in:\$format,countryOfOrigin:\$country,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false)}}}",
+                        buildJsonObject {
+                            putJsonArray("tags") { themes.forEach { add(it) } }
+                            clues.format?.let { f ->
+                                putJsonArray("format") { add(f.aniList) }
+                                f.country?.let { put("country", it) }
+                            }
+                        },
+                    )
+                }
+                val rows = root.obj("data").obj("Page").array("media")
+                diagnostics?.put("structuredCandidates", rows.size)
+                rows.forEach { e ->
+                    val o = e as? JsonObject ?: return@forEach
+                    val id = o.string("id")?.toIntOrNull()?.takeIf { it > 0 } ?: return@forEach
+                    val names = listOfNotNull(o.obj("title").string("english"), o.obj("title").string("romaji"), o.obj("title").string("native")) +
+                        o.array("synonyms").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    val c = BookMatchRules.Candidate(id = id, names = names, format = o.string("format"),
+                        country = o.string("countryOfOrigin"), year = o.obj("startDate").string("year")?.toIntOrNull(),
+                        cover = o.obj("coverImage").string("medium"), kind = if (o.string("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(o.string("countryOfOrigin")),
+                        ids = mapOf("al" to id.toString()), providers = listOf("AniList"))
+                    add(c, clean(o.string("description").orEmpty()), 9, fullSynopsis = !o.string("description").isNullOrBlank())
+                }
+            }
+        }
+        fun strongStructuredMatch(): Boolean {
+            val docs = verified.values.filter { it.fullSynopsis }.map { v ->
+                PlotIntelligenceRanker.Doc(v.candidate.key, v.candidate.names, v.text, "", v.candidate.year ?: 0, v.rank)
+            }
+            val ranked = PlotIntelligenceRanker.rank(d, "", 0, docs)
+            val best = ranked.firstOrNull() ?: return false
+            val second = ranked.getOrNull(1)?.score ?: 0.0
+            return PlotIntelligenceRanker.decisive(best.score, second, best.matchedWords)
+        }
         val novel = clues.format == MugiExpedition.Format.LIGHT_NOVEL
         val novelNames = LinkedHashMap<String, Hit>()
         // The plugin only receives a discovered/remembered TITLE, not the plot or private reading data.
@@ -128,7 +174,11 @@ internal object MugiPlotIntelligence {
             if (stillAllowed() && clues.format == null) addTitleResults(MugiCatalogs.mangaUpdates(t, true).hits, 1)
             if (stillAllowed()) addTitleResults(MugiCatalogs.anilist(t, novel = if (novel) true else null).hits, 3)
         }
-        if (d.isNotEmpty() && stillAllowed()) {
+        // Start with public structured metadata: one request can yield both candidates and synopses.
+        if (d.isNotEmpty() && stillAllowed()) structuredPlot()
+        val decisive = d.isNotEmpty() && t.isEmpty() && strongStructuredMatch()
+        diagnostics?.put("structuredDecisive", if (decisive) 1 else 0)
+        if (d.isNotEmpty() && stillAllowed() && !decisive) {
             // Bounded alternate query for search recall, including the clue’s original script.
             val queries = PlotIntelligenceRanker.retrievalQueries(d, requested(clues))
             val lists = mutableListOf<List<Hit>>()
@@ -168,7 +218,7 @@ internal object MugiPlotIntelligence {
                     }
                 }
             }
-            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 21_000 else 27_000)
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 14_000, started + if (novel) 19_000 else 23_000)
             val snippets = unresolved.map { PlotIntelligenceRanker.Doc(it.title, listOf(it.title), it.text, "", 0, it.rank) }
             val scores = PlotIntelligenceRanker.rank(d, "", 0, snippets).associate { it.doc.key to it.score }
             val ordered = unresolved.sortedWith(compareByDescending<Hit> { scores[it.title] ?: 0.0 }.thenBy { it.rank })
@@ -195,7 +245,7 @@ internal object MugiPlotIntelligence {
         diagnostics?.put("verifiedAfterWiki", verified.size)
         // Prefer existing installed novel sources for titles missing from public catalogs.
         // At most two plugin searches total, no extension install, scraping or new persistence.
-        if (novel && stillAllowed() && budget(25_000) &&
+        if (!decisive && novel && stillAllowed() && budget(25_000) &&
             !eu.kanade.presentation.library.components.MugiSourceHealth.busy()
         ) {
             val unresolved = novelNames.values.filter { h -> verified.values.none { exact(h.title, it.candidate) } }
@@ -213,42 +263,10 @@ internal object MugiPlotIntelligence {
                 }
             }
         }
-        if (d.isNotEmpty() && stillAllowed() && budget(27_000)) {
-            val concepts = PlotIntelligenceRanker.concepts(d)
-            val normalized = " " + PlotIntelligenceRanker.normalize(d) + " "
-            val themes = (clues.themes + MugiExpedition.TAGS.filterKeys { phrase ->
-                phrase in concepts || normalized.contains(" " + PlotIntelligenceRanker.normalize(phrase) + " ")
-            }.values).distinct().take(3)
-            if (themes.isNotEmpty()) {
-                val root = withTimeoutOrNull(5_000) {
-                    MugiDiscovery.post(
-                        "query(\$tags:[String],\$format:[MediaFormat],\$country:CountryCode){Page(perPage:12){media(type:MANGA,isAdult:false,tag_in:\$tags,format_in:\$format,countryOfOrigin:\$country,sort:POPULARITY_DESC){id idMal format countryOfOrigin title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false)}}}",
-                        buildJsonObject {
-                            putJsonArray("tags") { themes.forEach { add(it) } }
-                            clues.format?.let { f ->
-                                putJsonArray("format") { add(f.aniList) }
-                                f.country?.let { put("country", it) }
-                            }
-                        },
-                    )
-                }
-                root.obj("data").obj("Page").array("media").forEach { e ->
-                    val o = e as? JsonObject ?: return@forEach
-                    val id = o.string("id")?.toIntOrNull()?.takeIf { it > 0 } ?: return@forEach
-                    val names = listOfNotNull(o.obj("title").string("english"), o.obj("title").string("romaji"), o.obj("title").string("native")) +
-                        o.array("synonyms").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                    val c = BookMatchRules.Candidate(id = id, names = names, format = o.string("format"),
-                        country = o.string("countryOfOrigin"), year = o.obj("startDate").string("year")?.toIntOrNull(),
-                        cover = o.obj("coverImage").string("medium"), kind = if (o.string("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(o.string("countryOfOrigin")),
-                        ids = mapOf("al" to id.toString()), providers = listOf("AniList"))
-                    add(c, clean(o.string("description").orEmpty()), 9, fullSynopsis = !o.string("description").isNullOrBlank())
-                }
-            }
-        }
         if (!stillAllowed()) return@withContext emptyList()
         // Batch synopsis retrieval rather than one request per work. Only live licensed metadata;
         // don't put catalog descriptions or Wikipedia excerpts into a redistributed KB.
-        if (d.isNotEmpty()) {
+        if (d.isNotEmpty() && !decisive) {
             val ids = verified.values.filterNot { it.fullSynopsis }.map { it.candidate.id }.filter { it > 0 }.distinct().take(20)
             if (ids.isNotEmpty() && stillAllowed() && budget(32_000)) {
                 val root = withTimeoutOrNull(6_000) {
@@ -270,7 +288,7 @@ internal object MugiPlotIntelligence {
                 }
             }
         }
-        if (d.isNotEmpty()) {
+        if (d.isNotEmpty() && !decisive) {
             // Non-AniList works deserve synopsis evidence too. Reuse existing ID-based catalog cache.
             for (entry in verified.entries.filter { it.value.candidate.id <= 0 && !it.value.fullSynopsis }.take(3)) {
                 if (!stillAllowed() || !budget(39_000)) break

@@ -5,6 +5,7 @@ import eu.kanade.presentation.more.BookMatchRules.Candidate
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -317,7 +318,7 @@ object MugiCatalogs {
             client.newCall(
                 Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
                     .post(body.toRequestBody("application/json".toMediaType())).build(),
-            ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+            ).awaitSuccess().use { r -> r.body.string() }
         } ?: return emptyList()
         val descriptions = parse(text).obj()?.get("data").obj()?.get("Page").obj()?.get("media").arr()
             .mapNotNull { e -> val o = e.obj() ?: return@mapNotNull null; val id = o.s("id")?.toIntOrNull() ?: return@mapNotNull null; id to o.s("description").orEmpty() }.toMap()
