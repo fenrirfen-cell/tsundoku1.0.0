@@ -49,6 +49,16 @@ class PlotIntelligenceRankerTest {
         assertTrue(PlotIntelligenceRanker.retrievalQueries(" ", "").isEmpty())
     }
 
+    @Test fun longPlotUsesShortFormatConstrainedQueryFirst() {
+        val clue = "a manga where a detective investigates mysterious disappearances in a remote village"
+        val queries = PlotIntelligenceRanker.retrievalQueries(clue, "Manga")
+        assertEquals(3, queries.size)
+        assertEquals(clue, queries[1].text)
+        assertTrue(queries.first().text.endsWith(" Manga"))
+        assertEquals(4, queries.first().text.split(" ").size)
+        assertTrue(queries.first().text.contains("disappearances"))
+    }
+
     @Test fun titleRankingUsesProviderOrderAndPrimaryAliases() {
         assertTrue(PlotIntelligenceRanker.titlePrior(1, true, true) > PlotIntelligenceRanker.titlePrior(4, true, true))
         assertTrue(PlotIntelligenceRanker.titlePrior(2, true, true) > PlotIntelligenceRanker.titlePrior(2, false, true))

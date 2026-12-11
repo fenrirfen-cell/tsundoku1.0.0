@@ -240,11 +240,14 @@ public final class PlotIntelligenceRanker {
             List<String> terms = new ArrayList<>();
             for (String w : words.split(" ")) if (!w.isEmpty()) terms.add(w);
             if (terms.size() > 3) {
-                List<String> compact = new ArrayList<>();
-                compact.add(terms.get(0));
-                compact.add(terms.get(1));
-                compact.add(terms.get(terms.size()-1));
-                out.add(new RetrievalQuery(String.join(" ", compact), "en"));
+                // A long conjunction can exclude paraphrased plots entirely. Search a short,
+                // format-constrained set of distinctive words before the full sentence.
+                List<String> distinctive = new ArrayList<>(terms);
+                distinctive.sort(Comparator.comparingInt(String::length).reversed());
+                Set<String> selected = new HashSet<>(distinctive.subList(0, 3));
+                terms.removeIf(w -> !selected.contains(w));
+                String shortQuery = String.join(" ", terms) + " " + hint;
+                out.add(0, new RetrievalQuery(shortQuery, "en"));
             }
         }
         return out;

@@ -200,7 +200,7 @@ internal object MugiPlotIntelligence {
             }
             // Interleave providers/queries instead of letting the first search consume every slot.
             val hits = (0 until 12).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
-                .distinctBy { BookMatchRules.compact(it.title) }.take(12)
+                .distinctBy { BookMatchRules.compact(it.title) }.take(36)
             diagnostics?.put("wikiUniqueCandidates", hits.size)
             if (novel) hits.take(3).forEach { novelNames.putIfAbsent(it.title, it) }
             // Resolve every offline alias before spending the time budget on remote calls.
@@ -214,22 +214,6 @@ internal object MugiPlotIntelligence {
                 if (local.isEmpty()) unresolved += h else local.forEach { add(it, h.text, h.rank) }
             }
             diagnostics?.put("wikiLocalVerified", verified.size)
-            // A second catalog route can recover concepts absent from Wikipedia; only precise labels.
-            if (verified.isEmpty() && stillAllowed() && budget(14_000)) {
-                val precise = PlotIntelligenceRanker.concepts(d).filter { it in setOf(
-                    "serial killer", "esports", "cultivation", "necromancer", "contract marriage",
-                    "time loop", "alchemy", "monster taming", "insect control", "world war",
-                ) }.sorted().take(2)
-                if (precise.isNotEmpty()) {
-                    val tagHits = plotTime(7_000) {
-                        MugiCatalogs.mangaBakaPlotTags(precise.take(1), requested(clues))
-                    }.orEmpty()
-                    diagnostics?.put("mangaBakaTagHits", tagHits.size)
-                    tagHits.forEachIndexed { index, (c, synopsis) ->
-                        if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3, fullSynopsis = true)
-                    }
-                }
-            }
             val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 14_000, started + if (novel) 18_000 else 20_000)
             val snippets = unresolved.map { PlotIntelligenceRanker.Doc(it.title, listOf(it.title), it.text, "", 0, it.rank) }
             val scores = PlotIntelligenceRanker.rank(d, "", 0, snippets).associate { it.doc.key to it.score }
@@ -246,6 +230,22 @@ internal object MugiPlotIntelligence {
                 }
             }
             diagnostics?.put("batchExactTitles", batchExact.size)
+            // A second catalog route can recover concepts absent from Wikipedia; only precise labels.
+            if (verified.isEmpty() && stillAllowed() && budget(14_000)) {
+                val precise = PlotIntelligenceRanker.concepts(d).filter { it in setOf(
+                    "serial killer", "esports", "cultivation", "necromancer", "contract marriage",
+                    "time loop", "alchemy", "monster taming", "insect control", "world war",
+                ) }.sorted().take(2)
+                if (precise.isNotEmpty()) {
+                    val tagHits = plotTime(7_000) {
+                        MugiCatalogs.mangaBakaPlotTags(precise.take(1), requested(clues))
+                    }.orEmpty()
+                    diagnostics?.put("mangaBakaTagHits", tagHits.size)
+                    tagHits.forEachIndexed { index, (c, synopsis) ->
+                        if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3, fullSynopsis = true)
+                    }
+                }
+            }
             for (h in ordered.filterNot { it.title in batchExact }) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
                 val al = if (batch.containsKey(h.title)) emptyList() else plotTime(4_000) {
