@@ -99,7 +99,7 @@ internal object MugiPlotIntelligence {
         val clues = if (input.format == null && inferred != null) input.copy(format = inferred) else input
         val t = title?.trim()?.take(200).orEmpty()
         val verified = LinkedHashMap<String, Verified>()
-        val trackerLinks = MugiKnowledge.mangaByTracker(context)
+        val trackerLinks by lazy { MugiKnowledge.mangaByTracker(context, localOnly = true) }
         fun canonical(c: BookMatchRules.Candidate): BookMatchRules.Candidate {
             if (c.id > 0) return c
             val ids = listOfNotNull(c.ids["mu"]?.toLongOrNull()?.let { trackerLinks.second[it] },
@@ -173,7 +173,7 @@ internal object MugiPlotIntelligence {
         if (novel && t.isNotEmpty()) novelNames[t] = Hit(t, "", 1)
         // Exact-title branch also covers KB entries without AniList. No plot query is sent to title-only catalogs.
         if (t.isNotEmpty()) {
-            MugiKnowledge.fuzzyTitles(context, t, 8).filter { it.second >= 0.65 }.forEach { (c, _) -> add(c, "", 1) }
+            MugiKnowledge.fuzzyTitles(context, t, 8, localOnly = true).filter { it.second >= 0.65 }.forEach { (c, _) -> add(c, "", 1) }
             fun addTitleResults(hits: List<BookMatchRules.Candidate>, primaryCount: Int) {
                 hits.take(8).forEachIndexed { i, c ->
                     val query = BookMatchRules.compact(t)
@@ -208,7 +208,7 @@ internal object MugiPlotIntelligence {
             val unresolved = mutableListOf<Hit>()
             for (h in hits) {
                 if (!stillAllowed()) break
-                val local = MugiKnowledge.titleCandidates(context, listOf(h.title)).filter { exact(h.title, it) }
+                val local = MugiKnowledge.titleCandidates(context, listOf(h.title), localOnly = true).filter { exact(h.title, it) }
                     .filter { c -> requested(clues).isEmpty() || kind(c) == "Unknown" ||
                         kind(c).let { if (it == "Light novel") "Novel" else it } == requested(clues) }
                 if (local.isEmpty()) unresolved += h else local.forEach { add(it, h.text, h.rank) }

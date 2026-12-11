@@ -800,6 +800,33 @@ object MugiKnowledge {
             ?.also { parsed[name] = it }
     }
 
+    /**
+     * Explicit plot searches must not wait for KB refreshes. Read only a hash-verified local
+     * shard or the shipped version; never change the normal refresh/cache state.
+     */
+    private fun localShard(context: Context, name: String): kotlinx.serialization.json.JsonElement? {
+        fun checked(text: String?, sha: String?): kotlinx.serialization.json.JsonElement? =
+            text?.takeIf { sha != null && sha256(it) == sha }
+                ?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) }.getOrNull() }
+                ?.takeIf { shapeOk(name, it) }
+        fun hash(index: kotlinx.serialization.json.JsonObject?) =
+            ((index?.get("files") as? kotlinx.serialization.json.JsonObject)?.get(name) as? kotlinx.serialization.json.JsonObject)
+                ?.get("sha256")?.jsonPrimitive?.contentOrNull
+        val prefs = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_kb2"), Context.MODE_PRIVATE)
+        val saved = obj(prefs.getString("index", null))?.takeIf { indexOk(it) }
+        val bundled = obj(bundledText(context, "index.json"))?.takeIf { indexOk(it) }
+        val savedVersion = saved?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val bundledVersion = bundled?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        if (savedVersion >= bundledVersion) {
+            val sha = hash(saved)
+            if (sha != null) {
+                val path = java.io.File(context.filesDir, "mugi_kb2/$name.$sha")
+                checked(runCatching { path.readText() }.getOrNull(), sha)?.let { return it }
+            }
+        }
+        return checked(bundledText(context, name), hash(bundled))
+    }
+
     /** A file of the Knowledge Base copy shipped in the app (assets/mugi_kb/v1), or null. */
     private fun bundledText(context: Context, name: String): String? =
         runCatching { context.assets.open("mugi_kb/v1/$name").bufferedReader().use { it.readText() } }.getOrNull()
@@ -872,9 +899,11 @@ object MugiKnowledge {
      * the Knowledge Base's multilingual title and author index (titles.json, Wikidata CC0) when the app has it.
      * Offline; nothing is sent anywhere.
      */
-    fun titleCandidates(context: Context, titles: List<String>): List<BookMatchRules.Candidate> {
-        val (index, works) = titleIndex ?: run {
-            val o = shard(context, "titles.json") as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+    @Volatile private var localTitleIndex: Pair<Map<String, List<Int>>, Map<Int, BookMatchRules.Candidate>>? = null
+
+    fun titleCandidates(context: Context, titles: List<String>, localOnly: Boolean = false): List<BookMatchRules.Candidate> {
+        val (index, works) = (titleIndex ?: if (localOnly) localTitleIndex else null) ?: run {
+            val o = (if (localOnly) localShard(context, "titles.json") else shard(context, "titles.json")) as? kotlinx.serialization.json.JsonObject ?: return emptyList()
             val w = (o["works"] as? kotlinx.serialization.json.JsonObject) ?: return emptyList()
             val idx = HashMap<String, MutableList<Int>>()
             val ws = HashMap<Int, BookMatchRules.Candidate>()
@@ -905,7 +934,7 @@ object MugiKnowledge {
                 )
                 names.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.toSet().forEach { idx.getOrPut(it) { ArrayList() } += key }
             }
-            (idx as Map<String, List<Int>> to ws as Map<Int, BookMatchRules.Candidate>).also { titleIndex = it }
+            (idx as Map<String, List<Int>> to ws as Map<Int, BookMatchRules.Candidate>).also { if (localOnly) localTitleIndex = it else titleIndex = it }
         }
         return titles.map { BookMatchRules.compact(it) }.filter { it.length >= 2 }.flatMap { index[it].orEmpty() }.distinct().mapNotNull { works[it] }
     }
@@ -914,9 +943,9 @@ object MugiKnowledge {
      * Story Detective 2.0: KB works whose names are close to [query] (multilingual, misspellings: trigram similarity over
      * compact names, plus simple romanisation variants). Best first; scores 0..1.
      */
-    fun fuzzyTitles(context: Context, query: String, max: Int = 8): List<Pair<BookMatchRules.Candidate, Double>> {
-        titleCandidates(context, emptyList())
-        val (index, works) = titleIndex ?: return emptyList()
+    fun fuzzyTitles(context: Context, query: String, max: Int = 8, localOnly: Boolean = false): List<Pair<BookMatchRules.Candidate, Double>> {
+        titleCandidates(context, emptyList(), localOnly)
+        val (index, works) = (titleIndex ?: if (localOnly) localTitleIndex else null) ?: return emptyList()
         val qs = MugiExpedition.variants(query).map { BookMatchRules.compact(it) }.filter { it.length >= 3 }.distinct()
         if (qs.isEmpty()) return emptyList()
         val qgrams = qs.map { MugiExpedition.trigrams(it) }
@@ -944,11 +973,14 @@ object MugiKnowledge {
      * Wikidata; plus malmap.json from Dango when present). Only one-to-one links are kept: an id that points to two
      * AniList entries is left out rather than guessed.
      */
-    fun mangaByTracker(context: Context): Pair<Map<Long, Int>, Map<Long, Int>> {
-        trackerIndex?.let { return it }
+    @Volatile private var localTrackerIndex: Pair<Map<Long, Int>, Map<Long, Int>>? = null
+
+    fun mangaByTracker(context: Context, localOnly: Boolean = false): Pair<Map<Long, Int>, Map<Long, Int>> {
+        (trackerIndex ?: if (localOnly) localTrackerIndex else null)?.let { return it }
+        fun load(name: String) = if (localOnly) localShard(context, name) else shard(context, name)
         val mal = HashMap<Long, MutableSet<Int>>()
         val mu = HashMap<Long, MutableSet<Int>>()
-        ((shard(context, "ids.json") as? kotlinx.serialization.json.JsonObject)?.get("manga") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
+        ((load("ids.json") as? kotlinx.serialization.json.JsonObject)?.get("manga") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
             val al = k.toIntOrNull() ?: return@forEach
             val o = v as? kotlinx.serialization.json.JsonObject ?: return@forEach
             (o["mal"] as? kotlinx.serialization.json.JsonArray)?.forEach { e -> e.jsonPrimitive.contentOrNull?.toLongOrNull()?.let { mal.getOrPut(it) { HashSet() } += al } }
@@ -957,12 +989,12 @@ object MugiKnowledge {
                 (raw.toLongOrNull() ?: runCatching { raw.lowercase().toLong(36) }.getOrNull())?.let { mu.getOrPut(it) { HashSet() } += al }
             }
         }
-        (shard(context, "malmap.json") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
+        (load("malmap.json") as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) ->
             val al = k.toIntOrNull() ?: return@forEach
             (v as? kotlinx.serialization.json.JsonArray)?.forEach { e -> e.jsonPrimitive.contentOrNull?.toLongOrNull()?.let { mal.getOrPut(it) { HashSet() } += al } }
         }
         val out = mal.filterValues { it.size == 1 }.mapValues { it.value.first() } to mu.filterValues { it.size == 1 }.mapValues { it.value.first() }
-        if (out.first.isNotEmpty() || out.second.isNotEmpty()) trackerIndex = out
+        if (out.first.isNotEmpty() || out.second.isNotEmpty()) { if (localOnly) localTrackerIndex = out else trackerIndex = out }
         return out
     }
 
