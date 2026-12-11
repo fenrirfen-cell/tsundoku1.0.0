@@ -103,10 +103,12 @@ object MugiWorkInfo {
             (cached(context, m.mangaId)?.at ?: 0L) < System.currentTimeMillis() - FRESH_MS
 
     /** Background: fetches and saves the information for [m] (called by the identification job, one book at a time). */
-    suspend fun refresh(context: Context, m: MugiBookIdentity.Match) {
-        if (Vault.isPrivate(m.mangaId)) return
+    suspend fun refresh(context: Context, m: MugiBookIdentity.Match, allowed: () -> Boolean = { true }) {
+        if (!allowed() || Vault.isPrivate(m.mangaId)) return
+        val target = prefs(context)
         val info = fetch(m.ids) ?: return
-        prefs(context).edit().putString("w${m.mangaId}", json.encodeToString(Info.serializer(), info)).apply()
+        if (!allowed() || Vault.isPrivate(m.mangaId) || !MugiCatalogs.allowed()) return
+        target.edit().putString("w${m.mangaId}", json.encodeToString(Info.serializer(), info)).apply()
     }
 
     // ------------------------------------------------------------------ fetching (exact ids only)

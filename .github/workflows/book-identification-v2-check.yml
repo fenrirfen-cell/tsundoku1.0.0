@@ -1,0 +1,38 @@
+name: Book Identification V2 checks
+
+on:
+  push:
+    branches: [engine/book-identification-v2, claude/v2-combined]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: book-identification-v2-check
+  cancel-in-progress: false
+
+jobs:
+  identity-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+      - name: Compile and run embedded Android unit tests
+        shell: bash
+        run: |
+          # :embedded shares the entire :app source/test tree. Compile it once, not twice.
+          # Use one JVM and leave memory for Android tooling and the runner.
+          mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          heap_mb=$((mem_kb * 70 / 100 / 1024))
+          if ((heap_mb > 8192)); then heap_mb=8192; fi
+          echo "Runner memory: $((mem_kb / 1024)) MiB; Gradle heap: ${heap_mb} MiB"
+          ./gradlew :embedded:testDebugUnitTest --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx${heap_mb}m -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process

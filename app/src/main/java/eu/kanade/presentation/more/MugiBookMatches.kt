@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.vault.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -89,14 +90,16 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
         val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFD9A441)
         val onAccent = if (modern) Color(0xFF06222E) else Color(0xFF2A1A08)
 
+        val privateIds by Vault.privateIds.collectAsState()
         val changed by MugiBookIdentity.changed.collectAsState()
         val progress by MugiBookIdentity.progress.collectAsState()
         var all by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
         var lookups by remember { mutableStateOf(MugiBookIdentity.lookupsOn(context)) }
         val links = remember { mutableStateMapOf<Long, String>() }
-        val found = remember { mutableStateMapOf<Long, List<MugiBookIdentity.Choice>>() }
+        val found = remember { mutableStateMapOf<Long, MugiBookIdentity.ManualSearchResult>() }
+        val searching = remember { mutableStateMapOf<Long, Boolean>() }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(if (progress.running) -1 else changed) { all = withContext(Dispatchers.IO) { MugiBookIdentity.matches(context) } }
+        LaunchedEffect(if (progress.running) -1 else changed, privateIds) { all = withContext(Dispatchers.IO) { MugiBookIdentity.matches(context) } }
 
         @Composable
         fun action(label: String, a11y: String, onClick: () -> Unit) = Text(
@@ -104,6 +107,45 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = a11y, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
         )
+
+        val correcting = remember { mutableStateMapOf<Long, Boolean>() }
+        LaunchedEffect(privateIds) {
+            privateIds.forEach { id -> links.remove(id); found.remove(id); searching.remove(id); correcting.remove(id) }
+            all = all?.filterNot { it.mangaId in privateIds }
+        }
+
+        @Composable
+        fun SearchBox(m: MugiBookIdentity.Match) {
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = links[m.mangaId] ?: m.title, onValueChange = { links[m.mangaId] = it }, singleLine = true,
+                    label = { Text("Title or catalog link") }, modifier = Modifier.fillMaxWidth(),
+                )
+                Row {
+                    action(if (searching[m.mangaId] == true) "Searching…" else "Search / use link", "Search or use catalog link") {
+                        if (searching[m.mangaId] == true) return@action
+                        val q = links[m.mangaId] ?: m.title
+                        val ids = MugiBookIdentity.parseCatalogLink(q)?.takeIf { q.trim().startsWith("https://") || q.trim().startsWith("http://") }
+                        if (ids != null) MugiBookIdentity.confirmIds(context, m.mangaId, ids)
+                        else {
+                            searching[m.mangaId] = true
+                            found.remove(m.mangaId)
+                            scope.launch {
+                                try {
+                                    val res = MugiBookIdentity.manualSearch(context, m.mangaId, q)
+                                    if (!Vault.isPrivate(m.mangaId)) found[m.mangaId] = res
+                                }
+                                finally { searching[m.mangaId] = false }
+                            }
+                        }
+                    }
+                }
+                found[m.mangaId]?.let { res ->
+                    Text(res.message, color = muted, fontSize = 12.sp)
+                    res.choices.forEach { ch -> ChoiceRow(ch, text, muted, accent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) } }
+                }
+            }
+        }
 
         @Composable
         fun header(t: String) = Text(
@@ -121,7 +163,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                 }
                 Text("Book matches", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
             }
-            val list = all
+            val list = all?.filterNot { it.mangaId in privateIds }
             if (list == null) {
                 Text("Looking at your Library…", color = muted, modifier = Modifier.padding(16.dp))
                 return@Column
@@ -130,7 +172,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
             val suggested = list.filter { it.status == MugiBookIdentity.Status.SUGGESTED }
             val unsure = list.filter { it.status == MugiBookIdentity.Status.UNSURE }
             val unmatched = list.filter { it.status == MugiBookIdentity.Status.UNMATCHED }
-            val auto = list.filter { it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG }
+            val auto = list.filter { it.status == MugiBookIdentity.Status.LINKED || it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG }
             val sourceOnly = list.filter { it.status == MugiBookIdentity.Status.SOURCE_ONLY }
             val order: (List<MugiBookIdentity.Match>) -> List<MugiBookIdentity.Match> = { l -> l.sortedBy { if (it.mangaId == focus) "" else it.title.lowercase() } }
 
@@ -167,19 +209,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                 IdentityReport(text, muted, accent)
                 }
                 if (suggested.isNotEmpty()) {
-                    val strong = suggested.filter { it.strong }
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { header("Suggested (${suggested.size})") }
-                            // bulk confirmation only for strong, unambiguous suggestions (authors match, nothing similar competes)
-                            if (strong.isNotEmpty()) Text(
-                                "Confirm ${strong.size} strong", color = onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(end = 12.dp).clip(RoundedCornerShape(50)).background(accent)
-                                    .clickable(role = Role.Button, onClickLabel = "Confirm ${strong.size} strong suggested matches") { MugiBookIdentity.confirmAll(context, strong) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                            )
-                        }
-                    }
+                    item { header("Suggested (${suggested.size}) — confirm individually") }
                     items(order(suggested), key = { "s" + it.mangaId }) { m ->
                         val ch = MugiBookIdentity.candidateOf(m)
                         MatchCard(card, text, muted, m, (if (m.strong) "Strong: " else "Check: ") + m.source) {
@@ -188,7 +218,9 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                                 Row {
                                     action("Confirm", "Confirm the match for ${m.title}") { MugiBookIdentity.confirmMatch(context, m) }
                                     action("Not this", "This isn't ${m.title}") { MugiBookIdentity.rejectMatch(context, m) }
+                                    action("Correct", "Search for a different entry") { correcting[m.mangaId] = correcting[m.mangaId] != true }
                                 }
+                                if (correcting[m.mangaId] == true) SearchBox(m)
                             }
                         }
                     }
@@ -202,6 +234,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                                     ChoiceRow(ch, text, muted, accent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) }
                                 }
                                 action("None of these", "None of these is ${m.title}") { MugiBookIdentity.markNone(context, m.mangaId) }
+                                SearchBox(m)
                             }
                         }
                     }
@@ -210,45 +243,33 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                     item { header("Unmatched (${unmatched.size})") }
                     items(order(unmatched), key = { "n" + it.mangaId }) { m ->
                         MatchCard(card, text, muted, m, m.source) {
-                            Column(Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = links[m.mangaId] ?: m.title, onValueChange = { links[m.mangaId] = it }, singleLine = true,
-                                    label = { Text("Search the catalogs, or paste a catalog link") }, modifier = Modifier.fillMaxWidth(),
-                                )
-                                Row {
-                                    action("Search", "Search the catalogs for ${m.title}") {
-                                        val q = links[m.mangaId] ?: m.title
-                                        val ids = MugiBookIdentity.parseCatalogLink(q)?.takeIf { q.contains("/") || q.trim().all(Char::isDigit) }
-                                        if (ids != null) MugiBookIdentity.confirmIds(context, m.mangaId, ids)
-                                        else scope.launch { found[m.mangaId] = MugiBookIdentity.manualSearch(context, m.mangaId, q) }
-                                    }
-                                }
-                                found[m.mangaId]?.let { res ->
-                                    if (res.isEmpty()) Text("Nothing found.", color = muted, fontSize = 12.sp)
-                                    res.forEach { ch -> ChoiceRow(ch, text, muted, accent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) } }
-                                }
-                            }
+                            SearchBox(m)
                         }
                     }
                 }
                 if (auto.isNotEmpty()) {
-                    item { header("Identified automatically (${auto.size})") }
+                    item { header("Identified & linked (${auto.size})") }
                     items(order(auto), key = { "a" + it.mangaId }) { m ->
                         MatchCard(card, text, muted, m, m.source) {
                             Column {
                                 MugiBookIdentity.candidateOf(m)?.let { ChoiceRow(it, text, muted, accent, null) }
                                 // optional: confirming makes it an exact link (chapter tools); "Not this" corrects it
-                                if (m.ids.isNotEmpty() || m.aniListId != null) Row {
+                                if (m.status != MugiBookIdentity.Status.LINKED && (m.ids.isNotEmpty() || m.aniListId != null)) Row {
                                     action("Confirm", "Confirm the match for ${m.title}") { MugiBookIdentity.confirmMatch(context, m) }
                                     action("Not this", "This isn't ${m.title}") { MugiBookIdentity.rejectMatch(context, m) }
                                 }
+                                action("Correct", "Search for a different entry") { correcting[m.mangaId] = correcting[m.mangaId] != true }
+                                if (correcting[m.mangaId] == true) SearchBox(m)
                             }
                         }
                     }
                 }
                 if (sourceOnly.isNotEmpty()) {
                     item { header("Source-only stories (${sourceOnly.size})") }
-                    items(order(sourceOnly), key = { "o" + it.mangaId }) { m -> MatchCard(card, text, muted, m, m.source) {} }
+                    items(order(sourceOnly), key = { "o" + it.mangaId }) { m -> MatchCard(card, text, muted, m, m.source) {
+                        action("Find an entry", "Search for ${m.title}") { correcting[m.mangaId] = correcting[m.mangaId] != true }
+                        if (correcting[m.mangaId] == true) SearchBox(m)
+                    } }
                 }
             }
         }
@@ -284,6 +305,7 @@ private fun ChoiceRow(c: MugiBookIdentity.Choice, text: Color, muted: Color, acc
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(c.title, color = text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (c.format.isBlank() && c.authors.isBlank() && c.year == null && c.detail.isNotBlank()) Text(c.detail, color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (c.format.isNotBlank()) Text(
                     c.format, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
@@ -314,16 +336,22 @@ private fun MugiBookMatchesModern(focus: Long?) {
     val muted = Color(0xFFB9BEC9)
     val accent = Color(0xFF7DD3FC)
     val onAccent = Color(0xFF06222E)
+    val privateIds by Vault.privateIds.collectAsState()
     val changed by MugiBookIdentity.changed.collectAsState()
     val progress by MugiBookIdentity.progress.collectAsState()
     var all by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
     var lookups by remember { mutableStateOf(MugiBookIdentity.lookupsOn(context)) }
     val links = remember { mutableStateMapOf<Long, String>() }
-    val found = remember { mutableStateMapOf<Long, List<MugiBookIdentity.Choice>>() }
+    val found = remember { mutableStateMapOf<Long, MugiBookIdentity.ManualSearchResult>() }
+    val searching = remember { mutableStateMapOf<Long, Boolean>() }
     val correcting = remember { mutableStateMapOf<Long, Boolean>() }
+    LaunchedEffect(privateIds) {
+        privateIds.forEach { id -> links.remove(id); found.remove(id); searching.remove(id); correcting.remove(id) }
+        all = all?.filterNot { it.mangaId in privateIds }
+    }
     var tab by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(if (progress.running) -1 else changed) { all = withContext(Dispatchers.IO) { MugiBookIdentity.matches(context) } }
+    LaunchedEffect(if (progress.running) -1 else changed, privateIds) { all = withContext(Dispatchers.IO) { MugiBookIdentity.matches(context) } }
     val glass = RoundedCornerShape(18.dp)
 
     @Composable
@@ -348,15 +376,26 @@ private fun MugiBookMatchesModern(focus: Long?) {
                     focusedLabelColor = accent, unfocusedLabelColor = muted, cursorColor = accent,
                 ),
             )
-            Btn("Search", "Search the catalogs for ${m.title}", primary = false, modifier = Modifier.padding(top = 6.dp)) {
+            Btn(if (searching[m.mangaId] == true) "Searching…" else "Search / use link", "Search or use catalog link", primary = false, modifier = Modifier.padding(top = 6.dp)) {
+                if (searching[m.mangaId] == true) return@Btn
                 val q = links[m.mangaId] ?: m.title
-                val ids = MugiBookIdentity.parseCatalogLink(q)?.takeIf { q.contains("/") || q.trim().all(Char::isDigit) }
+                val ids = MugiBookIdentity.parseCatalogLink(q)?.takeIf { q.trim().startsWith("https://") || q.trim().startsWith("http://") }
                 if (ids != null) MugiBookIdentity.confirmIds(context, m.mangaId, ids)
-                else scope.launch { found[m.mangaId] = MugiBookIdentity.manualSearch(context, m.mangaId, q) }
+                else {
+                    searching[m.mangaId] = true
+                    found.remove(m.mangaId)
+                    scope.launch {
+                        try {
+                                val res = MugiBookIdentity.manualSearch(context, m.mangaId, q)
+                                if (!Vault.isPrivate(m.mangaId)) found[m.mangaId] = res
+                            }
+                        finally { searching[m.mangaId] = false }
+                    }
+                }
             }
             found[m.mangaId]?.let { res ->
-                if (res.isEmpty()) Text("Nothing found.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                res.forEach { ch -> ModernChoice(ch, text, muted, accent, onAccent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) } }
+                Text(res.message, color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                res.choices.forEach { ch -> ModernChoice(ch, text, muted, accent, onAccent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) } }
             }
         }
     }
@@ -371,7 +410,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
             }
             Text("Review matches", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
         }
-        val list = all
+        val list = all?.filterNot { it.mangaId in privateIds }
         if (list == null) {
             Text("Looking at your Library…", color = muted, modifier = Modifier.padding(16.dp))
             repeat(2) { Box(Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 14.dp, vertical = 6.dp).mugiReadGlassPanel(glass)) }
@@ -382,7 +421,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
         val suggested = order(list.filter { it.status == MugiBookIdentity.Status.SUGGESTED })
         val unsure = order(list.filter { it.status == MugiBookIdentity.Status.UNSURE })
         val unmatched = order(list.filter { it.status == MugiBookIdentity.Status.UNMATCHED })
-        val auto = order(list.filter { it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG })
+        val auto = order(list.filter { it.status == MugiBookIdentity.Status.LINKED || it.status == MugiBookIdentity.Status.VERIFIED || it.status == MugiBookIdentity.Status.STRONG })
         val sourceOnly = order(list.filter { it.status == MugiBookIdentity.Status.SOURCE_ONLY })
         LaunchedEffect(focus, list.isNotEmpty()) {
             // a "Fix" from the Atlas opens on the tab that holds that book
@@ -416,13 +455,6 @@ private fun MugiBookMatchesModern(focus: Long?) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             when (tab) {
                 0 -> {
-                    val strong = suggested.filter { it.strong }
-                    if (strong.isNotEmpty()) item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Strong, unambiguous matches only", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Btn("Confirm ${strong.size} strong", "Confirm ${strong.size} strong suggested matches", primary = true) { MugiBookIdentity.confirmAll(context, strong) }
-                        }
-                    }
                     if (suggested.isEmpty() && auto.isEmpty() && sourceOnly.isEmpty()) item { Text("Nothing to review here.", color = muted, modifier = Modifier.padding(16.dp)) }
                     items(suggested, key = { "s" + it.mangaId }) { m ->
                         ModernMatchCard(m, (if (m.strong) "Strong · " else "Check · ") + m.source, text, muted, accent, onAccent, glass) {
@@ -435,16 +467,18 @@ private fun MugiBookMatchesModern(focus: Long?) {
                         }
                     }
                     if (auto.isNotEmpty()) item {
-                        Text("Identified automatically (${auto.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        Text("Identified & linked (${auto.size})", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
                     }
                     items(auto, key = { "a" + it.mangaId }) { m ->
                         ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass) {
                             // optional: confirming makes it an exact link (chapter tools); "Not this" corrects it
-                            if (m.ids.isNotEmpty() || m.aniListId != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (m.status != MugiBookIdentity.Status.LINKED && (m.ids.isNotEmpty() || m.aniListId != null)) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Btn("Confirm", "Confirm the match for ${m.title}", true, Modifier.weight(1f)) { MugiBookIdentity.confirmMatch(context, m) }
                                 Btn("Not this", "This isn't ${m.title}", false, Modifier.weight(1f)) { MugiBookIdentity.rejectMatch(context, m) }
                             }
+                            Btn("Correct", "Search for a different entry", false, Modifier.fillMaxWidth().padding(top = 8.dp)) { correcting[m.mangaId] = correcting[m.mangaId] != true }
+                            if (correcting[m.mangaId] == true) SearchBox(m)
                         }
                     }
                     if (sourceOnly.isNotEmpty()) item {
@@ -452,7 +486,10 @@ private fun MugiBookMatchesModern(focus: Long?) {
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
                     }
                     items(sourceOnly, key = { "o" + it.mangaId }) { m ->
-                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = false) {}
+                        ModernMatchCard(m, m.source, text, muted, accent, onAccent, glass, showCandidate = false) {
+                            Btn("Find an entry", "Search for ${m.title}", false, Modifier.fillMaxWidth().padding(top = 8.dp)) { correcting[m.mangaId] = correcting[m.mangaId] != true }
+                            if (correcting[m.mangaId] == true) SearchBox(m)
+                        }
                     }
                 }
                 1 -> {
@@ -462,6 +499,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
                             Text("Pick the right entry", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                             m.choices.forEach { ch -> ModernChoice(ch, text, muted, accent, onAccent) { MugiBookIdentity.confirmChoice(context, m.mangaId, ch) } }
                             Btn("None of these", "None of these is ${m.title}", false, Modifier.padding(top = 8.dp).fillMaxWidth()) { MugiBookIdentity.markNone(context, m.mangaId) }
+                            SearchBox(m)
                         }
                     }
                 }
@@ -567,6 +605,7 @@ private fun ModernChoice(c: MugiBookIdentity.Choice, text: Color, muted: Color, 
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(c.title, color = text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (c.format.isBlank() && c.authors.isBlank() && c.year == null && c.detail.isNotBlank()) Text(c.detail, color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             FormatLine(c, muted, accent)
         }
         if (c.ids.isNotEmpty()) Text(

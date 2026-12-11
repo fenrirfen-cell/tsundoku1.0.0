@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 object MugiBookIdentity {
 
     /** Bump when the matching rules change: books checked by older rules are checked again in the background. */
-    private const val ENGINE = 4
+    private const val ENGINE = 8
 
     enum class Status { LINKED, VERIFIED, STRONG, SUGGESTED, UNSURE, UNMATCHED, SOURCE_ONLY }
 
@@ -155,13 +155,14 @@ object MugiBookIdentity {
     // ------------------------------------------------------------------ your decisions
 
     fun confirm(context: Context, mangaId: Long, aniListId: Int) {
-        if (aniListId <= 0) return // only real AniList ids
+        if (Vault.isPrivate(mangaId) || aniListId <= 0) return // only real AniList ids
         prefs(context).edit().putInt("u$mangaId", aniListId).remove("x$mangaId").remove("c$mangaId").remove("r$mangaId").apply()
         _changed.value++
     }
 
     /** "Not this one": that entry is never suggested again for this book. */
     fun reject(context: Context, mangaId: Long, aniListId: Int) {
+        if (Vault.isPrivate(mangaId)) return
         val p = prefs(context)
         val set = p.getString("x$mangaId", "").orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet().apply { add(aniListId.toString()) }
         p.edit().putString("x$mangaId", set.joinToString(",")).apply {
@@ -171,11 +172,11 @@ object MugiBookIdentity {
     }
 
     /** "None of these": the book stays unmatched until you choose otherwise or its details change. */
-    fun markNone(context: Context, mangaId: Long) { prefs(context).edit().putInt("u$mangaId", -1).apply(); _changed.value++ }
+    fun markNone(context: Context, mangaId: Long) { if (Vault.isPrivate(mangaId)) return; prefs(context).edit().putInt("u$mangaId", -1).remove("c$mangaId").apply(); _changed.value++ }
 
     /** Confirms only strong, unambiguous suggestions; anything else needs a look of its own. */
     fun confirmAll(context: Context, matches: List<Match>) {
-        matches.filter { it.status == Status.SUGGESTED && it.strong }.forEach { confirmMatch(context, it) }
+        // V2: inferred matches always require individual confirmation.
         _changed.value++
     }
 
@@ -191,6 +192,7 @@ object MugiBookIdentity {
 
     /** "Not this" on a suggestion or an automatic match: never offered again for this book. */
     fun rejectMatch(context: Context, m: Match) {
+        if (Vault.isPrivate(m.mangaId)) return
         m.aniListId?.let { reject(context, m.mangaId, it) }
         val key = m.workKey ?: return
         val p = prefs(context)
@@ -203,7 +205,7 @@ object MugiBookIdentity {
 
     /** Stores your choice by its catalog ids (AniList id too when it has one, for the older screens). */
     fun confirmIds(context: Context, mangaId: Long, ids: Map<String, String>, title: String = "", providers: List<String> = emptyList()) {
-        if (ids.isEmpty()) return
+        if (Vault.isPrivate(mangaId) || ids.isEmpty()) return
         val o = buildJsonObject {
             putJsonObject("ids") { ids.forEach { (k, v) -> put(k, v) } }
             put("t", title)
@@ -227,6 +229,7 @@ object MugiBookIdentity {
      */
     fun parseCatalogLink(text: String): Map<String, String>? {
         val t = text.trim()
+        Regex("^https?://(?:www\\.)?wikidata\\.org/wiki/(Q[1-9][0-9]{0,15})/?$").matchEntire(t)?.let { return mapOf("wd" to it.groupValues[1]) }
         linkRules.forEach { (k, r) -> r.find(t)?.let { return mapOf(k to it.groupValues[1]) } }
         return t.toIntOrNull()?.takeIf { it > 0 }?.let { mapOf("al" to it.toString()) }
     }
@@ -282,15 +285,16 @@ object MugiBookIdentity {
     /** "Royal Road", "Webnovel"… when the book is read from an original-fiction site. */
     private fun originalSiteName(lm: LibraryManga): String? = sourceName(lm).takeIf { fromOriginalSite(lm) }
 
-    private data class Exact(val ids: Map<String, String>, val from: String, val method: Method)
+    private data class Exact(val ids: Map<String, String>, val from: String, val method: Method, val conflict: Boolean = false)
 
     private fun exactOf(lm: LibraryManga, mine: List<tachiyomi.domain.track.model.Track>): Exact? {
         val ids = LinkedHashMap<String, String>()
         val from = ArrayList<String>()
+        var conflict = false
         mine.filter { it.remoteId > 0 }.forEach { t ->
-            trackerKeys[t.trackerId]?.let { (k, name) -> if (k !in ids) { ids[k] = t.remoteId.toString(); from += "your $name tracker" } }
+            trackerKeys[t.trackerId]?.let { (k, name) -> if (k !in ids) { ids[k] = t.remoteId.toString(); from += "your $name tracker" } else if (ids[k] != t.remoteId.toString()) conflict = true }
         }
-        if (ids.isNotEmpty()) return Exact(ids, "From " + from.joinToString(", "), Method.TRACKER)
+        if (ids.isNotEmpty()) return Exact(ids, "From " + from.joinToString(", "), Method.TRACKER, conflict)
         mangaDexSelf(lm)?.let { return Exact(mapOf("md" to it), "This book is read from MangaDex (its own entry and links)", Method.SOURCE_ID) }
         if (MugiCatalogs.NovelPlugin.NOVEL_UPDATES.matches(sourceName(lm)) && lm.manga.url.isNotBlank()) {
             return Exact(mapOf("nu" to lm.manga.url), "This book is read from Novel Updates (its own entry)", Method.SOURCE_ID)
@@ -342,6 +346,8 @@ object MugiBookIdentity {
             isNovel = m.isNovel,
             kind = kind,
             kindSure = info?.manual == true,
+            synopsis = m.description?.take(2000),
+            year = Regex("(?im)^\\s*(?:publication year|release year|year)\\s*[:：]\\s*((?:19|20)\\d{2})\\s*$").find(m.description.orEmpty())?.groupValues?.get(1)?.toIntOrNull(),
         )
     }
 
@@ -378,7 +384,7 @@ object MugiBookIdentity {
         val tracks = runCatching { Injekt.get<GetTracks>().awaitAll() }.getOrDefault(emptyList()).groupBy { it.mangaId }
         val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
         val p = prefs(context)
-        books.map { lm -> decorate(lm, resolveOne(context, lm, p, tracks, malMap, muMap)) }
+        books.filterNot { Vault.isPrivate(it.manga.id) }.map { lm -> decorate(lm, resolveOne(context, lm, p, tracks, malMap, muMap)) }.filterNot { Vault.isPrivate(it.mangaId) }
     }
 
     private fun decorate(lm: LibraryManga, m: Match) = m.copy(
@@ -399,24 +405,31 @@ object MugiBookIdentity {
         p.getString("c$id", null)?.let { raw -> runCatching { json.parseToJsonElement(raw) as JsonObject }.getOrNull() }?.let { c ->
             val ids = (c["ids"] as? JsonObject)?.mapNotNull { (k, v) -> runCatching { v.jsonPrimitive.contentOrNull }.getOrNull()?.let { k to it } }.orEmpty().toMap()
             if (ids.isNotEmpty()) {
-                val earlier = record(context, id)?.takeIf { it.s("st") == Status.LINKED.name && it.s("ex") == exactKey(ids) }
+                val earlier = record(context, id)?.takeIf { it.s("v")?.toIntOrNull() == ENGINE && it.s("st") == Status.LINKED.name && it.s("ex") == exactKey(ids) }
                 val al = alOf(ids, malMap, muMap) ?: earlier?.s("al")?.toIntOrNull()
                 val all = ids + listOfNotNull(al?.let { "al" to it.toString() })
                 val where = c.strings("pv").takeIf { it.isNotEmpty() }?.joinToString(" + ")
+                val key = al?.let { "al:$it" } ?: ids.entries.sortedBy { it.key }.first().let { "${it.key}:${it.value}" }
+                val chosen = Choice(al ?: 0, c.s("t")?.takeIf { it.isNotBlank() } ?: "Catalog link", all.entries.sortedBy { it.key }.joinToString(" · ") { "${it.key}:${it.value}" },
+                    key = key, ids = all, providers = c.strings("pv"))
                 return Match(
                     id, title, al, Status.LINKED, "Confirmed by you" + (where?.let { " ($it)" } ?: ""), method = Method.USER, ids = all,
-                    providers = c.strings("pv"), reason = "you", exact = ids,
-                    workKey = al?.let { "al:$it" } ?: ids.entries.sortedBy { it.key }.first().let { "${it.key}:${it.value}" },
+                    choices = listOf(chosen), providers = c.strings("pv"), reason = "you", exact = ids,
+                    workKey = key,
                 )
             }
         }
         if (user > 0) return Match(id, title, user, Status.LINKED, "Confirmed by you", method = Method.USER, ids = mapOf("al" to user.toString()), reason = "you")
         val exact = exactOf(lm, tracks[id].orEmpty())
         if (exact != null) {
+            val mapped = listOfNotNull(exact.ids["al"]?.toIntOrNull(),
+                exact.ids["mal"]?.toLongOrNull()?.let { malMap[it] },
+                exact.ids["mu"]?.let { BookMatchRules.muNumeric(it) }?.let { muMap[it] }).distinct()
+            if (exact.conflict || mapped.size > 1) return Match(id, title, null, Status.UNSURE, "Catalog IDs disagree; review your tracking links", reason = "conflicting-ids")
             // an AniList id found earlier for these exact ids (by id, never by title)
-            val earlier = record(context, id)?.takeIf { it.s("st") == Status.LINKED.name && it.s("ex") == exactKey(exact.ids) }
+            val earlier = record(context, id)?.takeIf { it.s("v")?.toIntOrNull() == ENGINE && it.s("st") == Status.LINKED.name && it.s("ex") == exactKey(exact.ids) }
             val al = alOf(exact.ids, malMap, muMap) ?: earlier?.s("al")?.toIntOrNull()
-            val ids = exact.ids + (earlier?.get("ids") as? JsonObject)?.mapNotNull { (k, v) -> v.jsonPrimitive.contentOrNull?.let { k to it } }.orEmpty().toMap() +
+            val ids = (earlier?.get("ids") as? JsonObject)?.mapNotNull { (k, v) -> v.jsonPrimitive.contentOrNull?.let { k to it } }.orEmpty().toMap() + exact.ids +
                 listOfNotNull(al?.let { "al" to it.toString() })
             val method = if (exact.ids["al"] == null && al != null && earlier == null) Method.KB_ID else exact.method
             val why = exact.from + if (exact.ids["al"] == null && al != null) " (linked to AniList by id)" else if (al == null) " (not on AniList: story information may be limited)" else ""
@@ -447,6 +460,7 @@ object MugiBookIdentity {
     /** The saved background check, if it still describes this book (otherwise null → the book is checked again). */
     private fun stored(context: Context, lm: LibraryManga): Match? {
         val o = record(context, lm.manga.id) ?: return null
+        if (o.s("v")?.toIntOrNull() != ENGINE) return null
         val fp = BookMatchRules.fingerprint(localOf(lm), MugiMetadata.cached(lm.manga.id)?.anilistId)
         if (o.s("fp") != fp) return null
         val status = runCatching { Status.valueOf(o.s("st")!!) }.getOrNull()?.takeIf { it != Status.LINKED } ?: return null
@@ -480,7 +494,7 @@ object MugiBookIdentity {
     }
 
     private fun needsCheck(context: Context, lm: LibraryManga, current: Match, kbVersion: Int, listsChanged: Boolean = false): Boolean {
-        if (prefs(context).getInt("u${lm.manga.id}", 0) != 0) return false
+        if (current.reason == "conflicting-ids" || prefs(context).getInt("u${lm.manga.id}", 0) != 0) return false
         val o = record(context, lm.manga.id)
         if (current.status == Status.LINKED) {
             // exact ids without an AniList id yet: one look-up by id (MangaDex / MangaBaka / AniList's MyAnimeList id)
@@ -520,29 +534,34 @@ object MugiBookIdentity {
     fun startChecks(context: Context, startAfterMs: Long = 1_500) {
         if (job?.isActive == true || !lookupsOn(context)) return
         val app = context.applicationContext
+        val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app)
+        fun active() = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app) == profile && lookupsOn(app)
         job = scope.launch {
             delay(startAfterMs)
+            if (!active() || !awaitIdle(::active)) return@launch
             val all = runCatching { matches(app) }.getOrDefault(emptyList()).associateBy { it.mangaId }
             val kb = runCatching { MugiKnowledge.status(app).version }.getOrDefault(0)
             // your tracker lists (read only, at most once a day, not in incognito)
             val listsChanged = runCatching { MugiTrackerLists.refreshIfDue(app) }.getOrDefault(false)
             val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb, listsChanged) } == true }
-            if (todo.isEmpty()) { enrich(app); discover(app); return@launch }
+            if (todo.isEmpty()) { if (active()) enrich(app, ::active); if (active() && awaitIdle(::active)) discover(app); return@launch }
             _progress.value = Progress(true, 0, todo.size)
             todo.forEachIndexed { i, lm ->
-                if (!lookupsOn(app)) return@forEachIndexed
-                // reading and searching come first
-                var waited = 0
-                while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
+                if (!active() || !awaitIdle(::active)) return@forEachIndexed
+                // reading and searching come first, even after a long reading session
                 if (Vault.isPrivate(lm.manga.id)) return@forEachIndexed
                 val current = all[lm.manga.id]
-                runCatching { if (current?.status == Status.LINKED) checkExact(app, lm, current) else check(app, lm) }
+                runCatching {
+                    withContext(MugiCatalogs.AccessGuard { !Vault.isPrivate(lm.manga.id) && active() && !eu.kanade.presentation.library.components.MugiSourceHealth.busy() }) {
+                        if (current?.status == Status.LINKED) checkExact(app, lm, current) else check(app, lm)
+                    }
+                }
                 _progress.value = Progress(i + 1 < todo.size, i + 1, todo.size)
                 _changed.value++
             }
             _progress.value = Progress(false, todo.size, todo.size)
-            enrich(app)
-            discover(app)
+            if (active()) enrich(app, ::active)
+            if (active() && awaitIdle(::active)) discover(app)
         }
     }
 
@@ -550,16 +569,20 @@ object MugiBookIdentity {
      * After identification: story information for identified books AniList doesn't list ([MugiWorkInfo]), one book at
      * a time, only when nothing fresh is saved, stepping aside while you read or search.
      */
-    private suspend fun enrich(app: Context) {
-        if (!lookupsOn(app)) return
+    private suspend fun awaitIdle(active: () -> Boolean): Boolean {
+        while (active() && eu.kanade.presentation.library.components.MugiSourceHealth.busy()) delay(5_000)
+        return active()
+    }
+
+    private suspend fun enrich(app: Context, active: () -> Boolean) {
+        if (!active()) return
         val need = runCatching { matches(app) }.getOrDefault(emptyList()).filter { MugiWorkInfo.needs(app, it) }
         var changed = false
         for (m in need) {
-            if (!lookupsOn(app)) break
-            var waited = 0
-            while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
+            if (!awaitIdle(active)) break
             if (Vault.isPrivate(m.mangaId)) continue
-            runCatching { MugiWorkInfo.refresh(app, m) }
+            val allowed = { active() && !Vault.isPrivate(m.mangaId) && !eu.kanade.presentation.library.components.MugiSourceHealth.busy() }
+            runCatching { withContext(MugiCatalogs.AccessGuard(allowed)) { MugiWorkInfo.refresh(app, m, allowed) } }
             changed = true
         }
         if (changed) _changed.value++
@@ -567,14 +590,21 @@ object MugiBookIdentity {
 
     /** Exact ids without an AniList id: ask the catalogs by id (never by title). */
     private suspend fun checkExact(context: Context, lm: LibraryManga, current: Match) {
+        fun allowed() = !Vault.isPrivate(lm.manga.id) && lookupsOn(context)
+        if (!allowed()) return
         val exact = current.exact
         val novel = lm.manga.isNovel
         val found = ArrayList<Candidate>()
-        exact["md"]?.let { found += MugiCatalogs.mangaDexById(it).hits }
-        exact["mb"]?.toLongOrNull()?.let { found += MugiCatalogs.mangaBakaById(it).hits }
+        exact["md"]?.let { if (allowed()) found += MugiCatalogs.mangaDexById(it).hits }
+        exact["mb"]?.toLongOrNull()?.let { if (allowed()) found += MugiCatalogs.mangaBakaById(it).hits }
+        if (!allowed()) return
+        val conflicting = found.any { candidate -> exact.any { (k, v) -> candidate.ids[k]?.let { !BookMatchRules.sameCatalogId(k, it, v) } == true } } ||
+            found.flatMap { it.ids.entries }.groupBy({ it.key }, { it.value }).any { (k, values) -> values.any { !BookMatchRules.sameCatalogId(k, it, values.first()) } }
+        if (conflicting) found.clear()
         val mal = exact["mal"] ?: found.firstNotNullOfOrNull { it.ids["mal"] }
         val al = found.firstNotNullOfOrNull { it.ids["al"]?.toIntOrNull() }
-            ?: mal?.toLongOrNull()?.let { m -> MugiCatalogs.anilist(null, null, novel, idMal = m).hits.singleOrNull()?.id }
+            ?: mal?.toLongOrNull()?.let { m -> if (allowed() && !conflicting) MugiCatalogs.anilist(null, null, novel, idMal = m).hits.singleOrNull()?.id else null }
+        if (!allowed() || !MugiCatalogs.allowed()) return
         // your exact ids win over anything a catalog lists
         val ids = LinkedHashMap<String, String>().apply { found.forEach { putAll(it.ids) }; putAll(exact); al?.let { put("al", it.toString()) } }
         val o = buildJsonObject {
@@ -583,7 +613,7 @@ object MugiBookIdentity {
             putJsonObject("ids") { ids.forEach { (k, v) -> put(k, v) } }
             put("pv", buildJsonArray { found.flatMap { it.providers }.distinct().forEach { add(it) } })
         }
-        prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id) && MugiCatalogs.allowed()) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /**
@@ -656,6 +686,7 @@ object MugiBookIdentity {
     private const val MAX_REQUESTS = 10
 
     private suspend fun check(context: Context, lm: LibraryManga) {
+        if (Vault.isPrivate(lm.manga.id)) return
         val local = localOf(lm)
         val info = MugiMetadata.cached(lm.manga.id)
         val novel = local.isNovel || local.kind == "NOVEL"
@@ -663,22 +694,30 @@ object MugiBookIdentity {
         val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
         val pool = ArrayList<Candidate>()
         val tried = LinkedHashSet<String>()
+        val searched = LinkedHashSet<String>() // title queries, not cached IDs
         val failed = LinkedHashSet<String>()
         var requests = 0
-        fun take(name: String, o: MugiCatalogs.Outcome?) { if (o == null) return; requests++; tried += name; if (!o.ok) failed += name else failed -= name; pool += o.hits }
+        fun cost(name: String) = if (MugiCatalogs.NovelPlugin.of(name) != null) 2 else 1
+        fun take(name: String, o: MugiCatalogs.Outcome?) { if (o == null) return; requests += cost(name); tried += name; if (!o.ok) failed += name else failed -= name; pool += o.hits }
         fun works() = BookMatchRules.cluster(pool, malMap, muMap).filter { !isRejected(it, noKeys) }
+        suspend fun askPublic(provider: String, title: String): MugiCatalogs.Outcome? =
+            if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context) || requests + cost(provider) > MAX_REQUESTS) null else ask(provider, title, novel)
         fun judge() = works().let { BookMatchRules.best(local, it) }
-        fun settled(asked: Int) = judge()?.second?.verdict.let { it == Verdict.VERIFIED || (it == Verdict.STRONG && asked >= 2) }
+        fun settled(asked: Int) = asked >= 2 && searched.containsAll(listOf("AniList", "MangaUpdates", "MangaBaka")) && judge()?.second?.verdict == Verdict.VERIFIED
 
         // cheapest first: 1) the Knowledge Base's multilingual title index (on the phone, no request)
         pool += runCatching { MugiKnowledge.titleCandidates(context, listOf(local.title) + local.altTitles) }.getOrDefault(emptyList())
+        // Reuse Story Detective's offline fuzzy retrieval only when exact aliases missed.
+        if (pool.none { BookMatchRules.formatFits(local, it) && BookMatchRules.authorsAgree(local, it) != false } && !Vault.isPrivate(lm.manga.id) && local.title.length >= 6) {
+            pool += runCatching { MugiKnowledge.fuzzyTitles(context, local.title, 8).map { it.first } }.getOrDefault(emptyList())
+        }
         //    and your own tracker lists (read only, on the phone; checked by the same rules — a list entry is never
         //    accepted on its own name alone unless it's an exact, specific title with nothing competing)
         pool += runCatching { MugiTrackerLists.candidates(context, local) }.getOrDefault(emptyList())
         // 2) Smart Sort's saved ids, fetched by id (one cached request each; no new search)
-        info?.anilistId?.let { take("AniList", MugiCatalogs.anilist(null, it, novel)) }
-        if (info?.anilistId == null) info?.malId?.let { take("AniList", MugiCatalogs.anilist(null, null, novel, idMal = it)) }
-        info?.bakaId?.let { take("MangaBaka", MugiCatalogs.mangaBakaById(it)) }
+        if (!Vault.isPrivate(lm.manga.id)) info?.anilistId?.let { take("AniList", MugiCatalogs.anilist(null, it, novel)) }
+        if (!Vault.isPrivate(lm.manga.id) && info?.anilistId == null) info?.malId?.let { take("AniList", MugiCatalogs.anilist(null, null, novel, idMal = it)) }
+        if (!Vault.isPrivate(lm.manga.id)) info?.bakaId?.let { take("MangaBaka", MugiCatalogs.mangaBakaById(it)) }
         // 3) the catalogs by title, in the order that suits the format; other names when the first answers are weak.
         //    Catalogs that keep failing are skipped for a while; it stops as soon as the evidence is sufficient.
         val names = listOf(local.title) + local.altTitles
@@ -697,35 +736,65 @@ object MugiBookIdentity {
                 else -> true
             } && MugiCatalogs.available(p)
         }
+        // Leave two units for an unmatched web-fiction search; never take them from the core catalog checks.
+        val reserveWeb = novel && orderKind != "LIGHT_NOVEL"
         var altDone = false
         var asked = 0
         for (p in order) {
-            if (!lookupsOn(context) || requests >= MAX_REQUESTS || settled(asked)) break
-            val answer = ask(p, local.title, novel) ?: continue
+            if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context) || requests >= MAX_REQUESTS || (asked >= 2 && settled(asked))) break
+            val reserve = if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works()) && p !in setOf("AniList", "MangaUpdates", "MangaBaka")) 2 else 0
+            if (requests + cost(p) > MAX_REQUESTS - reserve) continue
+            val answer = askPublic(p, local.title) ?: continue
+            searched += p
             take(p, answer)
             asked++
-            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool)
-            if (settled(asked)) break
+            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool, lm.manga.id,
+                MAX_REQUESTS - requests - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") } -
+                    (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0))
+            if (asked >= 2 && settled(asked)) break
             val b = judge()
-            if (asked == 2 && !altDone && local.altTitles.isNotEmpty() && (b == null || b.second.verdict.ordinal >= Verdict.LIKELY.ordinal)) {
+            if (asked == 2 && !altDone && (b == null || b.second.verdict.ordinal >= Verdict.LIKELY.ordinal)) {
                 altDone = true
-                for (alt in local.altTitles.take(2)) for (q in order.take(2)) if (requests < MAX_REQUESTS) take(q, ask(q, alt, novel))
-                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool)
+                // A strong author-supported public candidate can reveal a native/translated alias.
+                // It is only a search hint, never new local evidence.
+                val publicAliases = b?.first?.takeIf {
+                    !it.conflict && BookMatchRules.authorsAgree(local, it) == true &&
+                        BookMatchRules.formatFits(local, it) && BookMatchRules.titleScore(local, it) >= 0.9
+                }?.names.orEmpty()
+                val primary = BookMatchRules.compact(local.title)
+                val alternatives = (local.altTitles + publicAliases).filter {
+                    it.length in 3..160 && BookMatchRules.compact(it) != primary
+                }.distinctBy(BookMatchRules::compact).take(2)
+                for (alt in alternatives) for (q in order.take(2)) {
+                    if (requests + cost(q) > MAX_REQUESTS - (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0) - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") }) continue
+                    take(q, askPublic(q, alt))
+                }
+                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool, lm.manga.id,
+                    MAX_REQUESTS - requests - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") } -
+                        (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0))
+            }
+        }
+        if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works()) && MugiCatalogs.available("Wikidata search")) {
+            for (query in listOf(local.title, "${local.title} (web serial)")) {
+                if (requests >= MAX_REQUESTS || Vault.isPrivate(lm.manga.id) || !lookupsOn(context)) break
+                val result = MugiCatalogs.webSerialSearch(local.title, query)
+                take("Wikidata search", result)
+                if (result.hits.isNotEmpty() || !result.ok) break
             }
         }
         // stopped half-way (look-ups turned off): keep the last saved answer
-        if (!lookupsOn(context)) return
+        if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context) || !MugiCatalogs.allowed()) return
         // a source-only verdict needs every catalog asked to have answered, the main three included; any temporary
         // error means "waiting for retry" (checked again after a day), never source-only
         val core = order.filter { it == "AniList" || it == "MangaUpdates" || it == "MangaBaka" }
-        val incomplete = failed.isNotEmpty() || core.any { it !in tried } || listOf("AniList", "MangaUpdates", "MangaBaka").any { !MugiCatalogs.available(it) }
+        val incomplete = failed.isNotEmpty() || core.any { it !in searched } || listOf("AniList", "MangaUpdates", "MangaBaka").any { !MugiCatalogs.available(it) }
         val all = works()
         val best = BookMatchRules.best(local, all)
         val verdict = best?.second?.verdict
         val bestWork = best?.first
         val choices = BookMatchRules.choices(local, all)
         val status = when (verdict) {
-            Verdict.VERIFIED -> Status.VERIFIED
+            Verdict.VERIFIED -> if (incomplete) Status.SUGGESTED else Status.VERIFIED
             Verdict.STRONG -> Status.STRONG
             Verdict.LIKELY -> Status.SUGGESTED
             Verdict.UNSURE -> if (choices.isNotEmpty()) Status.UNSURE else Status.UNMATCHED
@@ -765,14 +834,14 @@ object MugiBookIdentity {
                 putJsonObject("ids") { bestWork.ids.forEach { (k, v) -> put(k, v) } }
             }
             // strong = authors match and no similar entry competes (only these may be confirmed in bulk)
-            if (status == Status.SUGGESTED && best!!.second.reasons.contains("author matches") && best.second.reasons.none { it.contains("similar") }) put("strong", "true")
+            // V2 suggestions require individual confirmation; never bulk-confirm inferred matches.
             put("why", why)
             put("rc", rc)
             put("pv", buildJsonArray { providers.forEach { add(it) } })
             put("tr", buildJsonArray { tried.forEach { add(it) } })
             put("fl", buildJsonArray { failed.forEach { add(it) } })
             put("rq", requests)
-            bestWork?.kind?.let { put("kd", it) }
+            if (status == Status.VERIFIED) bestWork?.let(BookMatchRules::corroboratedKind)?.let { put("kd", it) }
             put("at", System.currentTimeMillis().toString())
             // the chosen entry is the one Smart Sort had saved (its evidence, checked again here)
             if (bestWork != null && bestWork.id > 0 && bestWork.id.toLong() == info?.anilistId) put("smart", "true")
@@ -780,24 +849,31 @@ object MugiBookIdentity {
             val offered = (listOfNotNull(bestWork?.takeIf { status == Status.SUGGESTED || status == Status.VERIFIED || status == Status.STRONG }) + choices).distinctBy { it.key }
             put("ch", buildJsonArray { offered.forEach { c -> add(choiceJson(local, c)) } })
         }
-        prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id) && MugiCatalogs.allowed()) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /** MangaUpdates' other names and authors for its two closest results (one extra request each, cached). */
-    private suspend fun enrichMangaUpdates(local: BookMatchRules.Local, pool: MutableList<Candidate>): Int {
+    private suspend fun enrichMangaUpdates(local: BookMatchRules.Local, pool: MutableList<Candidate>, mangaId: Long, remaining: Int): Int {
+        if (remaining <= 0 || Vault.isPrivate(mangaId)) return 0
         val done = pool.filter { it.providers == listOf("MangaUpdates") && it.staff.isNotEmpty() }.mapNotNull { it.ids["mu"] }.toSet()
         val todo = pool.filter { it.providers == listOf("MangaUpdates") && it.staff.isEmpty() && it.ids["mu"] !in done }
             .map { it to BookMatchRules.titleScore(local, it) }.filter { it.second >= 0.6 }
-            .sortedByDescending { it.second }.take(2)
-        todo.forEach { (c, _) -> MugiCatalogs.mangaUpdatesDetails(c.ids["mu"]!!)?.let { pool += it } }
-        return todo.size
+            .sortedByDescending { it.second }.take(minOf(2, remaining))
+        var used = 0
+        for ((c, _) in todo) {
+            if (Vault.isPrivate(mangaId)) break
+            val id = c.ids["mu"] ?: continue
+            used++
+            MugiCatalogs.mangaUpdatesDetails(id)?.let { pool += it }
+        }
+        return used
     }
 
     /** Smart Sort reads the identified work's type (MANGA / MANHWA / MANHUA / NOVEL), for exact or verified books only. */
     fun identifiedKind(context: Context, mangaId: Long): String? {
         if (Vault.isPrivate(mangaId)) return null
         val o = record(context, mangaId) ?: return null
-        return o.s("kd")?.takeIf { o.s("st") == Status.VERIFIED.name }
+        return o.s("kd")?.takeIf { o.s("v")?.toIntOrNull() == ENGINE && o.s("st") == Status.VERIFIED.name }
     }
 
     private fun choiceJson(local: BookMatchRules.Local, c: Candidate) = buildJsonObject {
@@ -825,23 +901,67 @@ object MugiBookIdentity {
      * with the words you typed. Results for the same work are merged; nothing
      * is saved until you choose, and nothing is ever written to a tracker.
      */
-    suspend fun manualSearch(context: Context, mangaId: Long, text: String): List<Choice> = withContext(Dispatchers.IO) {
-        val lm = regularLibrary().firstOrNull { it.manga.id == mangaId } ?: return@withContext emptyList()
-        val local = localOf(lm)
-        val novel = local.isNovel || local.kind == "NOVEL"
-        val q = text.trim().takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
-        val noKeys = rejectedKeys(context, mangaId)
-        val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
-        val asks = listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
-            (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex"))
-        val found = kotlinx.coroutines.coroutineScope {
-            asks.map { p -> async { runCatching { ask(p, q, novel)?.hits.orEmpty() }.getOrDefault(emptyList()) } }.flatMap { it.await() }
+    data class ManualSearchResult(val choices: List<Choice>, val message: String)
+
+    /** Explicit search from review. Offline first; never confirm a search result. */
+    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult {
+        val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
+        fun visible() = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) == profile && !Vault.isPrivate(mangaId)
+        return withContext(Dispatchers.IO + MugiCatalogs.AccessGuard { visible() && lookupsOn(context) }) {
+            if (!visible()) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val lm = regularLibrary().firstOrNull { it.manga.id == mangaId }
+                ?: return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val local = localOf(lm)
+            val novel = local.isNovel || local.kind == "NOVEL"
+            val q = text.trim().takeIf { it.length in 1..160 }
+                ?: return@withContext ManualSearchResult(emptyList(), "Enter a title (up to 160 characters).")
+            val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
+            val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)
+            val found = ArrayList<Candidate>()
+            found += runCatching { MugiKnowledge.titleCandidates(context, listOf(q)) }.getOrDefault(emptyList())
+            if (found.isEmpty() && !Vault.isPrivate(mangaId) && q.length >= 6) {
+                found += runCatching { MugiKnowledge.fuzzyTitles(context, q, 8).map { it.first } }.getOrDefault(emptyList())
+            }
+            val offline = found.toList()
+            var failures = 0
+            val online = lookupsOn(context)
+            if (online && !Vault.isPrivate(mangaId)) {
+                val asks = (listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
+                    (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex")))
+                    .filter { p -> MugiCatalogs.available(p) && (MugiCatalogs.NovelPlugin.of(p)?.let { MugiCatalogs.installedPlugin(it) != null } ?: true) }
+                val results = kotlinx.coroutines.coroutineScope {
+                    asks.map { p -> async {
+                        if (Vault.isPrivate(mangaId) || !lookupsOn(context)) null
+                        else runCatching { ask(p, q, novel) }.getOrElse { MugiCatalogs.Outcome(emptyList(), false) }
+                    } }.map { it.await() }
+                }
+                failures = results.count { it?.ok == false }
+                found += results.filterNotNull().flatMap { it.hits }
+                if (novel && BookMatchRules.needsWebSerialFallback(search, BookMatchRules.cluster(found, malMap, muMap))) {
+                    for (query in listOf(q, "$q (web serial)")) {
+                        if (Vault.isPrivate(mangaId) || !lookupsOn(context) || !MugiCatalogs.available("Wikidata search")) break
+                        val result = MugiCatalogs.webSerialSearch(q, query)
+                        found += result.hits
+                        if (!result.ok) { failures++; break }
+                        if (result.hits.isNotEmpty()) break
+                    }
+                }
+            }
+            if (!visible()) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+            val interrupted = online && (!lookupsOn(context) || !MugiCatalogs.allowed())
+            if (interrupted) { found.clear(); found.addAll(offline) }
+            val works = BookMatchRules.cluster(found, malMap, muMap).filter { BookMatchRules.formatCheck(local, it) != 2 }
+            val choices = works.sortedByDescending { BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
+                .take(12).map { toChoice(it, local) }
+            val message = when {
+                interrupted -> "Online search stopped — showing offline results only."
+                !online -> "Online lookups are off — showing offline results only."
+                failures > 0 -> "Some catalogs could not be reached. Try again later or use a catalog link."
+                choices.isEmpty() -> "No matching format found. Try an alternate title or a catalog link."
+                else -> "Choose only if the title, author and format match your book."
+            }
+            ManualSearchResult(choices, message)
         }
-        val works = BookMatchRules.cluster(found, malMap, muMap).filter { !isRejected(it, noKeys) }
-        val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)
-        // the right format first (a novel's novel, a comic's comic), then the closest names; nothing is hidden
-        works.sortedByDescending { (if (BookMatchRules.formatFits(local, it)) 2.0 else 0.0) + BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
-            .take(12).map { toChoice(it, local) }
     }
 
     private fun detail(c: Candidate) = listOfNotNull(

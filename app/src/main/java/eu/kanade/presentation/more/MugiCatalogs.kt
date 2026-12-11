@@ -30,6 +30,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.net.URLEncoder
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 
 /**
  * Public book catalogs, read without any account (book identification and Smart Sort share this).
@@ -46,6 +49,18 @@ object MugiCatalogs {
 
     /** What one catalog answered: its entries, and whether it answered at all ([ok] = false: try again later). */
     data class Outcome(val hits: List<Candidate>, val ok: Boolean)
+
+    /** Optional book-specific gate inherited by child coroutines, rechecked after pacing and before cache writes. */
+    class AccessGuard(private val predicate: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+        private val revoked = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun allowed(): Boolean {
+            if (!predicate()) revoked.set(true)
+            return !revoked.get()
+        }
+        companion object Key : CoroutineContext.Key<AccessGuard>
+    }
+
+    internal suspend fun allowed(): Boolean = coroutineContext[AccessGuard]?.allowed() != false
 
     // ------------------------------------------------------------------ provider registry (what each service allows)
 
@@ -87,12 +102,14 @@ object MugiCatalogs {
             "locked chapters only (not metadata)", "Same requests the plugin makes when you browse it; one every 3 s. Original web novels."),
         Provider("Royal Road", "no API; only through your installed Royal Road plugin", Permit.YES, Permit.YES, "14 days", Permit.NO,
             "your follows (not needed for metadata)", "No public API (an official one was declined); same requests the plugin makes when you browse it; one every 3 s."),
+        Provider("Wikidata search", "public Action API; unmatched novels only", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "—", "CC0 labels; suggestion only; no automatic verification or categorization."),
         Provider("Wikidata (Knowledge Base)", "offline, in the app", Permit.YES, Permit.YES, "bundled", Permit.YES,
             "—", "CC0: names, authors, years, ids."),
     )
 
     const val CREDIT = "Book details from AniList, MangaUpdates, MangaBaka, MangaDex, MyAnimeList, Kitsu, Shikimori, Bangumi and RanobeDB " +
-        "(public catalogs, no account needed). MangaDex data is used under its API policy: credit to MangaDex."
+        "(public catalogs, no account needed). Web-fiction suggestions from Wikidata (CC0). MangaDex data is used under its API policy: credit to MangaDex."
 
     private val json = Json { ignoreUnknownKeys = true }
     private val ua by lazy { "MugiVerse/${BuildConfig.VERSION_NAME} (Android; personal non-commercial book identification)" }
@@ -112,14 +129,17 @@ object MugiCatalogs {
      * requests" (429 / 412) leaves the service alone for a while, a 403 from MangaDex (its temporary ban) for an hour.
      */
     suspend fun <T> paced(host: String, gapMs: Long, block: suspend () -> T): T? {
+        if (!allowed()) return null
         val g = synchronized(gates) { gates.getOrPut(host) { Gate() } }
         return g.lock.withLock {
             val now = System.currentTimeMillis()
             if (now < g.pausedUntil) { count("$host:paused"); return@withLock null }
             val wait = g.last + gapMs - now
             if (wait > 0) delay(wait)
+            if (!allowed()) return@withLock null
             try {
-                val r = withTimeoutOrNull(15_000) { block() }
+                val r = withTimeoutOrNull(15_000) { if (allowed()) block() else null }
+                if (!allowed()) return@withLock null
                 if (r == null) note(host, false, "timed out") else note(host, true, null)
                 count(if (r == null) "$host:timeout" else "$host:ok")
                 r
@@ -145,7 +165,7 @@ object MugiCatalogs {
 
     private val hostNames = mapOf(
         "anilist" to "AniList", "mangaupdates" to "MangaUpdates", "mangabaka" to "MangaBaka", "mangadex" to "MangaDex",
-        "mal" to "MyAnimeList", "kitsu" to "Kitsu", "shikimori" to "Shikimori", "bangumi" to "Bangumi", "ranobedb" to "RanobeDB",
+        "mal" to "MyAnimeList", "kitsu" to "Kitsu", "shikimori" to "Shikimori", "bangumi" to "Bangumi", "ranobedb" to "RanobeDB", "wikidata" to "Wikidata search",
     )
 
     private fun stats() = app().getSharedPreferences("mugi_catalogs", Context.MODE_PRIVATE)
@@ -205,11 +225,13 @@ object MugiCatalogs {
      * successful answers are kept. Returns the text and whether the service answered.
      */
     suspend fun cached(key: String, days: Int, fetch: suspend () -> String?): Pair<String?, Boolean> {
+        if (!allowed()) return null to false
         val f = java.io.File(cacheDir(), sha(key))
         if (f.exists() && System.currentTimeMillis() - f.lastModified() < days * 86_400_000L) {
             runCatching { f.readText() }.getOrNull()?.let { return it to true }
         }
         val text = fetch() ?: return null to false
+        if (!allowed()) return null to false
         runCatching { f.writeText(text) }
         trim()
         return text to true
@@ -261,7 +283,7 @@ object MugiCatalogs {
         if ((id != null && id <= 0) || (idMal != null && idMal <= 0) || (search == null && id == null && idMal == null)) return null
         val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
         val q = "query(\$s:String,\$id:Int,\$mal:Int){Page(perPage:8){media(search:\$s,id:\$id,idMal:\$mal,type:MANGA$fmt){id idMal format countryOfOrigin " +
-            "title{romaji english native} synonyms genres tags{name} startDate{year} coverImage{medium} popularity " +
+            "title{romaji english native} synonyms description(asHtml:false) genres tags{name} startDate{year} coverImage{medium} popularity " +
             "staff(perPage:6){edges{role node{name{full native alternative}}}}}}}"
         val body = buildJsonObject {
             put("query", q)
@@ -309,6 +331,7 @@ object MugiCatalogs {
                 ids = listOfNotNull("al" to id.toString(), mal?.let { "mal" to it }).toMap(),
                 providers = listOf("AniList"),
                 popularity = o.s("popularity")?.toIntOrNull(),
+                synopsis = o.s("description")?.take(2000),
             )
         }
 
@@ -391,7 +414,9 @@ object MugiCatalogs {
         }
         return Candidate(
             id = ids["al"]?.toIntOrNull() ?: 0,
-            names = o["titles"].arr().mapNotNull { it.obj().s("title") } + listOfNotNull(o.s("title")),
+            names = (o["titles"].arr().mapNotNull { it.obj().s("title") } +
+                listOfNotNull(o.s("title"), o.s("native_title"), o.s("romanized_title")) +
+                o["secondary_titles"].obj().orEmpty().values.flatMap { group -> group.arr().mapNotNull { it.obj().s("title") } }).distinct().take(80),
             format = null,
             year = yearOf(o["published"].obj().s("start_date")) ?: o.s("year")?.toIntOrNull(),
             staff = o["authors"].arr().mapNotNull { it.str() } + o["artists"].arr().mapNotNull { it.str() },
@@ -399,6 +424,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(o.s("type")),
             ids = ids,
             providers = listOf("MangaBaka"),
+            synopsis = o.s("description")?.take(2000),
         )
     }
 
@@ -463,6 +489,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(rec.s("type")),
             ids = mapOf("mu" to id),
             providers = listOf("MangaUpdates"),
+            synopsis = rec.s("description")?.take(2000),
         )
     }
 
@@ -481,6 +508,7 @@ object MugiCatalogs {
             kind = BookMatchRules.kindOf(o.s("type")),
             ids = mapOf("mu" to (o.s("series_id") ?: id)),
             providers = listOf("MangaUpdates"),
+            synopsis = o.s("description")?.take(2000),
         )
     }
 
@@ -755,7 +783,7 @@ object MugiCatalogs {
                 buildJsonArray {
                     top.forEachIndexed { i, (m, _) ->
                         // details only for the closest result (one more request)
-                        val d = if (i == 0) try {
+                        val d = if (i == 0 && allowed()) try {
                             src.getMangaDetails(m)
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
@@ -800,6 +828,19 @@ object MugiCatalogs {
             ids = mapOf(p.idKey to url),
             providers = listOf(p.provider),
         )
+    }
+
+    // ------------------------------------------------------------------ Wikidata (suggestion-only fallback for web fiction)
+    suspend fun webSerialSearch(title: String, query: String = title): Outcome {
+        val url = "https://www.wikidata.org/w/api.php?action=wbsearchentities&language=en&format=json&limit=8&search=${enc(query)}"
+        val (text, ok) = get("wikidata", 2_500, "wd|$url", 14) { req(url) }
+        val result = parse(text).obj()
+        if (result == null || result["search"] !is JsonArray) return Outcome(emptyList(), false)
+        val hits = result["search"].arr().mapNotNull { item ->
+            val o = item.obj() ?: return@mapNotNull null
+            BookMatchRules.webSerialSuggestion(title, o.s("label") ?: return@mapNotNull null, o.s("description"), o.s("id") ?: return@mapNotNull null)
+        }
+        return Outcome(hits.distinctBy { it.key }, ok)
     }
 
     // ------------------------------------------------------------------ RanobeDB (light novels; public)

@@ -9,10 +9,9 @@ import java.text.Normalizer
  * Bangumi, RanobeDB, the Knowledge Base). Entries that share an id across catalogs are merged into one work
  * ([cluster]); a work found independently in two catalogs is stronger evidence than one search.
  *
- * - VERIFIED: title agrees closely and an author agrees (or two catalogs agree and no author conflicts), the format
- *   fits, and no competing entry fits as well.
- * - STRONG: the title is (almost) exactly the same, no author is known to compare, the format fits and nothing
- *   competes. Good enough for story discovery, never for chapter mappings, recaps or continuation points.
+ * - VERIFIED: separate direct catalog observations support the exact title and format, an author agrees,
+ *   no observation conflicts, and no competing entry fits as well.
+ * - STRONG: legacy verdict retained for compatibility; V2 does not generate title-only automatic matches.
  * - LIKELY / UNSURE: a suggestion, or several possible entries (the person decides).
  * - A novel is never its manga/webtoon adaptation, and manga, manhwa and manhua are never interchangeable.
  * - Missing or placeholder authors ("Unknown", "Updating", "-") are unknown, never a conflict. Names written in
@@ -34,6 +33,7 @@ object BookMatchRules {
         val kind: String? = null,
         val year: Int? = null,
         val kindSure: Boolean = false,
+        val synopsis: String? = null,
     )
 
     /**
@@ -56,6 +56,9 @@ object BookMatchRules {
         /** Catalogs merged into this work disagree on its format (manga / manhwa / manhua / novel): never automatic. */
         val conflict: Boolean = false,
         val popularity: Int? = null,
+        val synopsis: String? = null,
+        /** Individual catalog responses retained for verification; never infer corroboration from merged labels. */
+        val observations: List<Candidate> = emptyList(),
     ) {
         /** One stable key per work: its AniList id when known, otherwise its first catalog id. */
         val key: String get() = if (id > 0) "al:$id" else ids.entries.sortedBy { it.key }.firstOrNull()?.let { "${it.key}:${it.value}" } ?: "n:${names.firstOrNull()}"
@@ -68,7 +71,8 @@ object BookMatchRules {
     fun normalize(s: String): String {
         val n = Normalizer.normalize(s, Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "").lowercase()
         return n.replace('’', '\'').replace("&", " and ")
-            .replace(Regex("[\\[(（【].*?[\\])）】]"), " ") // drop bracketed notes: (Novel), [Official]
+            // Strip only known catalog/format labels; preserve meaningful bracketed title text and editions.
+            .replace(Regex("[\\[(（【]\\s*(?:official|novel|web novel|light novel|manhua|manhwa|manga|comic|the comic|webtoon|소설|웹소설)\\s*[\\])）】]"), " ")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
     }
 
@@ -117,7 +121,72 @@ object BookMatchRules {
         val dice = 2.0 * tx.intersect(ty).size / (tx.size + ty.size)
         val contained = (x.length >= 6 && y.contains(x)) || (y.length >= 6 && x.contains(y)) ||
             (cx.length >= 8 && cy.contains(cx)) || (cy.length >= 8 && cx.contains(cy))
-        return minOf(0.97, if (contained) maxOf(dice, 0.85) else dice)
+        return minOf(0.97, maxOf(if (contained) maxOf(dice, 0.85) else dice, typoScore(cx, cy)))
+    }
+
+    /** Bounded edit distance, only for substantial titles; fuzzy evidence never verifies a work. */
+    private fun typoScore(a: String, b: String): Double {
+        if (minOf(a.length, b.length) < 6 || maxOf(a.length, b.length) > 160 || kotlin.math.abs(a.length - b.length) > 3) return 0.0
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val next = IntArray(b.length + 1)
+            next[0] = i + 1
+            for (j in b.indices) next[j + 1] = minOf(next[j] + 1, previous[j + 1] + 1, previous[j] + if (a[i] == b[j]) 0 else 1)
+            previous = next
+        }
+        val distance = previous.last()
+        return if (distance <= 2) minOf(0.89, 1.0 - distance.toDouble() / maxOf(a.length, b.length)) else 0.0
+    }
+
+    private fun exactTitle(local: Local, c: Candidate): Boolean =
+        (listOf(local.title) + local.altTitles).any { t ->
+            compact(t).isNotEmpty() && c.names.any { compact(t) == compact(it) && versionMarks(t) == versionMarks(it) }
+        }
+
+    /** Aggregators and mirrors cannot independently corroborate their own upstream data. */
+    private val directProviders = setOf("AniList", "MangaUpdates", "MyAnimeList", "MangaDex", "Kitsu", "Bangumi", "RanobeDB", "Novel Updates", "Royal Road", "Webnovel")
+
+    fun independentCatalogs(c: Candidate): Int = c.providers.filter { it in directProviders }.distinct().size
+
+    private fun observations(c: Candidate): List<Candidate> = c.observations.ifEmpty { listOf(c) }
+
+    /** Each direct provider must independently support the exact title and format. At least one supplies the author;
+     * a conflicting author, version, country or year from another direct record blocks verification. */
+    private fun corroborated(local: Local, c: Candidate): Boolean {
+        val direct = observations(c).filter { it.providers.singleOrNull() in directProviders }
+        if (direct.any { authorsAgree(local, it) == false || formatCheck(local, it) != 0 ||
+                (local.year != null && it.year != null && kotlin.math.abs(local.year - it.year) > 1) }) return false
+        val matching = direct.filter { exactTitle(local, it) && !versionDiffers(local, it) &&
+            (it.format != null || it.kind != null) && !it.conflict }
+        return matching.mapNotNull { it.providers.singleOrNull() }.distinct().size >= 2 &&
+            matching.any { authorsAgree(local, it) == true }
+    }
+
+    /** A conservative, suggestion-only web-fiction hint from a public catalog description. */
+    fun webSerialDescription(description: String?): Boolean {
+        val d = description?.lowercase().orEmpty()
+        return Regex("(?<![a-z])(?:web[ -]?novels?|web[ -]?serials?|web[ -]seriali[sz]ed novels?|online serial novels?)(?![a-z])").containsMatchIn(d) &&
+            !Regex("(?<![a-z])(?:adaptation|adapted|comic|manga|manhwa|manhua|film|television|game|character)(?![a-z])").containsMatchIn(d)
+    }
+
+    fun webSerialSuggestion(title: String, label: String, description: String?, id: String): Candidate? {
+        if (!Regex("Q[1-9][0-9]{0,15}").matches(id) || compact(title).isEmpty() ||
+            compact(title) != compact(label) || !webSerialDescription(description)) return null
+        // Search descriptions are not entity claims or independent author evidence.
+        return Candidate(0, listOf(label), "NOVEL", kind = "NOVEL", ids = mapOf("wd" to id), providers = listOf("Wikidata search"))
+    }
+
+    fun needsWebSerialFallback(local: Local, candidates: List<Candidate>): Boolean {
+        if (!local.isNovel && local.kind != "NOVEL") return false
+        val best = best(local, candidates) ?: return true
+        return best.second.verdict != Verdict.VERIFIED && titleScore(local, best.first) < 0.95
+    }
+
+    private fun synopsisOverlap(a: String?, b: String?): Double {
+        fun tokens(s: String?) = normalize(s.orEmpty().take(2000)).split(' ').filter { it.length >= 4 }.toSet()
+        val x = tokens(a); val y = tokens(b)
+        if (minOf(x.size, y.size) < 8) return 0.0
+        return 2.0 * x.intersect(y).size / (x.size + y.size)
     }
 
     fun titleScore(local: Local, c: Candidate): Double =
@@ -248,7 +317,7 @@ object BookMatchRules {
         if (mine.isEmpty() || theirs.isEmpty()) return null
         if (mine.any { a -> theirs.any { sameName(a, it) } }) return true
         // only a conflict when the names could have been compared (same script on both sides)
-        val comparable = mine.any { a -> theirs.any { isCjk(it) == isCjk(a) } }
+        val comparable = mine.any { a -> theirs.any { scriptOf(it) == scriptOf(a) } }
         return if (comparable) false else null
     }
 
@@ -284,6 +353,19 @@ object BookMatchRules {
         }
     }
 
+    /** A category is a separate claim from identity: require two direct observations of the same type. */
+    fun corroboratedKind(c: Candidate): String? {
+        if (c.conflict) return null
+        val reports = observations(c).mapNotNull { o ->
+            val provider = o.providers.singleOrNull()?.takeIf { it in directProviders } ?: return@mapNotNull null
+            if (o.conflict || o.kind == "DOUJINSHI") return null
+            val kind = if (isNovelEntry(o)) "NOVEL" else comicOrigin(o) ?: return@mapNotNull null
+            provider to kind
+        }
+        val kinds = reports.map { it.second }.distinct()
+        return kinds.singleOrNull()?.takeIf { reports.map { it.first }.distinct().size >= 2 }
+    }
+
     /** Never confuses a novel with its manga/webtoon adaptation; Smart Sort's kind must fit the origin when both are known. */
     fun formatFits(local: Local, c: Candidate): Boolean = formatCheck(local, c) == 0
 
@@ -311,23 +393,26 @@ object BookMatchRules {
      */
     fun cluster(cands: List<Candidate>, malToAl: Map<Long, Int> = emptyMap(), muToAl: Map<Long, Int> = emptyMap()): List<Candidate> {
         fun withAl(c: Candidate): Candidate {
-            if (c.id > 0) return c.copy(ids = c.ids + ("al" to c.id.toString()))
-            val al = c.ids["al"]?.toIntOrNull()
-                ?: c.ids["mal"]?.toLongOrNull()?.let { malToAl[it] }
-                ?: c.ids["mu"]?.let { muNumeric(it) }?.let { muToAl[it] }
+            val mapped = listOfNotNull(c.id.takeIf { it > 0 }, c.ids["al"]?.toIntOrNull(),
+                c.ids["mal"]?.toLongOrNull()?.let { malToAl[it] },
+                c.ids["mu"]?.let { muNumeric(it) }?.let { muToAl[it] }).filter { it > 0 }.distinct()
+            if (mapped.size > 1) return c.copy(conflict = true)
+            val al = mapped.singleOrNull()
             return if (al != null && al > 0) c.copy(id = al, ids = c.ids + ("al" to al.toString())) else c
         }
         val groups = ArrayList<Candidate>()
         for (c0 in cands.map(::withAl)) {
             val hit = groups.indexOfFirst { g ->
-                val sameKey = c0.ids.any { (k, v) -> k != "al" && g.ids[k] == v } || (c0.id > 0 && c0.id == g.id)
+                val sameKey = c0.ids.any { (k, v) -> k != "al" && g.ids[k]?.let { sameCatalogId(k, it, v) } == true } || (c0.id > 0 && c0.id == g.id)
                 sameKey && !(c0.id > 0 && g.id > 0 && c0.id != g.id)
             }
             if (hit < 0) { groups += c0; continue }
             val g = groups[hit]
             fun originOf(x: Candidate) = if (isNovelEntry(x)) "NOVEL" else comicOrigin(x)
-            val clash = originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)
-            val first = listOf(g, c0).minByOrNull { x -> x.providers.minOf { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } }!!
+            val clash = (originOf(g) != null && originOf(c0) != null && originOf(g) != originOf(c0)) ||
+                g.ids.any { (k, v) -> c0.ids[k]?.let { !sameCatalogId(k, it, v) } == true } ||
+                (g.year != null && c0.year != null && kotlin.math.abs(g.year - c0.year) > 1)
+            val first = listOf(g, c0).minByOrNull { x -> x.providers.minOfOrNull { p -> providerOrder.indexOf(p).let { if (it < 0) 99 else it } } ?: 99 }!!
             groups[hit] = Candidate(
                 id = if (g.id > 0) g.id else c0.id,
                 names = (g.names + c0.names).filter { it.isNotBlank() }.distinct(),
@@ -340,10 +425,16 @@ object BookMatchRules {
                 ids = c0.ids + g.ids,
                 providers = (g.providers + c0.providers).distinct(),
                 conflict = g.conflict || c0.conflict || clash,
+                synopsis = first.synopsis ?: g.synopsis ?: c0.synopsis,
+                observations = (observations(g) + observations(c0)).distinct(),
             )
         }
         return groups
     }
+
+    /** Compare IDs without changing the forms stored for catalog links. */
+    fun sameCatalogId(namespace: String, a: String, b: String): Boolean =
+        a == b || (namespace == "mu" && muNumeric(a)?.let { it == muNumeric(b) } == true)
 
     /** MangaUpdates ids: the API's number, or the base-36 id in its links. */
     fun muNumeric(raw: String): Long? = raw.trim().let { r ->
@@ -371,7 +462,7 @@ object BookMatchRules {
         if (close.isNotEmpty()) reasons += "${close.size} similar entr" + if (close.size == 1) "y" else "ies"
         reasons += "title " + (t * 100).toInt() + "%"
         if (a == true) reasons += "author matches"
-        val twoCatalogs = c.providers.distinct().size >= 2
+        val twoCatalogs = independentCatalogs(c) >= 2
         if (twoCatalogs) reasons += "found in " + c.providers.distinct().joinToString(" and ")
         // safeguards: another part / sequel / remake, catalogs disagreeing on the format
         val version = versionDiffers(local, c)
@@ -379,15 +470,14 @@ object BookMatchRules {
         if (c.conflict) reasons += "catalogs disagree on the format"
         val clear = yearOk && fmt == 0 && rivals != null && close.isEmpty() && !version && !c.conflict
         val verdict = when {
-            t >= 0.9 && a == true && clear -> Verdict.VERIFIED
+            exactTitle(local, c) && a == true && twoCatalogs && clear && corroborated(local, c) -> Verdict.VERIFIED
             // two catalogs: the same name (not merely one title containing the other) and nothing competing
-            t >= 0.92 && twoCatalogs && clear -> Verdict.VERIFIED
-            t >= 0.95 && clear && distinctive(local.title) -> Verdict.STRONG
+            exactTitle(local, c) && clear -> Verdict.LIKELY
             t >= 0.8 && a == true && yearOk && close.isEmpty() && !version && !c.conflict -> Verdict.LIKELY
             t >= 0.6 -> Verdict.UNSURE
             else -> Verdict.REJECTED
         }
-        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0), reasons)
+        return Assessment(verdict, t + (if (a == true) 0.5 else 0.0) + (if (twoCatalogs) 0.2 else 0.0) + 0.15 * synopsisOverlap(local.synopsis, c.synopsis) - (if (fmt == 1) 0.25 else 0.0), reasons)
     }
 
     /** The best entry for a book from a list (search results), or null when none is at least UNSURE. */
@@ -406,6 +496,6 @@ object BookMatchRules {
     /** Changes when anything the phone knows about the book changes, so its match is reconsidered automatically. */
     fun fingerprint(local: Local, smartSortId: Long?): String =
         listOf(normalize(local.title), local.altTitles.joinToString("|") { normalize(it) }, local.authors.joinToString("|") { normalize(it) },
-            local.isNovel.toString(), local.kind.orEmpty(), local.year?.toString().orEmpty(), smartSortId?.toString().orEmpty())
+            local.isNovel.toString(), local.kind.orEmpty(), local.kindSure.toString(), local.synopsis.orEmpty().take(2000), local.year?.toString().orEmpty(), smartSortId?.toString().orEmpty())
             .joinToString("\u0001").hashCode().toString(16)
 }

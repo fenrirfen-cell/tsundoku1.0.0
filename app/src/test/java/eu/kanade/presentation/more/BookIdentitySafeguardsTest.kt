@@ -55,7 +55,7 @@ class BookIdentitySafeguardsTest {
         assertNotEquals(Verdict.STRONG, BookMatchRules.assess(local, c, listOf(c)).verdict)
         // two catalogs agreeing (or the author) still identify it
         val two = c.copy(providers = listOf("AniList", "MangaUpdates"))
-        assertEquals(Verdict.VERIFIED, BookMatchRules.assess(local, two, listOf(two)).verdict)
+        assertEquals(Verdict.LIKELY, BookMatchRules.assess(local, two, listOf(two)).verdict)
         assertTrue(BookMatchRules.distinctive("Vinland Saga"))
         assertFalse(BookMatchRules.distinctive("Love"))
         assertTrue(BookMatchRules.distinctive("進撃の巨人"))

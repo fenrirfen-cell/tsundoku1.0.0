@@ -31,7 +31,7 @@ class BookMatchRulesTest {
         // without a search (competing entries unchecked) even title + author is only a suggestion
         val withAuthor = Local("Solo Leveling", authors = listOf("Chugong"), kind = "MANHWA")
         assertEquals(Verdict.LIKELY, BookMatchRules.assess(withAuthor, sololevManhwa, null).verdict)
-        assertEquals(Verdict.VERIFIED, BookMatchRules.assess(withAuthor, sololevManhwa, listOf(sololevManhwa)).verdict)
+        assertEquals(Verdict.LIKELY, BookMatchRules.assess(withAuthor, sololevManhwa, listOf(sololevManhwa)).verdict)
     }
 
     @Test
