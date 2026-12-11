@@ -56,9 +56,23 @@ object MugiPlotIndex {
     fun enabled(context: Context): Boolean = settings(context).getBoolean(PREF, false)
 
     fun setEnabled(context: Context, on: Boolean) {
-        settings(context).edit().putBoolean(PREF, on).apply()
-        if (!on) clear(context)
+        settings(context).edit().putBoolean(PREF, on).putBoolean("offer_answered", true).apply()
+        if (on) ensure(context) else clear(context)
     }
+
+    /** The one-time "download the plot index?" offer after a plot search: shown until answered. */
+    fun offerPending(context: Context): Boolean = !enabled(context) && !settings(context).getBoolean("offer_answered", false)
+    fun dismissOffer(context: Context) { settings(context).edit().putBoolean("offer_answered", true).apply() }
+
+    /** Downloads only on an unmetered connection (Wi-Fi / Ethernet), never on mobile data. */
+    fun unmetered(context: Context): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+    }.getOrDefault(false)
+
+    /** 0..100 while downloading; 100 when complete. */
+    fun progress(context: Context): Int = (pages(context) * 100 / TARGET_PAGES).coerceIn(0, 100)
+    fun complete(context: Context): Boolean = meta(context).getLong("completedAt", 0) > 0
 
     fun clear(context: Context) {
         loaded = null
@@ -91,7 +105,7 @@ object MugiPlotIndex {
     /** Start (or resume) building in the background when enabled and stale or incomplete. No-op otherwise. */
     fun ensure(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || building) return
+        if (!enabled(app) || building || !unmetered(app)) return
         val m = meta(app)
         val fresh = System.currentTimeMillis() - m.getLong("completedAt", 0) < MAX_AGE_MS
         if (fresh) return
@@ -125,6 +139,8 @@ object MugiPlotIndex {
                     val batch = ArrayList<String>(PAGE * 10)
                     var done = page >= seg.pages || m.getBoolean("done_${seg.key}", false)
                     while (!done && !failed && enabled(context)) {
+                        // Wi-Fi only (the benchmark emulator, which passes waitWhileBusy = false, is exempt).
+                        if (waitWhileBusy && !unmetered(context)) { failed = true; continue }
                         if (waitWhileBusy) {
                             var waited = 0
                             while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 600) {

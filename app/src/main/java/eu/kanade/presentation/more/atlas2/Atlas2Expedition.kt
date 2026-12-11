@@ -175,6 +175,15 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                 if (on) scope.launch { model.checkResults() }
             }
         }
+        item("plotindex") {
+            val ctx = model.context
+            val status = when {
+                !model.plotIndexOn -> "Better Story Detective plot matches: downloads public summaries of about 8,000 popular works once (about 8 MB, Wi-Fi only)"
+                eu.kanade.presentation.more.MugiPlotIndex.complete(ctx) -> "Ready on this phone. Turn off to delete it."
+                else -> "Downloading on Wi-Fi (${eu.kanade.presentation.more.MugiPlotIndex.progress(ctx)}%). Plot search improves as it fills in."
+            }
+            A2Switch("Offline plot index", status, model.plotIndexOn, Icons.Outlined.TravelExplore) { on -> model.setPlotIndex(on) }
+        }
         item("formats") {
             A2Section("Format filters")
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,9 +273,11 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                 Atlas2Model.Load.EMPTY -> item("rz") {
                     A2Empty("Nothing found", "Try another format, fewer filters or a different clue.")
                     if (model.expTitle == "Story Detective") A2Button("Add a clue", filled = false) { refine() }
+                    if (model.expTitle == "Story Detective" && model.plotIndexOffer) PlotIndexOffer(model)
                 }
                 else -> {
                     if (model.expCandidates.isNotEmpty()) {
+                        if (model.plotIndexOffer) item("pio") { PlotIndexOffer(model) }
                         if (model.expQuestions.isNotEmpty()) item("q") {
                             A2Panel {
                                 Text("A few answers would narrow this down", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -475,4 +486,16 @@ private fun WebKeys() {
         }
     }
     if (open) A2Note("Keys are encrypted with a key kept in this phone's Keystore. Requests go from your phone to the provider under your key; only the words you typed are sent.")
+}
+
+@Composable
+private fun PlotIndexOffer(model: Atlas2Model) {
+    A2Panel {
+        Text("Get better plot matches", color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        A2Note("Download the offline plot index: public summaries of about 8,000 popular works, once (about 8 MB, Wi-Fi only). Your library and searches stay on this phone. You can turn it off later with the Offline plot index switch.")
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            A2Button("Download") { model.setPlotIndex(true) }
+            A2Button("Not now", filled = false) { model.dismissPlotIndexOffer() }
+        }
+    }
 }

@@ -128,6 +128,20 @@ internal class Atlas2Model(val context: Context) {
     var expCandidates by mutableStateOf<List<MugiExpedition.Candidate2>>(emptyList())
     var expParsed by mutableStateOf<MugiExpedition.Parsed?>(null)
     var expQuestions by mutableStateOf<List<String>>(emptyList())
+    /** Offline plot index: switch state, and the one-time offer shown after a plot search. */
+    var plotIndexOn by mutableStateOf(eu.kanade.presentation.more.MugiPlotIndex.enabled(context))
+    var plotIndexOffer by mutableStateOf(false)
+
+    fun setPlotIndex(on: Boolean) {
+        eu.kanade.presentation.more.MugiPlotIndex.setEnabled(context, on)
+        plotIndexOn = on
+        plotIndexOffer = false
+    }
+
+    fun dismissPlotIndexOffer() {
+        eu.kanade.presentation.more.MugiPlotIndex.dismissOffer(context)
+        plotIndexOffer = false
+    }
     var formats by mutableStateOf<Set<MugiExpedition.Format>>(emptySet())
     var onlyAvailable by mutableStateOf(false)
     var checking by mutableStateOf(false)
@@ -173,6 +187,7 @@ internal class Atlas2Model(val context: Context) {
             clues.description.orEmpty(), top.filter { it.plotFeatures.isNotEmpty() }.map { it.plotFeatures },
         )
         expQuestions = (MugiExpedition.followUps(top.map { it.card }) + plotQuestions).distinct().take(3)
+        plotIndexOffer = !clues.description.isNullOrBlank() && eu.kanade.presentation.more.MugiPlotIndex.offerPending(context)
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
         refreshStates(r.orEmpty().map { it.card })
     }
