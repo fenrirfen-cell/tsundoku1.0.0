@@ -26,6 +26,7 @@ python3 "$base/verified_subset.py" "$base/atlas_truth_audit.jsonl" "$base/atlas_
 python3 "$base/run_live_benchmark.py" plot-v2-results/queries.jsonl plot-v2-results/results.jsonl --serial "$serial" --instrumentation "$component" --public-only
 python3 "$base/score_benchmark.py" plot-v2-results/truth.jsonl plot-v2-results/results.jsonl > plot-v2-results/report.json
 cat plot-v2-results/report.json
+cat plot-v2-results/results.jsonl
 
 # Separate, deterministic 20-case assessment; exclude the development work IDs.
 # Never use this report to tune the ten-case diagnostic.
@@ -34,6 +35,7 @@ python3 "$base/verified_subset.py" "$base/atlas_truth_audit.jsonl" "$base/atlas_
 python3 "$base/run_live_benchmark.py" plot-v2-results/heldout/queries.jsonl plot-v2-results/heldout/results.jsonl --serial "$serial" --instrumentation "$component" --public-only
 python3 "$base/score_benchmark.py" plot-v2-results/heldout/truth.jsonl plot-v2-results/heldout/results.jsonl > plot-v2-results/heldout/report.json
 cat plot-v2-results/heldout/report.json
+cat plot-v2-results/heldout/results.jsonl
 
 # Fresh 20-case sample: excludes the works of BOTH earlier samples (first seen in this run).
 mkdir -p plot-v2-results/fresh
@@ -41,3 +43,4 @@ python3 "$base/verified_subset.py" "$base/atlas_truth_audit.jsonl" "$base/atlas_
 python3 "$base/run_live_benchmark.py" plot-v2-results/fresh/queries.jsonl plot-v2-results/fresh/results.jsonl --serial "$serial" --instrumentation "$component" --public-only
 python3 "$base/score_benchmark.py" plot-v2-results/fresh/truth.jsonl plot-v2-results/fresh/results.jsonl > plot-v2-results/fresh/report.json
 cat plot-v2-results/fresh/report.json
+cat plot-v2-results/fresh/results.jsonl

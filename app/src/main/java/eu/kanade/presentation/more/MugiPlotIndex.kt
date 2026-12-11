@@ -33,7 +33,7 @@ object MugiPlotIndex {
     const val PREF = "mugi_plot_index_enabled"
     private const val VERSION = 1
     private const val PAGE = 25 // matches the per-page size already proven with tags in structured plot search
-    const val TARGET_PAGES = 320 // ~8,000 most popular non-adult works
+    const val TARGET_PAGES = 320 // sum of the segment pages below: ~8,000 works
     private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 
     private val lock = Mutex()
@@ -66,7 +66,7 @@ object MugiPlotIndex {
         meta(context).edit().clear().apply()
     }
 
-    /** Pages fetched so far (0..[TARGET_PAGES]). */
+    /** Pages fetched so far across segments (0..[TARGET_PAGES]). */
     fun pages(context: Context): Int = meta(context).getInt("pages", 0)
     fun ready(context: Context): Boolean = data(context).exists() && pages(context) > 0
 
@@ -76,20 +76,38 @@ object MugiPlotIndex {
     private fun clean(s: String) = s.replace(Regex("<[^>]+>"), " ").replace("&quot;", "\"").replace("&amp;", "&")
         .replace(Regex("\\s+"), " ").trim()
 
+    /**
+     * AniList stops paging a sorted list at 5,000 results, so the index is fetched as separate lists, each well
+     * under that cap. Splitting by origin also keeps manhwa, manhua and novels from being crowded out by manga.
+     */
+    private class Segment(val key: String, val filter: String, val pages: Int)
+    private val segments = listOf(
+        Segment("jp", "countryOfOrigin:JP,format_in:[MANGA,ONE_SHOT]", 120), // 3,000
+        Segment("kr", "countryOfOrigin:KR,format_not_in:[NOVEL]", 80), // 2,000
+        Segment("cn", "countryOfOrigin:CN,format_not_in:[NOVEL]", 60), // 1,500
+        Segment("novel", "format_in:[NOVEL]", 60), // 1,500
+    )
+
     /** Start (or resume) building in the background when enabled and stale or incomplete. No-op otherwise. */
     fun ensure(context: Context) {
         val app = context.applicationContext
         if (!enabled(app) || building) return
-        val fresh = System.currentTimeMillis() - meta(app).getLong("completedAt", 0) < MAX_AGE_MS
-        if (fresh && pages(app) >= TARGET_PAGES) return
-        scope.launch { build(app) }
+        val m = meta(app)
+        val fresh = System.currentTimeMillis() - m.getLong("completedAt", 0) < MAX_AGE_MS
+        if (fresh) return
+        // After a failed attempt, wait before trying again (no retry storm when offline or rate limited).
+        if (System.currentTimeMillis() - m.getLong("failedAt", 0) < 15 * 60_000L) return
+        scope.launch {
+            kotlinx.coroutines.delay(30_000) // let the search that triggered this finish first
+            build(app)
+        }
     }
 
     /**
-     * Fetch pages in popularity order and append them. Resumable: a later call continues from the last saved page.
-     * Waits while the reader or a source search is active. Returns pages saved.
+     * Fetch each segment in popularity order and append it. Resumable per segment. Waits while the reader,
+     * a source search or a plot search is active. Returns the total pages saved.
      */
-    suspend fun build(context: Context, maxPages: Int = TARGET_PAGES, waitWhileBusy: Boolean = true): Int = withContext(Dispatchers.IO) {
+    suspend fun build(context: Context, waitWhileBusy: Boolean = true): Int = withContext(Dispatchers.IO) {
         lock.withLock {
             if (!enabled(context)) return@withLock pages(context)
             building = true
@@ -98,75 +116,82 @@ object MugiPlotIndex {
                 if (m.getLong("completedAt", 0) > 0 && System.currentTimeMillis() - m.getLong("completedAt", 0) >= MAX_AGE_MS) {
                     data(context).delete(); m.edit().clear().apply()
                 }
-                var page = m.getInt("pages", 0)
-                val batch = ArrayList<String>(PAGE * 10)
                 val seen = HashSet<String>()
-                if (page > 0) readLines(context).forEach { line -> key(line)?.let(seen::add) }
-                var stop = false
-                while (!stop && page < maxPages && enabled(context)) {
-                    if (waitWhileBusy) {
-                        var waited = 0
-                        while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 600) {
-                            kotlinx.coroutines.delay(5_000); waited += 5
+                if (pages(context) > 0) readLines(context).forEach { line -> key(line)?.let(seen::add) }
+                var failed = false
+                for (seg in segments) {
+                    if (failed || !enabled(context)) break
+                    var page = m.getInt("pages_${seg.key}", 0)
+                    val batch = ArrayList<String>(PAGE * 10)
+                    var done = page >= seg.pages || m.getBoolean("done_${seg.key}", false)
+                    while (!done && !failed && enabled(context)) {
+                        if (waitWhileBusy) {
+                            var waited = 0
+                            while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 600) {
+                                kotlinx.coroutines.delay(5_000); waited += 5
+                            }
+                        }
+                        var root: JsonObject? = null
+                        for (attempt in 0 until 3) {
+                            if (attempt > 0) kotlinx.coroutines.delay(30_000L * attempt) // outlasts the 60 s pause after a 429
+                            // Never compete with a user's own search for AniList's rate limit.
+                            while (searching.get() > 0) kotlinx.coroutines.delay(1_000)
+                            root = MugiDiscovery.post(
+                                "query(\$page:Int){Page(page:\$page,perPage:$PAGE){pageInfo{hasNextPage} media(type:MANGA,isAdult:false,${seg.filter},sort:POPULARITY_DESC)" +
+                                    "{id format countryOfOrigin popularity title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false) tags{name rank isMediaSpoiler}}}}",
+                                buildJsonObject { put("page", page + 1) },
+                            )
+                            if (root != null) break
+                        }
+                        if (root == null) { failed = true; continue } // offline / rate limited: keep what we have
+                        val p = root.obj()?.get("data").obj()?.get("Page").obj()
+                        p.a("media").forEach { e -> row(e.obj(), seen)?.let(batch::add) }
+                        page++
+                        done = page >= seg.pages || p.obj()?.get("pageInfo").obj().s("hasNextPage") == "false"
+                        if (batch.size >= PAGE * 10 || done) {
+                            append(context, batch); batch.clear()
+                            m.edit().putInt("pages_${seg.key}", page).putBoolean("done_${seg.key}", done)
+                                .putInt("pages", segments.sumOf { m.getInt("pages_${it.key}", 0) } - m.getInt("pages_${seg.key}", 0) + page).apply()
                         }
                     }
-                    // Never compete with a user's own search for AniList's rate limit.
-                    while (searching.get() > 0) kotlinx.coroutines.delay(1_000)
-                    var root: JsonObject? = null
-                    for (attempt in 0 until 3) {
-                        if (attempt > 0) kotlinx.coroutines.delay(30_000L * attempt) // outlasts the 60 s pause after a 429
-                        while (searching.get() > 0) kotlinx.coroutines.delay(1_000)
-                        root = MugiDiscovery.post(
-                        "query(\$page:Int){Page(page:\$page,perPage:$PAGE){pageInfo{hasNextPage} media(type:MANGA,isAdult:false,sort:POPULARITY_DESC)" +
-                            "{id format countryOfOrigin popularity title{english romaji native} synonyms startDate{year} coverImage{medium} description(asHtml:false) tags{name rank isMediaSpoiler}}}}",
-                        buildJsonObject { put("page", page + 1) },
-                        )
-                        if (root != null) break
-                    }
-                    if (root == null) { stop = true; continue } // rate limited / offline: keep what we have, resume later
-                    val p = root.obj()?.get("data").obj()?.get("Page").obj()
-                    val media = p.a("media")
-                    media.forEach { e ->
-                        val o = e.obj() ?: return@forEach
-                        val id = o.s("id")?.toIntOrNull() ?: return@forEach
-                        if (!seen.add("al:$id")) return@forEach
-                        val desc = clean(o.s("description").orEmpty()).take(1500)
-                        val tags = o.a("tags").mapNotNull { t ->
-                            val to = t.obj() ?: return@mapNotNull null
-                            if (to.s("isMediaSpoiler") == "true" || (to.s("rank")?.toIntOrNull() ?: 0) < 50) null else to.s("name")
-                        }.take(15)
-                        if (desc.isBlank() && tags.isEmpty()) return@forEach
-                        val title = o.get("title").obj()
-                        val names = (listOfNotNull(title.s("english"), title.s("romaji"), title.s("native")) +
-                            o.a("synonyms").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(6)).distinct()
-                        batch += buildJsonObject {
-                            put("id", id)
-                            put("f", o.s("format"))
-                            put("c", o.s("countryOfOrigin"))
-                            put("p", o.s("popularity")?.toIntOrNull() ?: 0)
-                            o.get("startDate").obj().s("year")?.toIntOrNull()?.let { put("y", it) }
-                            o.get("coverImage").obj().s("medium")?.let { put("i", it) }
-                            putJsonArray("n") { names.forEach { add(JsonPrimitive(it)) } }
-                            put("d", desc)
-                            put("t", tags.joinToString(" "))
-                        }.toString()
-                    }
-                    page++
-                    val last = p.obj()?.get("pageInfo").obj().s("hasNextPage") == "false"
-                    if (batch.size >= PAGE * 10 || last || page >= maxPages) {
-                        append(context, batch); batch.clear()
-                        m.edit().putInt("pages", page).apply()
-                        loaded = null
-                    }
-                    if (last) stop = true
+                    if (batch.isNotEmpty()) { append(context, batch); m.edit().putInt("pages_${seg.key}", page).apply() }
                 }
-                if (batch.isNotEmpty()) { append(context, batch); m.edit().putInt("pages", page).apply(); loaded = null }
-                if (page >= maxPages) m.edit().putLong("completedAt", System.currentTimeMillis()).apply()
-                page
+                val total = segments.sumOf { m.getInt("pages_${it.key}", 0) }
+                m.edit().putInt("pages", total).apply()
+                if (failed) m.edit().putLong("failedAt", System.currentTimeMillis()).apply()
+                else if (segments.all { m.getBoolean("done_${it.key}", false) }) m.edit().putLong("completedAt", System.currentTimeMillis()).apply()
+                total
             } finally {
                 building = false
             }
         }
+    }
+
+    private fun row(o: JsonObject?, seen: MutableSet<String>): String? {
+        o ?: return null
+        val id = o.s("id")?.toIntOrNull() ?: return null
+        if (!seen.add("al:$id")) return null
+        val desc = clean(o.s("description").orEmpty()).take(1500)
+        val tags = o.a("tags").mapNotNull { t ->
+            val to = t.obj() ?: return@mapNotNull null
+            if (to.s("isMediaSpoiler") == "true" || (to.s("rank")?.toIntOrNull() ?: 0) < 50) null else to.s("name")
+        }.take(15)
+        if (desc.isBlank() && tags.isEmpty()) return null
+        val title = o.get("title").obj()
+        val names = (listOfNotNull(title.s("english"), title.s("romaji"), title.s("native")) +
+            o.a("synonyms").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(6)).distinct()
+        if (names.isEmpty()) return null
+        return buildJsonObject {
+            put("id", id)
+            put("f", o.s("format"))
+            put("c", o.s("countryOfOrigin"))
+            put("p", o.s("popularity")?.toIntOrNull() ?: 0)
+            o.get("startDate").obj().s("year")?.toIntOrNull()?.let { put("y", it) }
+            o.get("coverImage").obj().s("medium")?.let { put("i", it) }
+            putJsonArray("n") { names.forEach { add(JsonPrimitive(it)) } }
+            put("d", desc)
+            put("t", tags.joinToString(" "))
+        }.toString()
     }
 
     private fun key(line: String) = Regex("\"id\":(\\d+)").find(line)?.groupValues?.get(1)?.let { "al:$it" }
