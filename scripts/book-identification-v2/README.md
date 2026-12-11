@@ -129,3 +129,28 @@ kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/
 java -jar /tmp/live.jar /tmp/live.tsv
 ```
 Use original instead of expanded to reproduce prior parser fields and compile the prior BookMatchRules revision for the baseline. Live catalog results can change. Additional independent ID-labelled cases and coverage for obscure web novels remain necessary. No paid services were added. No Android build or device-level privacy/performance validation was performed.
+
+## Follow-up: unmatched web-fiction fallback
+
+Wikidata's public wbsearchentities Action API is now a bounded suggestion-only fallback for non-light novels with no strong title match. A candidate must match the normalized original title exactly, have a valid Q-ID, and explicitly describe web fiction; adaptations, comics and unrelated entities are rejected. No author or canonical work claim is inferred from a search description. Detailed entity lookup returned HTTP 403 during probing and is not used. The source cannot contribute to automatic verification. It does not automatically sort web vs light novels.
+
+The background lookup reserves up to two existing request-budget units, rechecks the private flag and lookup setting before each request, uses the existing pacing/cache, and performs no additional requests on a strong existing match. App cache engine version 7. The standalone 18-case regression and seven additional web-fiction assertions passed. Android/device tests are still required.
+
+Using the same captured 20 public queries and the same MangaUpdates/MangaBaka replies as the prior live benchmark, the expanded harness added public Wikidata search replies. It applies the production pure fallback predicate and candidate rules; the Android network path itself was not run. The probe asked both query variants for all ten web-novel cases, 17/20 Wikidata requests succeeded; runtime stops after a usable result or failure. No raw payloads committed.
+
+| Format | Prior combined | Including web-fiction fallback |
+|---|---:|---:|
+| Manhua | 10/10 | 10/10 |
+| Web novel | 7/10 | 9/10 |
+| Total | 17/20 | 19/20 |
+
+Zero automatic acceptances or false automatic matches in both variants (no local authors provided). This is a small, reused title-labelled benchmark, not independent ID-confirmed accuracy or a fresh holdout. The remaining query, A Practical Guide to Evil, produced no usable suggestion; Wikidata requests failed in this capture. No manual gold alias was injected.
+
+Reproduction:
+```sh
+python scripts/book-identification-v2/capture_web_serial_search.py /tmp/mugi-live.json /tmp/mugi-web-live.json
+python scripts/book-identification-v2/prepare_live_benchmark.py /tmp/mugi-web-live.json /tmp/live.tsv expanded
+kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/book-identification-v2/LiveBenchmark.kt -include-runtime -d /tmp/live.jar
+java -jar /tmp/live.jar /tmp/live.tsv
+```
+The search source uses Wikimedia's documented Action API (https://www.wikidata.org/wiki/Wikidata:Data_access). No paid service or bundled catalog changes.

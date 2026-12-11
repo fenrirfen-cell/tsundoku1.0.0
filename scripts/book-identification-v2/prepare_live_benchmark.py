@@ -27,4 +27,8 @@ for i,(kind,title,gold) in enumerate(data["queries"]):
                 ids={"mb":r.get("id"),"mu":(source.get("manga_updates") or {}).get("id"),"mal":(source.get("my_anime_list") or {}).get("id")}
                 staff=(r.get("authors") or [])+(r.get("artists") or [])
             out.append(row(["C",provider,al,r.get("type"),r.get("year"),json.dumps({k:str(v) for k,v in ids.items() if v}),"|".join(str(x) for x in staff),"|".join(dict.fromkeys(str(x) for x in names if x))]))
+    for response in data.get("Wikidata search",[[] for _ in data["queries"]])[i]:
+        out.append(row(["S","Wikidata search","ok" if response["ok"] else "error"]))
+        for hit in response.get("data",[]):
+            out.append(row(["W",hit.get("id"),hit.get("label"),hit.get("description")]))
 Path(sys.argv[2]).write_text("\n".join(out),encoding="utf-8")

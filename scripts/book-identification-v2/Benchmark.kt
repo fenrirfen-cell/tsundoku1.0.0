@@ -31,6 +31,14 @@ fun main() {
         entry(104494,"Martial Peak","MANHUA",providers=listOf("MangaBaka")).copy(ids=mapOf("mu" to muSlug))
     ))
     check(linked.size == 1 && !linked.single().conflict)
+    val web = BookMatchRules.webSerialSuggestion("Worm","Worm","fiction web-serialised novel about people with superpowers","Q29471598")!!
+    check(BookMatchRules.assess(Local("Worm",isNovel=true),web,listOf(web)).verdict == Verdict.LIKELY)
+    check(BookMatchRules.webSerialSuggestion("Worm","Worm","family name","Q18395450")==null)
+    check(BookMatchRules.webSerialSuggestion("Worm","Worm","comic adaptation of a web novel","Q123")==null)
+    check(BookMatchRules.webSerialSuggestion("Worm","Different title","web novel","Q123")==null)
+    check(BookMatchRules.webSerialSuggestion("Worm","Worm","web novel","invalid")==null)
+    check(!BookMatchRules.needsWebSerialFallback(Local("Worm",isNovel=true),listOf(web)))
+    check(!BookMatchRules.needsWebSerialFallback(Local("Worm"),emptyList()))
     val trials = listOf(
         Trial("manga typo", Local("Shingeki no Kyojn"), listOf(entry(1,"Shingeki no Kyojin"),entry(2,"Shingeki no Kyojin Before the Fall")),1),
         Trial("manhwa typo", Local("Solo Levelling",kind="MANHWA"), listOf(entry(3,"Solo Leveling","MANHWA"),entry(4,"Solo Leveling Ragnarok","MANHWA")),3),

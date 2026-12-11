@@ -161,6 +161,26 @@ object BookMatchRules {
             matching.any { authorsAgree(local, it) == true }
     }
 
+    /** A conservative, suggestion-only web-fiction hint from a public catalog description. */
+    fun webSerialDescription(description: String?): Boolean {
+        val d = description?.lowercase().orEmpty()
+        return Regex("(?<![a-z])(?:web[ -]?novels?|web[ -]?serials?|web[ -]seriali[sz]ed novels?|online serial novels?)(?![a-z])").containsMatchIn(d) &&
+            !Regex("(?<![a-z])(?:adaptation|adapted|comic|manga|manhwa|manhua|film|television|game|character)(?![a-z])").containsMatchIn(d)
+    }
+
+    fun webSerialSuggestion(title: String, label: String, description: String?, id: String): Candidate? {
+        if (!Regex("Q[1-9][0-9]{0,15}").matches(id) || compact(title).isEmpty() ||
+            compact(title) != compact(label) || !webSerialDescription(description)) return null
+        // Search descriptions are not entity claims or independent author evidence.
+        return Candidate(0, listOf(label), "NOVEL", kind = "NOVEL", ids = mapOf("wd" to id), providers = listOf("Wikidata search"))
+    }
+
+    fun needsWebSerialFallback(local: Local, candidates: List<Candidate>): Boolean {
+        if (!local.isNovel && local.kind != "NOVEL") return false
+        val best = best(local, candidates) ?: return true
+        return best.second.verdict != Verdict.VERIFIED && titleScore(local, best.first) < 0.95
+    }
+
     private fun synopsisOverlap(a: String?, b: String?): Double {
         fun tokens(s: String?) = normalize(s.orEmpty().take(2000)).split(' ').filter { it.length >= 4 }.toSet()
         val x = tokens(a); val y = tokens(b)

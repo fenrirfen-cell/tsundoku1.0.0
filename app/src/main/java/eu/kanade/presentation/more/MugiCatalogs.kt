@@ -85,12 +85,14 @@ object MugiCatalogs {
             "locked chapters only (not metadata)", "Same requests the plugin makes when you browse it; one every 3 s. Original web novels."),
         Provider("Royal Road", "no API; only through your installed Royal Road plugin", Permit.YES, Permit.YES, "14 days", Permit.NO,
             "your follows (not needed for metadata)", "No public API (an official one was declined); same requests the plugin makes when you browse it; one every 3 s."),
+        Provider("Wikidata search", "public Action API; unmatched novels only", Permit.YES, Permit.YES, "14 days", Permit.NO,
+            "—", "CC0 labels; suggestion only; no automatic verification or categorization."),
         Provider("Wikidata (Knowledge Base)", "offline, in the app", Permit.YES, Permit.YES, "bundled", Permit.YES,
             "—", "CC0: names, authors, years, ids."),
     )
 
     const val CREDIT = "Book details from AniList, MangaUpdates, MangaBaka, MangaDex, MyAnimeList, Kitsu, Shikimori, Bangumi and RanobeDB " +
-        "(public catalogs, no account needed). MangaDex data is used under its API policy: credit to MangaDex."
+        "(public catalogs, no account needed). Web-fiction suggestions from Wikidata (CC0). MangaDex data is used under its API policy: credit to MangaDex."
 
     private val json = Json { ignoreUnknownKeys = true }
     private val ua by lazy { "MugiVerse/${BuildConfig.VERSION_NAME} (Android; personal non-commercial book identification)" }
@@ -137,7 +139,7 @@ object MugiCatalogs {
 
     private val hostNames = mapOf(
         "anilist" to "AniList", "mangaupdates" to "MangaUpdates", "mangabaka" to "MangaBaka", "mangadex" to "MangaDex",
-        "mal" to "MyAnimeList", "kitsu" to "Kitsu", "shikimori" to "Shikimori", "bangumi" to "Bangumi", "ranobedb" to "RanobeDB",
+        "mal" to "MyAnimeList", "kitsu" to "Kitsu", "shikimori" to "Shikimori", "bangumi" to "Bangumi", "ranobedb" to "RanobeDB", "wikidata" to "Wikidata search",
     )
 
     private fun stats() = app().getSharedPreferences("mugi_catalogs", Context.MODE_PRIVATE)
@@ -686,6 +688,19 @@ object MugiCatalogs {
             ids = mapOf(p.idKey to url),
             providers = listOf(p.provider),
         )
+    }
+
+    // ------------------------------------------------------------------ Wikidata (suggestion-only fallback for web fiction)
+    suspend fun webSerialSearch(title: String, query: String = title): Outcome {
+        val url = "https://www.wikidata.org/w/api.php?action=wbsearchentities&language=en&format=json&limit=8&search=${enc(query)}"
+        val (text, ok) = get("wikidata", 2_500, "wd|$url", 14) { req(url) }
+        val result = parse(text).obj()
+        if (result == null || result["search"] !is JsonArray) return Outcome(emptyList(), false)
+        val hits = result["search"].arr().mapNotNull { item ->
+            val o = item.obj() ?: return@mapNotNull null
+            BookMatchRules.webSerialSuggestion(title, o.s("label") ?: return@mapNotNull null, o.s("description"), o.s("id") ?: return@mapNotNull null)
+        }
+        return Outcome(hits.distinctBy { it.key }, ok)
     }
 
     // ------------------------------------------------------------------ RanobeDB (light novels; public)

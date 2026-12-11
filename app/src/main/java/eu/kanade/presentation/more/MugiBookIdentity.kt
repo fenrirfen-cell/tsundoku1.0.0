@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 object MugiBookIdentity {
 
     /** Bump when the matching rules change: books checked by older rules are checked again in the background. */
-    private const val ENGINE = 6
+    private const val ENGINE = 7
 
     enum class Status { LINKED, VERIFIED, STRONG, SUGGESTED, UNSURE, UNMATCHED, SOURCE_ONLY }
 
@@ -723,15 +723,21 @@ object MugiBookIdentity {
                 else -> true
             } && MugiCatalogs.available(p)
         }
+        // Leave two units for an unmatched web-fiction search; never take them from the core catalog checks.
+        val reserveWeb = novel && orderKind != "LIGHT_NOVEL"
         var altDone = false
         var asked = 0
         for (p in order) {
             if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context) || requests >= MAX_REQUESTS || (asked >= 2 && settled(asked))) break
+            val reserve = if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works()) && p !in setOf("AniList", "MangaUpdates", "MangaBaka")) 2 else 0
+            if (requests + cost(p) > MAX_REQUESTS - reserve) continue
             val answer = askPublic(p, local.title) ?: continue
             searched += p
             take(p, answer)
             asked++
-            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool, lm.manga.id, MAX_REQUESTS - requests)
+            if (p == "MangaUpdates") requests += enrichMangaUpdates(local, pool, lm.manga.id,
+                MAX_REQUESTS - requests - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") } -
+                    (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0))
             if (asked >= 2 && settled(asked)) break
             val b = judge()
             if (asked == 2 && !altDone && (b == null || b.second.verdict.ordinal >= Verdict.LIKELY.ordinal)) {
@@ -747,10 +753,20 @@ object MugiBookIdentity {
                     it.length in 3..160 && BookMatchRules.compact(it) != primary
                 }.distinctBy(BookMatchRules::compact).take(2)
                 for (alt in alternatives) for (q in order.take(2)) {
-                    if (requests + cost(q) > MAX_REQUESTS - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") }) continue
+                    if (requests + cost(q) > MAX_REQUESTS - (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0) - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") }) continue
                     take(q, askPublic(q, alt))
                 }
-                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool, lm.manga.id, MAX_REQUESTS - requests)
+                if (order.take(2).contains("MangaUpdates")) requests += enrichMangaUpdates(local, pool, lm.manga.id,
+                    MAX_REQUESTS - requests - order.count { it !in searched && it in setOf("AniList", "MangaUpdates", "MangaBaka") } -
+                        (if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works())) 2 else 0))
+            }
+        }
+        if (reserveWeb && BookMatchRules.needsWebSerialFallback(local, works()) && MugiCatalogs.available("Wikidata search")) {
+            for (query in listOf(local.title, "${local.title} (web serial)")) {
+                if (requests >= MAX_REQUESTS || Vault.isPrivate(lm.manga.id) || !lookupsOn(context)) break
+                val result = MugiCatalogs.webSerialSearch(local.title, query)
+                take("Wikidata search", result)
+                if (result.hits.isNotEmpty() || !result.ok) break
             }
         }
         // stopped half-way (look-ups turned off): keep the last saved answer

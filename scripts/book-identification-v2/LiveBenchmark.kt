@@ -8,29 +8,31 @@ private fun decode(s:String)=s.split('\t').map{String(java.util.Base64.getDecode
 fun main(args:Array<String>){
     val counts=linkedMapOf<String,IntArray>()
     var kind=""; var title=""; var gold=emptySet<String>()
-    val pool=mutableListOf<Candidate>(); val success=mutableSetOf<String>()
+    val pool=mutableListOf<Candidate>(); val web=mutableListOf<Candidate>(); val success=mutableSetOf<String>()
     fun flush(){
         if(kind.isEmpty())return
         val novel=kind.endsWith("novel")
         val local=Local(title,isNovel=novel,kind=if(novel)"NOVEL" else kind.uppercase(),kindSure=true)
         val match:(Candidate)->Boolean={ c->c.kind==local.kind && c.names.any{Rules.compact(it) in gold} }
-        for(provider in listOf("MangaUpdates","MangaBaka","Combined")){
-            val candidates=Rules.cluster(pool.filter{provider=="Combined"||provider in it.providers})
+        for(provider in listOf("MangaUpdates","MangaBaka","Combined","Combined+WebFallback")){
+            val standard=Rules.cluster(pool.filter{provider.startsWith("Combined")||provider in it.providers})
+            val candidates=if(provider=="Combined+WebFallback" && kind=="web novel" && Rules.needsWebSerialFallback(local,standard)) Rules.cluster(standard+web) else standard
             val best=Rules.best(local,candidates)
             val correct=best?.first?.let(match)==true
             val auto=best?.second?.verdict in setOf(Verdict.VERIFIED,Verdict.STRONG)
-            val ok=if(provider=="Combined")success.isNotEmpty() else provider in success
+            val ok=if(provider.startsWith("Combined"))success.isNotEmpty() else provider in success
             for(k in listOf("$provider/$kind","$provider/TOTAL")){
                 val n=counts.getOrPut(k){IntArray(6)};n[0]++;if(ok)n[1]++;if(candidates.any(match))n[2]++;if(correct)n[3]++;if(auto)n[4]++;if(auto&&!correct)n[5]++
             }
         }
-        pool.clear();success.clear()
+        pool.clear();web.clear();success.clear()
     }
     for(line in File(args[0]).readLines()){
         val v=decode(line)
         when(v[0]){
             "Q"->{flush();kind=v[1];title=v[2];gold=v.drop(3).map(Rules::compact).filter{it.isNotEmpty()}.toSet()}
             "S"->if(v[2]=="ok")success.add(v[1])
+            "W"->Rules.webSerialSuggestion(title,v[2],v[3],v[1])?.let{web.add(it)}
             "C"->{
                 val k=Rules.kindOf(v[3])
                 if(k==null||(k=="NOVEL")!=kind.endsWith("novel"))continue
