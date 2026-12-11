@@ -332,7 +332,7 @@ private fun DetectiveForm(format: MugiExpedition.Format?, onRun: (MugiExpedition
                 titleGuess.trim().ifEmpty { null },
             )
         }
-        A2Note("Searches the Knowledge Base titles (fuzzy, many languages), AniList characters and genres, Wikipedia (keywords) and — only with your own key — Tavily or Exa. Every candidate stays a \"possible match\".")
+        A2Note("Searches the Knowledge Base titles (fuzzy, many languages), AniList characters and genres, multilingual plot searches and catalog descriptions. Optional web keys are used by the legacy character search path. Every candidate stays a \"possible match\".")
         WebKeys()
     }
 }

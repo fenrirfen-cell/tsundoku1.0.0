@@ -168,7 +168,11 @@ internal class Atlas2Model(val context: Context) {
             return
         }
         expCandidates = r.orEmpty()
-        expQuestions = MugiExpedition.followUps(r.orEmpty().take(5).map { it.card })
+        val top = r.orEmpty().take(5)
+        val plotQuestions = eu.kanade.presentation.more.PlotIntelligenceRanker.clarificationQuestions(
+            clues.description.orEmpty(), top.filter { it.plotFeatures.isNotEmpty() }.map { it.plotFeatures },
+        )
+        expQuestions = (MugiExpedition.followUps(top.map { it.card }) + plotQuestions).distinct().take(3)
         expLoad = when { r == null -> Load.ERROR; r.isEmpty() -> Load.EMPTY; else -> Load.READY }
         refreshStates(r.orEmpty().map { it.card })
     }

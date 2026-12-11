@@ -382,7 +382,7 @@ object MugiExpedition {
         return out
     }
 
-    data class Candidate2(val card: Card, val evidence: List<String>, val confidence: Confidence, val points: Int)
+    data class Candidate2(val card: Card, val evidence: List<String>, val confidence: Confidence, val points: Int, val plotFeatures: Set<String> = emptySet())
 
     /**
      * Story Detective 2.0: one ranked list from the Knowledge Base titles (fuzzy, multilingual), AniList (characters,

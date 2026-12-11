@@ -32,7 +32,24 @@ public final class PlotIntelligenceRanker {
         {"immortality","immortal","eternal life","不死","불사"},
         {"zombie","zombies","丧尸","좀비"},
         {"monster","monsters","creature","beast","괴물","怪物"},
-        {"reader","reads a novel","novel becomes reality","fiction becomes reality","독자","读者"}
+        {"reader","reads a novel","novel becomes reality","fiction becomes reality","독자","读者"},
+        {"sect","martial sect","sect leader","disciples","宗门","门派","문파"},
+        {"alchemy","alchemist","pill refining","refining pills","炼丹","연금술"},
+        {"contract marriage","marriage of convenience","fake marriage","契约婚姻","계약 결혼"},
+        {"adoption","adopted child","adopts a child","양녀","收养"},
+        {"body swap","switches bodies","swapped bodies","身体互换"},
+        {"time loop","repeats the same day","relives the day","时间循环","타임 루프"},
+        {"summoning","summoner","summons creatures","召唤","소환"},
+        {"crafting","blacksmith","forges weapons","锻造","대장장이"},
+        {"business","merchant","shopkeeper","runs a shop","商人","상인"},
+        {"political intrigue","court intrigue","palace politics","宫斗","궁중 암투"},
+        {"space travel","spaceship","starship","宇宙飞船","우주선"},
+        {"monster taming","tames beasts","beast tamer","驭兽","테이밍"},
+        {"insect control","controls insects","commands bugs","操控昆虫"},
+        {"secret identity","hidden identity","disguised as","隐藏身份","정체를 숨긴"},
+        {"survival","survive","stranded","生存","생존"},
+        {"family","parents","siblings","家庭","가족"},
+        {"mentor","teacher","trains disciples","师父","스승"}
     };
 
     public static String normalize(String s) {
@@ -61,6 +78,40 @@ public final class PlotIntelligenceRanker {
             if (n.contains(cjk ? a : " " + a + " ")) { out.add(group[0]); break; }
         }
         return out;
+    }
+
+    // Questions are generated only from candidate evidence, never from a guessed plot.
+    private static final String[][] QUESTIONS = {
+        {"regression","Did the protagonist return to an earlier point in their own life?"},
+        {"reincarnation","Was the protagonist reborn into a new life?"},
+        {"transmigration","Did the protagonist enter another world?"},
+        {"system","Was there a game-like system or status window?"},
+        {"cultivation","Did the story involve cultivation or martial arts?"},
+        {"academy","Was a school or academy important?"},
+        {"apocalypse","Was there an apocalypse?"},
+        {"contract marriage","Was a marriage of convenience important?"},
+        {"time loop","Did the same period of time repeat?"},
+        {"necromancer","Could someone summon or control the dead?"},
+        {"alchemy","Did someone practice alchemy or refine pills?"},
+        {"monster taming","Did someone tame monsters?"},
+        {"political intrigue","Was palace or court politics important?"}
+    };
+
+    /** Best balanced split over positive mentions vs unknown. Unknown is not a negative claim. */
+    public static List<String> clarificationQuestions(String query, List<Set<String>> candidates) {
+        if (candidates.size() < 2) return Collections.emptyList();
+        Set<String> known = concepts(query);
+        List<String> result = new ArrayList<>();
+        Map<String,Integer> scores = new HashMap<>();
+        for (String[] pair : QUESTIONS) {
+            if (known.contains(pair[0])) continue;
+            int count = 0;
+            for (Set<String> features : candidates) if (features.contains(pair[0])) count++;
+            int split = Math.min(count, candidates.size()-count);
+            if (split > 0) { result.add(pair[1]); scores.put(pair[1], split); }
+        }
+        result.sort(Comparator.comparingInt((String q) -> scores.get(q)).reversed().thenComparing(q -> q));
+        return new ArrayList<>(result.subList(0, Math.min(result.size(), 2)));
     }
 
     public static final class RetrievalQuery {

@@ -58,6 +58,10 @@ class RankerBenchmark {
         System.out.printf(Locale.ROOT,"fixture top1=%d/%d top5=%d/%d coverage=%d/%d rank-only-prior=%d/%d median=%.3fms p95=%.3fms%n",first,queries.length,five,queries.length,covered,queries.length,baseline,queries.length,times.get(times.size()/2)/1e6,times.get((int)Math.ceil(times.size()*.95)-1)/1e6);
         if(PlotIntelligenceRanker.rank("unrelated", "", 0, docs).size()!=0) throw new AssertionError("no overlap");
         if(!PlotIntelligenceRanker.concepts("환생 修仙").containsAll(Set.of("reincarnation","cultivation"))) throw new AssertionError("multilingual");
+        var questions = PlotIntelligenceRanker.clarificationQuestions("a hunter", List.of(Set.of("system"), Set.of("cultivation")));
+        if(questions.size()!=2) throw new AssertionError("clarification split");
+        if(PlotIntelligenceRanker.clarificationQuestions("a game-like system", List.of(Set.of("system"), Set.of("cultivation"))).size()!=1) throw new AssertionError("repeated clue");
+        if(!PlotIntelligenceRanker.clarificationQuestions("a hunter", List.of(Set.of("system"), Set.of("system"))).isEmpty()) throw new AssertionError("no split");
         if(first<10)throw new AssertionError("reranker regression");
     }
 }

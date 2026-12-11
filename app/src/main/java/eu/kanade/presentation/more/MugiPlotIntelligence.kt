@@ -217,7 +217,7 @@ internal object MugiPlotIntelligence {
             }
             // Not calibrated probabilities. No plot-only hit is promoted to High.
             val conf = if (titleScore >= 0.9 || (m != null && m.matchedWords >= 4 && m.score >= 0.5)) MugiExpedition.Confidence.MEDIUM else MugiExpedition.Confidence.LOW
-            MugiExpedition.Candidate2(card(c), evidence, conf, ((titleScore * 2 + (m?.score ?: 0.0)) * 100).toInt())
+            MugiExpedition.Candidate2(card(c), evidence, conf, ((titleScore * 2 + (m?.score ?: 0.0)) * 100).toInt(), PlotIntelligenceRanker.concepts(v.text))
         }.sortedWith(compareByDescending<MugiExpedition.Candidate2> { it.points }.thenBy { it.card.ref }).take(15)
     }
 }
