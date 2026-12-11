@@ -14,6 +14,17 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual((r["cases"], r["top1"], r["top5"], r["missing"]), (4, 1, 2, 1))
         self.assertEqual(r["p95_ms"], 500)
 
+    def test_separate_title_plot_and_unindexed_denominator(self):
+        truth = {
+            "title-001": {"accepted_ids": ["al:1"], "format": "Manga"},
+            "plot-001": {"accepted_ids": [], "catalog_status": "unindexed", "format": "Novel"},
+        }
+        report = score(truth, {"title-001": {"ranked_ids": ["al:1"]}})
+        self.assertEqual(report["Mode: title"]["top1_pct"], 100)
+        self.assertEqual(report["Mode: plot"]["top1_pct"], 0)
+        self.assertEqual(report["Mode: plot"]["unindexed"], 1)
+        self.assertEqual(report["All"]["top1_pct"], 50)
+
     def test_reject_extra_cases(self):
         with self.assertRaises(ValueError):
             score({"a": {"accepted_ids": ["al:1"]}}, {"b": {}})

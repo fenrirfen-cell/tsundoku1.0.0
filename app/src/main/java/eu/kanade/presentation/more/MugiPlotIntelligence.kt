@@ -84,7 +84,10 @@ internal object MugiPlotIntelligence {
         }
         fun add(raw: BookMatchRules.Candidate, text: String, rank: Int) {
             val c = canonical(raw)
-            if (c.conflict || c.names.isEmpty() || c.ids.isEmpty() || c.key.startsWith("n:")) return
+            if (c.conflict || c.kind == "DOUJINSHI" || c.names.isEmpty() || c.ids.isEmpty() || c.key.startsWith("n:")) return
+            val wanted = requested(clues)
+            val actual = kind(c).let { if (it == "Light novel") "Novel" else it }
+            if (wanted.isNotEmpty() && actual != "Unknown" && actual != wanted) return
             val old = verified[c.key]
             val merged = if (old == null) c else c.copy(names = (old.candidate.names + c.names).distinct(), providers = (old.candidate.providers + c.providers).distinct(), ids = old.candidate.ids + c.ids, cover = c.cover ?: old.candidate.cover)
             verified[c.key] = Verified(merged, listOfNotNull(old?.text, text).distinct().joinToString(" ").take(4000), minOf(old?.rank ?: rank, rank))
@@ -112,12 +115,18 @@ internal object MugiPlotIntelligence {
             val hits = (0 until 8).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
                 .distinctBy { BookMatchRules.compact(it.title) }.take(8)
             if (novel) hits.take(3).forEach { novelNames.putIfAbsent(it.title, it) }
-            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 19_000 else 25_000)
+            // Resolve every offline alias before spending the time budget on remote calls.
+            // Otherwise a slow early hit can prevent a later, already-indexed correct work from being considered.
+            val unresolved = mutableListOf<Hit>()
             for (h in hits) {
-                if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
-                // Local exact multilingual aliases are preferred; live catalog verifies title, not plot.
+                if (!stillAllowed()) break
                 val local = MugiKnowledge.titleCandidates(context, listOf(h.title)).filter { exact(h.title, it) }
-                if (local.isNotEmpty()) { local.forEach { add(it, h.text, h.rank) }; continue }
+                    .filter { c -> requested(clues).isEmpty() || kind(c) == "Unknown" ||
+                        kind(c).let { if (it == "Light novel") "Novel" else it } == requested(clues) }
+                if (local.isEmpty()) unresolved += h else local.forEach { add(it, h.text, h.rank) }
+            }
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 19_000 else 25_000)
+            for (h in unresolved) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
                 val al = withTimeoutOrNull(3_500) { MugiCatalogs.anilist(h.title, novel = if (novel) true else null).hits }.orEmpty().filter { exact(h.title, it) }
                 al.forEach { add(it, h.text, h.rank) }

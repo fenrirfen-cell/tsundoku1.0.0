@@ -191,7 +191,7 @@ public final class PlotIntelligenceRanker {
         } else {
             List<String> concepts = new ArrayList<>(concepts(q));
             Collections.sort(concepts);
-            String hint = format.isEmpty() ? "manga manhwa manhua novel" : format;
+            String hint = format.isEmpty() ? "(manga OR manhwa OR manhua OR novel)" : format;
             String alternate = q + " " + hint;
             if (q.length() > 320 && !concepts.isEmpty()) alternate = String.join(" ", concepts) + " " + hint;
             out.add(new RetrievalQuery(alternate, "en"));

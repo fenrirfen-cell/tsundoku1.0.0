@@ -33,7 +33,8 @@ def score(truth, results):
     buckets = defaultdict(list)
     for key, case in truth.items():
         accepted = case["accepted_ids"]
-        if not isinstance(accepted, list) or not accepted or any(
+        unindexed = case.get("catalog_status") == "unindexed"
+        if not isinstance(accepted, list) or (not accepted and not unindexed) or (accepted and unindexed) or any(
             not isinstance(x, str) or ":" not in x or x.startswith("n:") for x in accepted
         ):
             raise ValueError(f"Catalog IDs required for {key}")
@@ -46,9 +47,14 @@ def score(truth, results):
         elapsed = result.get("elapsed_ms")
         if elapsed is not None and (not isinstance(elapsed, (int, float)) or not math.isfinite(elapsed) or elapsed < 0):
             raise ValueError(f"Invalid timing for {key}")
-        entry = (pos, not ids, key not in results, elapsed)
+        entry = (pos, not ids, key not in results, elapsed, unindexed)
         buckets["All"].append(entry)
-        buckets["Format: " + case.get("format", "Unknown")].append(entry)
+        fmt = case.get("format", "Unknown")
+        buckets["Format: " + fmt].append(entry)
+        mode = case.get("mode", key.split("-", 1)[0])
+        if mode in ("plot", "title"):
+            buckets["Mode: " + mode].append(entry)
+            buckets["Mode: " + mode + " / Format: " + fmt].append(entry)
 
     report = {}
     for name, rows in buckets.items():
@@ -60,6 +66,7 @@ def score(truth, results):
             cases=n, top1=top1, top5=top5, top1_pct=round(100 * top1 / n, 2),
             top5_pct=round(100 * top5 / n, 2), coverage=sum(r[0] > 0 for r in rows),
             abstentions=sum(r[1] for r in rows), missing=sum(r[2] for r in rows),
+            unindexed=sum(r[4] for r in rows),
             timing_samples=len(times),
             p50_ms=times[math.ceil(len(times)*.5)-1] if times else None,
             p95_ms=times[math.ceil(len(times)*.95)-1] if times else None,
