@@ -234,10 +234,23 @@ internal object MugiPlotIntelligence {
             val snippets = unresolved.map { PlotIntelligenceRanker.Doc(it.title, listOf(it.title), it.text, "", 0, it.rank) }
             val scores = PlotIntelligenceRanker.rank(d, "", 0, snippets).associate { it.doc.key to it.score }
             val ordered = unresolved.sortedWith(compareByDescending<Hit> { scores[it.title] ?: 0.0 }.thenBy { it.rank })
-            for (h in ordered) {
+            // Verify several independent candidate names before a single distant catalog can exhaust the budget.
+            val batch = if (ordered.isNotEmpty() && stillAllowed()) plotTime(4_500) {
+                MugiCatalogs.anilistPlotTitles(ordered.take(4).map { it.title }, if (novel) true else null)
+            }.orEmpty() else emptyMap()
+            val batchExact = mutableSetOf<String>()
+            for (h in ordered.take(4)) {
+                batch[h.title].orEmpty().filter { exact(h.title, it.first) }.forEach { (c, synopsis) ->
+                    add(c, (clean(synopsis).take(2500) + " " + h.text).trim(), h.rank, fullSynopsis = synopsis.isNotBlank())
+                    batchExact += h.title
+                }
+            }
+            diagnostics?.put("batchExactTitles", batchExact.size)
+            for (h in ordered.filterNot { it.title in batchExact }) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
-                val al = plotTime(4_000) { MugiCatalogs.anilistPlotTitle(h.title, if (novel) true else null) }
-                    .orEmpty().filter { exact(h.title, it.first) }
+                val al = if (batch.containsKey(h.title)) emptyList() else plotTime(4_000) {
+                    MugiCatalogs.anilistPlotTitle(h.title, if (novel) true else null)
+                }.orEmpty().filter { exact(h.title, it.first) }
                 al.forEach { (c, synopsis) -> add(c, (clean(synopsis).take(2500) + " " + h.text).trim(), h.rank, fullSynopsis = synopsis.isNotBlank()) }
                 if (al.isEmpty() && stillAllowed()) {
                     val mu = plotTime(3_000) { MugiCatalogs.mangaUpdates(h.title, novel).hits }.orEmpty().filter { exact(h.title, it) }

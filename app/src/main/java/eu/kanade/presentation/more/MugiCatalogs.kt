@@ -326,6 +326,35 @@ object MugiCatalogs {
         return parseAniList(text).map { c -> c to descriptions[c.id].orEmpty() }
     }
 
+    /** Bounded aliased exact-title discovery: one paced request, up to four candidate names. */
+    suspend fun anilistPlotTitles(searches: List<String>, novel: Boolean?): Map<String, List<Pair<Candidate, String>>> {
+        val names = searches.filter { it.isNotBlank() }.distinct().take(4)
+        if (names.isEmpty()) return emptyMap()
+        val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
+        val fields = "id idMal format countryOfOrigin title{romaji english native} synonyms startDate{year} coverImage{medium} popularity description(asHtml:false)"
+        val params = names.indices.joinToString(",") { "\$s${it}:String" }
+        val pages = names.indices.joinToString(" ") { "p${it}:Page(perPage:5){media(search:\$s${it},type:MANGA,isAdult:false$fmt){$fields}}" }
+        val body = buildJsonObject {
+            put("query", "query($params){$pages}")
+            putJsonObject("variables") { names.forEachIndexed { i, name -> put("s$i", name) } }
+        }.toString()
+        val text = paced("anilist", 2_400) {
+            client.newCall(Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
+                .post(body.toRequestBody("application/json".toMediaType())).build()).awaitSuccess().use { it.body.string() }
+        } ?: return emptyMap()
+        val data = parse(text).obj()?.get("data").obj() ?: return emptyMap()
+        return names.mapIndexedNotNull { i, name ->
+            val page = data["p$i"].obj() ?: return@mapIndexedNotNull null
+            val descriptions = page["media"].arr().mapNotNull { e ->
+                val o = e.obj() ?: return@mapNotNull null
+                val id = o.s("id")?.toIntOrNull() ?: return@mapNotNull null
+                id to o.s("description").orEmpty()
+            }.toMap()
+            val wrapped = buildJsonObject { putJsonObject("data") { put("Page", page) } }.toString()
+            name to parseAniList(wrapped).map { c -> c to descriptions[c.id].orEmpty() }
+        }.toMap()
+    }
+
     // ------------------------------------------------------------------ MangaBaka (lists every catalog's id)
 
     suspend fun mangaBaka(search: String, novel: Boolean): Outcome {
