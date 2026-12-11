@@ -172,7 +172,7 @@ object MugiBookIdentity {
     }
 
     /** "None of these": the book stays unmatched until you choose otherwise or its details change. */
-    fun markNone(context: Context, mangaId: Long) { if (Vault.isPrivate(mangaId)) return; prefs(context).edit().putInt("u$mangaId", -1).apply(); _changed.value++ }
+    fun markNone(context: Context, mangaId: Long) { if (Vault.isPrivate(mangaId)) return; prefs(context).edit().putInt("u$mangaId", -1).remove("c$mangaId").apply(); _changed.value++ }
 
     /** Confirms only strong, unambiguous suggestions; anything else needs a look of its own. */
     fun confirmAll(context: Context, matches: List<Match>) {
@@ -229,6 +229,7 @@ object MugiBookIdentity {
      */
     fun parseCatalogLink(text: String): Map<String, String>? {
         val t = text.trim()
+        Regex("^https?://(?:www\\.)?wikidata\\.org/wiki/(Q[1-9][0-9]{0,15})/?$").matchEntire(t)?.let { return mapOf("wd" to it.groupValues[1]) }
         linkRules.forEach { (k, r) -> r.find(t)?.let { return mapOf(k to it.groupValues[1]) } }
         return t.toIntOrNull()?.takeIf { it > 0 }?.let { mapOf("al" to it.toString()) }
     }
@@ -383,7 +384,7 @@ object MugiBookIdentity {
         val tracks = runCatching { Injekt.get<GetTracks>().awaitAll() }.getOrDefault(emptyList()).groupBy { it.mangaId }
         val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
         val p = prefs(context)
-        books.map { lm -> decorate(lm, resolveOne(context, lm, p, tracks, malMap, muMap)) }
+        books.filterNot { Vault.isPrivate(it.manga.id) }.map { lm -> decorate(lm, resolveOne(context, lm, p, tracks, malMap, muMap)) }.filterNot { Vault.isPrivate(it.mangaId) }
     }
 
     private fun decorate(lm: LibraryManga, m: Match) = m.copy(
@@ -408,10 +409,13 @@ object MugiBookIdentity {
                 val al = alOf(ids, malMap, muMap) ?: earlier?.s("al")?.toIntOrNull()
                 val all = ids + listOfNotNull(al?.let { "al" to it.toString() })
                 val where = c.strings("pv").takeIf { it.isNotEmpty() }?.joinToString(" + ")
+                val key = al?.let { "al:$it" } ?: ids.entries.sortedBy { it.key }.first().let { "${it.key}:${it.value}" }
+                val chosen = Choice(al ?: 0, c.s("t")?.takeIf { it.isNotBlank() } ?: "Catalog link", all.entries.sortedBy { it.key }.joinToString(" · ") { "${it.key}:${it.value}" },
+                    key = key, ids = all, providers = c.strings("pv"))
                 return Match(
                     id, title, al, Status.LINKED, "Confirmed by you" + (where?.let { " ($it)" } ?: ""), method = Method.USER, ids = all,
-                    providers = c.strings("pv"), reason = "you", exact = ids,
-                    workKey = al?.let { "al:$it" } ?: ids.entries.sortedBy { it.key }.first().let { "${it.key}:${it.value}" },
+                    choices = listOf(chosen), providers = c.strings("pv"), reason = "you", exact = ids,
+                    workKey = key,
                 )
             }
         }
@@ -888,23 +892,58 @@ object MugiBookIdentity {
      * with the words you typed. Results for the same work are merged; nothing
      * is saved until you choose, and nothing is ever written to a tracker.
      */
-    suspend fun manualSearch(context: Context, mangaId: Long, text: String): List<Choice> = withContext(Dispatchers.IO) {
-        val lm = regularLibrary().firstOrNull { it.manga.id == mangaId } ?: return@withContext emptyList()
+    data class ManualSearchResult(val choices: List<Choice>, val message: String)
+
+    /** Explicit search from review. Offline first; never confirm a search result. */
+    suspend fun manualSearch(context: Context, mangaId: Long, text: String): ManualSearchResult = withContext(Dispatchers.IO) {
+        val lm = regularLibrary().firstOrNull { it.manga.id == mangaId }
+            ?: return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
         val local = localOf(lm)
         val novel = local.isNovel || local.kind == "NOVEL"
-        val q = text.trim().takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
-        val noKeys = rejectedKeys(context, mangaId)
+        val q = text.trim().takeIf { it.length in 1..160 }
+            ?: return@withContext ManualSearchResult(emptyList(), "Enter a title (up to 160 characters).")
         val (malMap, muMap) = runCatching { MugiKnowledge.mangaByTracker(context) }.getOrDefault(emptyMap<Long, Int>() to emptyMap())
-        val asks = listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
-            (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex"))
-        val found = kotlinx.coroutines.coroutineScope {
-            asks.map { p -> async { runCatching { ask(p, q, novel)?.hits.orEmpty() }.getOrDefault(emptyList()) } }.flatMap { it.await() }
-        }
-        val works = BookMatchRules.cluster(found, malMap, muMap).filter { !isRejected(it, noKeys) }
         val search = local.copy(title = q, altTitles = listOf(local.title) + local.altTitles)
-        // the right format first (a novel's novel, a comic's comic), then the closest names; nothing is hidden
-        works.sortedByDescending { (if (BookMatchRules.formatFits(local, it)) 2.0 else 0.0) + BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
+        val found = ArrayList<Candidate>()
+        found += runCatching { MugiKnowledge.titleCandidates(context, listOf(q)) }.getOrDefault(emptyList())
+        if (found.isEmpty() && !Vault.isPrivate(mangaId) && q.length >= 6) {
+            found += runCatching { MugiKnowledge.fuzzyTitles(context, q, 8).map { it.first } }.getOrDefault(emptyList())
+        }
+        var failures = 0
+        val online = lookupsOn(context)
+        if (online && !Vault.isPrivate(mangaId)) {
+            val asks = (listOf("AniList", "MangaUpdates", "MangaBaka", "MyAnimeList") +
+                (if (novel) listOf("Novel Updates", "Webnovel", "Royal Road") else listOf("MangaDex")))
+                .filter { p -> MugiCatalogs.available(p) && (MugiCatalogs.NovelPlugin.of(p)?.let { MugiCatalogs.installedPlugin(it) != null } ?: true) }
+            val results = kotlinx.coroutines.coroutineScope {
+                asks.map { p -> async {
+                    if (Vault.isPrivate(mangaId) || !lookupsOn(context)) null
+                    else runCatching { ask(p, q, novel) }.getOrElse { MugiCatalogs.Outcome(emptyList(), false) }
+                } }.map { it.await() }
+            }
+            failures = results.count { it?.ok == false }
+            found += results.filterNotNull().flatMap { it.hits }
+            if (novel && BookMatchRules.needsWebSerialFallback(search, BookMatchRules.cluster(found, malMap, muMap))) {
+                for (query in listOf(q, "$q (web serial)")) {
+                    if (Vault.isPrivate(mangaId) || !lookupsOn(context) || !MugiCatalogs.available("Wikidata search")) break
+                    val result = MugiCatalogs.webSerialSearch(q, query)
+                    found += result.hits
+                    if (!result.ok) { failures++; break }
+                    if (result.hits.isNotEmpty()) break
+                }
+            }
+        }
+        if (Vault.isPrivate(mangaId)) return@withContext ManualSearchResult(emptyList(), "Book unavailable.")
+        val works = BookMatchRules.cluster(found, malMap, muMap).filter { BookMatchRules.formatCheck(local, it) != 2 }
+        val choices = works.sortedByDescending { BookMatchRules.titleScore(search, it) + it.providers.size * 0.05 }
             .take(12).map { toChoice(it, local) }
+        val message = when {
+            !online -> "Online lookups are off — showing offline results only."
+            failures > 0 -> "Some catalogs could not be reached. Try again later or use a catalog link."
+            choices.isEmpty() -> "No matching format found. Try an alternate title or a catalog link."
+            else -> "Choose only if the title, author and format match your book."
+        }
+        ManualSearchResult(choices, message)
     }
 
     private fun detail(c: Candidate) = listOfNotNull(

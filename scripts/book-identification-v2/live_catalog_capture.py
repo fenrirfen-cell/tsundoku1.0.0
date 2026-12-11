@@ -4,9 +4,11 @@ One worker per service, no retries, 2.5 seconds minimum between requests. Raw re
 import concurrent.futures, json, runpy, sys, time, urllib.request, urllib.parse
 from pathlib import Path
 
-labels, target = sys.argv[1:]
+labels, target = sys.argv[1:3]
+offset = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+if offset not in (0, 10): raise ValueError("offset must be 0 or 10")
 all_queries = runpy.run_path(labels)["TITLES"]
-queries = [q for kind in ("manhua", "web novel") for q in [x for x in all_queries if x[0] == kind][:10]]
+queries = [q for kind in ("manhua", "web novel") for q in [x for x in all_queries if x[0] == kind][offset:offset+10]]
 def capture(provider):
     replies = []
     for kind, title, gold in queries:
