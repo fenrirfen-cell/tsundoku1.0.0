@@ -1,5 +1,5 @@
 import unittest
-from score_benchmark import score
+from score_benchmark import score, canonical_id
 
 
 class ScoreTests(unittest.TestCase):
@@ -24,6 +24,15 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(report["Mode: plot"]["top1_pct"], 0)
         self.assertEqual(report["Mode: plot"]["unindexed"], 1)
         self.assertEqual(report["All"]["top1_pct"], 50)
+
+    def test_source_ids_not_title_based(self):
+        self.assertEqual(canonical_id("rr:/fiction/123/old-name"), "rr:123")
+        self.assertEqual(canonical_id("rr:https://www.royalroad.com/fiction/123/new-name?x=1"), "rr:123")
+        self.assertEqual(canonical_id("wn:/book/some-name_12345"), "wn:12345")
+        self.assertEqual(canonical_id("nu:/series/Some-Name/"), "nu:some-name")
+        self.assertNotEqual(canonical_id("rr:https://wrong.example/fiction/123"), "rr:123")
+        self.assertNotEqual(canonical_id("rr:/fiction/123/one/chapter/456"), "rr:123")
+        self.assertNotEqual(canonical_id("wn:/book/name_123"), "rr:123")
 
     def test_reject_extra_cases(self):
         with self.assertRaises(ValueError):

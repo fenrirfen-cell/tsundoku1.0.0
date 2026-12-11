@@ -8,6 +8,8 @@ Missing/failed responses count as misses. Do not include private library data.
 import argparse
 import json
 import math
+import re
+from urllib.parse import urlsplit
 from collections import defaultdict
 from pathlib import Path
 
@@ -23,6 +25,32 @@ def load(path):
             raise ValueError(f"Invalid or duplicate case_id: {key}")
         rows[key] = row
     return rows
+
+
+def canonical_id(value):
+    """Normalize only known provider path forms; never merge works by title."""
+    provider, sep, raw = value.partition(":")
+    if not sep or provider not in ("rr", "nu", "wn"):
+        return value
+    try:
+        u = urlsplit(raw)
+    except ValueError:
+        return value
+    hosts = {"rr": {"royalroad.com", "www.royalroad.com"},
+             "nu": {"novelupdates.com", "www.novelupdates.com"},
+             "wn": {"webnovel.com", "www.webnovel.com", "en.webnovel.com"}}
+    if u.netloc and (u.hostname not in hosts[provider] or u.scheme not in ("http", "https")):
+        return value
+    path = u.path
+    if provider == "rr":
+        m = re.fullmatch(r"/fiction/(\d+)(?:/[^/]+)?/?", path)
+    elif provider == "nu":
+        m = re.fullmatch(r"/series/([a-zA-Z0-9-]+)/?", path)
+    else:
+        m = re.fullmatch(r"/book/(?:[^/]+_)?(\d+)/?", path)
+    if m:
+        return provider + ":" + m.group(1).lower()
+    return value
 
 
 def score(truth, results):
@@ -42,7 +70,8 @@ def score(truth, results):
         ids = result.get("ranked_ids", [])
         if not isinstance(ids, list) or any(not isinstance(x, str) for x in ids):
             raise ValueError(f"Invalid ranked_ids for {key}")
-        ids = list(dict.fromkeys(ids))
+        accepted = {canonical_id(x) for x in accepted}
+        ids = list(dict.fromkeys(canonical_id(x) for x in ids))
         pos = next((i + 1 for i, x in enumerate(ids) if x in accepted), 0)
         elapsed = result.get("elapsed_ms")
         if elapsed is not None and (not isinstance(elapsed, (int, float)) or not math.isfinite(elapsed) or elapsed < 0):
