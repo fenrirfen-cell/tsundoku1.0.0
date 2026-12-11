@@ -253,7 +253,7 @@ object MugiCatalogs {
         if ((id != null && id <= 0) || (idMal != null && idMal <= 0) || (search == null && id == null && idMal == null)) return null
         val fmt = when (novel) { true -> ",format_in:[NOVEL]"; false -> ",format_not_in:[NOVEL]"; null -> "" }
         val q = "query(\$s:String,\$id:Int,\$mal:Int){Page(perPage:8){media(search:\$s,id:\$id,idMal:\$mal,type:MANGA$fmt){id idMal format countryOfOrigin " +
-            "title{romaji english native} synonyms genres tags{name} startDate{year} coverImage{medium} " +
+            "title{romaji english native} synonyms genres tags{name} startDate{year} coverImage{medium} popularity " +
             "staff(perPage:6){edges{role node{name{full native alternative}}}}}}}"
         val body = buildJsonObject {
             put("query", q)
@@ -300,6 +300,7 @@ object MugiCatalogs {
                 kind = if (o.s("format") == "NOVEL") "NOVEL" else BookMatchRules.kindOf(country),
                 ids = listOfNotNull("al" to id.toString(), mal?.let { "mal" to it }).toMap(),
                 providers = listOf("AniList"),
+                popularity = o.s("popularity")?.toIntOrNull(),
             )
         }
 
@@ -342,6 +343,38 @@ object MugiCatalogs {
             ids = ids,
             providers = listOf("MangaBaka"),
         )
+    }
+
+    /** Explicit plot search only: resolve public tag labels, never send the raw plot to title search.
+     * MangaBaka v2 filters by numeric tags; use existing rate gate and cache. No bulk crawl.
+     */
+    suspend fun mangaBakaPlotTags(labels: List<String>, kind: String?): List<Pair<Candidate, String>> {
+        val tags = mutableListOf<String>()
+        for (label in labels.distinct().take(2)) {
+            val url = "https://api.mangabaka.org/v1/tags?q=${enc(label)}"
+            val (text, _) = get("mangabaka", 2_200, "mb|$url", 14) { req(url) }
+            val matches = parse(text).obj()?.get("data").arr().mapNotNull { it.obj() }
+            matches.firstOrNull { BookMatchRules.compact(it.s("name").orEmpty()) == BookMatchRules.compact(label) }
+                ?.s("id")?.takeIf { it.all(Char::isDigit) }?.let { tags += it }
+        }
+        if (tags.isEmpty()) return emptyList()
+        val query = tags.distinct().joinToString("&") { "tag=$it" }
+        val type = kind?.lowercase()?.takeIf { it in setOf("manga", "manhwa", "manhua", "novel") }
+        val url = "https://api.mangabaka.org/v2/series/search?limit=12&content_rating=safe&content_rating=suggestive&$query" +
+            (type?.let { "&type=$it" } ?: "")
+        val (text, _) = get("mangabaka", 2_200, "mb|$url", 14) { req(url) }
+        val rows = parse(text).obj()?.get("data").arr().mapNotNull { it.obj() }.take(12)
+        val out = mutableListOf<Pair<Candidate, String>>()
+        for ((index, o) in rows.withIndex()) {
+            val details = if (o.s("description").isNullOrBlank() && index < 2) {
+                o.s("id")?.toLongOrNull()?.let { mangaBakaWork(it) }
+            } else null
+            val item = details ?: o
+            val c = parseMangaBaka(item) ?: continue
+            val description = item.s("description").orEmpty()
+            if (c.names.isNotEmpty() && description.isNotBlank()) out += c to description
+        }
+        return out
     }
 
     // ------------------------------------------------------------------ MangaUpdates (public search, no account)

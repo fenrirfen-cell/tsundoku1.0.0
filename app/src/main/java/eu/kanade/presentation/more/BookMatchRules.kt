@@ -55,6 +55,7 @@ object BookMatchRules {
         val providers: List<String> = listOf("AniList"),
         /** Catalogs merged into this work disagree on its format (manga / manhwa / manhua / novel): never automatic. */
         val conflict: Boolean = false,
+        val popularity: Int? = null,
     ) {
         /** One stable key per work: its AniList id when known, otherwise its first catalog id. */
         val key: String get() = if (id > 0) "al:$id" else ids.entries.sortedBy { it.key }.firstOrNull()?.let { "${it.key}:${it.value}" } ?: "n:${names.firstOrNull()}"

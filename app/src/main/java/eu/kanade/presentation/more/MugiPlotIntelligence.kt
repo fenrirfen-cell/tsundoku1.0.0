@@ -111,7 +111,8 @@ internal object MugiPlotIntelligence {
                 hits.take(8).forEachIndexed { i, c ->
                     val query = BookMatchRules.compact(t)
                     val primary = c.names.take(primaryCount).any { BookMatchRules.compact(it) == query }
-                    add(c, "", i + 1, PlotIntelligenceRanker.titlePrior(i + 1, primary, exact(t, c)))
+                    add(c, "", i + 1, PlotIntelligenceRanker.titlePrior(i + 1, primary, exact(t, c)) +
+                        (if (exact(t, c)) PlotIntelligenceRanker.popularityPrior(c.popularity ?: 0) else 0.0))
                 }
             }
             if (stillAllowed()) addTitleResults(MugiCatalogs.mangaUpdates(t, novel).hits, 1)
@@ -123,7 +124,7 @@ internal object MugiPlotIntelligence {
             val queries = PlotIntelligenceRanker.retrievalQueries(d, requested(clues))
             val lists = mutableListOf<List<Hit>>()
             for (query in queries) {
-                if (!stillAllowed()) break
+                if (!stillAllowed() || !budget(12_000)) break
                 lists += withTimeoutOrNull(4_000) { wiki(query.text, query.language) }.orEmpty()
             }
             // Interleave providers/queries instead of letting the first search consume every slot.
@@ -140,7 +141,22 @@ internal object MugiPlotIntelligence {
                         kind(c).let { if (it == "Light novel") "Novel" else it } == requested(clues) }
                 if (local.isEmpty()) unresolved += h else local.forEach { add(it, h.text, h.rank) }
             }
-            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 19_000 else 25_000)
+            // A second catalog route can recover concepts absent from Wikipedia; only precise labels.
+            if (verified.isEmpty() && stillAllowed() && budget(14_000)) {
+                val precise = PlotIntelligenceRanker.concepts(d).filter { it in setOf(
+                    "serial killer", "esports", "cultivation", "necromancer", "contract marriage",
+                    "time loop", "alchemy", "monster taming", "insect control", "world war",
+                ) }.sorted().take(2)
+                if (precise.isNotEmpty()) {
+                    val tagHits = withTimeoutOrNull(9_000) {
+                        MugiCatalogs.mangaBakaPlotTags(precise.take(1), requested(clues))
+                    }.orEmpty()
+                    tagHits.forEachIndexed { index, (c, synopsis) ->
+                        if (synopsis.isNotBlank()) add(c, clean(synopsis), index + 3)
+                    }
+                }
+            }
+            val deadline = minOf(android.os.SystemClock.elapsedRealtime() + 18_000, started + if (novel) 21_000 else 27_000)
             for (h in unresolved) {
                 if (!stillAllowed() || android.os.SystemClock.elapsedRealtime() >= deadline) break
                 val al = withTimeoutOrNull(3_500) { MugiCatalogs.anilist(h.title, novel = if (novel) true else null).hits }.orEmpty().filter { exact(h.title, it) }

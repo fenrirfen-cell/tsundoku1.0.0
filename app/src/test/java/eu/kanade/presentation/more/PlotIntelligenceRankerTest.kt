@@ -52,6 +52,8 @@ class PlotIntelligenceRankerTest {
     @Test fun titleRankingUsesProviderOrderAndPrimaryAliases() {
         assertTrue(PlotIntelligenceRanker.titlePrior(1, true, true) > PlotIntelligenceRanker.titlePrior(4, true, true))
         assertTrue(PlotIntelligenceRanker.titlePrior(2, true, true) > PlotIntelligenceRanker.titlePrior(2, false, true))
+        assertTrue(PlotIntelligenceRanker.popularityPrior(100000) > PlotIntelligenceRanker.popularityPrior(1000))
+        assertEquals(0.0, PlotIntelligenceRanker.popularityPrior(0))
     }
 
     @Test fun formatIsInferredOnlyFromExplicitLeadingClue() {

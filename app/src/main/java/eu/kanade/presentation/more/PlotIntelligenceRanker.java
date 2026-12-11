@@ -50,7 +50,10 @@ public final class PlotIntelligenceRanker {
         {"secret identity","hidden identity","disguised as","隐藏身份","정체를 숨긴"},
         {"survival","survive","stranded","生存","생존"},
         {"family","parents","siblings","家庭","가족"},
-        {"mentor","teacher","trains disciples","师父","스승"}
+        {"mentor","teacher","trains disciples","师父","스승"},
+        {"serial killer","serial murderer","multiple murders","连环杀手","연쇄 살인마"},
+        {"esports","e sports","professional gamer","competitive gaming","电子竞技","이스포츠"},
+        {"world war","military","battlefield","soldier","世界大战","세계 대전"}
     };
 
     // Small general lexical equivalence classes. These are NOT embeddings; no model download.
@@ -201,12 +204,16 @@ public final class PlotIntelligenceRanker {
         return (exactAlias ? 0.25 : 0.05) + (primaryAlias ? 0.30 : 0) + 0.60 / rank;
     }
 
+    public static double popularityPrior(int popularity) {
+        return 0.90 * Math.min(1.0, Math.log1p(Math.max(0, popularity)) / Math.log1p(100000));
+    }
+
     public static final class RetrievalQuery {
         public final String text, language;
         RetrievalQuery(String text, String language) { this.text = text; this.language = language; }
     }
 
-    /** At most two searches, preserving the full clue. Local-language search only on script evidence. */
+    /** At most three searches, preserving the full clue. Local-language search only on script evidence. */
     public static List<RetrievalQuery> retrievalQueries(String plot, String format) {
         String q = plot.trim();
         if (q.isEmpty()) return Collections.emptyList();
@@ -223,6 +230,15 @@ public final class PlotIntelligenceRanker {
             String words = compactQuery(q);
             String alternate = (words.isEmpty() ? q : words) + " " + hint;
             out.add(new RetrievalQuery(alternate, "en"));
+            List<String> terms = new ArrayList<>();
+            for (String w : words.split(" ")) if (!w.isEmpty()) terms.add(w);
+            if (terms.size() > 3) {
+                List<String> compact = new ArrayList<>();
+                compact.add(terms.get(0));
+                compact.add(terms.get(1));
+                compact.add(terms.get(terms.size()-1));
+                out.add(new RetrievalQuery(String.join(" ", compact) + " " + hint, "en"));
+            }
         }
         return out;
     }
