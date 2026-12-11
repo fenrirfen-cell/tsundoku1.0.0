@@ -17,4 +17,14 @@ class BookIdentityAccessGuardTest {
         }
         assertFalse(invoked)
     }
+    @Test
+    fun revokedGuardCannotResumeWithinSameOperation() {
+        var permitted = true
+        val guard = MugiCatalogs.AccessGuard { permitted }
+        org.junit.Assert.assertTrue(guard.allowed())
+        permitted = false
+        assertFalse(guard.allowed())
+        permitted = true
+        assertFalse(guard.allowed())
+    }
 }

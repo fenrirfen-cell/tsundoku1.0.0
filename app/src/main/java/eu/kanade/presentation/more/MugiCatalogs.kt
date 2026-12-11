@@ -49,11 +49,16 @@ object MugiCatalogs {
     data class Outcome(val hits: List<Candidate>, val ok: Boolean)
 
     /** Optional book-specific gate inherited by child coroutines, rechecked after pacing and before cache writes. */
-    class AccessGuard(val allowed: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+    class AccessGuard(private val predicate: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+        private val revoked = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun allowed(): Boolean {
+            if (!predicate()) revoked.set(true)
+            return !revoked.get()
+        }
         companion object Key : CoroutineContext.Key<AccessGuard>
     }
 
-    private suspend fun allowed(): Boolean = coroutineContext[AccessGuard]?.allowed?.invoke() != false
+    internal suspend fun allowed(): Boolean = coroutineContext[AccessGuard]?.allowed() != false
 
     // ------------------------------------------------------------------ provider registry (what each service allows)
 

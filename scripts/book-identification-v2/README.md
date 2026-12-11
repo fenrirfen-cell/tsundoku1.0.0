@@ -189,3 +189,7 @@ kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/
 java -jar /tmp/category.jar
 ```
 These fixtures are not an independent real-world categorization dataset.
+
+### Background operation guard
+
+Identification waits while the existing reader/search busy signal is active, with no 30-minute bypass. Background work checks the captured profile and lookup preference; catalog access is revoked for the remainder of an operation once its predicate fails. An interrupted partial search is not saved as a definitive result. The same guard covers exact-ID story enrichment, including a final private/profile check before persistence; the target preference file is captured before fetching. Already-transmitted requests cannot be recalled. Device testing of foreground transitions, profile switching and vault races is still required. Manual explicit searches retain their existing opt-in online behavior. CI now queues subsequent branch checks rather than cancelling an ongoing run.

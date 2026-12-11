@@ -534,24 +534,25 @@ object MugiBookIdentity {
     fun startChecks(context: Context, startAfterMs: Long = 1_500) {
         if (job?.isActive == true || !lookupsOn(context)) return
         val app = context.applicationContext
+        val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app)
+        fun active() = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app) == profile && lookupsOn(app)
         job = scope.launch {
             delay(startAfterMs)
+            if (!active() || !awaitIdle(::active)) return@launch
             val all = runCatching { matches(app) }.getOrDefault(emptyList()).associateBy { it.mangaId }
             val kb = runCatching { MugiKnowledge.status(app).version }.getOrDefault(0)
             // your tracker lists (read only, at most once a day, not in incognito)
             val listsChanged = runCatching { MugiTrackerLists.refreshIfDue(app) }.getOrDefault(false)
             val todo = regularLibrary().filter { lm -> all[lm.manga.id]?.let { needsCheck(app, lm, it, kb, listsChanged) } == true }
-            if (todo.isEmpty()) { enrich(app); discover(app); return@launch }
+            if (todo.isEmpty()) { if (active()) enrich(app, ::active); if (active() && awaitIdle(::active)) discover(app); return@launch }
             _progress.value = Progress(true, 0, todo.size)
             todo.forEachIndexed { i, lm ->
-                if (!lookupsOn(app)) return@forEachIndexed
-                // reading and searching come first
-                var waited = 0
-                while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
+                if (!active() || !awaitIdle(::active)) return@forEachIndexed
+                // reading and searching come first, even after a long reading session
                 if (Vault.isPrivate(lm.manga.id)) return@forEachIndexed
                 val current = all[lm.manga.id]
                 runCatching {
-                    withContext(MugiCatalogs.AccessGuard { !Vault.isPrivate(lm.manga.id) && lookupsOn(app) }) {
+                    withContext(MugiCatalogs.AccessGuard { !Vault.isPrivate(lm.manga.id) && active() && !eu.kanade.presentation.library.components.MugiSourceHealth.busy() }) {
                         if (current?.status == Status.LINKED) checkExact(app, lm, current) else check(app, lm)
                     }
                 }
@@ -559,8 +560,8 @@ object MugiBookIdentity {
                 _changed.value++
             }
             _progress.value = Progress(false, todo.size, todo.size)
-            enrich(app)
-            discover(app)
+            if (active()) enrich(app, ::active)
+            if (active() && awaitIdle(::active)) discover(app)
         }
     }
 
@@ -568,16 +569,20 @@ object MugiBookIdentity {
      * After identification: story information for identified books AniList doesn't list ([MugiWorkInfo]), one book at
      * a time, only when nothing fresh is saved, stepping aside while you read or search.
      */
-    private suspend fun enrich(app: Context) {
-        if (!lookupsOn(app)) return
+    private suspend fun awaitIdle(active: () -> Boolean): Boolean {
+        while (active() && eu.kanade.presentation.library.components.MugiSourceHealth.busy()) delay(5_000)
+        return active()
+    }
+
+    private suspend fun enrich(app: Context, active: () -> Boolean) {
+        if (!active()) return
         val need = runCatching { matches(app) }.getOrDefault(emptyList()).filter { MugiWorkInfo.needs(app, it) }
         var changed = false
         for (m in need) {
-            if (!lookupsOn(app)) break
-            var waited = 0
-            while (eu.kanade.presentation.library.components.MugiSourceHealth.busy() && waited < 30 * 60) { delay(5_000); waited += 5 }
+            if (!awaitIdle(active)) break
             if (Vault.isPrivate(m.mangaId)) continue
-            runCatching { MugiWorkInfo.refresh(app, m) }
+            val allowed = { active() && !Vault.isPrivate(m.mangaId) && !eu.kanade.presentation.library.components.MugiSourceHealth.busy() }
+            runCatching { withContext(MugiCatalogs.AccessGuard(allowed)) { MugiWorkInfo.refresh(app, m, allowed) } }
             changed = true
         }
         if (changed) _changed.value++
@@ -599,7 +604,7 @@ object MugiBookIdentity {
         val mal = exact["mal"] ?: found.firstNotNullOfOrNull { it.ids["mal"] }
         val al = found.firstNotNullOfOrNull { it.ids["al"]?.toIntOrNull() }
             ?: mal?.toLongOrNull()?.let { m -> if (allowed() && !conflicting) MugiCatalogs.anilist(null, null, novel, idMal = m).hits.singleOrNull()?.id else null }
-        if (!allowed()) return
+        if (!allowed() || !MugiCatalogs.allowed()) return
         // your exact ids win over anything a catalog lists
         val ids = LinkedHashMap<String, String>().apply { found.forEach { putAll(it.ids) }; putAll(exact); al?.let { put("al", it.toString()) } }
         val o = buildJsonObject {
@@ -608,7 +613,7 @@ object MugiBookIdentity {
             putJsonObject("ids") { ids.forEach { (k, v) -> put(k, v) } }
             put("pv", buildJsonArray { found.flatMap { it.providers }.distinct().forEach { add(it) } })
         }
-        if (!Vault.isPrivate(lm.manga.id)) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id) && MugiCatalogs.allowed()) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /**
@@ -778,7 +783,7 @@ object MugiBookIdentity {
             }
         }
         // stopped half-way (look-ups turned off): keep the last saved answer
-        if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context)) return
+        if (Vault.isPrivate(lm.manga.id) || !lookupsOn(context) || !MugiCatalogs.allowed()) return
         // a source-only verdict needs every catalog asked to have answered, the main three included; any temporary
         // error means "waiting for retry" (checked again after a day), never source-only
         val core = order.filter { it == "AniList" || it == "MangaUpdates" || it == "MangaBaka" }
@@ -844,7 +849,7 @@ object MugiBookIdentity {
             val offered = (listOfNotNull(bestWork?.takeIf { status == Status.SUGGESTED || status == Status.VERIFIED || status == Status.STRONG }) + choices).distinctBy { it.key }
             put("ch", buildJsonArray { offered.forEach { c -> add(choiceJson(local, c)) } })
         }
-        if (!Vault.isPrivate(lm.manga.id)) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
+        if (!Vault.isPrivate(lm.manga.id) && MugiCatalogs.allowed()) prefs(context).edit().putString("b${lm.manga.id}", o.toString()).apply()
     }
 
     /** MangaUpdates' other names and authors for its two closest results (one extra request each, cached). */
