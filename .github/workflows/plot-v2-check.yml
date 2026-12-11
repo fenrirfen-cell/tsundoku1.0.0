@@ -1,0 +1,41 @@
+name: Plot Intelligence V2 isolated verification
+
+on:
+  push:
+    branches:
+      - engine/plot-intelligence-v2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plot-v2-isolated
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/engine/plot-intelligence-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+      - name: Standalone ranking and benchmark checks
+        run: |
+          mkdir -p /tmp/plotclasses
+          javac -d /tmp/plotclasses app/src/main/java/eu/kanade/presentation/more/PlotIntelligenceRanker.java
+          java -cp /tmp/plotclasses scripts/plot-v2/RankerBenchmark.java
+          java -cp /tmp/plotclasses scripts/plot-v2/ParaphraseBenchmark.java
+          cd scripts/plot-v2
+          python3 -m unittest -v test_score_benchmark.py test_live_benchmark.py
+      - name: Compile Android and benchmark instrumentation
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --max-workers=2
+      - name: Run Library unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --max-workers=2
