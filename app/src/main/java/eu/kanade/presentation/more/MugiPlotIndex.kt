@@ -31,7 +31,7 @@ import java.util.zip.GZIPOutputStream
  */
 object MugiPlotIndex {
     const val PREF = "mugi_plot_index_enabled"
-    private const val VERSION = 1
+    private const val VERSION = 2 // v2 stores precomputed search terms
     private const val PAGE = 25 // matches the per-page size already proven with tags in structured plot search
     const val TARGET_PAGES = 320 // sum of the segment pages below: ~8,000 works
     private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
@@ -191,6 +191,7 @@ object MugiPlotIndex {
             putJsonArray("n") { names.forEach { add(JsonPrimitive(it)) } }
             put("d", desc)
             put("t", tags.joinToString(" "))
+            put("w", PlotIndex.encodeTerms(desc + " " + tags.joinToString(" ")))
         }.toString()
     }
 
@@ -235,7 +236,7 @@ object MugiPlotIndex {
                 country == "CN" || country == "TW" -> "Manhua"
                 else -> "Manga"
             }
-            entries += PlotIndex.Entry(c.key, names, shown, c.year ?: 0, c.popularity ?: 0, text)
+            entries += PlotIndex.Entry(c.key, names, shown, c.year ?: 0, c.popularity ?: 0, text, o.s("w"))
             byKey[c.key] = Row(c, text)
         }
         if (entries.isEmpty()) return null
