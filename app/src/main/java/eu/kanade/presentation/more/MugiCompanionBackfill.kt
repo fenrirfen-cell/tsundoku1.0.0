@@ -345,7 +345,12 @@ object MugiCompanionBackfill {
                 else -> DownloadPageLoader(rc, manga, source, Injekt.get<DownloadManager>(), Injekt.get<DownloadProvider>())
             }
             return try {
-                loader.getPages().mapNotNull { it.text }.joinToString("\n")
+                val pages = loader.getPages()
+                // a local novel's pages carry their text only after loadPage (the reader loads them lazily)
+                if (loader is LocalNovelPageLoader) {
+                    for (p in pages) if (p.text.isNullOrBlank()) runCatching { loader.loadPage(p) }
+                }
+                pages.mapNotNull { it.text }.joinToString("\n")
             } finally {
                 runCatching { loader.recycle() }
             }
