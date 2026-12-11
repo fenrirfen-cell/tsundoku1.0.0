@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 object MugiBookIdentity {
 
     /** Bump when the matching rules change: books checked by older rules are checked again in the background. */
-    private const val ENGINE = 7
+    private const val ENGINE = 8
 
     enum class Status { LINKED, VERIFIED, STRONG, SUGGESTED, UNSURE, UNMATCHED, SOURCE_ONLY }
 
@@ -836,7 +836,7 @@ object MugiBookIdentity {
             put("tr", buildJsonArray { tried.forEach { add(it) } })
             put("fl", buildJsonArray { failed.forEach { add(it) } })
             put("rq", requests)
-            bestWork?.kind?.let { put("kd", it) }
+            if (status == Status.VERIFIED) bestWork?.let(BookMatchRules::corroboratedKind)?.let { put("kd", it) }
             put("at", System.currentTimeMillis().toString())
             // the chosen entry is the one Smart Sort had saved (its evidence, checked again here)
             if (bestWork != null && bestWork.id > 0 && bestWork.id.toLong() == info?.anilistId) put("smart", "true")

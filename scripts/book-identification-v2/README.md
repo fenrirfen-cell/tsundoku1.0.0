@@ -178,3 +178,14 @@ Catalog calls made by identity now inherit a per-book coroutine access guard. It
 ### Standalone compilation prerequisite
 
 Run 48784233934 reached Kotlin compilation but failed exclusively on the inherited BubbleAi and PanelAi unresolved ONNX Runtime imports. The selected engine/combined baseline did not declare the runtime. The standalone branch declares the Android runtime dependency, without altering reader logic. Claude 3 should reconcile this isolated build prerequisite with the app's reviewed dependency when integrating; it is not a dependency of book identification itself.
+
+### Independent category evidence (engine version 8)
+
+Identity's cached category is now populated only for VERIFIED records with at least two distinct direct catalog observations agreeing on the category. Missing origin, aggregator-only agreement, duplicated source observations, conflicting origin, or adaptation disagreement do not supply a category to Smart Sort. Generic NOVEL does not infer light/web subtype. Existing manual category choices are unaffected. This is a stricter evidence gate, not a new automatic move.
+
+Measured 10/10 controlled category/abstention cases using the production pure Kotlin function (four positive, six abstentions):
+```sh
+kotlinc app/src/main/java/eu/kanade/presentation/more/BookMatchRules.kt scripts/book-identification-v2/CategoryBenchmark.kt -include-runtime -d /tmp/category.jar
+java -jar /tmp/category.jar
+```
+These fixtures are not an independent real-world categorization dataset.

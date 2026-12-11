@@ -352,6 +352,19 @@ object BookMatchRules {
         }
     }
 
+    /** A category is a separate claim from identity: require two direct observations of the same type. */
+    fun corroboratedKind(c: Candidate): String? {
+        if (c.conflict) return null
+        val reports = observations(c).mapNotNull { o ->
+            val provider = o.providers.singleOrNull()?.takeIf { it in directProviders } ?: return@mapNotNull null
+            if (o.conflict || o.kind == "DOUJINSHI") return null
+            val kind = if (isNovelEntry(o)) "NOVEL" else comicOrigin(o) ?: return@mapNotNull null
+            provider to kind
+        }
+        val kinds = reports.map { it.second }.distinct()
+        return kinds.singleOrNull()?.takeIf { reports.map { it.first }.distinct().size >= 2 }
+    }
+
     /** Never confuses a novel with its manga/webtoon adaptation; Smart Sort's kind must fit the origin when both are known. */
     fun formatFits(local: Local, c: Candidate): Boolean = formatCheck(local, c) == 0
 
