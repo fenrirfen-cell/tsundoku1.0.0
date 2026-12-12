@@ -160,11 +160,11 @@ internal fun DiscoveryTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh:
     val nothing = adaptations.isEmpty() && recommended.isEmpty() && missing.isEmpty() && creators.isEmpty()
     if (width == Atlas2Rules.Width.EXPANDED && !nothing) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1.1f), contentPadding = PaddingValues(bottom = 24.dp)) { header(); left() }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) { right() }
+            LazyColumn(Modifier.weight(1.1f), state = model.discoveryList, contentPadding = PaddingValues(bottom = 24.dp)) { header(); left() }
+            LazyColumn(Modifier.weight(1f), state = model.discoveryRight, contentPadding = PaddingValues(bottom = 24.dp)) { right() }
         }
     } else {
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(state = model.discoveryList, contentPadding = PaddingValues(bottom = 24.dp)) {
             header()
             if (nothing) item("none") {
                 A2Empty(

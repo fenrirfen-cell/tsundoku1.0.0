@@ -12,6 +12,7 @@ import eu.kanade.presentation.more.MugiSourceFind
 import eu.kanade.presentation.more.sourceWork
 import eu.kanade.tachiyomi.vault.Vault
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -30,6 +31,10 @@ internal class Atlas2Model(val context: Context) {
 
     /** Story Paths list position (kept with the model). */
     val pathsList = androidx.compose.foundation.lazy.LazyListState()
+    /** Discovery keeps its place when you switch tabs or come back from a book (phone and both wide columns). */
+    val discoveryList = androidx.compose.foundation.lazy.LazyListState()
+    val discoveryRight = androidx.compose.foundation.lazy.LazyListState()
+    private var discoveryAt = 0L
 
     enum class Load { IDLE, LOADING, READY, OFFLINE, ERROR, EMPTY }
 
@@ -47,6 +52,8 @@ internal class Atlas2Model(val context: Context) {
 
     suspend fun loadDiscovery(force: Boolean) {
         if (discoveryLoad == Load.LOADING) return
+        // coming back to the tab shows what's loaded; the catalogs are asked again only after 10 minutes or on refresh
+        if (!force && discovery != null && discoveryLoad == Load.READY && android.os.SystemClock.elapsedRealtime() - discoveryAt < 10 * 60_000L) return
         discoveryLoad = Load.LOADING
         val t0 = android.os.SystemClock.elapsedRealtime()
         var firstMs: Long? = if (discovery != null) 0L else null
@@ -79,7 +86,7 @@ internal class Atlas2Model(val context: Context) {
         discoveryTiming = discoveryTimingText(firstMs, totalMs, scenario, (fresh ?: cached)?.let { it.books })
         android.util.Log.i("MugiPerf", "discovery $scenario first=${firstMs ?: -1}ms total=${totalMs}ms books=${(fresh ?: cached)?.books}")
         when {
-            fresh != null -> { discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, fresh) }; discoveryLoad = Load.READY }
+            fresh != null -> { discovery = withContext(Dispatchers.IO) { MugiDiscovery.ordered(context, fresh) }; discoveryLoad = Load.READY; discoveryAt = android.os.SystemClock.elapsedRealtime() }
             cached != null -> discoveryLoad = Load.OFFLINE
             else -> {
                 // nothing identified yet is an invitation, not an error
@@ -116,14 +123,36 @@ internal class Atlas2Model(val context: Context) {
     var selectedBook by mutableStateOf<Long?>(null)
     var kinds by mutableStateOf<Map<Long, String>>(emptyMap())
 
-    suspend fun loadAtlas(force: Boolean) {
+    private var atlasAt = 0L
+
+    /** The identification change last loaded (a change after it reloads the paths once). */
+    var idSeen = 0
+
+    /** [force] = ↻ (skip the 1-day cache). [changed] = identification changed (always reload, cache allowed). */
+    suspend fun loadAtlas(force: Boolean, changed: Boolean = false) {
         if (atlasLoad == Load.LOADING) return
+        // switching tabs re-enters the tab: a recent result stays as it is (no rebuild)
+        if (!force && !changed && atlas != null && atlasLoad != Load.ERROR &&
+            android.os.SystemClock.elapsedRealtime() - atlasAt < 5 * 60_000L
+        ) return
         atlasLoad = Load.LOADING
-        val r = withContext(Dispatchers.IO) { runCatching { MugiReadingAtlasScreen().load(context, force) }.getOrNull() }
-        if (r != null) {
-            atlas = r
-            kinds = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).associate { it.mangaId to it.kindLabel } }.getOrDefault(emptyMap()) }
+        idSeen = MugiBookIdentity.changed.value
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        var firstMs: Long? = if (atlas != null) 0L else null
+        // saved paths first (no network): the tab shows them at once; the refresh below replaces them when it's done.
+        // Before this the tab waited for every AniList batch (paced ~2 s each, shared with Discovery) → ~20 s skeleton.
+        if (atlas == null) {
+            val saved = withContext(Dispatchers.IO) { runCatching { MugiReadingAtlasScreen().load(context, cacheOnly = true) }.getOrNull() }
+            if (saved != null && saved.books.isNotEmpty()) {
+                atlas = saved
+                firstMs = android.os.SystemClock.elapsedRealtime() - t0
+            }
         }
+        if (kinds.isEmpty()) kinds = withContext(Dispatchers.IO) { runCatching { MugiBookIdentity.matches(context).associate { it.mangaId to it.kindLabel } }.getOrDefault(emptyMap()) }
+        val r = withContext(Dispatchers.IO) { runCatching { MugiReadingAtlasScreen().load(context, force) }.getOrNull() }
+        if (r != null) { atlas = r; atlasAt = android.os.SystemClock.elapsedRealtime() }
+        val total = android.os.SystemClock.elapsedRealtime() - t0
+        android.util.Log.i("MugiPerf", "storyPaths ${if (force) "refresh" else if (firstMs == 0L) "kept" else "load"} first=${firstMs ?: total}ms total=${total}ms books=${atlas?.books?.size ?: 0}")
         atlasLoad = when {
             r == null -> if (atlas != null) Load.OFFLINE else Load.ERROR
             r.books.isEmpty() -> Load.EMPTY
@@ -143,10 +172,21 @@ internal class Atlas2Model(val context: Context) {
         library = withContext(Dispatchers.IO) {
             runCatching {
                 Vault.ensureLoaded()
+                // a book's own novel flag isn't always set (books added through some plugins); its source says it too.
+                // Sources finish loading after start-up: wait briefly, then the stored stub answers for unloaded ones.
+                val sm = Injekt.get<tachiyomi.domain.source.service.SourceManager>()
+                if (!sm.isInitialized.value) kotlinx.coroutines.withTimeoutOrNull(5_000) { sm.isInitialized.first { it } }
+                val novelSource = HashMap<Long, Boolean>()
+                fun isNovelSource(id: Long) = novelSource.getOrPut(id) {
+                    runCatching { (sm.get(id) ?: sm.getOrStub(id)).isNovelSource }.getOrDefault(false)
+                }
                 Injekt.get<GetLibraryManga>().await()
                     .filter { it.manga.favorite && !Vault.isPrivate(it.manga.id) }
                     .distinctBy { it.manga.id }
-                    .map { LibBook(it.manga.id, it.manga.title, it.manga.asMangaCover(), it.manga.isNovel, it.readCount.toInt(), it.totalChapters.toInt(), it.manga.source, it.lastRead) }
+                    .map {
+                        val novel = eu.kanade.presentation.more.MugiCompanionBackfill.startsAsText(it.manga.isNovel, isNovelSource(it.manga.source), false)
+                        LibBook(it.manga.id, it.manga.title, it.manga.asMangaCover(), novel, it.readCount.toInt(), it.totalChapters.toInt(), it.manga.source, it.lastRead)
+                    }
                     .sortedBy { it.title.lowercase() }
             }.getOrDefault(emptyList())
         }

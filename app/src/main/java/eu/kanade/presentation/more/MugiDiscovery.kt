@@ -72,6 +72,8 @@ object MugiDiscovery {
         val score: Double = 0.0,
         val genres: List<String> = emptyList(),
         val isAnime: Boolean = false,
+        /** AniList popularity (members); null when not stated. Used only to give lesser-known works a fair place. */
+        val popularity: Int? = null,
     ) {
         val ref: String get() = "al:$aniListId"
         /** Released anime: Watch / Open. Announced: Follow / Remind. */
@@ -122,6 +124,12 @@ object MugiDiscovery {
     }
 
     /** "Recommended with A", "Recommended with A and B", "Recommended with A, B and 3 more" */
+    /** Pure (tested): fewer than 5,000 AniList members counts as lesser-known (not stated = not claimed). */
+    fun isLesserKnown(popularity: Int?): Boolean = popularity != null && popularity < 5_000
+
+    /** Pure (tested): a modest lift so a lesser-known work with the same support isn't always below a famous one. */
+    fun lesserKnownBoost(popularity: Int?): Double = if (isLesserKnown(popularity)) 1.3 else 1.0
+
     fun reasonFrom(books: List<String>): String = when (books.size) {
         0 -> "Recommended for you"
         1 -> "Recommended with ${books[0]}"
@@ -220,8 +228,12 @@ object MugiDiscovery {
             }
             val recommended = recScore.entries.mapNotNull { (id, sc) ->
                 val n = recNode[id] ?: return@mapNotNull null
-                card(Section.RECOMMENDED, n, null, reasonFrom(recBooks[id].orEmpty().distinct())).copy(score = sc)
-            }.filter { !sameWorkEdition(it.title, ownedTitles) && it.aniListId !in missing }.sortedByDescending { it.score }.take(40)
+                val c = card(Section.RECOMMENDED, n, null, reasonFrom(recBooks[id].orEmpty().distinct()))
+                c.copy(score = sc * lesserKnownBoost(c.popularity), reason = c.reason + if (isLesserKnown(c.popularity)) " · lesser-known" else "")
+            }
+                // reading recommendations only: anime are adaptations and live in "From page to screen"
+                .filter { !it.isAnime && !sameWorkEdition(it.title, ownedTitles) && it.aniListId !in missing }
+                .sortedByDescending { it.score }.take(40)
 
             // writers of at least two of your books (or of your only books), their other works
             val favourite = writers.filter { it.value.size >= 2 }.keys.ifEmpty { writers.keys.take(5) }.take(8)
@@ -320,12 +332,12 @@ object MugiDiscovery {
             title = t?.str("english") ?: t?.str("romaji") ?: t?.str("native") ?: "Untitled",
             cover = (n["coverImage"] as? JsonObject)?.str("large") ?: (n["coverImage"] as? JsonObject)?.str("medium"),
             banner = n.str("bannerImage"), format = format, kind = kind, status = n.str("status"), dateText = date,
-            units = units, relation = relation, reason = reason, isAnime = anime,
+            units = units, relation = relation, reason = reason, isAnime = anime, popularity = n.int("popularity"),
             genres = (n["genres"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
         )
     }
 
-    internal const val NODE = "id idMal type format status episodes chapters volumes isAdult countryOfOrigin genres bannerImage " +
+    internal const val NODE = "id idMal type format status episodes chapters volumes isAdult countryOfOrigin genres bannerImage popularity " +
         "title{romaji english native} coverImage{large medium} startDate{year month day}"
 
     internal suspend fun post(query: String, variables: JsonObject): JsonObject? = MugiCatalogs.paced("graphql.anilist.co", 2_100) {

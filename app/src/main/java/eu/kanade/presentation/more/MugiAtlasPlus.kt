@@ -5,6 +5,7 @@ import eu.kanade.presentation.components.mugiReadGlassCover
 import androidx.compose.ui.draw.drawWithCache
 import android.app.Activity
 import android.content.Context
+import kotlinx.coroutines.flow.firstOrNull
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -658,16 +659,25 @@ fun findInSources(
     scope.launch {
         android.widget.Toast.makeText(context, "Looking for “$title” in your sources…", android.widget.Toast.LENGTH_SHORT).show()
         val work = withContext(Dispatchers.IO) { sourceWork(context, title, aniListId, ref, novel, releaseStatus) }
-        val r = runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(25_000) { MugiSourceFind.check(context, work, deep = true) }
-        }.getOrNull()
-        val id = r?.let { withContext(Dispatchers.IO) { MugiSourceFind.openableMangaId(it) } }
+        // opens the first verified match as soon as a source gives it, instead of waiting for every source
+        var r: MugiSourceFind.Result? = null
+        var id: Long? = null
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(25_000) {
+                MugiSourceFind.checkFlow(context, work).firstOrNull { partial ->
+                    r = partial
+                    partial.state == MugiSourceFind.State.IN_LIBRARY || partial.hits.any { it.verified }
+                }
+            }
+        }
+        r?.let { last -> id = withContext(Dispatchers.IO) { MugiSourceFind.openableMangaId(last) } }
         if (id != null) {
             navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(id))
             return@launch
         }
-        r?.let { android.widget.Toast.makeText(context, it.state.label, android.widget.Toast.LENGTH_SHORT).show() }
-        val q = r?.bestQuery ?: title
+        val last = r
+        last?.let { android.widget.Toast.makeText(context, it.state.label, android.widget.Toast.LENGTH_SHORT).show() }
+        val q = last?.bestQuery ?: title
         navigator?.push(
             if (novel) eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchScreen(q)
             else eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen(q),

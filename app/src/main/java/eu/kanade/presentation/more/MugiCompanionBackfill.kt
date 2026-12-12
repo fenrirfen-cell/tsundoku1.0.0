@@ -77,8 +77,47 @@ object MugiCompanionBackfill {
         val online: Boolean = false,
         val ocr: Boolean = false,
         val note: String? = null,
+        /** Why the run is waiting right now (reading, a search, battery saver, sources loading); null = working. */
+        val waiting: String? = null,
+        /** What the chapters turned out to be once opened: text, image pages, or both. */
+        val format: Format? = null,
     ) {
         val active: Boolean get() = state == State.RUNNING || state == State.PAUSED
+    }
+
+    /** A book's chapters as found when they're opened, not as its category says. */
+    enum class Format(val label: String) { TEXT("text chapters"), IMAGES("image chapters"), MIXED("text and image chapters") }
+
+    /**
+     * Pure (tested): whether a book is text before any chapter is opened. The book's own flag counts (a novel whose
+     * source isn't loaded yet, or a plugin that doesn't declare itself a novel source, is still a novel).
+     */
+    fun startsAsText(bookIsNovel: Boolean, sourceIsNovel: Boolean?, localNovel: Boolean): Boolean =
+        bookIsNovel || sourceIsNovel == true || localNovel
+
+    /** What a loaded chapter holds. */
+    enum class Content { TEXT, IMAGES, EMPTY }
+
+    /**
+     * Pure (tested): a chapter's content from its loaded pages — any real text (tags stripped) makes it a text chapter
+     * whatever the category says; otherwise image pages make it an image chapter.
+     */
+    fun contentOf(pageTexts: List<String?>, imagePages: Int): Content {
+        val text = pageTexts.any { t -> !t.isNullOrBlank() && t.replace(TAGS, " ").any { it.isLetterOrDigit() } }
+        return when {
+            text -> Content.TEXT
+            imagePages > 0 -> Content.IMAGES
+            else -> Content.EMPTY
+        }
+    }
+    private val TAGS = Regex("<[^>]*>")
+
+    /** Pure (tested): how many failures in a row stop a run (the source isn't answering). */
+    const val MAX_FAILS_IN_A_ROW = 5
+
+    fun mergeFormat(a: Format?, b: Format): Format = when {
+        a == null || a == b -> b
+        else -> Format.MIXED
     }
 
     /** One read chapter: how far to process it. */
@@ -163,19 +202,25 @@ object MugiCompanionBackfill {
         if (p.failed.isNotEmpty()) start(context, mangaId, p.online, p.failed.toSet(), p.ocr)
     }
 
-    /** Reading / searching come first; battery saver pauses recognition and fetching too. */
-    private fun shouldWait(context: Context): Boolean =
-        eu.kanade.presentation.library.components.MugiSourceHealth.busy() ||
-            (context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    /** Reading / searching come first; battery saver pauses recognition and fetching too. Null = go ahead. */
+    private fun waitReason(context: Context): String? =
+        eu.kanade.presentation.library.components.MugiSourceHealth.busyReason()
+            ?: if ((context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true) "Paused while battery saver is on" else null
 
-    private fun waitReason(context: Context): String =
-        if (eu.kanade.presentation.library.components.MugiSourceHealth.busy()) "Waiting while you read…" else "Paused while battery saver is on…"
-
-    /** Between pages too: pause, reading and battery saver take effect within a page, not only between chapters. */
+    /**
+     * Between chapters and between pages: your pause, reading, searching and battery saver take effect at once. The
+     * reason is shown on the progress line while it waits (never a silent stall); it carries on by itself afterwards.
+     */
     private suspend fun checkpoint(context: Context, mangaId: Long) {
         paused.first { mangaId !in it }
-        var waited = 0
-        while (shouldWait(context) && waited < 30 * 60) { delay(5_000); waited += 5 }
+        var reason = waitReason(context)
+        while (reason != null) {
+            if (_progress.value[mangaId]?.waiting != reason) set(mangaId) { it.copy(waiting = reason) }
+            delay(3_000)
+            paused.first { mangaId !in it }
+            reason = waitReason(context)
+        }
+        if (_progress.value[mangaId]?.waiting != null) set(mangaId) { it.copy(waiting = null) }
     }
 
     /** Books moved to the Secret Library: their runs stop and their recognised text is deleted at once. */
@@ -188,177 +233,209 @@ object MugiCompanionBackfill {
     /** Stops every run (profile switch, Secret Library opened). */
     fun cancelAll() { synchronized(jobs) { jobs.values.forEach { it.cancel() }; jobs.clear() } }
 
+    /** One chapter's outcome. */
+    private sealed interface Outcome {
+        data class Text(val text: String, val format: Format) : Outcome
+        /** Image pages and text recognition is off for this run. */
+        data object NeedsOcr : Outcome
+        data object OcrUnavailable : Outcome
+        data object Empty : Outcome
+        data class Failed(val why: String) : Outcome
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun run(context: Context, mangaId: Long, online: Boolean, only: Set<Long>?, ocr: Boolean, script: MugiOcr.Script) {
         val profile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context)
-        fun stop(note: String) = set(mangaId) { it.copy(state = State.FINISHED, current = null, note = note) }
+        fun stop(note: String) = set(mangaId) { it.copy(state = State.FINISHED, current = null, waiting = null, note = note) }
         if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) return stop("Secret Library books are never processed.")
         val manga = Injekt.get<GetManga>().await(mangaId) ?: return stop("This book isn't in your Library any more.")
         if (runCatching { Injekt.get<GetIncognitoState>().await(manga.source) }.getOrDefault(false)) return stop("Incognito is on: nothing is processed.")
         if (!MugiCompanion.load(context, mangaId).enabled) return stop("Turn Companion on for this book first.")
-        val source = Injekt.get<SourceManager>().get(manga.source)
+        val sm = Injekt.get<SourceManager>()
+        // extensions and JS plugins load in the background after start-up; until then get() is null and a novel
+        // plugin looked like "no source" (and its chapters like image chapters)
+        if (!sm.isInitialized.value) {
+            set(mangaId) { it.copy(waiting = "Waiting for your sources to load") }
+            withTimeoutOrNull(20_000) { sm.isInitialized.first { it } }
+            set(mangaId) { it.copy(waiting = null) }
+        }
+        val loaded = sm.get(manga.source)
+        // downloaded chapters are found by the source's name: a stub works for them when the source itself isn't loaded
+        val source: Source? = loaded ?: runCatching { sm.getOrStub(manga.source) }.getOrNull()
         val dm = Injekt.get<DownloadManager>()
         val chapters = Injekt.get<GetChaptersByMangaId>().await(mangaId, applyScanlatorFilter = false)
             .filter { only == null || it.id in only }
-        val novel = source?.isNovelSource == true || source is LocalNovelSource
-        val novel0 = novel
+        val text0 = startsAsText(manga.isNovel, loaded?.isNovelSource, loaded is LocalNovelSource)
         val refs = chapters.map { c ->
-            val offline = source is LocalNovelSource ||
+            val offline = loaded is LocalNovelSource ||
                 runCatching { dm.isChapterDownloaded(c.name, c.scanlator, c.url, manga.title, manga.source) }.getOrDefault(false)
             // image chapters store a page index, not a percent: only chapters marked read count for them
-            Ref(c.id, c.chapterNumber.toFloat(), c.name, c.read, if (novel0) c.lastPageRead else 0L, offline)
+            Ref(c.id, c.chapterNumber.toFloat(), c.name, c.read, if (text0) c.lastPageRead else 0L, offline)
         }
         val plan = plan(refs, MugiCompanion.load(context, mangaId).processed)
         val byId = chapters.associateBy { it.id }
-        if (!novel && !ocr) {
-            val n = plan.offline.size + plan.online.size
-            set(mangaId) { it.copy(total = 0, alreadyDone = plan.alreadyDone, skipped = if (n > 0) mapOf(Skip.IMAGES to n) else emptyMap()) }
-            return stop(if (n > 0) "$n read chapters are image pages. Turn on text recognition (on this phone) to process them." else "Nothing new to process.")
-        }
-        // image chapters: downloaded ones; others only when you asked to fetch them from the book's own source
-        if (!novel) MugiOcr.unavailableReason(context)?.let { why ->
+        if (!text0 && ocr) MugiOcr.unavailableReason(context)?.let { why ->
             set(mangaId) { it.copy(skipped = mapOf(Skip.OCR_UNAVAILABLE to plan.offline.size + plan.online.size)) }
-            return stop(why + " Novels still work; nothing was processed.")
+            return stop("$why Text chapters still work; nothing was processed.")
         }
         val todo = plan.offline + if (online) plan.online else emptyList()
         val skipped = HashMap<Skip, Int>()
-        if (!novel && !online && plan.online.isNotEmpty()) skipped[Skip.NOT_DOWNLOADED] = plan.online.size
-        else if (!online && plan.online.isNotEmpty()) skipped[Skip.NEEDS_SOURCE] = plan.online.size
-        set(mangaId) { it.copy(total = todo.size, done = 0, alreadyDone = plan.alreadyDone, skipped = skipped.toMap(), failed = emptyList(), note = null) }
+        if (!online && plan.online.isNotEmpty()) skipped[if (text0) Skip.NEEDS_SOURCE else Skip.NOT_DOWNLOADED] = plan.online.size
+        if (online && plan.online.isNotEmpty() && loaded == null) {
+            // asked to fetch, but the book's source isn't installed or didn't load: say so instead of failing 119 times
+            skipped[Skip.NEEDS_SOURCE] = plan.online.size
+            if (plan.offline.isEmpty()) {
+                set(mangaId) { it.copy(skipped = skipped.toMap(), alreadyDone = plan.alreadyDone) }
+                return stop("The book's source isn't loaded or installed, so read chapters can't be fetched. Open the book once (or reinstall its source), then try again.")
+            }
+        }
+        val work = if (loaded == null) plan.offline else todo
+        set(mangaId) { it.copy(total = work.size, done = 0, alreadyDone = plan.alreadyDone, skipped = skipped.toMap(), failed = emptyList(), note = null, format = null) }
+        if (work.isEmpty()) return stop(
+            when {
+                plan.alreadyDone > 0 && plan.online.isEmpty() -> "Up to date: ${plan.alreadyDone} read chapters already processed."
+                plan.online.isNotEmpty() -> "${plan.online.size} read chapters aren't on this phone. Fetch them from the book's source to process them."
+                else -> "No read chapters to process yet."
+            },
+        )
         val failed = ArrayList<Long>()
         var done = 0
-        for (t in todo) {
-            // pause between chapters; profile switch or Secret Library stops the run
-            paused.first { mangaId !in it }
-            // reading and searching come first: wait while a book is open (never slows normal reading)
-            var waited = 0
-            while (shouldWait(context) && waited < 30 * 60) {
-                if (waited == 0) set(mangaId) { it.copy(current = waitReason(context)) }
-                delay(5_000); waited += 5
-            }
+        var failsInARow = 0
+        var format: Format? = null
+        var needOcr = 0
+        for (t in work) {
+            checkpoint(context, mangaId)
             if (eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) != profile) return stop("Stopped: the profile changed.")
             if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId)) return stop("Stopped: this book is in the Secret Library.")
             val ch = byId[t.chapterId] ?: continue
             set(mangaId) { it.copy(current = ch.name) }
-            if (!novel) {
-                val r = try {
-                    MugiOcr.cached(context, mangaId, t.chapterId)?.let { ImageText.Found(it) }
-                        ?: withTimeoutOrNull(600_000) { imageTextOf(context, mangaId, manga, source, ch, script, offline = t.offline) }
-                            ?.also { if (it is ImageText.Found) MugiOcr.store(context, mangaId, t.chapterId, it.text) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    ImageText.Failed
+            var r = chapterOutcome(context, mangaId, manga, source, ch, t, ocr, script)
+            if (r is Outcome.Failed) { delay(2_000); checkpoint(context, mangaId); r = chapterOutcome(context, mangaId, manga, source, ch, t, ocr, script) } // one retry
+            when (r) {
+                is Outcome.Text -> {
+                    failsInARow = 0
+                    format = mergeFormat(format, r.format)
+                    if (r.format == Format.IMAGES) MugiOcr.store(context, mangaId, t.chapterId, r.text)
+                    val fraction = if (r.format == Format.TEXT) t.fraction else 1f
+                    if (MugiCompanion.backfill(context, mangaId, t.chapterId, t.number.takeIf { it >= 0 }, r.text, fraction)) done++
+                    else skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1
                 }
-                when (r) {
-                    null, ImageText.Failed -> { failed += t.chapterId; skipped[Skip.FAILED] = (skipped[Skip.FAILED] ?: 0) + 1 }
-                    ImageText.Unavailable -> {
-                        skipped[Skip.OCR_UNAVAILABLE] = todo.size - done
-                        set(mangaId) { it.copy(done = done, skipped = skipped.toMap()) }
-                        return stop("Text recognition isn't ready on this phone: Google Play services downloads its models on first use (needs a connection). Processed $done chapters; try again later — finished chapters are kept.")
+                Outcome.NeedsOcr -> { failsInARow = 0; format = mergeFormat(format, Format.IMAGES); needOcr++; skipped[Skip.IMAGES] = needOcr }
+                Outcome.OcrUnavailable -> {
+                    skipped[Skip.OCR_UNAVAILABLE] = work.size - done
+                    set(mangaId) { it.copy(done = done, skipped = skipped.toMap(), format = format) }
+                    return stop("Text recognition isn't ready on this phone: Google Play services downloads its models on first use (needs a connection). Processed $done chapters; try again later — finished chapters are kept.")
+                }
+                Outcome.Empty -> { failsInARow = 0; skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1 }
+                is Outcome.Failed -> {
+                    failed += t.chapterId
+                    skipped[Skip.FAILED] = (skipped[Skip.FAILED] ?: 0) + 1
+                    if (++failsInARow >= MAX_FAILS_IN_A_ROW) {
+                        set(mangaId) { it.copy(done = done, skipped = skipped.toMap(), failed = failed.toList(), format = format) }
+                        return stop("Stopped after $MAX_FAILS_IN_A_ROW chapters in a row couldn't be loaded (${r.why}). Processed $done; what's done is kept — retry later.")
                     }
-                    is ImageText.Found -> if (r.text.isBlank()) skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1
-                        else if (MugiCompanion.backfill(context, mangaId, t.chapterId, t.number.takeIf { it >= 0 }, r.text, 1f)) done++
-                        else skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1
                 }
-                set(mangaId) { it.copy(done = done, skipped = skipped.toMap(), failed = failed.toList()) }
-                delay(100)
-                continue
             }
-            val text = try {
-                withTimeoutOrNull(60_000) { textOf(context, manga, source, ch, offline = t.offline) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                null
-            }
-            when {
-                text == null -> { failed += t.chapterId; skipped[Skip.FAILED] = (skipped[Skip.FAILED] ?: 0) + 1 }
-                text.isBlank() -> skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1
-                MugiCompanion.backfill(context, mangaId, t.chapterId, t.number.takeIf { it >= 0 }, text, t.fraction) -> done++
-                else -> skipped[Skip.NO_TEXT] = (skipped[Skip.NO_TEXT] ?: 0) + 1
-            }
-            set(mangaId) { it.copy(done = done, skipped = skipped.toMap(), failed = failed.toList()) }
+            set(mangaId) { it.copy(done = done, skipped = skipped.toMap(), failed = failed.toList(), format = format) }
             delay(if (t.offline) 50 else 400) // gentle on the phone and on the source
         }
         set(mangaId) {
             it.copy(
-                state = State.FINISHED, current = null,
+                state = State.FINISHED, current = null, waiting = null,
                 note = buildString {
-                    append("Processed $done of ${todo.size} read chapters.")
+                    append("Processed $done of ${work.size} read chapters.")
                     if (plan.alreadyDone > 0) append(" ${plan.alreadyDone} were already done.")
+                    if (needOcr > 0) append(" $needOcr are image pages: turn on text recognition to read them.")
                     if (failed.isNotEmpty()) append(" ${failed.size} couldn't be loaded — retry when online.")
-                    if (!online && plan.online.isNotEmpty()) append(" ${plan.online.size} aren't downloaded: fetch them from the book's source, or download them first.")
+                    if (!online && plan.online.isNotEmpty()) append(" ${plan.online.size} aren't on this phone: fetch them from the book's source, or download them first.")
                 },
             )
         }
     }
 
-    private sealed interface ImageText {
-        data class Found(val text: String) : ImageText
-        data object Unavailable : ImageText
-        data object Failed : ImageText
+    /**
+     * Opens one chapter and decides from its real pages: text pages are read directly (whatever the category says);
+     * image pages are recognised on the phone when [ocr] is on. Time limits: 60 s for a text chapter, 45 s per image
+     * page; a stalled source fails the chapter instead of holding the run.
+     */
+    private suspend fun chapterOutcome(
+        context: Context, mangaId: Long, manga: tachiyomi.domain.manga.model.Manga, source: Source?, ch: Chapter,
+        t: Task, ocr: Boolean, script: MugiOcr.Script,
+    ): Outcome {
+        source ?: return Outcome.Failed("the source isn't loaded")
+        MugiOcr.cached(context, mangaId, t.chapterId)?.let { return Outcome.Text(it, Format.IMAGES) }
+        return try {
+            if (t.offline) offlineOutcome(context, mangaId, manga, source, ch, ocr, script) else onlineOutcome(context, mangaId, source, ch, ocr, script)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Outcome.Failed(e.message?.take(80) ?: "an error")
+        }
     }
 
-    /** A downloaded image chapter's text, recognised page by page on the phone (speech bubbles / captions as paragraphs). */
-    private suspend fun imageTextOf(context: Context, mangaId: Long, manga: tachiyomi.domain.manga.model.Manga, source: Source?, ch: Chapter, script: MugiOcr.Script, offline: Boolean): ImageText {
-        source ?: return ImageText.Failed
-        if (!offline) {
-            // only on request: the book's own source, page by page, exactly as the reader would load them; the images
-            // stay in memory for recognition and are not saved
-            val http = source as? eu.kanade.tachiyomi.source.online.HttpSource ?: return ImageText.Failed
-            val pages = http.getPageList(ch.toSChapter())
-            val out = ArrayList<String>()
-            for (p in pages) {
-                checkpoint(context, mangaId)
-                if (p.imageUrl.isNullOrBlank()) p.imageUrl = http.getImageUrl(p)
-                val bytes = http.getImage(p).use { it.body.bytes() }
-                val ps = MugiOcr.pageTextOf(bytes, script) ?: return ImageText.Unavailable
-                out += ps
-                delay(250) // gentle on the source
-            }
-            return ImageText.Found(out.joinToString("\n\n"))
-        }
-        val loader = DownloadPageLoader(ReaderChapter(ch.toDbChapter()), manga, source, Injekt.get<DownloadManager>(), Injekt.get<DownloadProvider>())
+    private suspend fun offlineOutcome(
+        context: Context, mangaId: Long, manga: tachiyomi.domain.manga.model.Manga, source: Source, ch: Chapter, ocr: Boolean, script: MugiOcr.Script,
+    ): Outcome {
+        val rc = ReaderChapter(ch.toDbChapter())
+        val loader = if (source is LocalNovelSource) LocalNovelPageLoader(rc, source)
+            else DownloadPageLoader(rc, manga, source, Injekt.get<DownloadManager>(), Injekt.get<DownloadProvider>())
         try {
-            val pages = loader.getPages()
-            val out = ArrayList<String>()
-            for (p in pages) {
-                checkpoint(context, mangaId)
-                val open = p.stream ?: continue
-                val ps = MugiOcr.pageText(open, script) ?: return ImageText.Unavailable
-                out += ps
+            val pages = withTimeoutOrNull(60_000) { loader.getPages() } ?: return Outcome.Failed("the chapter didn't open")
+            // a local novel's pages carry their text only after loadPage (the reader loads them lazily)
+            if (loader is LocalNovelPageLoader) withTimeoutOrNull(60_000) {
+                for (p in pages) if (p.text.isNullOrBlank()) runCatching { loader.loadPage(p) }
             }
-            return ImageText.Found(out.joinToString("\n\n"))
+            return when (contentOf(pages.map { it.text }, pages.count { it.stream != null })) {
+                Content.TEXT -> Outcome.Text(pages.mapNotNull { it.text }.joinToString("\n"), Format.TEXT)
+                Content.EMPTY -> Outcome.Empty
+                Content.IMAGES -> {
+                    if (!ocr) return Outcome.NeedsOcr
+                    MugiOcr.unavailableReason(context)?.let { return Outcome.OcrUnavailable }
+                    val out = ArrayList<String>()
+                    for (p in pages) {
+                        checkpoint(context, mangaId)
+                        val open = p.stream ?: continue
+                        var unavailable = false
+                        val ps = withTimeoutOrNull(45_000) { MugiOcr.pageText(open, script) ?: emptyList<String>().also { unavailable = true } }
+                            ?: return Outcome.Failed("a page took too long to recognise")
+                        if (unavailable) return Outcome.OcrUnavailable
+                        out += ps
+                    }
+                    Outcome.Text(out.joinToString("\n\n"), Format.IMAGES)
+                }
+            }
         } finally {
             runCatching { loader.recycle() }
         }
     }
 
-    /** The chapter's text: downloaded copy / local novel (offline), or — only when [offline] is false — the source. */
-    private suspend fun textOf(context: Context, manga: tachiyomi.domain.manga.model.Manga, source: Source?, ch: Chapter, offline: Boolean): String? {
-        source ?: return null
-        val rc = ReaderChapter(ch.toDbChapter())
-        if (offline) {
-            val loader = when {
-                source is LocalNovelSource -> LocalNovelPageLoader(rc, source)
-                else -> DownloadPageLoader(rc, manga, source, Injekt.get<DownloadManager>(), Injekt.get<DownloadProvider>())
-            }
-            return try {
-                val pages = loader.getPages()
-                // a local novel's pages carry their text only after loadPage (the reader loads them lazily)
-                if (loader is LocalNovelPageLoader) {
-                    for (p in pages) if (p.text.isNullOrBlank()) runCatching { loader.loadPage(p) }
-                }
-                pages.mapNotNull { it.text }.joinToString("\n")
-            } finally {
-                runCatching { loader.recycle() }
-            }
+    /** Only when you asked to fetch: the book's own source, page by page, as the reader loads them; nothing is saved. */
+    private suspend fun onlineOutcome(context: Context, mangaId: Long, source: Source, ch: Chapter, ocr: Boolean, script: MugiOcr.Script): Outcome {
+        val pages = withTimeoutOrNull(60_000) { source.getPageList(ch.toSChapter()) } ?: return Outcome.Failed("the source didn't answer")
+        if (source.isNovelSource) {
+            val parts = ArrayList<String>(pages.size)
+            val ok = withTimeoutOrNull(60_000) {
+                for (p in pages) parts += p.text?.takeIf { it.isNotBlank() } ?: source.fetchPageText(Page(p.index, p.url, p.imageUrl))
+                true
+            } ?: return Outcome.Failed("the source didn't answer")
+            return if (ok && contentOf(parts, 0) == Content.TEXT) Outcome.Text(parts.joinToString("\n"), Format.TEXT) else Outcome.Empty
         }
-        if (!source.isNovelSource) return null
-        val pages = source.getPageList(ch.toSChapter())
-        val parts = ArrayList<String>(pages.size)
-        for (p in pages) parts += p.text?.takeIf { it.isNotBlank() } ?: source.fetchPageText(Page(p.index, p.url, p.imageUrl))
-        return parts.joinToString("\n")
+        if (contentOf(pages.map { it.text }, 0) == Content.TEXT) return Outcome.Text(pages.mapNotNull { it.text }.joinToString("\n"), Format.TEXT)
+        if (pages.isEmpty()) return Outcome.Empty
+        if (!ocr) return Outcome.NeedsOcr
+        val http = source as? eu.kanade.tachiyomi.source.online.HttpSource ?: return Outcome.Failed("this source can't send pages")
+        MugiOcr.unavailableReason(context)?.let { return Outcome.OcrUnavailable }
+        val out = ArrayList<String>()
+        for (p in pages) {
+            checkpoint(context, mangaId)
+            val bytes = withTimeoutOrNull(45_000) {
+                if (p.imageUrl.isNullOrBlank()) p.imageUrl = http.getImageUrl(p)
+                http.getImage(p).use { it.body.bytes() }
+            } ?: return Outcome.Failed("a page didn't load")
+            out += withTimeoutOrNull(45_000) { MugiOcr.pageTextOf(bytes, script) ?: return@withTimeoutOrNull null }
+                ?: return Outcome.OcrUnavailable
+            delay(250) // gentle on the source
+        }
+        return Outcome.Text(out.joinToString("\n\n"), Format.IMAGES)
     }
 }

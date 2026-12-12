@@ -815,6 +815,7 @@ class ReaderActivity : BaseActivity() {
             stopBackgroundTtsIfRunning()
         }
 
+        eu.kanade.presentation.library.components.MugiSourceHealth.readerInFront(false)
         super.onPause()
     }
 
@@ -824,6 +825,7 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
+        eu.kanade.presentation.library.components.MugiSourceHealth.readerInFront(true)
         eu.kanade.tachiyomi.vault.Vault.readerActive = true
         if (closedByMugiPrivacy) return
         // reading is the Library side: back from the screen / another app, the timers apply here

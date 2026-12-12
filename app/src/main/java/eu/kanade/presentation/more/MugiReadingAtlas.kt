@@ -489,7 +489,7 @@ class MugiReadingAtlasScreen : Screen() {
     }
 
     /** Also used by Reading Atlas 2.0 (Story Paths): regular Library only, cached 1 day. */
-    internal suspend fun load(context: Context, force: Boolean = false): Result {
+    internal suspend fun load(context: Context, force: Boolean = false, cacheOnly: Boolean = false): Result {
         // regular Library only (MugiBookIdentity removes Secret Library books before anything else)
         val all = MugiBookIdentity.matches(context)
         val counts = MugiBookIdentity.counts(all)
@@ -515,7 +515,8 @@ class MugiReadingAtlasScreen : Screen() {
         var fromCache = false
         var failed = false
         linked.keys.chunked(25).forEach { batch ->
-            val fresh = !force && batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") }
+            // cacheOnly: what's saved on the phone, at once (the screen shows it while the network refresh runs)
+            val fresh = cacheOnly || (!force && batch.all { (prefs.getLong("v2t$it", 0L) > now - 86_400_000L) && prefs.contains("v2m$it") })
             val loaded = if (fresh) null else runCatching { fetch(batch) }.getOrNull()
             if (loaded != null) {
                 val edit = prefs.edit()

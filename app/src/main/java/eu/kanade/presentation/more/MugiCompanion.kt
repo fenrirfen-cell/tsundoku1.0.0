@@ -122,7 +122,26 @@ object MugiCompanion {
         "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july",
         "august", "september", "october", "november", "december", "not", "all", "one", "two", "even", "just", "still",
         "now", "only", "perhaps", "maybe", "although", "however", "because", "while", "since", "once", "although",
+        "yeah", "yup", "nope", "alright", "right", "wait", "eh", "uh", "ugh", "mm", "phew", "whoa", "geez", "damn",
+        "anyway", "also", "both", "every", "each", "some", "nothing", "something", "everyone", "someone", "anyone", "everything",
     )
+    /** Honorific suffixes dropped from a name so "Kael-sama" and "Kael" are one person. */
+    private val honorifics = Regex("""-(?:san|kun|chan|sama|sensei|senpai|sempai|dono|tan|chin|ssi|nim|hyung|noona|oppa|unnie|sunbae|gege|jiejie|meimei|didi|shixiong|shijie|shidi|shimei)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Pure (tested): one spelling per name. A possessive ends the name ("Kael's Sword" → "Kael", "Mo’s" → "Mo") and
+     * honorific suffixes are dropped ("Kael-sama" → "Kael").
+     */
+    fun cleanName(raw: String): String {
+        val words = raw.trim().split(Regex("\\s+"))
+        val out = ArrayList<String>()
+        for (w in words) {
+            val poss = Regex("""^(.+?)['’]s?$""").find(w)?.takeIf { w.endsWith("'s") || w.endsWith("’s") || w.endsWith("s'") || w.endsWith("s’") }
+            if (poss != null) { out += poss.groupValues[1]; break }
+            out += w
+        }
+        return out.joinToString(" ") { it.replace(honorifics, "") }.trim('\'', '’', '-')
+    }
     private val titles = setOf(
         "lord", "lady", "sir", "elder", "master", "senior", "junior", "brother", "sister", "young", "miss", "madam",
         "king", "queen", "prince", "princess", "duke", "duchess", "count", "countess", "emperor", "empress", "captain",
@@ -169,7 +188,7 @@ object MugiCompanion {
     /** Names in one paragraph, with kind and evidence (title, speaker, place/group word). */
     fun mentions(paragraph: String): List<Mention> {
         val out = ArrayList<Mention>()
-        speech.findAll(paragraph).forEach { m -> out += Mention(m.groupValues[1].trim(), Kind.PERSON, 2) }
+        speech.findAll(paragraph).forEach { m -> out += Mention(cleanName(m.groupValues[1]), Kind.PERSON, 2) }
         // sentence starts don't count as evidence of a name (any capitalised word can start a sentence)
         val starts = HashSet<Int>()
         Regex("""(^|[.!?]["”’)]?\s+|["“]\s*)([A-Z])""").findAll(paragraph).forEach { starts += it.groups[2]!!.range.first }
@@ -187,6 +206,7 @@ object MugiCompanion {
             if (last in groupWords) { kind = Kind.GROUP; ev = maxOf(ev, 1) }
             val atStart = m.range.first in starts
             if (atStart && ev == 0 && name.split(' ').size == 1) return@forEach
+            name = cleanName(name)
             if (name.length < 2 || name.lowercase() in stop) return@forEach
             out += Mention(name, kind, ev)
         }

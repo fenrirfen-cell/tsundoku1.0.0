@@ -74,4 +74,16 @@ class MugiCompanionTest {
     fun htmlChaptersSplitIntoParagraphs() {
         assertEquals(listOf("One.", "Two."), MugiCompanion.paragraphs("<p>One.</p><p>Two.</p>"))
     }
+
+    @Test
+    fun possessivesAndHonorificsAreOneName() {
+        assertEquals("Kael", MugiCompanion.cleanName("Kael's"))
+        assertEquals("Kael", MugiCompanion.cleanName("Kael’s Sword"))
+        assertEquals("James", MugiCompanion.cleanName("James'"))
+        assertEquals("Kael", MugiCompanion.cleanName("Kael-sama"))
+        assertEquals("Mo Fan", MugiCompanion.cleanName("Mo Fan"))
+        assertEquals("O'Brien", MugiCompanion.cleanName("O'Brien"))
+        val names = MugiCompanion.mentions("Kael's blade rose. Later, Rin met Kael-sama by the gate and Kael smiled.").map { it.name }
+        assertEquals(listOf("Kael", "Rin"), names.distinct().sorted())
+    }
 }

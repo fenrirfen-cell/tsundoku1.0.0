@@ -182,8 +182,28 @@ object MugiSourceHealth {
     /** A search calls this when it starts. */
     fun searchStarted() { lastSearchAt = System.currentTimeMillis() }
 
-    /** Reading or a search in the last minute: background work (source checks, book identification) waits. */
-    fun busy(): Boolean = readers.get() > 0 || System.currentTimeMillis() - lastSearchAt < 60_000L
+    /**
+     * The reader on screen (resumed). The open/close counter above follows the reader's view model, which outlives
+     * the screen when the reader is left in the background; counting that made background work wait forever.
+     */
+    @Volatile private var readerInFront = false
+    fun readerInFront(front: Boolean) { readerInFront = front }
+
+    /** Reading (a reader on screen) or a search in the last minute: background work (source checks, book identification) waits. */
+    /** Set by the host app: true while its video player is open (background work waits during playback). */
+    @Volatile var playbackOpen: () -> Boolean = { false }
+
+    private fun playing(): Boolean = runCatching { playbackOpen() }.getOrDefault(false)
+
+    fun busy(): Boolean = readerInFront || playing() || System.currentTimeMillis() - lastSearchAt < 60_000L
+
+    /** Why [busy] is true, for progress lines ("Waiting while you read…"). */
+    fun busyReason(): String? = when {
+        readerInFront -> "Waiting while you read"
+        playing() -> "Waiting while a video plays"
+        System.currentTimeMillis() - lastSearchAt < 60_000L -> "Waiting while a source search runs"
+        else -> null
+    }
 
     // ---------------------------------------------------------------- storage
 

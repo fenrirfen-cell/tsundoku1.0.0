@@ -47,4 +47,45 @@ class MugiCompanionBackfillTest {
         assertEquals(10f, n.lastChapter)
         assertTrue(n.count >= 2)
     }
+
+    // ---- format from the real pages (owner, Dec 11: a 119-chapter novel was treated as image chapters → 0 processed)
+
+    @Test
+    fun aNovelIsTextEvenWhenItsSourceIsNotLoadedOrUndeclared() {
+        // the book's own flag counts on its own (source not loaded yet → null; plugin not declaring novel → false)
+        assertTrue(MugiCompanionBackfill.startsAsText(bookIsNovel = true, sourceIsNovel = null, localNovel = false))
+        assertTrue(MugiCompanionBackfill.startsAsText(bookIsNovel = true, sourceIsNovel = false, localNovel = false))
+        assertTrue(MugiCompanionBackfill.startsAsText(bookIsNovel = false, sourceIsNovel = true, localNovel = false))
+        assertTrue(MugiCompanionBackfill.startsAsText(bookIsNovel = false, sourceIsNovel = null, localNovel = true))
+        assertEquals(false, MugiCompanionBackfill.startsAsText(bookIsNovel = false, sourceIsNovel = null, localNovel = false))
+    }
+
+    @Test
+    fun chapterContentComesFromItsPages_notFromTheCategory() {
+        val c = MugiCompanionBackfill
+        // HTML text pages (downloaded novel) → text, even if the book is filed as a comic
+        assertEquals(MugiCompanionBackfill.Content.TEXT, c.contentOf(listOf("<p>Kael walked in.</p>"), imagePages = 0))
+        assertEquals(MugiCompanionBackfill.Content.TEXT, c.contentOf(listOf(null, "Plain text"), imagePages = 1))
+        // markup or whitespace alone isn't text: image pages decide
+        assertEquals(MugiCompanionBackfill.Content.IMAGES, c.contentOf(listOf("<img src=\"1.jpg\"/>", " "), imagePages = 12))
+        assertEquals(MugiCompanionBackfill.Content.IMAGES, c.contentOf(emptyList(), imagePages = 3))
+        assertEquals(MugiCompanionBackfill.Content.EMPTY, c.contentOf(listOf("", null), imagePages = 0))
+    }
+
+    @Test
+    fun formatsMergeToMixed() {
+        val c = MugiCompanionBackfill
+        assertEquals(MugiCompanionBackfill.Format.TEXT, c.mergeFormat(null, MugiCompanionBackfill.Format.TEXT))
+        assertEquals(MugiCompanionBackfill.Format.TEXT, c.mergeFormat(MugiCompanionBackfill.Format.TEXT, MugiCompanionBackfill.Format.TEXT))
+        assertEquals(MugiCompanionBackfill.Format.MIXED, c.mergeFormat(MugiCompanionBackfill.Format.TEXT, MugiCompanionBackfill.Format.IMAGES))
+    }
+
+    @Test
+    fun aNovelPositionIsUsedForTheReadPart_imageChaptersOnlyWhenMarkedRead() {
+        // 119 read chapters of a novel: all planned, none "not read"
+        val p = MugiCompanionBackfill.plan((1..119).map { ref(it, true, offline = false) }, emptyMap())
+        assertEquals(119, p.online.size)
+        assertEquals(0, p.offline.size)
+        assertEquals(0, p.notRead)
+    }
 }

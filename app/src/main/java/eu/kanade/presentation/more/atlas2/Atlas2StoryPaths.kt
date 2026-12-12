@@ -76,7 +76,7 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
     LaunchedEffect(Unit) { model.loadLibrary() }
     // identification finishing (or your confirmations) reloads the paths
     val idChanged by MugiBookIdentity.changed.collectAsState()
-    LaunchedEffect(idChanged) { if (idChanged > 0 && model.atlas != null) model.loadAtlas(force = false) }
+    LaunchedEffect(idChanged) { if (idChanged > model.idSeen && model.atlas != null) model.loadAtlas(force = false, changed = true) }
 
     val r = model.atlas
     if (r == null) {

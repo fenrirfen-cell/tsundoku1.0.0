@@ -54,4 +54,14 @@ class MugiDiscoveryTest {
         assertFalse(soon.canWatch)
         assertTrue(soon.canFollow)
     }
+
+    @Test
+    fun lesserKnownIsOnlyClaimedWhenPopularityIsStated() {
+        assertTrue(MugiDiscovery.isLesserKnown(1_200))
+        assertFalse(MugiDiscovery.isLesserKnown(80_000))
+        assertFalse(MugiDiscovery.isLesserKnown(null))
+        // the same support: the lesser-known work is lifted, a famous one is not
+        assertTrue(2.0 * MugiDiscovery.lesserKnownBoost(1_200) > 2.0 * MugiDiscovery.lesserKnownBoost(80_000))
+        assertEquals(1.0, MugiDiscovery.lesserKnownBoost(null))
+    }
 }

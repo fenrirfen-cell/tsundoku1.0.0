@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
@@ -121,7 +122,7 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                 A2Button("Change book", filled = false, icon = Icons.Outlined.Search) { picking = true }
             }
         }
-        item("head") { Header(book, d) }
+        item("head") { Header(book, d, model.kinds[book.mangaId]) }
         if (d == null) { item("ld") { A2Skeleton(listOf(64.dp, 150.dp)) }; return@home }
         item("optin") {
             A2Switch(
@@ -132,7 +133,7 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                     MugiCompanion.setEnabled(context, book.mangaId, on); version++
                     // turning it on for a book you've been reading: process what you've already read (offline only)
                     // (image books: text recognition is a separate choice in the card below)
-                    if (on && book.read > 0 && book.isNovel) MugiCompanionBackfill.start(context, book.mangaId, online = false)
+                    if (on && book.read > 0) MugiCompanionBackfill.start(context, book.mangaId, online = false)
                     if (!on) MugiCompanionBackfill.cancel(book.mangaId)
                 }
             }
@@ -231,14 +232,14 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
 }
 
 @Composable
-private fun Header(book: Atlas2Model.LibBook, d: MugiCompanion.Data?) {
+private fun Header(book: Atlas2Model.LibBook, d: MugiCompanion.Data?, kind: String?) {
     A2Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             A2Cover(book.cover, Modifier.width(84.dp).aspectRatio(2f / 3f))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 A2Title(book.title, size = 20)
-                Text("Novel", color = A2.Muted, fontSize = 13.sp)
+                Text(kind?.takeIf { it.isNotBlank() } ?: if (book.isNovel) "Novel" else "Comic", color = A2.Muted, fontSize = 13.sp)
                 val ch = d?.let { Atlas2Rules.lastChapter(it) }
                 Text(ch?.let { "Chapter $it" } ?: "Read ${book.read} of ${book.total} chapters", color = A2.Text, fontSize = 14.sp)
                 A2ShieldPill(if (d?.enabled == true) "Spoiler Shield active · only what you've read" else "Spoiler Shield active")
@@ -440,28 +441,46 @@ internal fun Modifier.a2ClickText(label: String, onClick: () -> Unit): Modifier 
         .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
 
 /**
- * Previously read chapters: what Companion has processed, and processing the rest (offline first; the book's source
- * only when asked) with progress, pause / resume, cancel and retry. Counts are what really happened.
+ * Previously read chapters: what Companion has processed, and processing the rest (on this phone first; the book's
+ * source only when you ask) with progress, pause / resume, cancel and retry. Counts are what really happened; the
+ * details (text recognition, privacy) live behind the ⓘ button instead of filling the card.
  */
 @Composable
 private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, script: eu.kanade.presentation.more.MugiOcr.Script, onChanged: () -> Unit) {
     val context = LocalContext.current
     val all by MugiCompanionBackfill.progress.collectAsState()
     val p = all[book.mangaId]
+    var info by remember { mutableStateOf(false) }
     // the directory refreshes as chapters are processed
     LaunchedEffect(p?.done, p?.state) { if (p != null) onChanged() }
     val processedChapters = d.processed.count { it.value > 0f }
+    // what the chapters turned out to be when opened wins over the category
+    val images = when (p?.format) {
+        MugiCompanionBackfill.Format.IMAGES, MugiCompanionBackfill.Format.MIXED -> true
+        MugiCompanionBackfill.Format.TEXT -> false
+        null -> !book.isNovel
+    }
+    if (info) CompanionInfoDialog(images) { info = false }
     A2Panel {
-        Text("Chapters you've already read", color = A2.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text("${book.read} read in your Library · $processedChapters processed by Companion", color = A2.Muted, fontSize = 13.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Chapters you've read", color = A2.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("${book.read} read · $processedChapters in Companion", color = A2.Muted, fontSize = 13.sp)
+            }
+            androidx.compose.material3.IconButton(onClick = { info = true }) {
+                androidx.compose.material3.Icon(Icons.Outlined.Info, contentDescription = "How Companion reads chapters", tint = A2.Muted)
+            }
+        }
         when {
             p != null && p.active -> {
                 A2Progress(if (p.total > 0) p.done.toFloat() / p.total else 0f, Modifier.padding(top = 8.dp))
-                Text(
-                    (if (p.state == MugiCompanionBackfill.State.PAUSED) "Paused · " else "") + "${p.done} of ${p.total}" + (p.current?.let { " · $it" } ?: ""),
-                    color = A2.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-                )
-                p.note?.let { A2Note(it, Modifier.padding(top = 2.dp)) }
+                val line = when {
+                    p.state == MugiCompanionBackfill.State.PAUSED -> "Paused · ${p.done} of ${p.total}"
+                    p.total == 0 -> p.waiting ?: p.note ?: "Getting ready…"
+                    else -> "${p.done} of ${p.total}" + (p.current?.let { " · $it" } ?: "")
+                }
+                Text(line, color = A2.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                if (p.waiting != null && p.total > 0) Text("${p.waiting} — continues by itself", color = A2.Warn, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (p.state == MugiCompanionBackfill.State.PAUSED) A2Button("Resume", filled = false) { MugiCompanionBackfill.resume(book.mangaId) }
                     else A2Button("Pause", filled = false) { MugiCompanionBackfill.pause(book.mangaId) }
@@ -470,42 +489,41 @@ private fun BackfillCard(book: Atlas2Model.LibBook, d: MugiCompanion.Data, scrip
             }
             else -> {
                 p?.note?.let { Text(it, color = A2.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-                p?.skipped?.filterValues { it > 0 }?.forEach { (why, n) -> Text("• $n ${why.label}", color = A2.Muted, fontSize = 12.sp) }
-                if (!book.isNovel) {
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        A2Button("Recognise text in read chapters", filled = true) {
-                            MugiCompanionBackfill.start(context, book.mangaId, online = false, ocr = true, script = script)
-                        }
-                        if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
-                    }
-                    A2Button("Also fetch read chapters from the book's source", filled = false, modifier = Modifier.padding(top = 6.dp)) {
-                        MugiCompanionBackfill.start(context, book.mangaId, online = true, ocr = true, script = script)
-                    }
-                    A2Note(
-                        "Optional. Speech bubbles and captions of read chapters are recognised on this phone (ML Kit through " +
-                            "Google Play services, which downloads its models on first use). Pages never leave the phone; the text " +
-                            "is kept for this profile only and cleared with Companion's data. Downloaded chapters are used first; " +
-                            "others only if you fetch them (the same request as opening them in the reader). It pauses while you read.",
-                        Modifier.padding(top = 4.dp),
-                    )
-                    return@A2Panel
-                }
+                val missing = p?.skipped?.let { (it[MugiCompanionBackfill.Skip.NEEDS_SOURCE] ?: 0) + (it[MugiCompanionBackfill.Skip.NOT_DOWNLOADED] ?: 0) } ?: 0
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    A2Button("Process read chapters", filled = true) { MugiCompanionBackfill.start(context, book.mangaId, online = false) }
+                    A2Button(if (images) "Read text from pages" else "Process read chapters", filled = true) {
+                        MugiCompanionBackfill.start(context, book.mangaId, online = false, ocr = images, script = script)
+                    }
                     if (p != null && p.failed.isNotEmpty()) A2Button("Retry ${p.failed.size}", filled = false) { MugiCompanionBackfill.retryFailed(context, book.mangaId) }
                 }
-                A2Button("Also fetch from the book's source", filled = false, modifier = Modifier.padding(top = 6.dp)) {
-                    MugiCompanionBackfill.start(context, book.mangaId, online = true)
-                }
-                A2Note(
-                    "Downloaded chapters are processed on this phone. Fetching asks this book's own source for the chapters you've " +
-                        "already read — the same request as opening them in the reader; nothing is sent anywhere else and unread chapters " +
-                        "are never fetched.",
-                    Modifier.padding(top = 4.dp),
-                )
+                // fetching is always your choice: only read chapters, only from the book's own source, nothing saved
+                A2Button(
+                    if (missing > 0) "Fetch $missing missing chapters from the source" else "Fetch missing chapters from the source",
+                    filled = false, modifier = Modifier.padding(top = 6.dp),
+                ) { MugiCompanionBackfill.start(context, book.mangaId, online = true, ocr = images, script = script) }
             }
         }
     }
+}
+
+/** The details that used to fill the card: where the text comes from, text recognition, privacy. */
+@Composable
+private fun CompanionInfoDialog(images: Boolean, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("OK") } },
+        title = { Text("How Companion reads chapters") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Only chapters you've read are used — never anything ahead of where you are.", fontSize = 14.sp)
+                Text("Text chapters (novels) are read directly. Image chapters (manga, manhwa, manhua, webtoons) need text recognition: speech bubbles and captions are recognised on this phone by ML Kit through Google Play services, which downloads its models the first time.", fontSize = 14.sp)
+                Text("Each chapter is checked when it's opened, so a book is handled by what its chapters really are, not only by its category.", fontSize = 14.sp)
+                Text("Chapters on this phone (downloaded or local) go first. Missing ones are fetched only when you press Fetch — from the book's own source, like opening them in the reader — and aren't saved as downloads.", fontSize = 14.sp)
+                Text("It pauses while you read or search and on battery saver, and keeps what's done if it stops. Everything stays on this phone, for this profile only; Secret Library books are never processed.", fontSize = 14.sp)
+                if (images) Text("Recognised text is kept per chapter for this profile and cleared with Companion's data.", fontSize = 13.sp, color = A2.Muted)
+            }
+        },
+    )
 }
 
 /** Searchable book picker: recently read first; novels selectable; image books shown as not supported (no OCR). */
@@ -530,7 +548,7 @@ private fun CompanionBookPicker(lib: List<Atlas2Model.LibBook>, current: Long, o
                     A2Row(
                         b.cover, b.title,
                         listOfNotNull(
-                            "Read ${b.read} of ${b.total}" + if (b.isNovel) "" else " · image chapters (text recognised on this phone, optional)",
+                            "Read ${b.read} of ${b.total}" + if (b.isNovel) " · novel" else " · comic",
                             "Current".takeIf { b.mangaId == current },
                         ).joinToString(" · "),
                         coverWidth = 40.dp,
