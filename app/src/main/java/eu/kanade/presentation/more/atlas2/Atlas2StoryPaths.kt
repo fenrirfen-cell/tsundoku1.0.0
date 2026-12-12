@@ -116,7 +116,7 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
 
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(0.42f), contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(Modifier.weight(0.42f), state = model.list("paths.left"), contentPadding = PaddingValues(vertical = 8.dp)) {
                 banner()
                 item("h") { A2Section("Your stories", "${books.size} identified books") { A2Button("Search", filled = false, icon = Icons.Outlined.Search) { picking = true } } }
                 items(ordered, key = { "pick-${it.mangaId}" }) { b ->
@@ -127,7 +127,7 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     )
                 }
             }
-            LazyColumn(Modifier.weight(0.58f), contentPadding = PaddingValues(bottom = 24.dp)) { bookDetail(model, book, open) }
+            LazyColumn(Modifier.weight(0.58f), state = model.list("paths.book.${book.mangaId}"), contentPadding = PaddingValues(bottom = 24.dp)) { bookDetail(model, book, open) }
         }
         return
     }
@@ -175,7 +175,7 @@ private fun Hero(model: Atlas2Model, book: MugiReadingAtlasScreen.Book) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(book.title, color = A2.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(kind, model.kinds[book.mangaId]?.takeIf { it.isNotBlank() && !it.equals(kind, true) }).joinToString(" · "), color = A2.Muted, fontSize = 13.sp)
-                book.tracking?.let { Text("AniList · $it", color = A2.Accent, fontSize = 12.sp, maxLines = 1) }
+                book.tracking?.let { Text("AniList · $it", color = A2.Accent, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 val p = lib?.let { Atlas2Rules.progress(it.read, it.total) }
                 if (p != null) {
                     Text(p.first, color = A2.Text, fontSize = 13.sp)
@@ -211,10 +211,10 @@ private fun Chain(model: Atlas2Model, book: MugiReadingAtlasScreen.Book, open: (
                 val art = n.work?.cover ?: if (n.work == null) Atlas2Model.coverOf(book) else null
                 if (art != null) A2Cover(art, Modifier.width(64.dp).aspectRatio(2f / 3f))
                 else Icon(if (n.label == "Anime" || n.label == "Movie") Icons.Outlined.Movie else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = A2.Accent)
-                Text(n.label, color = A2.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
+                Text(n.label, color = A2.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text("(${n.role})", color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2)
                 Text(n.title, color = A2.Text, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(n.detail ?: "Length unknown", color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+                Text(n.detail ?: "Length unknown", color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (n.more > 0) Text("+${n.more} more", color = A2.Accent, fontSize = 11.sp)
             }
         }
@@ -340,7 +340,7 @@ private fun A2TileV(icon: androidx.compose.ui.graphics.vector.ImageVector, title
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, contentDescription = null, tint = if (enabled) A2.Accent else A2.Muted)
-        Text(title, color = if (enabled) A2.Text else A2.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(title, color = if (enabled) A2.Text else A2.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(subtitle, color = A2.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

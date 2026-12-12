@@ -217,18 +217,18 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     if (picking) CompanionBookPicker(lib, book.mangaId, onDismiss = { picking = false }) { model.companionBook = it; picking = false }
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(0.34f), contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(Modifier.weight(0.34f), state = model.list("companion.left"), contentPadding = PaddingValues(vertical = 8.dp)) {
                 item("h") { A2Section("Your novels") }
                 item("hs") { A2Button("Search books", filled = false, icon = Icons.Outlined.Search, modifier = Modifier.padding(horizontal = 12.dp)) { picking = true } }
                 items(novels, key = { "nvl-${it.mangaId}" }) { b ->
                     A2Row(b.cover, b.title, "Read ${b.read} of ${b.total}", coverWidth = 40.dp, onClickLabel = "Show ${b.title}", onClick = { model.companionBook = b.mangaId })
                 }
             }
-            LazyColumn(Modifier.weight(0.66f), contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
+            LazyColumn(Modifier.weight(0.66f), state = model.list("companion.${book.mangaId}.$page"), contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
         }
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
+    LazyColumn(state = model.list("companion.${book.mangaId}.$page"), contentPadding = PaddingValues(bottom = 24.dp)) { if (page == CPage.HOME) home() else sub() }
 }
 
 @Composable

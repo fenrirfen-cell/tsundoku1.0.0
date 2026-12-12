@@ -272,8 +272,8 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
 
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(0.48f), contentPadding = PaddingValues(bottom = 24.dp)) { controls() }
-            LazyColumn(Modifier.weight(0.52f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.weight(0.48f), state = model.list("expedition.left"), contentPadding = PaddingValues(bottom = 24.dp)) { controls() }
+            LazyColumn(Modifier.weight(0.52f), state = model.list("expedition.right"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 panelContent()
                 if (panel == null) results()
                 if (panel == null && model.expTitle == null) item("hint") { A2Empty("Pick an expedition", "Choose a tile, a format or search on the left.") }
@@ -281,7 +281,7 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
         }
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = model.list(if (panel != null) "expedition.panel" else "expedition"), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (panel != null) {
             item("back") { A2Button("‹ Back to Expedition", filled = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { panel = null } }
             panelContent()

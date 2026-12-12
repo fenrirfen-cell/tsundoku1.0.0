@@ -35,6 +35,10 @@ internal class Atlas2Model(val context: Context) {
     val discoveryList = androidx.compose.foundation.lazy.LazyListState()
     val discoveryRight = androidx.compose.foundation.lazy.LazyListState()
     private var discoveryAt = 0L
+    private val lists = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+
+    /** Any other list's position (wide columns, Companion pages, Expedition), kept with the model so Back returns to it. */
+    fun list(name: String): androidx.compose.foundation.lazy.LazyListState = lists.getOrPut(name) { androidx.compose.foundation.lazy.LazyListState() }
 
     enum class Load { IDLE, LOADING, READY, OFFLINE, ERROR, EMPTY }
 

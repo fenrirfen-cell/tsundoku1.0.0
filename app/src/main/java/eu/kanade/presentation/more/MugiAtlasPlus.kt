@@ -141,7 +141,7 @@ fun ReadingAtlasActions(mangaId: Long, aniListId: Int, title: String, works: Lis
                         Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).plusGlass(radius = 16.dp)
                             .clickable(role = Role.Button, onClickLabel = "Open $t", onClick = go).padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        Text(t + "  ›", color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(t + "  ›", color = P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(sub, color = P.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -190,7 +190,7 @@ private fun PlusPageFrame(title: String, subtitle: String, onBack: () -> Unit, c
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = P.Text, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+                    Text(title, color = P.Text, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(subtitle, color = P.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -214,7 +214,7 @@ private fun PlusButton(label: String, filled: Boolean, modifier: Modifier = Modi
             .then(if (filled && enabled) Modifier.plusGlass(selected = true, radius = 24.dp) else if (filled) Modifier.clip(shape).background(P.Accent.copy(alpha = 0.35f)) else Modifier.plusGlass(radius = 24.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (filled) P.OnAccent else P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(label, color = if (filled) P.OnAccent else P.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
 }
 
 private fun Context.activity(): Activity? = generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
@@ -314,7 +314,7 @@ private fun PlusLegend() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).plusGlass(radius = 16.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf("Main story" to false, "Sequel" to false, "Prequel" to false, "Adaptation" to true, "Extras" to false).forEach { (l, a) ->
             Box(Modifier.size(9.dp).clip(CircleShape).background(relColor(l, a)))
-            Text(" $l   ", color = P.Text, fontSize = 11.sp, maxLines = 1)
+            Text(" $l   ", color = P.Text, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -339,7 +339,7 @@ private fun PlusArtCard(w: AtlasPlusWork, onClick: (() -> Unit)?) {
             )
         }
         Text(w.title, color = P.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-        Text(listOfNotNull(w.format, w.dateText?.take(4), statusText(w.status)).joinToString(" · "), color = P.Muted, fontSize = 10.sp, maxLines = 1)
+        Text(listOfNotNull(w.format, w.dateText?.take(4), statusText(w.status)).joinToString(" · "), color = P.Muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

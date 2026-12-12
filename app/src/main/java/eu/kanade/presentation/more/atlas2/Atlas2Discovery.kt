@@ -194,7 +194,7 @@ private fun PosterCard(c: MugiDiscovery.Card, followed: Boolean, onWatch: () -> 
         }
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(c.title, color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = A2.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(c.dateText?.take(4), Atlas2Rules.unitsText(c.units)).joinToString(" · ").ifEmpty { c.kind }, color = A2.Muted, fontSize = 12.sp, maxLines = 1)
+            Text(listOfNotNull(c.dateText?.take(4), Atlas2Rules.unitsText(c.units)).joinToString(" · ").ifEmpty { c.kind }, color = A2.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(c.reason, color = A2.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.isAnime && !c.canFollow) WatchStates(c, access)
             when (action) {

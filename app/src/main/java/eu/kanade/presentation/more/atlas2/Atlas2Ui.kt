@@ -117,7 +117,7 @@ internal fun A2Button(label: String, modifier: Modifier = Modifier, filled: Bool
     ) {
         val c = if (filled && enabled) A2.OnAccent else A2.Text
         if (icon != null) { Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(label, color = c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = c, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -146,7 +146,7 @@ internal fun A2Chip(label: String, selected: Boolean, icon: ImageVector? = null,
     ) {
         val c = if (selected) A2.OnAccent else A2.Text
         if (icon != null) { Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(label, color = c, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        Text(label, color = c, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
