@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -112,6 +113,10 @@ import kotlin.math.max
  */
 
 private const val ROLL_MS = 280
+
+/** The island's sideways swipe between modes. Off: the round Watch button beside the island switches. */
+private const val ReadIslandSwipe = false
+private val ReadSideButtonSize = 52.dp
 private const val NEEDLE_SCALE = 0.62f
 private val Cycle = listOf(MugiReadMode.WATCH, MugiReadMode.ANI_DRAMA, MugiReadMode.READ)
 
@@ -345,8 +350,8 @@ fun ClearWaterReadBar(
     /** Silent Reveal: hold the compass ~1 s (Read library only). */
     holdReveal: Boolean = false,
     onHold: () -> Unit = {},
-    /** Modern: a compass tap opens Reading Atlas (null = the regular Library isn't in front, e.g. Secret). */
-    onAtlas: (() -> Unit)? = null,
+    /** Shows the round Watch button to the left of the island (the Library's one switch target). */
+    sideSwitch: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -436,7 +441,8 @@ fun ClearWaterReadBar(
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-    if (!hintSeen) {
+    // (the island swipe is off: the round Watch button switches, so the swipe tip never shows)
+    if (ReadIslandSwipe && !hintSeen) {
         androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.EmbeddedHost.countSwipeHint?.invoke() }
         ReadSwipeHint(modern) {
             hintSeen = true
@@ -444,9 +450,23 @@ fun ClearWaterReadBar(
         }
         Spacer(Modifier.height(8.dp))
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    // the round Watch button to the left of the island: back to the Cinema side last shown (Aether),
+    // Watch in Voyage. Tap only; Secret Library locking runs as before (Vault.leaveRead in onSwitch).
+    val sideTarget = (if (modern) aetherCinema() else MugiReadMode.WATCH).takeIf { sideSwitch && canEnter(it) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+        if (sideTarget != null) {
+            ReadModeSideButton(
+                label = "Switch to Watch",
+                enabled = !busy && !popoverOpen,
+                onClick = { if (!busy && enter(sideTarget)) commit(sideTarget, -1) },
+                // centred on the 64 dp pill, which sits at the bottom of the 76 dp lens row
+                modifier = Modifier.padding(bottom = (64.dp - ReadSideButtonSize) / 2),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             Modifier
+                .weight(1f, fill = false)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
@@ -469,8 +489,8 @@ fun ClearWaterReadBar(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (busy || popOpen || MugiReadScrollGuard.recentlyScrolled) return@awaitEachGesture
-                        // swiping turned off in Appearance & Motion: tap the lens to switch
-                        if (eu.kanade.tachiyomi.EmbeddedHost.swipeModes?.invoke() == false) return@awaitEachGesture
+                        // the island swipe is off (owner, Dec 13): the round Watch button switches
+                        if (!ReadIslandSwipe || eu.kanade.tachiyomi.EmbeddedHost.swipeModes?.invoke() == false) return@awaitEachGesture
                         val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
                         var dx = 0f
                         var dy = 0f
@@ -594,18 +614,10 @@ fun ClearWaterReadBar(
                 to = to,
                 progress = p,
                 needleAngle = needle.value,
-                // Aether (Modern): a tap opens Reading Atlas from the regular Library (Cinema's compass
-                // opens Cinema Atlas). A tap never switches modes — only the swipe does (owner, Dec 10): where
-                // there's no Reading Atlas (the Secret Library) a tap just says how to switch
+                // Aether (Modern): a plain tap does nothing (Atlas is hidden; the round Watch button
+                // switches). The hold (Secret Library) is unchanged. Voyage keeps its mode popover.
                 onTap = {
-                    if (!busy) {
-                        val atlas = onAtlas
-                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && atlas != null) atlas()
-                        else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                            android.widget.Toast.makeText(context, "Reading Atlas isn't available here. Swipe the compass to switch to Cinema.", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                        else onPopoverChange(!popoverOpen)
-                    }
+                    if (!busy && !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) onPopoverChange(!popoverOpen)
                 },
                 onSwipe = { d -> (if (d == -1) MugiReadMode.ANI_DRAMA else MugiReadMode.WATCH).takeIf { canEnter(it) }?.let { commit(it, d) } },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
@@ -657,6 +669,49 @@ fun ClearWaterReadBar(
     }
     }
 }
+
+/**
+ * The round "Watch" button beside the island (Cinema's twin is "Library"). Clear glass like the island's
+ * edge: a light transparent tint (no frosted fill), the island's thin reflective rim and a short highlight
+ * along the top edge. 52 dp, so the touch target is over 48 dp.
+ */
+@Composable
+private fun ReadModeSideButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rim = remember { Brush.linearGradient(*MugiReadGlass.IslandRim) }
+    Box(
+        modifier
+            .size(ReadSideButtonSize)
+            .clip(CircleShape)
+            .background(ReadSideButtonTint)
+            .border(1.dp, rim, CircleShape)
+            .drawBehind {
+                // edge highlight: a soft light along the upper rim
+                val inset = 1.6.dp.toPx()
+                drawArc(
+                    Color(0x59FFFFFF), startAngle = 205f, sweepAngle = 80f, useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                    style = Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            androidx.compose.material.icons.Icons.Outlined.Movie, contentDescription = null,
+            tint = MugiModernRead.Text.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** The side button's clear tint: lets the page show through, a little darker toward the bottom. */
+private val ReadSideButtonTint = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.45f to Color(0x26101216), 1f to Color(0x4D101216))
 
 /** First use only: how to switch worlds. Gone after Got it or the first real switch. */
 @Composable
@@ -819,8 +874,8 @@ private fun ReadEternalLens(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library. Tap to open Reading Atlas, swipe the island right for Cinema" else "Mode compass, Read. Tap to choose a mode"
-                onClick(label = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Open Reading Atlas" else "Choose mode") { tap(); true }
+                contentDescription = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Compass, Library" else "Mode compass, Read. Tap to choose a mode"
+                if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) onClick(label = "Choose mode") { tap(); true }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },
