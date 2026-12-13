@@ -321,23 +321,9 @@ object HomeScreen : Screen() {
 
             val goToNovelsTab = { tabNavigator.current = NovelsTab }
 
-            // MugiVerse: coming back to Read after more than a minute in another mode opens its first tab
-            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-            androidx.compose.runtime.DisposableEffect(lifecycle) {
-                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                        val left = eu.kanade.tachiyomi.EmbeddedHost.leftReadAt
-                        if (left > 0L) {
-                            eu.kanade.tachiyomi.EmbeddedHost.leftReadAt = 0L
-                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && System.currentTimeMillis() - left > 60_000L) {
-                                tabNavigator.current = NovelsTab
-                            }
-                        }
-                    }
-                }
-                lifecycle.addObserver(observer)
-                onDispose { lifecycle.removeObserver(observer) }
-            }
+            // MugiVerse: coming back to the Library from Cinema keeps your place (tab, category, sort,
+            // scroll); there is no time limit any more. Secret Library still locks by its own timers
+            // (Vault.leaveRead / onReadEntered), which never reopen private books by themselves.
 
             // Reading Assistant panel (opened by MugiReadingAssistant.open: header tile, Reading Atlas "Ask", Cinema hand-off)
             eu.kanade.presentation.more.MugiReadingAssistantHost()
@@ -461,16 +447,7 @@ object HomeScreen : Screen() {
                     rootNavigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
                 }
             },
-            // Reading Atlas from the regular Library only: never while private books are shown
-            onAtlas = {
-                // blocked only while private books are actually on screen (the Secret view) or Read is locked;
-                // "unlocked" alone also means "not protected", which used to block it for everyone without a lock
-                if (eu.kanade.tachiyomi.vault.Vault.currentView().secret || eu.kanade.tachiyomi.vault.Vault.readLocked()) {
-                    activity?.let { android.widget.Toast.makeText(it, "Hide private books to open Reading Atlas", android.widget.Toast.LENGTH_SHORT).show() }
-                } else {
-                    rootNavigator.push(eu.kanade.presentation.more.atlas2.MugiAtlas2Screen())
-                }
-            },
+            // (a compass tap no longer opens Reading Atlas: Atlas is hidden; the hold above is unchanged)
         )
     }
 
