@@ -289,14 +289,9 @@ data object LibraryTab : Tab {
                     // MugiVerse: the themed empty shelf, with a way to find books
                     val emptyScope = androidx.compose.runtime.rememberCoroutineScope()
                     // Modern: Private Library and Sources stay at the top even with no books (reference 05)
+                    // design handoff p.12: the same Browse · Updates · History rail under the title, also with no books yet
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.foundation.layout.Column(Modifier.padding(top = contentPadding.calculateTopPadding())) {
-                        eu.kanade.presentation.library.components.MugiLibraryShortcuts(voyageStrip = false, onRefresh = { onClickRefresh(null) }) {
-                            emptyScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
-                        }
-                        // History stays reachable even with nothing read yet
-                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(end = androidx.compose.ui.unit.Dp(12f)), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) {
-                            eu.kanade.presentation.library.components.MugiHistoryLink(androidx.compose.ui.graphics.Color(0xFF19F4FF))
-                        }
+                        eu.kanade.presentation.library.components.MugiLibraryShortcuts(modifier = Modifier.padding(start = androidx.compose.ui.unit.Dp(12f), end = androidx.compose.ui.unit.Dp(12f), top = androidx.compose.ui.unit.Dp(2f), bottom = androidx.compose.ui.unit.Dp(4f)))
                     }
                     eu.kanade.presentation.components.MugiReadEmpty(
                         title = "Your library awaits",
