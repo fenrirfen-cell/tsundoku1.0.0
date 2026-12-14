@@ -863,6 +863,7 @@ private fun ReadEternalLens(
     modifier: Modifier,
     holdReveal: Boolean = false,
     onHold: () -> Unit = {},
+    visual: Modifier? = null,
 ) {
     val tap by rememberUpdatedState(onTap)
     val swipe by rememberUpdatedState(onSwipe)
@@ -875,8 +876,9 @@ private fun ReadEternalLens(
     val threshold = with(LocalDensity.current) { 22.dp.toPx() }
     val slop = with(LocalDensity.current) { 10.dp.toPx() }
     Box(
-        modifier
-            .clip(CircleShape)
+        // Fold dock (owner, Dec 14 17:56 ET): with [visual], the hold/tap area keeps its full-size position and only
+        // the drawn compass moves/shrinks inside it
+        (if (visual == null) modifier.clip(CircleShape) else modifier)
             .pointerInput(Unit) {
                 // tap: choose a mode (as before). Silent Reveal (Read library only): hold ~480 ms.
                 // A drag past the touch slop, an early release or a cancel never counts as a hold,
@@ -957,7 +959,7 @@ private fun ReadEternalLens(
         )
         val emblemShown = emblemT * (1f - progress)
         androidx.compose.foundation.Canvas(
-            Modifier.fillMaxSize().semantics {
+            (if (visual != null) Modifier.then(visual).clip(CircleShape) else Modifier).fillMaxSize().semantics {
                 if (emblemTarget == 1f) stateDescription = "Private books showing"
             },
         ) {
@@ -1232,57 +1234,65 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
     val books = W.books.value
     val focused = W.focused()
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // owner decision (Dec 14 17:56 ET): only what is drawn compacts; every hit area (Watch circle, −, compass hold,
+    // +, wheel grip) keeps its full-size position in both states
+    val circleS = 1f - (1f - FOLD_CIRCLE_COMPACT) * progress
+    val islandS = 1f - (1f - FOLD_ISLAND_COMPACT) * progress
+    val shift = with(density) { -56.dp.toPx() * (1f - circleS) / 2f }
+    var islandW by remember { mutableStateOf(0f) }
+    var islandH by remember { mutableStateOf(0f) }
+    fun cellX(index: Int, count: Int) = shift - (index + 0.5f) * islandW / count * (1f - islandS)
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
-        // Watch circle
-        androidx.compose.foundation.layout.Column(
+        // Watch circle (anchored): the glass and icon shrink to 68 % around its centre, the tap area doesn't
+        Box(
             Modifier.size(56.dp)
-                // compact (handoff p.3 / p.12): the anchored Watch circle shrinks to 68 % around its centre
-                .graphicsLayer {
-                    val s = 1f - (1f - FOLD_CIRCLE_COMPACT) * progress
-                    scaleX = s; scaleY = s
-                    if (!switchEnabled) alpha = 0.5f
-                }
-                .foldGlass(0f, circle = true)
+                .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
+                .foldGlass(circleS)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch to Watch") { if (switchEnabled) onSwitch() }
                 .semantics { contentDescription = "Switch to Watch" },
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            androidx.compose.foundation.layout.Column(
+                Modifier.graphicsLayer { scaleX = circleS; scaleY = circleS },
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = 1f - progress })
             }
-            Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = 1f - progress })
         }
         Box(
             Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
-                // the island shrinks uniformly to 73 % toward the Watch circle (gap kept); touch areas follow it
-                .graphicsLayer {
-                    val s = 1f - (1f - FOLD_ISLAND_COMPACT) * progress
-                    scaleX = s; scaleY = s
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    translationX = -56.dp.toPx() * (1f - FOLD_CIRCLE_COMPACT) * progress / 2f
-                }
-                .foldGlass(0f, circle = false),
+                .onSizeChanged { islandW = it.width.toFloat(); islandH = it.height.toFloat() }
+                // the island glass shrinks uniformly to 73 % toward the Watch circle (gap kept)
+                .foldGlass(islandS, originX = 0f, shiftPx = shift),
         ) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.TextButton(enabled = books.isNotEmpty() && focused > 0, onClick = { W.jump(focused - 1) }) {
-                    Text("−", color = accent, fontSize = 22.sp)
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                FoldSignCell("−", "Previous book", accent, books.isNotEmpty() && focused > 0, Modifier.weight(1f), {
+                    scaleX = islandS; scaleY = islandS; translationX = cellX(0, 3)
+                }) { W.jump(focused - 1) }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    ReadEternalLens(
+                        from = MugiReadMode.READ, to = null, progress = 0f, needleAngle = needleAngle,
+                        onTap = {}, onSwipe = {},
+                        modifier = Modifier.size(48.dp),
+                        holdReveal = holdReveal, onHold = onHold,
+                        visual = Modifier.graphicsLayer { scaleX = islandS; scaleY = islandS; translationX = cellX(1, 3) },
+                    )
                 }
-                ReadEternalLens(
-                    from = MugiReadMode.READ, to = null, progress = 0f, needleAngle = needleAngle,
-                    onTap = {}, onSwipe = {},
-                    modifier = Modifier.size(48.dp),
-                    holdReveal = holdReveal, onHold = onHold,
-                )
-                androidx.compose.material3.TextButton(enabled = books.isNotEmpty() && focused + 1 < books.size, onClick = { W.jump(focused + 1) }) {
-                    Text("+", color = accent, fontSize = 22.sp)
-                }
+                FoldSignCell("+", "Next book", accent, books.isNotEmpty() && focused + 1 < books.size, Modifier.weight(1f), {
+                    scaleX = islandS; scaleY = islandS; translationX = cellX(2, 3)
+                }) { W.jump(focused + 1) }
             }
-            // the thumbwheel strip: wins over the compass at the top edge
-            if (books.isNotEmpty()) Row(
+            // the thumbwheel strip: wins over the compass at the top edge; its hit area stays put, the ticks follow
+            // the compact glass
+            if (books.isNotEmpty()) Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth(0.56f).height(16.dp)
                     .semantics { contentDescription = "Thumbwheel: drag sideways through ${books.size} books" }
                     .pointerInput(books.size) {
@@ -1310,8 +1320,16 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                             if (now != before) runCatching { (context as? android.app.Activity)?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
                         }
                     },
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
-            ) { repeat(3) { Box(Modifier.size(1.dp, 7.dp).background(accent)) } }
+            ) {
+                Row(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = islandS; scaleY = islandS
+                        translationX = shift - islandW / 2f * (1f - islandS)
+                        translationY = (islandH / 2f - 8.dp.toPx()) * (1f - islandS)
+                    },
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+                ) { repeat(3) { Box(Modifier.size(1.dp, 7.dp).background(accent)) } }
+            }
         }
     }
     // Silent Reveal prompt (same as the old island): capsule or PIN pad above the dock
@@ -1337,18 +1355,45 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
 private const val FOLD_CIRCLE_COMPACT = 0.68f
 private const val FOLD_ISLAND_COMPACT = 0.73f
 
-/** Clear glass painted inside the original bounds (handoff `Modifier.glass`). */
-private fun Modifier.foldGlass(progress: Float, circle: Boolean): Modifier = drawBehind {
-    val h = size.height * (1f - .23f * progress)
-    val w = if (circle) h else size.width * (1f - .04f * progress)
-    val origin = Offset((size.width - w) / 2, (size.height - h) / 2)
+/** − / + cell of the Fold island: fixed tap area, the sign drawn where the compact glass puts it. */
+@Composable
+private fun FoldSignCell(
+    sign: String,
+    label: String,
+    accent: Color,
+    enabled: Boolean,
+    modifier: Modifier,
+    visual: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.fillMaxHeight()
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            sign, color = accent, fontSize = 22.sp,
+            modifier = Modifier.graphicsLayer(visual).graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+        )
+    }
+}
+
+/**
+ * Clear glass drawn at the visible (compact) rect inside unchanged bounds (handoff `Modifier.glass`): [scale] around
+ * the vertical centre, [originX] 0.5 = around the centre (circle), 0 = from the left edge (island), [shiftPx] sideways.
+ */
+private fun Modifier.foldGlass(scale: Float = 1f, originX: Float = 0.5f, shiftPx: Float = 0f): Modifier = drawBehind {
+    val h = size.height * scale
+    val w = size.width * scale
+    val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
     val radius = androidx.compose.ui.geometry.CornerRadius(h / 2)
     drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF))),
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF)), origin.y, origin.y + h),
         origin, androidx.compose.ui.geometry.Size(w, h), radius,
     )
     drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF))),
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF)), origin.y, origin.y + h),
         origin, androidx.compose.ui.geometry.Size(w, h), radius, style = Stroke(1.dp.toPx()),
     )
 }
