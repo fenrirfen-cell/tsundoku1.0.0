@@ -102,7 +102,7 @@ private fun firstIsAscending(t: LibrarySort.Type) = t == LibrarySort.Type.Alphab
 internal fun MugiSortChip(category: Category, modern: Boolean) {
     var open by remember { mutableStateOf(false) }
     val sort = category.sort
-    val accent = Color(0xFF7DD3FC)
+    val accent = Color(0xFF19F4FF)
     val arrow = if (sort.type == LibrarySort.Type.Random) "" else if (sort.isAscending) " ↑" else " ↓"
     Row(
         Modifier
@@ -172,7 +172,7 @@ private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> 
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = Color(0xFF7DD3FC)
+    val accent = Color(0xFF19F4FF)
 
     fun apply() {
         val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
@@ -304,7 +304,7 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -343,7 +343,7 @@ private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.u
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val accent = Color(0xFF7DD3FC)
+    val accent = Color(0xFF19F4FF)
     val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -401,7 +401,7 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
             .clickable(onClickLabel = "Is this right?") { asking = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFF7DD3FC)).border(1.5.dp, Color(0xE6141419), CircleShape))
+        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFF19F4FF)).border(1.5.dp, Color(0xE6141419), CircleShape))
     }
     if (asking) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -465,7 +465,7 @@ internal fun MugiCompactLibraryBar(
         secretSorts.size // read so a Secret sort change recomposes this bar
         eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort)
     } else category.sort
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
     val glassEdge = eu.kanade.presentation.components.MugiReadGlass.Edge
@@ -583,9 +583,11 @@ internal fun MugiModernFilterRow(
     books: Int,
     unread: Int,
     secret: Boolean,
+    /** Modern Fold tabs (handoff p.2/p.12): only the origin / novel chips (count and sort are on the tabs). */
+    chipsOnly: Boolean = false,
 ) {
     val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
     val novelKinds = listOf(
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL,
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL,
@@ -677,6 +679,13 @@ internal fun MugiModernFilterRow(
     }
     val countText: @Composable (Modifier) -> Unit = { m ->
         Text(countLine, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = m)
+    }
+    if (chipsOnly) {
+        if (chips.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { chips.forEach { chipView(it) } }
+        return
     }
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         when {

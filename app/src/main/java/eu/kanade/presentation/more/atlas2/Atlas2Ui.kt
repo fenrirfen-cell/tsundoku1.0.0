@@ -64,7 +64,7 @@ internal object A2 {
     val Card get() = if (modern) Color(0xFF191D23) else Color(0xFF2C1D12)
     val Text get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val Muted get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val Accent get() = if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BD6B)
+    val Accent get() = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BD6B)
     val OnAccent get() = if (modern) Color(0xFF06222E) else Color(0xFF2B1A0C)
     val Edge get() = if (modern) Color(0x33FFFFFF) else Color(0xCCB98A3E)
     val Good = Color(0xFF4CD787)

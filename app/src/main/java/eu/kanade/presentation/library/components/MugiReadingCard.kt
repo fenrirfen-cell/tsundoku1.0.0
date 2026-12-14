@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -115,6 +116,8 @@ internal fun MugiContinueReadingPager(
     loading: Boolean = false,
     // Modern Library: the heading lives in [MugiContinueUtilityRow] above (always shown, with its tools)
     showHeading: Boolean = true,
+    /** Modern (design handoff p.2/p.12): the card's corner "Sources" tab (the quick sources sheet). */
+    onQuickSources: (() -> Unit)? = null,
 ) {
     val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
@@ -170,7 +173,7 @@ internal fun MugiContinueReadingPager(
             Spacer(Modifier.weight(1f))
             // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
             if (!secret && !modern) MugiRediscoverLink(Color(0xFFE2BA72))
-            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72))
+            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72))
         }
         if (count == 0) {
             Text(
@@ -199,7 +202,17 @@ internal fun MugiContinueReadingPager(
                     verticalAlignment = Alignment.Top,
                 ) { page ->
                     val e = entries[page]
-                    ReadingCard(
+                    if (modern) FoldReadingCard(
+                        e = e,
+                        secret = secret,
+                        picked = picked[e.mangaId],
+                        onResume = { resume(e) },
+                        onChapters = { chaptersFor = e },
+                        onSources = { sourcesFor = e },
+                        onQuickSources = onQuickSources ?: { sourcesFor = e },
+                        onInfo = { navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
+                        modifier = Modifier.readingCardMotion(pager, page, reduce),
+                    ) else ReadingCard(
                         e = e,
                         modern = modern,
                         accent = accent,
@@ -379,6 +392,152 @@ private fun ReadingCard(
             }
             if (wide) ResumeRow(modern, ink, picked, onResume, onInfo, Modifier.width(260.dp))
         }
+        }
+    }
+}
+
+/**
+ * Design handoff p.2 / p.12 (prototype `.reader`): backdrop art under a left-to-right shade, "Continue Reading"
+ * at the top left, a corner "Sources ⌄" tab at the top right, then the cover, the title (two lines),
+ * "Ch. X / Y · Source" and the progress bar, with the "▷ Resume" pill at the bottom right.
+ * Kept from the old card (not in the prototype): tap the chapter line for the chapter list, the source name for
+ * this book's other sources, and the small ⓘ for the book's details.
+ */
+@Composable
+private fun FoldReadingCard(
+    e: ContinueEntry,
+    secret: Boolean,
+    picked: PickedChapter?,
+    onResume: () -> Unit,
+    onChapters: () -> Unit,
+    onSources: () -> Unit,
+    onQuickSources: () -> Unit,
+    onInfo: () -> Unit,
+    modifier: Modifier,
+) {
+    val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.Normal
+    val ink = Color(0xFFF7FBFF)
+    val muted = Color(0xFFB5C5D4)
+    val line = Color(0x33B4DFFF)
+    val shape = RoundedCornerShape(15.dp)
+    val sourceName = remember(e.sourceId) {
+        runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
+    }
+    val progress = if (e.total > 0) e.read.toFloat() / e.total else 0f
+    val chapterNo = MugiReadingChoice.numberLabel(e.chapterNumber)
+    val chapterText = when {
+        picked != null -> MugiReadingChoice.numberLabel(picked.number)?.let { "Ch. $it" } ?: picked.name
+        chapterNo != null && e.total > 0 -> "Ch. $chapterNo / ${e.total}"
+        chapterNo != null -> "Ch. $chapterNo"
+        e.total > 0 -> "${e.read} / ${e.total} read"
+        else -> "Chapters"
+    }
+    val ctx = LocalContext.current
+    Box(modifier.fillMaxWidth().clip(shape).background(Color(0xFF00111E)).border(1.dp, if (secret) accent.copy(alpha = 0.6f) else line, shape)) {
+        // backdrop art: the book's own art (the cover, cropped), sharp, under the shade
+        val req = remember(e.cover) { coil3.request.ImageRequest.Builder(ctx).data(e.cover).build() }
+        coil3.compose.AsyncImage(
+            model = req, contentDescription = null, contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0f to Color(0xF500111E), 0.24f to Color(0xF500111E), 0.5f to Color(0xB000111E), 0.8f to Color(0x0000111E),
+                ),
+            ),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color(0x66000000), 0.28f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color(0xEE000000),
+                ),
+            ),
+        )
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(
+                if (secret) "Secret Reading" else "Continue Reading",
+                color = if (secret) accent else ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1,
+                modifier = Modifier.padding(end = 110.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+                // cover 62 x 78 dp (16 x 20 cqw), radius 7; tap resumes
+                Box(
+                    Modifier.size(width = 62.dp, height = 78.dp).clip(RoundedCornerShape(7.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Resume") { onResume() }
+                        .semantics { contentDescription = "${e.title}, resume" },
+                ) {
+                    coil3.compose.AsyncImage(
+                        model = req, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        e.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 16.sp,
+                        maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            chapterText, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClickLabel = "Choose chapter") { onChapters() }
+                                .semantics { contentDescription = "$chapterText. Choose chapter" },
+                        )
+                        Text(" · ", color = muted, fontSize = 12.sp, maxLines = 1)
+                        Text(
+                            sourceName, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClickLabel = "Change source") { onSources() }
+                                .semantics { contentDescription = "Source: $sourceName. Change source" },
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF53687D))
+                            .semantics { contentDescription = "Book progress ${(progress * 100).toInt()} percent, ${e.read} of ${e.total} chapters read" },
+                    ) {
+                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(accent))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
+                            .semantics { contentDescription = "Book details" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Info, null, tint = muted, modifier = Modifier.size(18.dp)) }
+                    // "▷ Resume" pill: white text, translucent white rim (prototype .reader .pill)
+                    Row(
+                        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xD900101B))
+                            .border(1.dp, Color(0x77FFFFFF), RoundedCornerShape(22.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Resume reading") { onResume() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            MugiReadingChoice.resumeLabel(picked?.number, picked?.name), color = ink, fontSize = 13.sp,
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+        // corner "Sources ⌄" tab (prototype .corner): top right, bottom-left rounded
+        Row(
+            Modifier.align(Alignment.TopEnd)
+                .clip(RoundedCornerShape(bottomStart = 15.dp))
+                .background(Color(0xE8061522))
+                .clickable(role = Role.Button, onClickLabel = "Sources", onClick = onQuickSources)
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Sources", color = ink, fontSize = 12.sp, maxLines = 1)
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -626,7 +785,7 @@ private fun langOf(s: eu.kanade.tachiyomi.source.Source?): String =
  */
 @Composable
 internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
-    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFF7DD3FC)
+    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
     val text = Color(0xFFF5F7FA)
     val divider = Color(0x33FFFFFF)
     // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)

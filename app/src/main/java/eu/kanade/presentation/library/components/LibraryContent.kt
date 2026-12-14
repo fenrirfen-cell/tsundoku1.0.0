@@ -341,7 +341,7 @@ fun LibraryContent(
                     color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF7DD3FC), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF19F4FF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
                 androidx.compose.material3.Text(
@@ -442,9 +442,9 @@ fun LibraryContent(
             val mugiAny = eu.kanade.tachiyomi.EmbeddedHost.isMugi
             var quickSources by remember { mutableStateOf(false) }
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
-                // Modern (approved ref 01): no separate "Library" row; Refresh, Sources and History sit on
-                // the Continue Reading heading row
-                MugiContinueUtilityRow(
+                // design handoff p.2/p.12: "Continue Reading" and the "Sources" tab are inside the card now
+                // (refresh stays on pull-to-refresh); the old heading row is only kept for an empty Secret Library
+                if (secretMode && view.unlocked) MugiContinueUtilityRow(
                     secret = secretMode,
                     onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
                     onSources = { quickSources = true },
@@ -538,6 +538,7 @@ fun LibraryContent(
                     }
                     if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
                         showHeading = !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
+                        onQuickSources = { quickSources = true },
                         categoryKey = shown.categoryId,
                         loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
@@ -583,7 +584,7 @@ fun LibraryContent(
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) {
                     // design handoff p.12: one shelf row (Rediscover is its first chip)
                     val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
-                    MugiShelfChips(books = shelfBooks, accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC))
+                    MugiShelfChips(books = shelfBooks, accent = androidx.compose.ui.graphics.Color(0xFF19F4FF))
                 }
             }
 
@@ -821,7 +822,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Refresh, contentDescription = "Check for new chapters",
-                        tint = androidx.compose.ui.graphics.Color(0xFF7DD3FC), modifier = Modifier.size(22.dp),
+                        tint = androidx.compose.ui.graphics.Color(0xFF19F4FF), modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -838,7 +839,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color(0xFF7DD3FC), modifier = Modifier.size(16.dp),
+                        tint = androidx.compose.ui.graphics.Color(0xFF19F4FF), modifier = Modifier.size(16.dp),
                     )
                     androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
                     androidx.compose.material3.Text(
@@ -856,7 +857,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
 @Composable
 private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
-    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFF7DD3FC)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFF19F4FF)
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)

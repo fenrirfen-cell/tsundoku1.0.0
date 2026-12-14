@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -362,6 +365,27 @@ internal fun MugiLibraryCategorySection(
     if (manage) FenrirCategoriesDialog(categories = categories, current = category, onDismiss = { manage = false })
     val modernLayout = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val items = itemsFor(category)
+    if (modernLayout) {
+        // design handoff p.2/p.12: text tabs ("Webtoon 8" on the active one), cyan underline, sort icon at the right;
+        // the old Horizon picker (collections tree) opens from a long press on the active tab
+        var sorting by remember { mutableStateOf(false) }
+        MugiFoldCategoryTabs(
+            categories = categories,
+            current = committed,
+            count = items.size,
+            secret = secret,
+            enabled = enabled,
+            onPick = goTo,
+            onOpenPicker = { tree = true },
+            onSort = { sorting = true },
+        )
+        // origin / novel-kind chips stay (only shown when a category has more than one kind)
+        Box(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(220))) {
+            MugiModernFilterRow(category, chipItemsFor(category), books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret, chipsOnly = true)
+        }
+        if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
+        return
+    }
     MugiHorizon(
         categories = categories,
         pagerState = pagerState,
@@ -393,6 +417,86 @@ internal fun MugiLibraryCategorySection(
         MugiCountryChips(category, chipItemsFor(category))
     }
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
+}
+
+/** Design handoff p.2/p.12 category tabs (prototype `.tabs`): Manga · Webtoon 8 · Light Novel · All Books + sort. */
+@Composable
+internal fun MugiFoldCategoryTabs(
+    categories: List<Category>,
+    current: Int,
+    count: Int,
+    secret: Boolean,
+    enabled: Boolean,
+    onPick: (Int) -> Unit,
+    onOpenPicker: () -> Unit,
+    onSort: () -> Unit,
+) {
+    if (categories.isEmpty()) return
+    val accent = MugiLibraryAccent.of(true, secret)
+    val muted = Color(0xFFB5C5D4)
+    val line = Color(0x33B4DFFF)
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            .drawWithContent {
+                drawContent()
+                drawRect(line, topLeft = Offset(0f, size.height - 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.Bottom) {
+            categories.forEachIndexed { i, c ->
+                val on = i == current
+                Box(
+                    Modifier.heightIn(min = 44.dp)
+                        .pointerInput(enabled, i, on) {
+                            androidx.compose.foundation.gestures.detectTapGestures(
+                                onTap = { if (enabled) onPick(i) },
+                                onLongPress = { if (enabled && on) onOpenPicker() },
+                            )
+                        }
+                        .semantics {
+                            this.contentDescription = if (on) "${c.visualName}, $count books, selected" else c.visualName
+                            this.role = Role.Tab
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (on) {
+                                val h = 3.dp.toPx()
+                                // soft glow, then the 3 dp underline (prototype: box-shadow 0 0 7px #18ffff60)
+                                drawRoundRect(accent.copy(alpha = 0.25f), topLeft = Offset(0f, size.height - h - 2.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, h + 4.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                                drawRoundRect(accent, topLeft = Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (on) "${c.visualName} $count" else c.visualName,
+                        color = if (on) Color.White else muted,
+                        fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1, softWrap = false,
+                    )
+                }
+            }
+        }
+        // sort icon (prototype `sort` path: three shortening lines)
+        Box(
+            Modifier.size(44.dp).clickable(role = Role.Button, onClickLabel = "Sort books", onClick = onSort)
+                .semantics { this.contentDescription = "Sort books" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = Color(0xFFF7FBFF), modifier = Modifier.size(22.dp))
+        }
+    }
+    // keep the active tab in view when the category changes by swipe
+    val density = LocalDensity.current
+    LaunchedEffect(current) {
+        if (scroll.maxValue > 0) {
+            val approx = with(density) { (current * 96).dp.toPx() }.toInt()
+            scroll.animateScrollTo(approx.coerceIn(0, scroll.maxValue))
+        }
+    }
 }
 
 /**

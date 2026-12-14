@@ -1521,7 +1521,7 @@ private fun FenrirPlainCategoryBar(
     }
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
-        val amber = Color(0xFF7DD3FC)
+        val amber = Color(0xFF19F4FF)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
@@ -1642,6 +1642,10 @@ private fun FenrirRegularGridItem(
     val read = item.libraryManga.readCount.coerceAtMost(total.coerceAtLeast(item.libraryManga.readCount))
     val done = total > 0 && read >= total
     val progress = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else 0f
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiFoldGridItem(item, cover, isSelected, done, read, total, progress, onClick, onLongClick)
+        return
+    }
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -1713,6 +1717,86 @@ private fun FenrirRegularGridItem(
     }
 }
 
+
+/**
+ * Design handoff p.2/p.12 (prototype `.grid`): flat 3:4 cover (radius 10, faint white ring), the title on two lines,
+ * then a 4 dp progress bar in the Library accent. Type tag, unread count and the sorter's "unsure" dot stay on the cover.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MugiFoldGridItem(
+    item: eu.kanade.tachiyomi.ui.library.LibraryItem,
+    cover: tachiyomi.domain.manga.model.MangaCover,
+    isSelected: Boolean,
+    done: Boolean,
+    read: Int,
+    total: Int,
+    progress: Float,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val manga = item.libraryManga.manga
+    val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret
+    val accent = MugiLibraryAccent.of(true, secret)
+    val shape = RoundedCornerShape(10.dp)
+    val status = when {
+        done -> "Finished"
+        total > 0 && read > 0 -> "Chapter $read of $total"
+        total > 0 -> "$total chapters, new"
+        else -> "New"
+    }
+    Column(
+        Modifier
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics(mergeDescendants = true) { contentDescription = "${manga.title}, $status" },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(shape)
+                .background(Color(0xFF0A1A26))
+                .border(1.dp, Color(0x24FFFFFF), shape),
+        ) {
+            eu.kanade.presentation.manga.components.MangaCover.Book(
+                data = cover,
+                modifier = Modifier.matchParentSize(),
+                shape = shape,
+            )
+            val (badgeText, badgeColor) = mugiTypeBadge(manga)
+            Text(
+                badgeText,
+                color = badgeColor, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                    .clip(RoundedCornerShape(7.dp)).background(Color(0xE600101B)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            if (!isSelected) MugiUnsureDot(manga, Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 4.dp))
+            val unread = item.badges.unreadCount
+            if (unread > 0) {
+                Text(
+                    if (unread > 999) "999+" else "$unread", color = Color(0xFF00111E), fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                        .clip(RoundedCornerShape(9.dp)).background(accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            if (isSelected) {
+                // prototype `.chosen .art`: 3 dp accent outline
+                Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.16f)).border(3.dp, accent, shape))
+            }
+        }
+        Text(
+            manga.title, color = Color(0xFFF7FBFF), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp,
+            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp),
+        )
+        Box(
+            Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp).fillMaxWidth().height(4.dp)
+                .clip(RoundedCornerShape(8.dp)).background(Color(0xFF53687D)),
+        ) {
+            if (progress > 0f) Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(8.dp)).background(accent))
+        }
+    }
+}
 
 /** Lets the bookcase cell pick the ornate tome or the collector's book with the same arguments. */
 @Composable

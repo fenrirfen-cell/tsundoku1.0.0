@@ -181,7 +181,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(40.dp).mugiReadGlassPanel(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF7DD3FC))
+                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF19F4FF))
                 else Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(22.dp))
             }
         }

@@ -337,7 +337,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean, enabled: Boolean 
         }
     }
     val secretCard = LocalContinueSecret.current
-    val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFF7DD3FC) else Color(0xFF7A2A16)
+    val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFF19F4FF) else Color(0xFF7A2A16)
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .clickable(enabled = enabled && !busy, role = Role.Button, onClickLabel = "Add to library") {
@@ -414,7 +414,7 @@ internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mo
             .clip(shape)
             .then(
                 when {
-                    modern && primary -> Modifier.background(if (secretCard) MugiLibraryAccent.Secret else Color(0xFF7DD3FC))
+                    modern && primary -> Modifier.background(if (secretCard) MugiLibraryAccent.Secret else Color(0xFF19F4FF))
                     modern -> Modifier.border(1.dp, Color(0xFF5A5F6B), shape)
                     primary -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
                         .border(1.2.dp, if (secretCard) Brush.verticalGradient(listOf(MugiLibraryAccent.Secret, Color(0xFFB4555A))) else Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
@@ -459,7 +459,7 @@ private fun ContinueSeeAll(
     val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFE2BA72)
+    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72)
     val shown = entries.filter {
         when (filter) {
             1 -> it.saved

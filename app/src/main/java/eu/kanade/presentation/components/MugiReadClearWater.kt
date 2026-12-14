@@ -273,7 +273,7 @@ internal val MugiReadMode.clearWaterAccent: Color
     get() = if (modernStyle) when (this) {
         MugiReadMode.WATCH -> Color(0xFFE91D42)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9345DB)
-        MugiReadMode.READ -> Color(0xFF7DD3FC)
+        MugiReadMode.READ -> Color(0xFF19F4FF)
     } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
@@ -768,7 +768,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFF7DD3FC) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) Color(0xFF19F4FF) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -923,7 +923,7 @@ private fun ReadEternalLens(
         val secretRim = eu.kanade.tachiyomi.EmbeddedHost.modernLook && revealedNow
         fun rimFor(m: MugiReadMode) = when {
             secretRim && m == MugiReadMode.READ -> Color(0xFFE35D68)
-            modernLocked && m == MugiReadMode.READ -> Color(0xFF7DD3FC)
+            modernLocked && m == MugiReadMode.READ -> Color(0xFF19F4FF)
             else -> m.compassRim
         }
         // Silent Reveal emblem: private books showing → the approved skull replaces the dial markings
@@ -949,7 +949,7 @@ private fun ReadEternalLens(
         ) {
             drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
             drawMugiRevealEmblem(emblem, emblemShown)
-            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF7DD3FC) else Color(0xFFE4BC77))
+            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF19F4FF) else Color(0xFFE4BC77))
         }
     }
 }
@@ -1076,7 +1076,7 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun MugiModeCapsule(lit: Float) {
     val shown by androidx.compose.animation.core.animateFloatAsState(lit, tween(240, easing = FastOutSlowInEasing), label = "modeCapsule")
-    val ice = Color(0xFF7DD3FC)
+    val ice = Color(0xFF19F4FF)
     val off = Color(0xFF4A505C)
     val shape = RoundedCornerShape(50)
     Box(

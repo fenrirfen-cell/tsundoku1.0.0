@@ -113,7 +113,7 @@ internal class EndInk(val light: Boolean, voyage: Boolean) {
     val accent = when {
         voyage -> if (light) Color(0xFF8A5A12) else MugiBook.Amber
         light -> Color(0xFF0369A1)
-        else -> Color(0xFF7DD3FC)
+        else -> Color(0xFF19F4FF)
     }
     val saved = if (light) Color(0xFF15803D) else Color(0xFF79D5AB)
     val error = if (light) Color(0xFFB42318) else MugiBook.Down

@@ -405,7 +405,7 @@ private class AssistantPalette(val modern: Boolean) {
     val border = if (modern) Color(0xFF2E323D) else Color(0xFFC79B50)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = if (modern) Color(0xFF7DD3FC) else Color(0xFFD9A441)
+    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFD9A441)
     val onAccent = if (modern) Color(0xFF06222E) else Color(0xFF2A1A08)
     val userBubble = if (modern) Color(0xFF1E3A48) else Color(0xFF5A3D1E)
 }

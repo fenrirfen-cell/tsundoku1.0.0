@@ -152,22 +152,22 @@ private val FenrirReadColorScheme = androidx.compose.material3.darkColorScheme(
 
 /** MugiVerse Modern Read: #111318 background, #1D2028 cards, #FFB62E accent, white text. */
 private val MugiModernReadColorScheme = androidx.compose.material3.darkColorScheme(
-    primary = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+    primary = androidx.compose.ui.graphics.Color(0xFF19F4FF),
     onPrimary = androidx.compose.ui.graphics.Color(0xFF0D0F12),
     primaryContainer = androidx.compose.ui.graphics.Color(0xFF262A34),
-    onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
-    secondary = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+    onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF19F4FF),
+    secondary = androidx.compose.ui.graphics.Color(0xFF19F4FF),
     onSecondary = androidx.compose.ui.graphics.Color(0xFF0D0F12),
     secondaryContainer = androidx.compose.ui.graphics.Color(0xFF262A34),
     onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
-    tertiary = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+    tertiary = androidx.compose.ui.graphics.Color(0xFF19F4FF),
     background = androidx.compose.ui.graphics.Color(0xFF0D0F12),
     onBackground = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
     surface = androidx.compose.ui.graphics.Color(0xFF0D0F12),
     onSurface = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
     surfaceVariant = androidx.compose.ui.graphics.Color(0xFF191D23),
     onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
-    surfaceTint = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+    surfaceTint = androidx.compose.ui.graphics.Color(0xFF19F4FF),
     surfaceContainerLowest = androidx.compose.ui.graphics.Color(0xFF0D0F12),
     // menus, sheets and dialogs: the shared glass body's average (MugiReadGlass.Panel, opaque)
     surfaceContainerLow = androidx.compose.ui.graphics.Color(0xFF1D2028),

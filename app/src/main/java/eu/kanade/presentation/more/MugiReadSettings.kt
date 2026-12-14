@@ -116,7 +116,7 @@ internal object MugiReadSettingsColors {
     val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFC79B50)
     val Text get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val SwitchOn get() = if (m) Color(0xFF7DD3FC) else Color(0xFFD9A441)
+    val SwitchOn get() = if (m) Color(0xFF19F4FF) else Color(0xFFD9A441)
     val SwitchOff get() = if (m) Color(0xFF2E323D) else Color(0xFF493721)
 }
 private val readSerif get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif
@@ -190,7 +190,7 @@ fun MugiReadSettingsHome(
                     // The old Private Library shortcut now opens Read privacy (books stay in the one library).
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         ShortcutCard("Read privacy", cardMod, onPrivacy, subtitle = "Access & auto-lock") {
-                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFF19F4FF), modifier = Modifier.size(28.dp))
                         }
                     } else {
                         ShortcutCard("Private Library", cardMod, onPrivacy) {
@@ -200,7 +200,7 @@ fun MugiReadSettingsHome(
                     if (onOffline != null) {
                         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                             ShortcutCard("Downloads", cardMod, onOffline, subtitle = "Offline reading") {
-                                Icon(Icons.Outlined.Download, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(28.dp))
+                                Icon(Icons.Outlined.Download, null, tint = Color(0xFF19F4FF), modifier = Modifier.size(28.dp))
                             }
                         } else {
                             ShortcutCard("Offline Voyage", cardMod, onOffline) {
@@ -254,7 +254,7 @@ fun MugiReadSettingsHome(
                                 return@forEach
                             }
                             Box(
-                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF7DD3FC) else Color.Transparent)
+                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF19F4FF) else Color.Transparent)
                                     .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
@@ -606,7 +606,7 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
                 val tile = RoundedCornerShape(16.dp)
                 Box(
                     Modifier.weight(1f).heightIn(min = 96.dp)
-                        .then(if (on) Modifier.clip(tile).background(Color(0xFF7DD3FC)) else Modifier.mugiReadGlassPanel(tile))
+                        .then(if (on) Modifier.clip(tile).background(Color(0xFF19F4FF)) else Modifier.mugiReadGlassPanel(tile))
                         .clickable(enabled = !disabled && !on, role = Role.RadioButton, onClickLabel = if (value) "Modern" else "Voyage") {
                             eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value)
                         }
@@ -622,7 +622,7 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
                     if (on) Box(
                         Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Color(0xFF06222E)),
                         contentAlignment = Alignment.Center,
-                    ) { Text("✓", color = Color(0xFF7DD3FC), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    ) { Text("✓", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     if (disabled) Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFB9BEC9), modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(

@@ -242,7 +242,7 @@ private fun RediscoverShelf(items: List<ReadRediscover>, onDismiss: () -> Unit, 
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
-    val accent = Color(0xFF7DD3FC)
+    val accent = Color(0xFF19F4FF)
     val glass = Brush.verticalGradient(listOf(Color(0xE8232731), Color(0xF0141619)))
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D0F12)).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -320,7 +320,7 @@ fun MugiRediscoverSettingRow() {
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
     if (!off) return
     Text(
-        "Rediscover is off in your Library · Turn it back on", color = Color(0xFF7DD3FC), fontSize = 13.sp,
+        "Rediscover is off in your Library · Turn it back on", color = Color(0xFF19F4FF), fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button) { prefs.edit().putBoolean("off", false).apply(); off = false }.padding(8.dp),
     )

@@ -956,7 +956,7 @@ private fun MugiReadHeaderTile(
 private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
     val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val amber = androidx.compose.ui.graphics.Color(0xFF7DD3FC) // Modern Read: ice blue throughout, READ pill included (Silent Reveal brief)
+    val amber = androidx.compose.ui.graphics.Color(0xFF19F4FF) // Modern Read: ice blue throughout, READ pill included (Silent Reveal brief)
     val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
     var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -1041,7 +1041,7 @@ private fun MugiReadModernTile(
     stateText: String? = null,
     onClick: () -> Unit,
 ) {
-    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFF19F4FF) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     // identical to Cinema's MugiHeaderTile (Modern): size, icon box, 3 dp gap, 12 sp label
     Box(
         Modifier
@@ -1100,7 +1100,7 @@ internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
 internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () -> Unit) {
     val tint = when {
         voyage -> androidx.compose.ui.graphics.Color(0xFFE9BE5A)
-        selected -> androidx.compose.ui.graphics.Color(0xFF7DD3FC)
+        selected -> androidx.compose.ui.graphics.Color(0xFF19F4FF)
         else -> androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     }
     Box(
@@ -1119,7 +1119,7 @@ internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () ->
 /** Cinema | Library tabs for the Library side (Modern), matching Cinema's own row: 44 dp, ice-blue underline. */
 @Composable
 private fun MugiEnvironmentTabs(onCinema: () -> Unit) {
-    val accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC)
+    val accent = androidx.compose.ui.graphics.Color(0xFF19F4FF)
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
         listOf("Cinema" to false, "Library" to true).forEach { (label, selected) ->
             androidx.compose.foundation.layout.Column(

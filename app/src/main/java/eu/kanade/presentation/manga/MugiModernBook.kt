@@ -47,7 +47,7 @@ internal object MugiBook {
     val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
     val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
-    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else Color(0xFF7DD3FC)
+    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else Color(0xFF19F4FF)
     /** Text / icons drawn on the accent: dark ink on ice blue, dark brown on gold. */
     val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else Color(0xFF06222E)
     val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else Color(0xFFF4F4F5)

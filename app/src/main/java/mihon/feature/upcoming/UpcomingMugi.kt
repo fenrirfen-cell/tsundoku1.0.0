@@ -37,8 +37,8 @@ import eu.kanade.tachiyomi.EmbeddedHost
 internal object MugiUpcoming {
     private val modern get() = EmbeddedHost.isMugiModern
     // theme accent: ice blue in Modern, gold in Voyage (pirate)
-    val Gold: Color get() = if (modern) Color(0xFF7DD3FC) else Color(0xFFD4AF65)
-    val BrightGold: Color get() = if (modern) Color(0xFF7DD3FC) else Color(0xFFF2D592)
+    val Gold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFF2D592)
     val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val Walnut: Color get() = if (modern) Color(0xFF101216) else Color(0xFF1A100A)
     val Muted: Color get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFBFA77F)

@@ -317,7 +317,7 @@ data object NovelsTab : Tab {
                         }
                         // History stays reachable even with nothing read yet
                         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(end = androidx.compose.ui.unit.Dp(12f)), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) {
-                            eu.kanade.presentation.library.components.MugiHistoryLink(androidx.compose.ui.graphics.Color(0xFF7DD3FC))
+                            eu.kanade.presentation.library.components.MugiHistoryLink(androidx.compose.ui.graphics.Color(0xFF19F4FF))
                         }
                     }
                     eu.kanade.presentation.components.MugiReadEmpty(

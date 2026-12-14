@@ -114,7 +114,7 @@ class MugiReadingAtlasScreen : Screen() {
         val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
         val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF7DD3FC)
+        val accent = Color(0xFF19F4FF)
         val onAccent = Color(0xFF06222E)
         val glassShape = RoundedCornerShape(18.dp)
         // the same glass as Library / Cinema (Modern); Voyage keeps its flat card

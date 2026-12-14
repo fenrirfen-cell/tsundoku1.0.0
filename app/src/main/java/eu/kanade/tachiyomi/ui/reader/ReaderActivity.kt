@@ -189,7 +189,7 @@ class ReaderActivity : BaseActivity() {
                 isFocusable = true
                 setContent {
                     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-                    val accent = if (modern) ComposeColor(0xFF7DD3FC) else ComposeColor(0xFFE0B25A)
+                    val accent = if (modern) ComposeColor(0xFF19F4FF) else ComposeColor(0xFFE0B25A)
                     androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier.background(ComposeColor(0xFF0D0F12))),
                         contentAlignment = androidx.compose.ui.Alignment.Center,

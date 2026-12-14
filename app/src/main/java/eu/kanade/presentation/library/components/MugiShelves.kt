@@ -255,7 +255,7 @@ internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val members by MugiShelves.members
     val updates = members[MugiShelf.NEW_CHAPTERS]?.size ?: 0
-    val accent = Color(0xFF7DD3FC)
+    val accent = Color(0xFF19F4FF)
     fun open(tab: eu.kanade.tachiyomi.ui.home.HomeScreen.Tab) {
         scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(tab) }
     }

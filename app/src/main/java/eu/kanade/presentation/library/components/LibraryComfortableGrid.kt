@@ -107,7 +107,7 @@ internal fun LibraryComfortableGrid(
             val wheelLit = MugiWheelHighlight.id.value == manga.id
             androidx.compose.foundation.layout.Box(
                 Modifier.mugiInfinityShelf().then(
-                    if (wheelLit) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFF7DD3FC), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier,
+                    if (wheelLit) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFF19F4FF), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier,
                 ),
             ) {
             FenrirLibraryGridItem(
