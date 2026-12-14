@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -447,16 +448,17 @@ internal fun MugiFoldCategoryTabs(
         Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.Bottom) {
             categories.forEachIndexed { i, c ->
                 val on = i == current
+                val name = c.visualName
                 Box(
                     Modifier.heightIn(min = 44.dp)
                         .pointerInput(enabled, i, on) {
-                            androidx.compose.foundation.gestures.detectTapGestures(
+                            detectTapGestures(
                                 onTap = { if (enabled) onPick(i) },
                                 onLongPress = { if (enabled && on) onOpenPicker() },
                             )
                         }
                         .semantics {
-                            this.contentDescription = if (on) "${c.visualName}, $count books, selected" else c.visualName
+                            this.contentDescription = if (on) "$name, $count books, selected" else name
                             this.role = Role.Tab
                         }
                         .drawWithContent {
@@ -472,7 +474,7 @@ internal fun MugiFoldCategoryTabs(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (on) "${c.visualName} $count" else c.visualName,
+                        if (on) "$name $count" else name,
                         color = if (on) Color.White else muted,
                         fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1, softWrap = false,

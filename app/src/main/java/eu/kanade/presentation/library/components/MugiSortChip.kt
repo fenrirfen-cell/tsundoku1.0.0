@@ -158,7 +158,7 @@ internal fun MugiCountSortRow(category: Category, books: Int, unread: Int, secre
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> Unit) {
+internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val prefs = remember { Injekt.get<LibraryPreferences>() }
     val setSort = remember { Injekt.get<SetSortModeForCategory>() }
