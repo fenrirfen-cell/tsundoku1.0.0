@@ -515,7 +515,14 @@ internal fun FenrirContinueReadingCard(
  */
 class FenrirFollowBar {
     private var heightPx by androidx.compose.runtime.mutableIntStateOf(0)
-    private var offsetPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+    private val offsetState = androidx.compose.runtime.mutableFloatStateOf(0f)
+    private var offsetPx: Float
+        get() = offsetState.floatValue
+        set(v) {
+            offsetState.floatValue = v
+            // the slim "Category · count | Sort" bar shows only once the full header is completely away
+            tucked.value = hideablePx > 0 && v <= -hideablePx + 1f
+        }
 
     /** Pixels at the top that never tuck away (the status-bar strip, so the page never shows under the clock). */
     var keepPx by androidx.compose.runtime.mutableIntStateOf(0)
@@ -531,6 +538,9 @@ class FenrirFollowBar {
     companion object {
         /** Bumped by the library when its page has settled at the very top: the full header returns. */
         val atTop = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+        /** True while the full header is completely tucked away (never while it is partly visible). */
+        val tucked = kotlinx.coroutines.flow.MutableStateFlow(false)
     }
 
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {

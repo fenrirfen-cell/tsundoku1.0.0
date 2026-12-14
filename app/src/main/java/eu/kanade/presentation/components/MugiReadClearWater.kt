@@ -429,6 +429,20 @@ fun ClearWaterReadBar(
             // With the phone's own buttons or taskbar at the bottom, the page shouldn't show through
             // under them: a solid strip behind the system bar, fading up to the middle of the island.
             .drawBehind {
+                // design handoff (prototype `.dock:before`): covers and titles fade out behind the Fold dock instead
+                // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
+                if (modern && sideSwitch) {
+                    val bg = MugiModernRead.Background
+                    val top = -40.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, 0.41f to bg.copy(alpha = 0.83f), 0.70f to bg, 1f to bg,
+                            startY = top, endY = size.height,
+                        ),
+                        topLeft = Offset(0f, top),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height - top),
+                    )
+                }
                 val nav = navBottomPx
                 if (nav > 0f) {
                     val bg = if (modern) MugiModernRead.Background else Color(0xFF140C07)
@@ -1224,8 +1238,14 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
     ) {
         // Watch circle
         androidx.compose.foundation.layout.Column(
-            Modifier.size(56.dp).foldGlass(progress, circle = true)
-                .then(if (switchEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.5f })
+            Modifier.size(56.dp)
+                // compact (handoff p.3 / p.12): the anchored Watch circle shrinks to 68 % around its centre
+                .graphicsLayer {
+                    val s = 1f - (1f - FOLD_CIRCLE_COMPACT) * progress
+                    scaleX = s; scaleY = s
+                    if (!switchEnabled) alpha = 0.5f
+                }
+                .foldGlass(0f, circle = true)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch to Watch") { if (switchEnabled) onSwitch() }
                 .semantics { contentDescription = "Switch to Watch" },
             verticalArrangement = Arrangement.Center,
@@ -1236,7 +1256,17 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
             }
             Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = 1f - progress })
         }
-        Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight().foldGlass(progress, circle = false)) {
+        Box(
+            Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
+                // the island shrinks uniformly to 73 % toward the Watch circle (gap kept); touch areas follow it
+                .graphicsLayer {
+                    val s = 1f - (1f - FOLD_ISLAND_COMPACT) * progress
+                    scaleX = s; scaleY = s
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    translationX = -56.dp.toPx() * (1f - FOLD_CIRCLE_COMPACT) * progress / 2f
+                }
+                .foldGlass(0f, circle = false),
+        ) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.TextButton(enabled = books.isNotEmpty() && focused > 0, onClick = { W.jump(focused - 1) }) {
                     Text("−", color = accent, fontSize = 22.sp)
@@ -1303,7 +1333,11 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
     }
 }
 
-/** Clear glass painted inside the original bounds (handoff `Modifier.glass`): compaction never shrinks touch areas. */
+/** Compact sizes, same as the Watch dock (MugiFold.CircleCompact / IslandCompact in the app). */
+private const val FOLD_CIRCLE_COMPACT = 0.68f
+private const val FOLD_ISLAND_COMPACT = 0.73f
+
+/** Clear glass painted inside the original bounds (handoff `Modifier.glass`). */
 private fun Modifier.foldGlass(progress: Float, circle: Boolean): Modifier = drawBehind {
     val h = size.height * (1f - .23f * progress)
     val w = if (circle) h else size.width * (1f - .04f * progress)

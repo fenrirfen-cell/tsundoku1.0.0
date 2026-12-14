@@ -444,6 +444,9 @@ fun LibraryContent(
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 // design handoff p.2/p.12: "Continue Reading" and the "Sources" tab are inside the card now
                 // (refresh stays on pull-to-refresh); the old heading row is only kept for an empty Secret Library
+                // Browse · Updates · History directly under the Library title (owner r720: fixed here, outside the
+                // turning Continue Reading slot, so it's always visible in the regular Library)
+                if (!secretMode) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
                 if (secretMode && view.unlocked) MugiContinueUtilityRow(
                     secret = secretMode,
                     onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
@@ -523,8 +526,7 @@ fun LibraryContent(
                 ) {
                 // only this category's own queue is ever shown: while it loads (a few frames), the slot
                 // keeps its height empty rather than showing another category's books
-                // design handoff p.12: Browse · Updates · History under the Library title (regular Library, Modern)
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) MugiLibraryShortcuts()
+                // (Browse · Updates · History now sits above, under the Library title)
                 val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
                 val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {

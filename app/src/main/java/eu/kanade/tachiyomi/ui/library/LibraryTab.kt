@@ -385,6 +385,19 @@ data object LibraryTab : Tab {
             eu.kanade.presentation.library.components.FenrirReadForYouHost(
                 onOpenManga = { navigator.push(MangaScreen(it)) },
             )
+            // design handoff p.12: scrolled down → "Category · count | Sort" (Modern)
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                val slimCat = state.displayedCategories.getOrNull(state.coercedActiveCategoryIndex)
+                val headerTucked by eu.kanade.presentation.library.components.FenrirFollowBar.tucked.collectAsState()
+                eu.kanade.presentation.library.components.MugiSlimLibraryBar(
+                    visible = headerTucked && !state.selectionMode && state.toolbarQuery == null && !state.isLoading,
+                    category = slimCat?.let { if (it.isSystemCategory) "Default" else it.name } ?: "Library",
+                    count = slimCat?.let { state.getItemCountForCategory(it) },
+                    onSort = { viewModel.showSettingsDialog() },
+                    onExpand = { eu.kanade.presentation.library.components.FenrirFollowBar.atTop.value += 1 },
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                )
+            }
             eu.kanade.presentation.components.FenrirScrollPill(
                 label = state.getToolbarTitle(defaultTitle = "Library", defaultCategoryTitle = "Default", page = state.coercedActiveCategoryIndex).text,
                 visible = false && !fenrirPillShown && !state.selectionMode && state.toolbarQuery == null && !state.isLoading,
