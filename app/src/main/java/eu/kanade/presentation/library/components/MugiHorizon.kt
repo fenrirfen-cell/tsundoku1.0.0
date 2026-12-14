@@ -380,10 +380,7 @@ internal fun MugiLibraryCategorySection(
             onOpenPicker = { tree = true },
             onSort = { sorting = true },
         )
-        // origin / novel-kind chips stay (only shown when a category has more than one kind)
-        Box(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(220))) {
-            MugiModernFilterRow(category, chipItemsFor(category), books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret, chipsOnly = true)
-        }
+        // (PDF p.11 shows no K/C/J or novel chips under the tabs: removed after the r720 review)
         if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
         return
     }

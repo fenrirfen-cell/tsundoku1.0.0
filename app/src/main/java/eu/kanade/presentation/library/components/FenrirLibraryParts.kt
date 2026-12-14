@@ -1764,22 +1764,7 @@ private fun MugiFoldGridItem(
                 modifier = Modifier.matchParentSize(),
                 shape = shape,
             )
-            val (badgeText, badgeColor) = mugiTypeBadge(manga)
-            Text(
-                badgeText,
-                color = badgeColor, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                    .clip(RoundedCornerShape(7.dp)).background(Color(0xE600101B)).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-            if (!isSelected) MugiUnsureDot(manga, Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 4.dp))
-            val unread = item.badges.unreadCount
-            if (unread > 0) {
-                Text(
-                    if (unread > 999) "999+" else "$unread", color = Color(0xFF00111E), fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                        .clip(RoundedCornerShape(9.dp)).background(accent).padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-            }
+            // PDF p.11: plain covers (type tag, unread count and unsure dot removed after the r720 review)
             if (isSelected) {
                 // prototype `.chosen .art`: 3 dp accent outline
                 Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.16f)).border(3.dp, accent, shape))

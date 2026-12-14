@@ -183,6 +183,22 @@ internal fun MugiContinueReadingPager(
             )
             return@Column
         }
+        if (modern) {
+            // PDF p.11 / prototype `.reader`: ONE card (no pager, no dots, no ⓘ — removed after the r720 review)
+            val e = entries.first()
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.TopCenter) {
+                FoldReadingCard(
+                    e = e,
+                    secret = secret,
+                    picked = picked[e.mangaId],
+                    onResume = { resume(e) },
+                    onChapters = { chaptersFor = e },
+                    onSources = { sourcesFor = e },
+                    onQuickSources = onQuickSources ?: { sourcesFor = e },
+                    modifier = Modifier.widthIn(max = 620.dp),
+                )
+            }
+        } else
         androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 HorizontalPager(
@@ -210,7 +226,6 @@ internal fun MugiContinueReadingPager(
                         onChapters = { chaptersFor = e },
                         onSources = { sourcesFor = e },
                         onQuickSources = onQuickSources ?: { sourcesFor = e },
-                        onInfo = { navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
                         modifier = Modifier.readingCardMotion(pager, page, reduce),
                     ) else ReadingCard(
                         e = e,
@@ -400,8 +415,7 @@ private fun ReadingCard(
  * Design handoff p.2 / p.12 (prototype `.reader`): backdrop art under a left-to-right shade, "Continue Reading"
  * at the top left, a corner "Sources ⌄" tab at the top right, then the cover, the title (two lines),
  * "Ch. X / Y · Source" and the progress bar, with the "▷ Resume" pill at the bottom right.
- * Kept from the old card (not in the prototype): tap the chapter line for the chapter list, the source name for
- * this book's other sources, and the small ⓘ for the book's details.
+ * Tap the chapter for the chapter list and the source name for this book's other sources (not drawn differently).
  */
 @Composable
 private fun FoldReadingCard(
@@ -412,7 +426,6 @@ private fun FoldReadingCard(
     onChapters: () -> Unit,
     onSources: () -> Unit,
     onQuickSources: () -> Unit,
-    onInfo: () -> Unit,
     modifier: Modifier,
 ) {
     val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.Normal
@@ -503,11 +516,6 @@ private fun FoldReadingCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
-                            .semantics { contentDescription = "Book details" },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.Info, null, tint = muted, modifier = Modifier.size(18.dp)) }
                     // "▷ Resume" pill: white text, translucent white rim (prototype .reader .pill)
                     Row(
                         Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xD900101B))
