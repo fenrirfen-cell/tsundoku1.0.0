@@ -102,7 +102,10 @@ internal fun MugiWheelGrip(grid: LazyGridState?, books: List<Manga>, accent: Col
                 .width(150.dp)
                 .clip(RoundedCornerShape(15.dp))
                 .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
-                .border(1.dp, if (dragging) accent else eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(15.dp))
+                .then(
+                    if (dragging) Modifier.border(1.dp, accent, RoundedCornerShape(15.dp))
+                    else Modifier.border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(15.dp)),
+                )
                 .semantics { contentDescription = "Thumbwheel: drag sideways to move through ${books.size} books" }
                 .pointerInput(books.size) {
                     var last = -1
