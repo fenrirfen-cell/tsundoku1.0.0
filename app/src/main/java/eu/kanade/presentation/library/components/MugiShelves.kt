@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.library.model.LibraryManga
 import uy.kohesive.injekt.Injekt
@@ -179,6 +181,51 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
         Text(label, color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (count != null) Text(
             "  $count", color = if (selected) accent else Color(0xFFB9BEC9), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Browse · Updates · History (design handoff p.12): the Library's shortcuts under its title. Updates shows how many
+ * books have new chapters since you last read them (the same count as the New shelf), when there are any.
+ */
+@Composable
+internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val members by MugiShelves.members
+    val updates = members[MugiShelf.NEW_CHAPTERS]?.size ?: 0
+    val accent = Color(0xFF7DD3FC)
+    fun open(tab: eu.kanade.tachiyomi.ui.home.HomeScreen.Tab) {
+        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(tab) }
+    }
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShortcutChip("Browse", androidx.compose.material.icons.Icons.Outlined.Explore, null, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
+        ShortcutChip("Updates", androidx.compose.material.icons.Icons.Outlined.NotificationsNone, updates.takeIf { it > 0 }, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
+        ShortcutChip("History", androidx.compose.material.icons.Icons.Outlined.History, null, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
+    }
+}
+
+@Composable
+private fun ShortcutChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int?, accent: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(shape)
+            .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+            .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (count != null) "$label, $count" else label }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+        Text("  $label", color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (count != null) Text(
+            " $count", color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 7.dp, vertical = 1.dp),
         )
     }
 }

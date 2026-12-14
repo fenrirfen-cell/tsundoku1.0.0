@@ -665,21 +665,7 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
                 }
                 Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
             }
-            Box(Modifier.width(1.dp).height(16.dp).background(divider))
-            // Smart Rediscovery (expansion): beside History on wide screens; regular Library only
-            val scope = rememberCoroutineScope()
-            Row(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "History") {
-                        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
-                    }
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.History, contentDescription = null, tint = ice, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("History ›", color = ice, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-            }
+            // (History moved to the shortcut row under the Library title: design handoff p.12)
         }
         // phones / Fold cover: on its own short line under the row (only when there is something to rediscover)
     }

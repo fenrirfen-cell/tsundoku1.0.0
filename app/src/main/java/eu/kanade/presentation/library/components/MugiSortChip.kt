@@ -499,7 +499,7 @@ internal fun MugiCompactLibraryBar(
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        "  ·  " + (if (books == 1) "1 book" else "$books books"),
+                        "  ·  $books", // design handoff p.12: "Webtoon · 37"
                         color = muted, fontSize = 14.sp, maxLines = 1, softWrap = false,
                     )
                 }

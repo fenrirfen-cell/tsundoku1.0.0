@@ -523,6 +523,8 @@ fun LibraryContent(
                 ) {
                 // only this category's own queue is ever shown: while it loads (a few frames), the slot
                 // keeps its height empty rather than showing another category's books
+                // design handoff p.12: Browse · Updates · History under the Library title (regular Library, Modern)
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) MugiLibraryShortcuts()
                 val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
                 val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
