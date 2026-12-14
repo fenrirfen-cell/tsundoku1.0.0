@@ -78,6 +78,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -613,6 +614,17 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
                     FenrirMenuRow("Open a random book", Icons.Outlined.Casino) { run(entry.random) }
                     FenrirMenuRow("Check for new chapters", Icons.Outlined.Refresh) { run(entry.checkNew) }
                     FenrirMenuRow("Library look", Icons.Outlined.GridView) { run { eu.kanade.presentation.library.components.FenrirLibraryLook.pickerOpen.value = true } }
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                        // the Library island's old tabs and header tiles live here now (design handoff: header ⋮)
+                        val ctx = LocalContext.current
+                        val menuScope = androidx.compose.runtime.rememberCoroutineScope()
+                        androidx.compose.material3.HorizontalDivider(color = white.copy(alpha = 0.08f), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        FenrirMenuRow("Captain's Log", Icons.Outlined.MenuBook) { run { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") } }
+                        FenrirMenuRow("Reading Assistant", MugiReadAssistantIcon) { run { eu.kanade.presentation.more.MugiReadingAssistant.open(ctx) } }
+                        FenrirMenuRow("More & settings", Icons.Outlined.Settings) {
+                            run { menuScope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.More(toDownloads = false)) } }
+                        }
+                    }
                     if (entry.more.isNotEmpty()) {
                         FenrirMenuRow("More options", Icons.Outlined.MoreVert) { more = true }
                     }
@@ -965,35 +977,32 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
         androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
         Box(Modifier.fillMaxWidth().height(70.dp)) {
+        // design handoff (prototype "Library" header): title, then Search · Surprise · Alerts · ⋮ (Library menu, which
+        // also holds Captain's Log, the Reading Assistant and More & settings). No Cinema | Library tabs: the dock's
+        // Watch circle switches.
         Row(
-            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(76.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().height(70.dp).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                val brand: @Composable () -> Unit = {
-                    // the final straw-hat logo (never the planet mark); it still opens the library menu
-                    androidx.compose.foundation.Image(
-                        androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_logo_modern),
-                        contentDescription = "MugiVerse",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
-                    )
+            Text("Library", color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+            @Composable fun headIcon(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
+                Box(
+                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = label, tint = text, modifier = Modifier.size(24.dp))
+                    if (badge) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(amber))
                 }
-                if (guard == null) FenrirReadWordmarkMenu(label = brand) else brand()
             }
-            MugiReadModernTile("Log", Icons.Outlined.MenuBook, narrow, compact = compact, width = tileW) {
-                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") }; if (guard != null) guard(go) else go()
+            headIcon(Icons.Outlined.Search, "Search your library") {
+                val go = { FenrirReadMenu.current.value?.search?.invoke() ?: Unit }; if (guard != null) guard(go) else go()
             }
-            // Assistant: same place as Cinema's; opens the Reading Assistant (expansion). While Read is locked
-            // it asks to unlock first, like Log and Surprise.
-            MugiReadModernTile("Assistant", MugiReadAssistantIcon, narrow, compact = compact, width = tileW) {
-                val go = { eu.kanade.presentation.more.MugiReadingAssistant.open(ctx) }; if (guard != null) guard(go) else go()
-            }
-            MugiReadModernTile("Surprise", Icons.Outlined.CardGiftcard, narrow, compact = compact, width = tileW) {
+            headIcon(Icons.Outlined.CardGiftcard, "Surprise") {
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
             }
             Box {
-                MugiReadModernTile("Alerts", Icons.Outlined.Notifications, narrow, badge = appUpdate != null, compact = compact, width = tileW) { bell = true }
+                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null) { bell = true }
                 androidx.compose.material3.DropdownMenu(
                     expanded = bell,
                     onDismissRequest = { bell = false },
@@ -1007,14 +1016,15 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                     else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
             }
+            Box(Modifier.size(48.dp)) {
+                if (guard == null) FenrirReadWordmarkMenu(label = {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Library menu", tint = text, modifier = Modifier.size(24.dp))
+                    }
+                })
+            }
         }
         }
-        // the same Cinema | Library tabs as Cinema (Library selected); Cinema leaves the Library
-        // through the usual path, so its auto-lock timer applies
-        MugiEnvironmentTabs(onCinema = {
-            val act = ctx.findActivity()
-            if (act != null) { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(act) }
-        })
         }
     }
 }

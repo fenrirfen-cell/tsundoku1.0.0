@@ -43,6 +43,67 @@ import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 
+/**
+ * The Library thumbwheel's shared state (Fold dock in MugiReadClearWater ↔ the Library grid in LibraryContent): the
+ * page's grid and books, the preview index while dragging, and jumps (scroll + highlight, never open).
+ */
+object MugiWheel {
+    var grid: LazyGridState? = null
+    val books = mutableStateOf<List<Manga>>(emptyList())
+    val preview = mutableStateOf<Int?>(null)
+    var scope: kotlinx.coroutines.CoroutineScope? = null
+
+    /** The first book in view (grid item 0 is the page header). */
+    fun focused(): Int = ((grid?.firstVisibleItemIndex ?: 1) - 1).coerceAtLeast(0)
+
+    fun jump(index: Int) {
+        val list = books.value
+        if (list.isEmpty()) return
+        val i = index.coerceIn(0, list.lastIndex)
+        MugiWheelHighlight.id.value = list[i].id
+        scope?.launch {
+            runCatching { grid?.animateScrollToItem(MugiThumbwheelMath.gridIndex(i)) }
+            kotlinx.coroutines.delay(1600)
+            if (MugiWheelHighlight.id.value == list[i].id) MugiWheelHighlight.id.value = null
+        }
+    }
+}
+
+/** While the dock's wheel is dragged: three covers turning past + "title · i / n", above the dock. */
+@Composable
+internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
+    val shown = MugiWheel.preview.value ?: return
+    val books = MugiWheel.books.value
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+            listOf(shown - 1, shown, shown + 1).forEach { i ->
+                val m = books.getOrNull(i)
+                val front = i == shown
+                Box(
+                    Modifier
+                        .size(width = if (front) 74.dp else 56.dp, height = if (front) 99.dp else 75.dp)
+                        .graphicsLayer {
+                            rotationY = (i - shown) * 28f
+                            alpha = if (m == null) 0f else if (front) 1f else 0.75f
+                            cameraDistance = 12f * density
+                        }
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1B1F27))
+                        .then(if (front) Modifier.border(2.dp, accent, RoundedCornerShape(10.dp)) else Modifier),
+                ) {
+                    if (m != null) AsyncImage(m.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+            }
+        }
+        Text(
+            "${books.getOrNull(shown)?.title.orEmpty()} · ${shown + 1} / ${books.size}",
+            color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 280.dp).padding(top = 6.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xE6151820)).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
 /** The book the wheel last landed on, briefly highlighted in the grid (id, or null). */
 object MugiWheelHighlight {
     val id = mutableStateOf<Long?>(null)

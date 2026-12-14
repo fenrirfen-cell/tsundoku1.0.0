@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -446,6 +447,19 @@ fun ClearWaterReadBar(
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+    // design handoff (Modern Library): the Fold dock — Watch circle + [− compass +] with the thumbwheel grip;
+    // the old tabs leave the island (Browse · Updates · History are in the header, the rest under ⋮)
+    if (modern && sideSwitch) {
+        val watchTarget = aetherCinema().takeIf { canEnter(it) }
+        ReadFoldDock(
+            switchEnabled = watchTarget != null && !busy && !popoverOpen,
+            onSwitch = { if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
+            needleAngle = needle.value,
+            holdReveal = holdReveal && !busy && !popoverOpen,
+            onHold = onHold,
+        )
+        return@Column
+    }
     // (the island swipe is off: the round Watch button switches, so the swipe tip never shows)
     if (ReadIslandSwipe && !hintSeen) {
         androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.EmbeddedHost.countSwipeHint?.invoke() }
@@ -1185,3 +1199,122 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
  */
 val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
+/**
+ * Library Fold dock (owner's design handoff, FoldVisuals.kt reference): 56 dp Watch circle + 56 dp clear-glass island
+ * with [−] previous book · compass (hold = Secret Library, unchanged Silent Reveal incl. its PIN pad) · [+] next book,
+ * and a top strip (56 % wide, three ticks) that is the thumbwheel: drag sideways, three covers preview above the dock,
+ * release jumps to and highlights the book (never opens it). Compacts inside its bounds while scrolling down; frozen
+ * during the drag. − / + / the strip work on the Library grid (eu.kanade.presentation.library.components.MugiWheel).
+ */
+@Composable
+private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAngle: Float, holdReveal: Boolean, onHold: () -> Unit) {
+    val W = eu.kanade.presentation.library.components.MugiWheel
+    val secret by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
+    val compactTarget = MugiReadScrollGuard.compact.value
+    val anim by androidx.compose.animation.core.animateFloatAsState(if (compactTarget) 1f else 0f, tween(210), label = "readFold")
+    var frozenAt by remember { mutableStateOf<Float?>(null) }
+    val progress = frozenAt ?: anim
+    val books = W.books.value
+    val focused = W.focused()
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(56.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        // Watch circle
+        androidx.compose.foundation.layout.Column(
+            Modifier.size(56.dp).foldGlass(progress, circle = true)
+                .then(if (switchEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.5f })
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch to Watch") { if (switchEnabled) onSwitch() }
+                .semantics { contentDescription = "Switch to Watch" },
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = 1f - progress })
+        }
+        Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight().foldGlass(progress, circle = false)) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton(enabled = books.isNotEmpty() && focused > 0, onClick = { W.jump(focused - 1) }) {
+                    Text("−", color = accent, fontSize = 22.sp)
+                }
+                ReadEternalLens(
+                    from = MugiReadMode.READ, to = null, progress = 0f, needleAngle = needleAngle,
+                    onTap = {}, onSwipe = {},
+                    modifier = Modifier.size(48.dp),
+                    holdReveal = holdReveal, onHold = onHold,
+                )
+                androidx.compose.material3.TextButton(enabled = books.isNotEmpty() && focused + 1 < books.size, onClick = { W.jump(focused + 1) }) {
+                    Text("+", color = accent, fontSize = 22.sp)
+                }
+            }
+            // the thumbwheel strip: wins over the compass at the top edge
+            if (books.isNotEmpty()) Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth(0.56f).height(16.dp)
+                    .semantics { contentDescription = "Thumbwheel: drag sideways through ${books.size} books" }
+                    .pointerInput(books.size) {
+                        val step = 22.dp.toPx()
+                        var position = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                frozenAt = progress
+                                MugiReadScrollGuard.frozen = true
+                                position = W.focused().coerceIn(0, books.size - 1).toFloat()
+                                W.preview.value = position.toInt()
+                            },
+                            onDragCancel = { frozenAt = null; MugiReadScrollGuard.frozen = false; W.preview.value = null },
+                            onDragEnd = {
+                                frozenAt = null; MugiReadScrollGuard.frozen = false
+                                W.preview.value = null
+                                W.jump((position + 0.5f).toInt())
+                            },
+                        ) { change, dx ->
+                            change.consume()
+                            val before = (position + 0.5f).toInt()
+                            position = (position + dx / step).coerceIn(0f, books.size - 1f)
+                            val now = (position + 0.5f).toInt()
+                            W.preview.value = now
+                            if (now != before) runCatching { (context as? android.app.Activity)?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                        }
+                    },
+                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+            ) { repeat(3) { Box(Modifier.size(1.dp, 7.dp).background(accent)) } }
+        }
+    }
+    // Silent Reveal prompt (same as the old island): capsule or PIN pad above the dock
+    androidx.compose.runtime.DisposableEffect(holdReveal) {
+        if (holdReveal) MugiReveal.padHosts.intValue += 1
+        onDispose { if (holdReveal) MugiReveal.padHosts.intValue -= 1 }
+    }
+    if (holdReveal && MugiReveal.asking.value) {
+        val pinPad = MugiReveal.pinEntry.value
+        val revealReduce = remember { reduceMotion(context) }
+        androidx.compose.ui.window.Popup(
+            alignment = Alignment.BottomCenter,
+            offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { (-(64.dp)).roundToPx() }),
+            onDismissRequest = if (pinPad) ({ MugiReveal.cancelPin() }) else null,
+            properties = androidx.compose.ui.window.PopupProperties(focusable = pinPad, dismissOnBackPress = pinPad, dismissOnClickOutside = false),
+        ) {
+            if (pinPad) MugiRevealPinPad(modern = true) else MugiRevealCapsule(modern = true, reduce = revealReduce)
+        }
+    }
+}
+
+/** Clear glass painted inside the original bounds (handoff `Modifier.glass`): compaction never shrinks touch areas. */
+private fun Modifier.foldGlass(progress: Float, circle: Boolean): Modifier = drawBehind {
+    val h = size.height * (1f - .23f * progress)
+    val w = if (circle) h else size.width * (1f - .04f * progress)
+    val origin = Offset((size.width - w) / 2, (size.height - h) / 2)
+    val radius = androidx.compose.ui.geometry.CornerRadius(h / 2)
+    drawRoundRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF))),
+        origin, androidx.compose.ui.geometry.Size(w, h), radius,
+    )
+    drawRoundRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF))),
+        origin, androidx.compose.ui.geometry.Size(w, h), radius, style = Stroke(1.dp.toPx()),
+    )
+}

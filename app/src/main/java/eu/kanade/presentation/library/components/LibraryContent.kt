@@ -697,13 +697,22 @@ fun LibraryContent(
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && categories.isNotEmpty() && selection.isEmpty()) {
             val wheelCat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
             val wheelItems = getItemsForCategory(wheelCat)
-            // design handoff p.12: the wheel lives at the island (grip right above it), replacing the right-edge wheel
-            MugiWheelGrip(
-                grid = scrollHeader.grids[pagerState.currentPage],
-                books = remember(wheelItems) { wheelItems.map { it.libraryManga.manga } },
-                accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+            // design handoff: the thumbwheel is in the Library Fold dock; this page hands it its grid and books
+            val wheelGrid = scrollHeader.grids[pagerState.currentPage]
+            val wheelBooks = remember(wheelItems) { wheelItems.map { it.libraryManga.manga } }
+            val wheelScope = androidx.compose.runtime.rememberCoroutineScope()
+            androidx.compose.runtime.SideEffect {
+                MugiWheel.grid = wheelGrid
+                MugiWheel.scope = wheelScope
+                if (MugiWheel.books.value != wheelBooks) MugiWheel.books.value = wheelBooks
+            }
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose { MugiWheel.books.value = emptyList(); MugiWheel.grid = null; MugiWheel.preview.value = null }
+            }
+            MugiWheelPreview(
+                accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),
                 modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(bottom = eu.kanade.presentation.components.mugiIslandBottomInset(6.dp)),
+                    .padding(bottom = eu.kanade.presentation.components.mugiIslandBottomInset(10.dp)),
             )
         }
 
