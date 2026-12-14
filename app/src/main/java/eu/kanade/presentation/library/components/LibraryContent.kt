@@ -692,6 +692,20 @@ fun LibraryContent(
             }
         }
 
+        // Thumbwheel (Modern): fly through long pages; only the wheel itself takes the drag
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && categories.isNotEmpty() && selection.isEmpty()) {
+            val wheelCat = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
+            val wheelItems = getItemsForCategory(wheelCat)
+            val wheelTitles = remember(wheelItems) { wheelItems.map { it.libraryManga.manga.title } }
+            MugiThumbwheel(
+                grid = scrollHeader.grids[pagerState.currentPage],
+                titles = wheelTitles,
+                accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+                    .padding(top = 140.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(24.dp)),
+            )
+        }
+
         if (isQueryRunning && selection.isEmpty()) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().align(androidx.compose.ui.Alignment.BottomCenter),
