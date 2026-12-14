@@ -116,8 +116,11 @@ fun LibraryContent(
     val novelChips = MugiCollections.novelChip.toMap()
     val genreChips = MugiCollections.genreChip.toMap()
     val grouped = MugiCollections.groupByType.value
-    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty()
-    val collectionKey = MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
+    // Smart Shelves: a picked shelf narrows the page (regular Library only; see below)
+    val shelf = MugiShelves.picked.value
+    val shelfMembers = MugiShelves.members.value
+    val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty() || shelf != null
+    val collectionKey = "$shelf|${if (shelf != null) shelfMembers[shelf].hashCode() else 0}|" + MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
         "|" + chips + "|" + novelChips + "|" + genreChips + "|" + MugiCollections.pauseDays.value + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
     // MugiVerse Secret Reading: ONE collection at a time (regular or private), from the shared view.
     // Every part of the page (grid, counts, chips, Continue Reading) uses this same list, and the
@@ -149,9 +152,13 @@ fun LibraryContent(
             genreChips[c.id]?.let { want -> list = list.filter { want in MugiCollections.genresOf(it.libraryManga.manga) } }
             // manhwa together, then manhua, then Japanese webtoons… keeping your sort inside each group
             if (grouped) list = list.sortedBy { MugiCollections.kindOf(it.libraryManga.manga)?.rank ?: Int.MAX_VALUE }
+            // a Smart Shelf (never in the Secret Library: the chips don't show there and the pick is dropped)
+            if (shelf != null && !view.secret) list = list.filter { MugiShelves.matches(it.libraryManga.manga.id) }
             list
         }
     }
+    // entering the Secret Library drops a picked shelf (its books are never counted or filtered by one)
+    LaunchedEffect(view.secret) { if (view.secret) MugiShelves.picked.value = null }
     val scrollHeader = remember { FenrirScrollingHeader() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -573,6 +580,9 @@ fun LibraryContent(
                 // Continue Reading is empty; regular Library only (never in the Secret Library)
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) {
                     MugiRediscoverLink(androidx.compose.ui.graphics.Color(0xFF7DD3FC), row = true)
+                    // Smart Shelves for the books of this category (approved redesign: chips under Rediscover)
+                    val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
+                    MugiShelfChips(books = shelfBooks, accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC))
                 }
             }
 
