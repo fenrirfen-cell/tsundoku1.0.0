@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NotificationsNone
 import kotlinx.coroutines.launch
@@ -135,29 +141,81 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
     val picked by MugiShelves.picked
     // a picked shelf that emptied (you finished the book) lets go, so the page never sits empty
     LaunchedEffect(members, picked) { if (picked != null && members[picked].isNullOrEmpty()) MugiShelves.picked.value = null }
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // design handoff p.12: Rediscover · New · Offline · For You · More (More opens the other shelves in place)
-        MugiRediscoverLink(accent, chip = true)
-        if (picked != null) ShelfChip("All books", null, selected = false, accent = accent) { MugiShelves.picked.value = null }
-        var more by remember { mutableStateOf(false) }
-        val main = listOf(MugiShelf.NEW_CHAPTERS, MugiShelf.READY_OFFLINE)
-        val extra = listOf(MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED)
-        @Composable fun shelf(s: MugiShelf) {
-            val n = members[s]?.size ?: 0
-            if (n > 0) ShelfChip(s.label, n, selected = picked == s, accent = accent) {
-                MugiShelves.picked.value = if (picked == s) null else s
+    // design handoff / prototype: ONE glass rail — Rediscover | New | Offline | For You | More (no counts)
+    var more by remember { mutableStateOf(false) }
+    MugiGlassRail(modifier) {
+        MugiRediscoverLink(accent, chip = true, modifier = Modifier.weight(1.3f))
+        RailDivider()
+        RailPart("New", picked == MugiShelf.NEW_CHAPTERS, accent, Modifier.weight(0.8f)) {
+            MugiShelves.picked.value = if (picked == MugiShelf.NEW_CHAPTERS) null else MugiShelf.NEW_CHAPTERS
+        }
+        RailDivider()
+        RailPart("Offline", picked == MugiShelf.READY_OFFLINE, accent, Modifier.weight(1f)) {
+            MugiShelves.picked.value = if (picked == MugiShelf.READY_OFFLINE) null else MugiShelf.READY_OFFLINE
+        }
+        RailDivider()
+        RailPart("For You", false, accent, Modifier.weight(1.1f)) { FenrirReadForYou.show() }
+        RailDivider()
+        Box(Modifier.weight(0.9f).fillMaxHeight()) {
+            val extraOn = picked == MugiShelf.EXPECTED_SOON || picked == MugiShelf.ALMOST_FINISHED
+            RailPart("More", extraOn, accent, Modifier.fillMaxSize()) { more = true }
+            androidx.compose.material3.DropdownMenu(
+                expanded = more, onDismissRequest = { more = false },
+                containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                listOf(MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->
+                    val n = members[s]?.size ?: 0
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F7FA)) },
+                        enabled = n > 0,
+                        onClick = { more = false; MugiShelves.picked.value = if (picked == s) null else s },
+                    )
+                }
+                if (picked != null) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Show all books", color = accent) },
+                    onClick = { more = false; MugiShelves.picked.value = null },
+                )
             }
         }
-        main.forEach { shelf(it) }
-        ShelfChip("For You", null, selected = false, accent = accent) { FenrirReadForYou.show() }
-        if (more || picked in extra) extra.forEach { shelf(it) }
-        if (extra.any { (members[it]?.size ?: 0) > 0 } && !(more || picked in extra)) {
-            ShelfChip("More", null, selected = false, accent = accent) { more = true }
+    }
+}
+
+/** The prototype's clear-glass rail (design.css .rail): pill, thin rim, gradient fill, parts split by thin dividers. */
+@Composable
+internal fun MugiGlassRail(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 44.dp).height(44.dp)
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
+            .border(1.dp, Color(0x33B4DFFF), shape),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+internal fun RailDivider() {
+    Box(Modifier.width(1.dp).height(24.dp).background(Color(0x33B4DFFF)))
+}
+
+@Composable
+internal fun RailPart(label: String, selected: Boolean, accent: Color, modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, count: Int? = null, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxHeight()
+            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected; contentDescription = if (count != null) "$label, $count" else label },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         }
+        Text(label, color = if (selected) accent else Color(0xFFF5F7FA), fontSize = 13.sp, maxLines = 1)
+        if (count != null) Text(" $count", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -201,14 +259,13 @@ internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier) {
     fun open(tab: eu.kanade.tachiyomi.ui.home.HomeScreen.Tab) {
         scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(tab) }
     }
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ShortcutChip("Browse", androidx.compose.material.icons.Icons.Outlined.Explore, null, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
-        ShortcutChip("Updates", androidx.compose.material.icons.Icons.Outlined.NotificationsNone, updates.takeIf { it > 0 }, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
-        ShortcutChip("History", androidx.compose.material.icons.Icons.Outlined.History, null, accent) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
+    // prototype: one glass rail — Browse | Updates n | History
+    MugiGlassRail(modifier) {
+        RailPart("Browse", false, accent, Modifier.weight(1f), icon = androidx.compose.material.icons.Icons.Outlined.GridView) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
+        RailDivider()
+        RailPart("Updates", false, accent, Modifier.weight(1.2f), icon = androidx.compose.material.icons.Icons.Outlined.NotificationsNone, count = updates.takeIf { it > 0 }) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
+        RailDivider()
+        RailPart("History", false, accent, Modifier.weight(1f), icon = androidx.compose.material.icons.Icons.Outlined.History) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
     }
 }
 

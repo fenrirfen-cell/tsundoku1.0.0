@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,7 +148,7 @@ private object RediscoverPrefs {
  * the Secret Library). Opens the shelf; hidden when there's nothing to suggest or you turned it off.
  */
 @Composable
-fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false) {
+fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
@@ -190,19 +191,13 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
     }
     if (off || items.isEmpty()) return
     if (chip) {
-        // design handoff p.12: Rediscover is the first chip of the shelf row
-        val shape = RoundedCornerShape(50)
-        Row(
-            Modifier.heightIn(min = 40.dp).clip(shape).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
-                .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+        // design handoff: Rediscover is the first part of the shelf rail (no count, plain label)
+        Box(
+            modifier.fillMaxHeight()
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open Rediscover") { open = true }
-                .semantics { contentDescription = "Rediscover, ${items.size} stories" }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text("  ${items.size}", color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+                .semantics { contentDescription = "Rediscover, ${items.size} stories" },
+            contentAlignment = Alignment.Center,
+        ) { Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 13.sp, maxLines = 1) }
     } else if (row) {
         // approved Modern row: compass, title + subtitle, count badge, chevron; the whole row opens the shelf
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
