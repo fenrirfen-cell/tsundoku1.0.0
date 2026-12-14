@@ -579,8 +579,7 @@ fun LibraryContent(
                 // Continue Reading, outside its slot: shown whenever eligible stories exist, even when
                 // Continue Reading is empty; regular Library only (never in the Secret Library)
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) {
-                    MugiRediscoverLink(androidx.compose.ui.graphics.Color(0xFF7DD3FC), row = true)
-                    // Smart Shelves for the books of this category (approved redesign: chips under Rediscover)
+                    // design handoff p.12: one shelf row (Rediscover is its first chip)
                     val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
                     MugiShelfChips(books = shelfBooks, accent = androidx.compose.ui.graphics.Color(0xFF7DD3FC))
                 }

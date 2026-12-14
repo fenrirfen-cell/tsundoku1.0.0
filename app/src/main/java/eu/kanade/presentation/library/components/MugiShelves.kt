@@ -42,9 +42,9 @@ import uy.kohesive.injekt.api.get
  * books the current (regular) view already shows.
  */
 enum class MugiShelf(val label: String) {
-    NEW_CHAPTERS("New chapters"),
+    NEW_CHAPTERS("New"),
+    READY_OFFLINE("Offline"),
     EXPECTED_SOON("Expected soon"),
-    READY_OFFLINE("Ready offline"),
     ALMOST_FINISHED("Almost finished"),
 }
 
@@ -135,13 +135,23 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ShelfChip("For You", null, selected = false, accent = accent) { FenrirReadForYou.show() }
+        // design handoff p.12: Rediscover · New · Offline · For You · More (More opens the other shelves in place)
+        MugiRediscoverLink(accent, chip = true)
         if (picked != null) ShelfChip("All books", null, selected = false, accent = accent) { MugiShelves.picked.value = null }
-        MugiShelf.entries.forEach { s ->
+        var more by remember { mutableStateOf(false) }
+        val main = listOf(MugiShelf.NEW_CHAPTERS, MugiShelf.READY_OFFLINE)
+        val extra = listOf(MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED)
+        @Composable fun shelf(s: MugiShelf) {
             val n = members[s]?.size ?: 0
             if (n > 0) ShelfChip(s.label, n, selected = picked == s, accent = accent) {
                 MugiShelves.picked.value = if (picked == s) null else s
             }
+        }
+        main.forEach { shelf(it) }
+        ShelfChip("For You", null, selected = false, accent = accent) { FenrirReadForYou.show() }
+        if (more || picked in extra) extra.forEach { shelf(it) }
+        if (extra.any { (members[it]?.size ?: 0) > 0 } && !(more || picked in extra)) {
+            ShelfChip("More", null, selected = false, accent = accent) { more = true }
         }
     }
 }

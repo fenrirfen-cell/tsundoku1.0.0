@@ -147,7 +147,7 @@ private object RediscoverPrefs {
  * the Secret Library). Opens the shelf; hidden when there's nothing to suggest or you turned it off.
  */
 @Composable
-fun MugiRediscoverLink(color: Color, row: Boolean = false) {
+fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
@@ -189,7 +189,21 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false) {
         RediscoverCache.put(profile, items)
     }
     if (off || items.isEmpty()) return
-    if (row) {
+    if (chip) {
+        // design handoff p.12: Rediscover is the first chip of the shelf row
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.heightIn(min = 40.dp).clip(shape).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open Rediscover") { open = true }
+                .semantics { contentDescription = "Rediscover, ${items.size} stories" }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("  ${items.size}", color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    } else if (row) {
         // approved Modern row: compass, title + subtitle, count badge, chevron; the whole row opens the shelf
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Row(
