@@ -320,10 +320,15 @@ private fun reduceMotion(context: android.content.Context): Boolean =
  */
 object MugiReadScrollGuard {
     @Volatile private var last = 0L
+    /** The island is compact (scrolled down); held while the thumbwheel is dragged. */
+    val compact = androidx.compose.runtime.mutableStateOf(false)
+    var frozen = false
     val recentlyScrolled: Boolean get() = android.os.SystemClock.uptimeMillis() - last < 450
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
             if (consumed.y != 0f || available.y != 0f) last = android.os.SystemClock.uptimeMillis()
+            // design handoff p.12: scrolling down compacts the island, scrolling up restores it
+            if (!frozen) { if (consumed.y < -2f) compact.value = true else if (consumed.y > 2f) compact.value = false }
             return Offset.Zero
         }
     }
@@ -453,7 +458,18 @@ fun ClearWaterReadBar(
     // the round Watch button to the left of the island: back to the Cinema side last shown (Aether),
     // Watch in Voyage. Tap only; Secret Library locking runs as before (Vault.leaveRead in onSwitch).
     val sideTarget = (if (modern) aetherCinema() else MugiReadMode.WATCH).takeIf { sideSwitch && canEnter(it) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+    // design handoff p.12: compact while scrolling down (visual only: scale toward the Watch button, same touch areas)
+    val compactF by androidx.compose.animation.core.animateFloatAsState(
+        if (modern && MugiReadScrollGuard.compact.value) 1f else 0f, tween(220), label = "readIslandCompact",
+    )
+    Row(
+        Modifier.fillMaxWidth().graphicsLayer {
+            val s = 1f - 0.08f * compactF
+            scaleX = s; scaleY = s
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+        },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom,
+    ) {
         if (sideTarget != null) {
             ReadModeSideButton(
                 label = "Switch to Watch",
