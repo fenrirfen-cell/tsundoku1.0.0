@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.library.LibraryItem
@@ -102,7 +103,13 @@ internal fun LibraryComfortableGrid(
             val manga = libraryItem.libraryManga.manga
             // Fenrir: cover like the preview (title under the cover, progress, % read).
             // MugiVerse: on the Infinity Shelf orbit while switching categories (flat at rest)
-            androidx.compose.foundation.layout.Box(Modifier.mugiInfinityShelf()) {
+            // the book the thumbwheel landed on glows briefly (design handoff p.12: jump to and highlight, never open)
+            val wheelLit = MugiWheelHighlight.id.value == manga.id
+            androidx.compose.foundation.layout.Box(
+                Modifier.mugiInfinityShelf().then(
+                    if (wheelLit) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFF7DD3FC), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier,
+                ),
+            ) {
             FenrirLibraryGridItem(
                 item = libraryItem,
                 isSelected = manga.id in selection,
