@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.library.model.LibraryManga
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * Smart Shelves on the Library home (approved Library redesign): chips under Rediscover that narrow the current
@@ -103,13 +105,14 @@ object MugiShelves {
 
     suspend fun compute(books: List<LibraryManga>, now: Long = System.currentTimeMillis()): Map<MugiShelf, Set<Long>> =
         withContext(Dispatchers.Default) {
-            val counts = runCatching {
-                uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
+            val counts: Map<Long, Int> = runCatching {
+                Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
                     .getDownloadCounts(books.map { it.manga })
             }.getOrDefault(emptyMap())
             val out = HashMap<MugiShelf, MutableSet<Long>>()
+            val dl: Map<Long, Int> = counts
             books.forEach { b ->
-                shelvesOf(factsOf(b, counts[b.manga.id] ?: 0), now).forEach { out.getOrPut(it) { HashSet() } += b.manga.id }
+                shelvesOf(factsOf(b, dl[b.manga.id] ?: 0), now).forEach { out.getOrPut(it) { HashSet() } += b.manga.id }
             }
             out
         }
@@ -150,8 +153,11 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
         Modifier
             .heightIn(min = 40.dp)
             .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.22f) else eu.kanade.presentation.components.MugiReadGlass.Smoke)
-            .border(1.dp, if (selected) accent else eu.kanade.presentation.components.MugiReadGlass.Edge, shape)
+            .then(
+                if (selected) Modifier.background(accent.copy(alpha = 0.22f)).border(1.dp, accent, shape)
+                else Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
+                    .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape),
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 this.selected = selected
