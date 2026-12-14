@@ -311,55 +311,141 @@ object FenrirReadForYou {
     val loading = MutableStateFlow(false)
     private var loadedAt = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private var restored = false
+
+    /** Saved rows refresh after this long (they keep showing meanwhile). */
+    private const val MAX_AGE_MS = 6 * 3_600_000L
+
+    private fun prefs() = runCatching {
+        val app = Injekt.get<android.app.Application>()
+        app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_foryou_read"), android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
 
     fun show() {
         open.value = true
         if (loading.value) return
-        if (rows.value.isNotEmpty() && System.currentTimeMillis() - loadedAt < 30 * 60 * 1000L) return
         loading.value = true
         scope.launch {
             try {
+                eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
                 val library = runCatching { Injekt.get<MangaRepository>().getLibraryManga() }.getOrDefault(emptyList())
-                val owned = library.map { it.manga.source to it.manga.url }.toSet()
-                fun fresh(list: List<FenrirRec>) = list.filter { (it.sourceId to it.manga.url) !in owned }.distinctBy { it.manga.url }
-                // private books are never used as a "because you read …" seed (their titles stay private)
-                val publicLibrary = library.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
-                val recent = publicLibrary.filter { it.lastRead > 0 }.sortedByDescending { it.lastRead }
-                val authorRows = recent
-                    .mapNotNull { lm -> lm.manga.author?.split(",", "/", "&")?.firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { lm to it } }
-                    .distinctBy { it.second.lowercase() }
-                    .take(3)
-                    .map { (lm, author) ->
-                        async {
-                            val found = fresh(FenrirRecs.search(lm.manga.source, author).map { FenrirRec(lm.manga.source, it) })
-                                .filterNot { r -> library.any { it.manga.title.equals(r.manga.title, true) } }
-                            FenrirRecRow("More from ", author, found.take(15)).takeIf { found.isNotEmpty() }
-                        }
-                    }
-                // "Because you read …": what readers of your recent books also liked.
-                val ownedTitles = library.map { it.manga.title }
-                val becauseRows = recent.distinctBy { titleKey(it.manga.title) }.take(3).map { lm ->
-                    async {
-                        val found = runCatching {
-                            FenrirRecs.similarIn(lm.manga.source, lm.manga.title, lm.manga.isNovel) { t -> FenrirRatings.matches(t, ownedTitles) }
-                        }.getOrDefault(emptyList()).let { list -> list.filter { it.sourceId == FenrirRecs.SEARCH_EVERYWHERE || (it.sourceId to it.manga.url) !in owned } }
-                        FenrirRecRow("Because you read ", lm.manga.title, found).takeIf { found.isNotEmpty() }
-                    }
+                if (!restored) {
+                    restored = true
+                    restore(library)
                 }
-                val topSources = publicLibrary.groupingBy { it.manga.source }.eachCount().entries
-                    .sortedByDescending { it.value }.take(2).map { it.key }
-                val popularRows = topSources.map { id ->
-                    async {
-                        val found = fresh(FenrirRecs.popular(id).map { FenrirRec(id, it) })
-                        FenrirRecRow("Popular on ", FenrirRecs.sourceName(id), found.take(15)).takeIf { found.isNotEmpty() }
-                    }
+                if (rows.value.isNotEmpty() && System.currentTimeMillis() - loadedAt < MAX_AGE_MS) return@launch
+                val built = compute(library)
+                // offline / nothing found: keep the saved rows rather than emptying the screen
+                if (built.isNotEmpty() || rows.value.isEmpty()) {
+                    rows.value = built.map { it.first }
+                    loadedAt = System.currentTimeMillis()
+                    if (built.isNotEmpty()) save(built, loadedAt)
                 }
-                rows.value = (becauseRows + authorRows + popularRows).awaitAll().filterNotNull()
-                loadedAt = System.currentTimeMillis()
             } finally {
                 loading.value = false
             }
         }
+    }
+
+    /**
+     * Saved rows, checked against the library as it is now: a row whose "because" book is now in the Secret Library is
+     * dropped (its title stays private), and books you've since added (to either library) leave the rows.
+     */
+    private fun restore(library: List<tachiyomi.domain.library.model.LibraryManga>) {
+        val text = prefs()?.getString("rows", null) ?: return
+        val saved = runCatching { json.decodeFromString(ReadForYouSaved.serializer(), text) }.getOrNull() ?: return
+        val owned = library.map { it.manga.source to it.manga.url }.toSet()
+        rows.value = keepSaved(saved.rows, owned, isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }).map { it.toRow() }
+        loadedAt = saved.at
+    }
+
+    private fun save(built: List<Pair<FenrirRecRow, Long?>>, at: Long) {
+        val saved = ReadForYouSaved(at, built.map { (row, seed) -> SavedReadRow.of(row, seed) })
+        runCatching { prefs()?.edit()?.putString("rows", json.encodeToString(ReadForYouSaved.serializer(), saved))?.apply() }
+    }
+
+    /** Each row with the library book it came from (null for "Popular on …"), never a Secret Library book. */
+    private suspend fun compute(library: List<tachiyomi.domain.library.model.LibraryManga>): List<Pair<FenrirRecRow, Long?>> = kotlinx.coroutines.coroutineScope {
+        val owned = library.map { it.manga.source to it.manga.url }.toSet()
+        fun fresh(list: List<FenrirRec>) = list.filter { (it.sourceId to it.manga.url) !in owned }.distinctBy { it.manga.url }
+        // private books are never used as a "because you read …" seed (their titles stay private)
+        val publicLibrary = library.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+        val recent = publicLibrary.filter { it.lastRead > 0 }.sortedByDescending { it.lastRead }
+        val authorRows = recent
+            .mapNotNull { lm -> lm.manga.author?.split(",", "/", "&")?.firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { lm to it } }
+            .distinctBy { it.second.lowercase() }
+            .take(3)
+            .map { (lm, author) ->
+                async {
+                    val found = fresh(FenrirRecs.search(lm.manga.source, author).map { FenrirRec(lm.manga.source, it) })
+                        .filterNot { r -> library.any { it.manga.title.equals(r.manga.title, true) } }
+                    FenrirRecRow("More from ", author, found.take(15)).takeIf { found.isNotEmpty() }?.let { it to lm.manga.id }
+                }
+            }
+        // "Because you read …": what readers of your recent books also liked.
+        val ownedTitles = library.map { it.manga.title }
+        val becauseRows = recent.distinctBy { titleKey(it.manga.title) }.take(3).map { lm ->
+            async {
+                val found = runCatching {
+                    FenrirRecs.similarIn(lm.manga.source, lm.manga.title, lm.manga.isNovel) { t -> FenrirRatings.matches(t, ownedTitles) }
+                }.getOrDefault(emptyList()).let { list -> list.filter { it.sourceId == FenrirRecs.SEARCH_EVERYWHERE || (it.sourceId to it.manga.url) !in owned } }
+                FenrirRecRow("Because you read ", lm.manga.title, found).takeIf { found.isNotEmpty() }?.let { it to lm.manga.id }
+            }
+        }
+        val topSources = publicLibrary.groupingBy { it.manga.source }.eachCount().entries
+            .sortedByDescending { it.value }.take(2).map { it.key }
+        val popularRows = topSources.map { id ->
+            async {
+                val found = fresh(FenrirRecs.popular(id).map { FenrirRec(id, it) })
+                FenrirRecRow("Popular on ", FenrirRecs.sourceName(id), found.take(15)).takeIf { found.isNotEmpty() }?.let { it to (null as Long?) }
+            }
+        }
+        (becauseRows + authorRows + popularRows).awaitAll().filterNotNull()
+    }
+
+    /** Saved rows still safe to show: seed not private; books now in a library removed; empty rows dropped. */
+    internal fun keepSaved(saved: List<SavedReadRow>, owned: Set<Pair<Long, String>>, isPrivate: (Long) -> Boolean): List<SavedReadRow> =
+        saved.filter { r -> r.seedId == null || !isPrivate(r.seedId) }
+            .map { r -> r.copy(items = r.items.filter { it.sourceId == FenrirRecs.SEARCH_EVERYWHERE || (it.sourceId to it.url) !in owned }) }
+            .filter { it.items.isNotEmpty() }
+}
+
+@kotlinx.serialization.Serializable
+internal data class ReadForYouSaved(val at: Long, val rows: List<SavedReadRow>)
+
+@kotlinx.serialization.Serializable
+internal data class SavedReadRow(val title: String, val accent: String, val seedId: Long? = null, val items: List<SavedRec>) {
+    fun toRow() = FenrirRecRow(title, accent, items.map { it.toRec() })
+
+    companion object {
+        fun of(r: FenrirRecRow, seedId: Long?) = SavedReadRow(r.title, r.accent, seedId, r.items.map { SavedRec.of(it) })
+    }
+}
+
+/** Only what a suggestion card shows and what opening it needs (source, url, title, cover, author). */
+@kotlinx.serialization.Serializable
+internal data class SavedRec(
+    val sourceId: Long,
+    val url: String,
+    val title: String,
+    val cover: String? = null,
+    val author: String? = null,
+    val tag: String? = null,
+) {
+    fun toRec() = FenrirRec(
+        sourceId,
+        SManga.create().also { m ->
+            m.url = url
+            m.title = title
+            m.thumbnail_url = cover
+            m.author = author
+        },
+        tag,
+    )
+
+    companion object {
+        fun of(r: FenrirRec) = SavedRec(r.sourceId, r.manga.url, r.manga.title, r.manga.thumbnail_url, r.manga.author, r.tag)
     }
 }
 
