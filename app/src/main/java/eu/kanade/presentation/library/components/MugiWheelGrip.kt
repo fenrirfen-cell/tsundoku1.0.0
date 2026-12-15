@@ -98,7 +98,7 @@ object MugiWheel {
         scope?.launch {
             runCatching { g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -(g.layoutInfo.viewportSize.height * 0.12f).toInt()) }
             MugiWheelHighlight.id.value = id
-            kotlinx.coroutines.delay(1600)
+            kotlinx.coroutines.delay(3000) // long enough to spot after Back (1.6 s had faded by the r736 frame)
             if (MugiWheelHighlight.id.value == id) MugiWheelHighlight.id.value = null
         }
     }
