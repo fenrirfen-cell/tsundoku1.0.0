@@ -465,12 +465,13 @@ object MugiWheelTarget {
             .await(mangaId, applyScanlatorFilter = true)
             .sortedByDescending { it.sourceOrder }
         val (c, page) = pick(chapters) ?: return@runCatching null
-        val started = chapters.any { it.read || it.lastPageRead > 0 }
+        val history = runCatching { Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(mangaId) }.getOrNull().orEmpty()
+        // opened in the reader at least once (history), even if still on page 1, counts as started (r735 emulator:
+        // "Not started" next to "Last read · 2 min ago")
+        val started = chapters.any { it.read || it.lastPageRead > 0 } || history.isNotEmpty()
         val label = if (c.chapterNumber >= 0) "Chapter ${c.chapterNumber.toString().removeSuffix(".0")}" else c.name
         val newest = chapters.maxWithOrNull(compareBy({ it.chapterNumber }, { it.dateUpload }))
-        val lastRead = runCatching {
-            Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(mangaId).maxOfOrNull { it.readAt?.time ?: 0L }
-        }.getOrNull() ?: 0L
+        val lastRead = history.maxOfOrNull { it.readAt?.time ?: 0L } ?: 0L
         val sourceName = runCatching {
             val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)
             manga?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(it.source).name }
