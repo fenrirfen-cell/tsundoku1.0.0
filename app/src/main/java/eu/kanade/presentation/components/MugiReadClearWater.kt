@@ -864,6 +864,8 @@ private fun ReadEternalLens(
     holdReveal: Boolean = false,
     onHold: () -> Unit = {},
     visual: Modifier? = null,
+    /** Read-wheel handoff: the small flat cyan star instead of the round compass face (Fold dock). */
+    star: Boolean = false,
 ) {
     val tap by rememberUpdatedState(onTap)
     val swipe by rememberUpdatedState(onSwipe)
@@ -963,7 +965,11 @@ private fun ReadEternalLens(
                 if (emblemTarget == 1f) stateDescription = "Private books showing"
             },
         ) {
-            drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
+            if (star) {
+                drawWheelStar(if (secretRim) Color(0xFFFF797D) else Color(0xFF19F4FF), 1f - emblemShown)
+            } else {
+                drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
+            }
             drawMugiRevealEmblem(emblem, emblemShown)
             drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF19F4FF) else Color(0xFFE4BC77))
         }
@@ -1274,9 +1280,9 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                 .foldGlass(islandS, originX = 0f, shiftPx = shift),
         ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                FoldSignCell("−", "Previous book", accent, books.isNotEmpty() && focused > 0, Modifier.weight(1f), {
+                FoldSignCell("‹", "Previous book", accent, books.size > 1, Modifier.weight(1f), {
                     scaleX = islandS; scaleY = islandS; translationX = cellX(0, 3)
-                }) { W.jump(focused - 1) }
+                }) { W.step(-1) }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     ReadEternalLens(
                         from = MugiReadMode.READ, to = null, progress = 0f, needleAngle = needleAngle,
@@ -1284,11 +1290,12 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                         modifier = Modifier.size(48.dp),
                         holdReveal = holdReveal, onHold = onHold,
                         visual = Modifier.graphicsLayer { scaleX = islandS; scaleY = islandS; translationX = cellX(1, 3) },
+                        star = true,
                     )
                 }
-                FoldSignCell("+", "Next book", accent, books.isNotEmpty() && focused + 1 < books.size, Modifier.weight(1f), {
+                FoldSignCell("›", "Next book", accent, books.size > 1, Modifier.weight(1f), {
                     scaleX = islandS; scaleY = islandS; translationX = cellX(2, 3)
-                }) { W.jump(focused + 1) }
+                }) { W.step(1) }
             }
             // the thumbwheel strip: wins over the compass at the top edge; its hit area stays put, the ticks follow
             // the compact glass
@@ -1296,28 +1303,57 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                 Modifier.align(Alignment.TopCenter).fillMaxWidth(0.56f).height(16.dp)
                     .semantics { contentDescription = "Thumbwheel: drag sideways through ${books.size} books" }
                     .pointerInput(books.size) {
+                        // Read-wheel handoff: one book per tick through the real grid (focus, never opens while
+                        // dragging); a still thumb shows the page; a deliberate drag's release opens the reader at
+                        // that book's saved position (first page for an unread book). A tap or cancel stays here.
                         val step = 22.dp.toPx()
+                        val still = 6.dp.toPx()
                         var position = 0f
+                        var startIndex = 0
+                        var travelled = 0f
+                        var sinceMark = 0f
+                        var dragStartAt = 0L
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 frozenAt = progress
                                 MugiReadScrollGuard.frozen = true
-                                position = W.focused().coerceIn(0, books.size - 1).toFloat()
-                                W.preview.value = position.toInt()
+                                startIndex = (W.cursor ?: W.focused()).coerceIn(0, books.size - 1)
+                                position = startIndex.toFloat()
+                                travelled = 0f; sinceMark = 0f
+                                dragStartAt = android.os.SystemClock.uptimeMillis()
+                                W.lastMoveAt.longValue = dragStartAt
+                                W.preview.value = startIndex
                             },
                             onDragCancel = { frozenAt = null; MugiReadScrollGuard.frozen = false; W.preview.value = null },
                             onDragEnd = {
                                 frozenAt = null; MugiReadScrollGuard.frozen = false
+                                val now = (position + 0.5f).toInt().coerceIn(0, books.size - 1)
+                                val held = android.os.SystemClock.uptimeMillis() - W.lastMoveAt.longValue >= W.HOLD_MS
                                 W.preview.value = null
-                                W.jump((position + 0.5f).toInt())
+                                W.cursor = now
+                                W.jump(now)
+                                val deliberate = now != startIndex || travelled >= step || (held && android.os.SystemClock.uptimeMillis() - dragStartAt >= W.HOLD_MS)
+                                if (deliberate) {
+                                    val id = books[now].id
+                                    W.scope?.launch {
+                                        val t = eu.kanade.presentation.library.components.MugiWheelTarget.resolve(id)
+                                        if (t != null) eu.kanade.presentation.library.components.MugiWheelTarget.open(context, t)
+                                    }
+                                }
                             },
                         ) { change, dx ->
                             change.consume()
+                            travelled += kotlin.math.abs(dx)
+                            sinceMark += dx
+                            if (kotlin.math.abs(sinceMark) >= still) { sinceMark = 0f; W.lastMoveAt.longValue = android.os.SystemClock.uptimeMillis() }
                             val before = (position + 0.5f).toInt()
                             position = (position + dx / step).coerceIn(0f, books.size - 1f)
                             val now = (position + 0.5f).toInt()
                             W.preview.value = now
-                            if (now != before) runCatching { (context as? android.app.Activity)?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                            if (now != before) {
+                                W.follow(now)
+                                runCatching { (context as? android.app.Activity)?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                            }
                         }
                     },
             ) {
@@ -1328,7 +1364,23 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                         translationY = (islandH / 2f - 8.dp.toPx()) * (1f - islandS)
                     },
                     horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
-                ) { repeat(3) { Box(Modifier.size(1.dp, 7.dp).background(accent)) } }
+                ) {
+                    // the wheel grip across the top edge: fine ticks with a knob at the current book (mockup)
+                    val at = (W.preview.value ?: W.cursor ?: focused).coerceIn(0, (books.size - 1).coerceAtLeast(0))
+                    val knob = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val n = 17
+                        val tick = 1.dp.toPx()
+                        for (i in 0 until n) {
+                            val x = size.width * i / (n - 1)
+                            val h = if (i % 4 == 0) size.height * 0.55f else size.height * 0.35f
+                            drawLine(Color(0x99E7FFFF), Offset(x, size.height / 2 - h / 2), Offset(x, size.height / 2 + h / 2), tick)
+                        }
+                        val kx = size.width * knob
+                        drawCircle(accent, radius = 4.dp.toPx(), center = Offset(kx, size.height / 2), style = Stroke(1.5.dp.toPx()))
+                        drawCircle(accent, radius = 1.8.dp.toPx(), center = Offset(kx, size.height / 2))
+                    }
+                }
             }
         }
     }
@@ -1355,6 +1407,23 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
 private const val FOLD_CIRCLE_COMPACT = 0.68f
 private const val FOLD_ISLAND_COMPACT = 0.73f
 
+/** The Read dock's small flat four-point star (outline, Read-wheel handoff mockup). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWheelStar(color: Color, alpha: Float) {
+    if (alpha <= 0f) return
+    val c = center
+    val r = size.minDimension * 0.30f
+    val w = r * 0.22f
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(c.x, c.y - r)
+        quadraticTo(c.x + w * 0.35f, c.y - w * 0.35f, c.x + r, c.y)
+        quadraticTo(c.x + w * 0.35f, c.y + w * 0.35f, c.x, c.y + r)
+        quadraticTo(c.x - w * 0.35f, c.y + w * 0.35f, c.x - r, c.y)
+        quadraticTo(c.x - w * 0.35f, c.y - w * 0.35f, c.x, c.y - r)
+        close()
+    }
+    drawPath(path, color.copy(alpha = alpha), style = Stroke(1.6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
 /** − / + cell of the Fold island: fixed tap area, the sign drawn where the compact glass puts it. */
 @Composable
 private fun FoldSignCell(
@@ -1373,7 +1442,7 @@ private fun FoldSignCell(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            sign, color = accent, fontSize = 22.sp,
+            sign, color = accent, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
             modifier = Modifier.graphicsLayer(visual).graphicsLayer { alpha = if (enabled) 1f else 0.38f },
         )
     }

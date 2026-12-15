@@ -714,8 +714,9 @@ fun LibraryContent(
             }
             MugiWheelPreview(
                 accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),
-                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(bottom = eu.kanade.presentation.components.mugiIslandBottomInset(10.dp)),
+                // Read-wheel handoff: the card sits above the island; the held page fills the area above it
+                modifier = Modifier.fillMaxSize()
+                    .padding(top = androidx.compose.ui.unit.Dp(8f), bottom = eu.kanade.presentation.components.mugiIslandBottomInset(10.dp)),
             )
         }
 

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.graphics.asImageBitmap
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 
@@ -53,8 +57,35 @@ object MugiWheel {
     val preview = mutableStateOf<Int?>(null)
     var scope: kotlinx.coroutines.CoroutineScope? = null
 
+    /** Uptime (ms) of the last real sideways movement on the wheel: a still thumb for ~0.5 s shows the whole page. */
+    val lastMoveAt = androidx.compose.runtime.mutableLongStateOf(0L)
+    const val HOLD_MS = 500L
+
+    /** During a drag: the grid follows focus (the focused book is scrolled into view, never opened). */
+    fun follow(index: Int) {
+        val g = grid ?: return
+        val item = MugiThumbwheelMath.gridIndex(index)
+        val visible = g.layoutInfo.visibleItemsInfo
+        val first = visible.firstOrNull()?.index ?: return
+        val last = visible.lastOrNull()?.index ?: return
+        // keep a row of margin so the focused cover is never under the info card / dock
+        if (item <= first || item >= last - 2) scope?.launch { runCatching { g.animateScrollToItem(item, -g.layoutInfo.viewportSize.height / 3) } }
+    }
+
     /** The first book in view (grid item 0 is the page header). */
     fun focused(): Int = ((grid?.firstVisibleItemIndex ?: 1) - 1).coerceAtLeast(0)
+
+    /** The book the ‹ › arrows and the wheel start from (one book per step, this category only). */
+    var cursor: Int? = null
+
+    fun step(delta: Int) {
+        val list = books.value
+        if (list.isEmpty()) return
+        val from = (cursor ?: focused()).coerceIn(0, list.lastIndex)
+        val to = (from + delta).coerceIn(0, list.lastIndex)
+        cursor = to
+        jump(to)
+    }
 
     fun jump(index: Int) {
         val list = books.value
@@ -69,38 +100,127 @@ object MugiWheel {
     }
 }
 
-/** While the dock's wheel is dragged: three covers turning past + "title · i / n", above the dock. */
+/**
+ * While the dock's wheel is dragged (Read-wheel handoff): ONE cover with its book info above the island — title,
+ * "i / n", format · genre, a short premise and the saved position (or "First page · Chapter 1" for an unread book),
+ * "Release to read". A still thumb for ~0.5 s on the same book shows that whole page at reader size (uncropped) in
+ * place of the card; the wheel stays visible; moving sideways brings the card back. Late page results for a book that
+ * is no longer focused are dropped.
+ */
 @Composable
 internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
     val shown = MugiWheel.preview.value ?: return
     val books = MugiWheel.books.value
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-            listOf(shown - 1, shown, shown + 1).forEach { i ->
-                val m = books.getOrNull(i)
-                val front = i == shown
+    val m = books.getOrNull(shown) ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var target by remember(m.id) { mutableStateOf<MugiWheelTarget.Target?>(null) }
+    androidx.compose.runtime.LaunchedEffect(m.id) { target = MugiWheelTarget.resolve(m.id) }
+    // hold: same book, no sideways movement for HOLD_MS
+    var holding by remember(m.id) { mutableStateOf(false) }
+    val lastMove = MugiWheel.lastMoveAt.longValue
+    androidx.compose.runtime.LaunchedEffect(m.id, lastMove) {
+        holding = false
+        kotlinx.coroutines.delay(MugiWheel.HOLD_MS)
+        holding = true
+    }
+    var page by remember(m.id) { mutableStateOf<MugiWheelTarget.Page?>(null) }
+    androidx.compose.runtime.LaunchedEffect(m.id, target, holding) {
+        val t = target ?: return@LaunchedEffect
+        if (holding && page == null) page = MugiWheelTarget.loadPage(context, t)
+    }
+    val showPage = holding && page != null && page !is MugiWheelTarget.Page.Unavailable
+    Box(modifier) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showPage,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // the whole page at reader size: the full width above the dock, uncropped (Fit)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier
-                        .size(width = if (front) 74.dp else 56.dp, height = if (front) 99.dp else 75.dp)
-                        .graphicsLayer {
-                            rotationY = (i - shown) * 28f
-                            alpha = if (m == null) 0f else if (front) 1f else 0.75f
-                            cameraDistance = 12f * density
-                        }
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1B1F27))
-                        .then(if (front) Modifier.border(2.dp, accent, RoundedCornerShape(10.dp)) else Modifier),
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(6.dp)).background(Color(0xFFF2F2F2)).padding(6.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (m != null) AsyncImage(m.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    when (val p = page) {
+                        is MugiWheelTarget.Page.Image -> androidx.compose.foundation.Image(
+                            p.bitmap, contentDescription = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${(target?.page ?: 0) + 1}",
+                            contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                        )
+                        is MugiWheelTarget.Page.Text -> Text(p.text.take(1800), color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(10.dp))
+                        else -> Unit
+                    }
                 }
+                Text("Move to browse  ·  Release to read", color = Color(0xFFB9BEC9), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        Text(
-            "${books.getOrNull(shown)?.title.orEmpty()} · ${shown + 1} / ${books.size}",
-            color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 280.dp).padding(top = 6.dp)
-                .clip(RoundedCornerShape(10.dp)).background(Color(0xE6151820)).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !showPage,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            WheelInfoCard(m, shown, books.size, target, accent)
+        }
+    }
+}
+
+@Composable
+private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.Target?, accent: Color) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp)
+            .clip(shape).background(Color(0xF2141A22))
+            .border(1.dp, Color(0x40FFFFFF), shape)
+            .padding(10.dp),
+    ) {
+        Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1B1F27))) {
+            AsyncImage(m.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("${index + 1} / $count", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
+            }
+            val kind = listOfNotNull(MugiWheelInfo.format(m), m.genre?.firstOrNull()).joinToString(" · ")
+            if (kind.isNotBlank()) Text(kind, color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
+            MugiWheelInfo.premise(m.description)?.let {
+                Text(it, color = Color(0xFFE3E7EE), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
+            Text(
+                when {
+                    t == null -> " "
+                    t.started -> "Saved page · ${t.chapterLabel} · Page ${t.page + 1}"
+                    else -> "First page · ${t.chapterLabel}"
+                },
+                color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 4.dp),
+            )
+            Text("Release to read", color = Color(0xFF8D94A1), fontSize = 11.sp)
+        }
+    }
+}
+
+/** Pure helpers for the info card (unit-tested). */
+object MugiWheelInfo {
+    /** First sentence(s) of the description, ≤ 140 chars, no spoiler-ish source notes. */
+    fun premise(description: String?): String? {
+        val d = description?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() } ?: return null
+        if (d.length <= 140) return d
+        val cut = d.take(140)
+        val dot = cut.lastIndexOf(". ")
+        return if (dot >= 60) cut.substring(0, dot + 1) else cut.trimEnd() + "…"
+    }
+
+    fun format(m: Manga): String? {
+        val g = m.genre.orEmpty().map { it.lowercase() }
+        return when {
+            g.any { it.contains("novel") } -> "Novel"
+            g.any { it == "manhwa" || it == "webtoon" } -> "Webtoon"
+            g.any { it == "manhua" } -> "Manhua"
+            g.any { it == "manga" } -> "Manga"
+            else -> null
+        }
     }
 }
 
@@ -208,6 +328,92 @@ internal fun MugiWheelGrip(grid: LazyGridState?, books: List<Manga>, accent: Col
             Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB9BEC9)))
             Text("✦", color = accent, fontSize = 15.sp)
             Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB9BEC9)))
+        }
+    }
+}
+
+/**
+ * Read wheel (owner's Read-wheel handoff, Dec 15): where a book opens and what its page looks like.
+ * One resolver for the info card, the hold preview and release-to-read, so all three agree: an unread book opens at
+ * the first readable page of its first chapter, a started book at its last saved position. Previewing never marks
+ * anything read (pages are only loaded, not reported to history or trackers).
+ */
+object MugiWheelTarget {
+    data class Target(
+        val mangaId: Long,
+        val chapter: tachiyomi.domain.chapter.model.Chapter,
+        /** 0-based page in that chapter. */
+        val page: Int,
+        val started: Boolean,
+        val chapterLabel: String,
+    )
+
+    /** Pure (unit-tested): the chapter + page to open, from chapters in reading order (oldest first). */
+    fun pick(chapters: List<tachiyomi.domain.chapter.model.Chapter>): Pair<tachiyomi.domain.chapter.model.Chapter, Int>? {
+        if (chapters.isEmpty()) return null
+        val inProgress = chapters.lastOrNull { !it.read && it.lastPageRead > 0 }
+        if (inProgress != null) return inProgress to inProgress.lastPageRead.toInt()
+        val lastRead = chapters.indexOfLast { it.read }
+        if (lastRead < 0) return chapters.first() to 0
+        val next = chapters.getOrNull(lastRead + 1) ?: return chapters[lastRead] to 0
+        return next to 0
+    }
+
+    suspend fun resolve(mangaId: Long): Target? = runCatching {
+        val chapters = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+            .await(mangaId, applyScanlatorFilter = true)
+            .sortedByDescending { it.sourceOrder }
+        val (c, page) = pick(chapters) ?: return@runCatching null
+        val started = chapters.any { it.read || it.lastPageRead > 0 }
+        val label = if (c.chapterNumber >= 0) "Chapter ${c.chapterNumber.toString().removeSuffix(".0")}" else c.name
+        Target(mangaId, c, page, started, label)
+    }.getOrNull()
+
+    /** Opens the reader on [t] (its saved page for a started chapter, the first page otherwise). */
+    fun open(context: android.content.Context, t: Target) {
+        context.startActivity(eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(context, t.mangaId, t.chapter.id))
+    }
+
+    sealed interface Page {
+        data class Image(val bitmap: androidx.compose.ui.graphics.ImageBitmap) : Page
+        data class Text(val text: String) : Page
+        data object Unavailable : Page
+    }
+
+    /** The page at [t], loaded the way the reader loads it (same book and source); capped to ~2000 px. */
+    suspend fun loadPage(context: android.content.Context, t: Target): Page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val manga = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(t.mangaId) ?: return@withContext Page.Unavailable
+        val source = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(manga.source)
+        val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, uy.kohesive.injekt.Injekt.get(), uy.kohesive.injekt.Injekt.get(), manga, source)
+        val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter)
+        rc.ref()
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { loader.loadChapter(rc) } ?: return@withContext Page.Unavailable
+            val pages = rc.pages ?: return@withContext Page.Unavailable
+            val page = pages.getOrNull(t.page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))) ?: return@withContext Page.Unavailable
+            page.text?.takeIf { it.isNotBlank() }?.let { return@withContext Page.Text(it) }
+            val pl = rc.pageLoader
+            kotlinx.coroutines.coroutineScope {
+                val job = launch { runCatching { pl?.loadPage(page) } }
+                kotlinx.coroutines.withTimeoutOrNull(6_000) {
+                    page.statusFlow.first { it == eu.kanade.tachiyomi.source.model.Page.State.Ready || it is eu.kanade.tachiyomi.source.model.Page.State.Error || page.stream != null }
+                }
+                job.cancel()
+            }
+            val open = page.stream ?: return@withContext Page.Unavailable
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open().use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outHeight / sample > 2000 || bounds.outWidth / sample > 2000) sample *= 2
+            val bmp = open().use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                ?: return@withContext Page.Unavailable
+            Page.Image(bmp.asImageBitmap())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Page.Unavailable
+        } finally {
+            rc.unref()
         }
     }
 }

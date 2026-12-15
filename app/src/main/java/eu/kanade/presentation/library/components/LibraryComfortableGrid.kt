@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -104,11 +106,25 @@ internal fun LibraryComfortableGrid(
             // Fenrir: cover like the preview (title under the cover, progress, % read).
             // MugiVerse: on the Infinity Shelf orbit while switching categories (flat at rest)
             // the book the thumbwheel landed on glows briefly (design handoff p.12: jump to and highlight, never open)
-            val wheelLit = MugiWheelHighlight.id.value == manga.id
+            // Read-wheel handoff: while the wheel is dragged the focused cover lifts slightly with a cyan edge and the
+            // others soften (still recognizable, titles readable)
+            val wheelIndex = MugiWheel.preview.value
+            val wheelFocus = wheelIndex != null && MugiWheel.books.value.getOrNull(wheelIndex)?.id == manga.id
+            val wheelLit = wheelFocus || MugiWheelHighlight.id.value == manga.id
+            val wheelSoft = wheelIndex != null && !wheelFocus
+            val lift by androidx.compose.animation.core.animateFloatAsState(if (wheelFocus) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelLift")
+            val soft by androidx.compose.animation.core.animateFloatAsState(if (wheelSoft) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelSoft")
             androidx.compose.foundation.layout.Box(
-                Modifier.mugiInfinityShelf().then(
-                    if (wheelLit) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFF19F4FF), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier,
-                ),
+                Modifier.mugiInfinityShelf()
+                    .graphicsLayer {
+                        val sc = 1f + 0.05f * lift
+                        scaleX = sc; scaleY = sc
+                        translationY = -6.dp.toPx() * lift
+                        alpha = 1f - 0.3f * soft
+                    }
+                    .then(
+                        if (wheelLit) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFF19F4FF), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier,
+                    ),
             ) {
             FenrirLibraryGridItem(
                 item = libraryItem,

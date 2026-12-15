@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.category.model.Category
@@ -71,12 +74,38 @@ fun LibraryPager(
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val shelfContext = androidx.compose.ui.platform.LocalContext.current
     val reduceShelf = androidx.compose.runtime.remember { mugiReduceMotion(shelfContext) }
+    // Owner (Fold, Dec 15): a gesture that starts vertical stays in its category even if the thumb drifts sideways;
+    // only a clearly horizontal swipe turns the shelf. The direction is decided early (half the touch slop, before the
+    // grid or the pager claims the drag) and the pager ignores that whole gesture when it's vertical or unclear.
+    val verticalLock = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     HorizontalPager(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(
+            if (mugi) Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val early = viewConfiguration.touchSlop / 2f
+                    var decided = false
+                    while (true) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) break
+                        if (!decided) {
+                            val d = c.position - down.position
+                            if (d.getDistance() >= early) {
+                                decided = true
+                                verticalLock.value = !MugiPagerIntent.isHorizontal(d.x, d.y)
+                            }
+                        }
+                    }
+                    verticalLock.value = false
+                }
+            } else Modifier,
+        ),
         state = state,
         verticalAlignment = Alignment.Top,
-        // MugiVerse: no category swipe while picking books (long-press selection stays on its page)
-        userScrollEnabled = !mugi || selection.isEmpty(),
+        // MugiVerse: no category swipe while picking books (long-press selection stays on its page), nor during a
+        // gesture that started vertical
+        userScrollEnabled = (!mugi || selection.isEmpty()) && !verticalLock.value,
         // a flick moves one category; the Horizon rail can carry up to two (snapTarget)
         flingBehavior = if (mugi) {
             androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = state, snapAnimationSpec = MugiShelfTurnSpec)
@@ -388,4 +417,10 @@ private fun LibraryPagerEmptyScreen(
             )
         }
     }
+}
+
+
+/** Pure (unit-tested): a category swipe needs a clearly horizontal start (≥ ~56° from vertical, |dx| > 1.5·|dy|). */
+object MugiPagerIntent {
+    fun isHorizontal(dx: Float, dy: Float): Boolean = kotlin.math.abs(dx) > 1.5f * kotlin.math.abs(dy)
 }
