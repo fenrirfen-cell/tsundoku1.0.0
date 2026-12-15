@@ -1082,3 +1082,13 @@ internal fun Modifier.plusGlass(radius: androidx.compose.ui.unit.Dp = 18.dp, sel
         }
     }
 }
+
+
+/** Book page "Open recap" (Book-page handoff): the Story Memory page on its own, capped at what you've read. */
+class MugiStoryMemoryScreen(private val mangaId: Long, private val aniListId: Int, private val title: String) : eu.kanade.presentation.util.Screen() {
+    @Composable
+    override fun Content() {
+        val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+        PlusMemory(mangaId, aniListId, title) { navigator?.pop() }
+    }
+}

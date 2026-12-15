@@ -1586,6 +1586,8 @@ fun CaptainsQuartersGate() {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 var lensMenu by remember { mutableStateOf(false) }
                 eu.kanade.presentation.components.ClearWaterReadBar(
+                    // Modern: the same Fold dock as the open Library, normal size, with "Unlock Library" inside
+                    lockedUnlock = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) ({ if (!opening) unlock {} }) else null,
                     popoverOpen = lensMenu,
                     onPopoverChange = { lensMenu = it },
                     onSwitch = { m ->
@@ -1747,7 +1749,21 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
     val amber = Color(0xFF19F4FF)
     // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
     // full size, and if it still doesn't fit the page scrolls instead of squashing the button
+    // owner's Book-page & Library-lock handoff (Dec 15): the approved comic splash — cyan locked book, halftone,
+    // "LIBRARY LOCKED · Use your app PIN or fingerprint" — fit to the screen; unlocking is the island's button below
     BoxWithConstraints(modifier) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
+                contentDescription = "Library locked. Use your app PIN or fingerprint.",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.weight(1f, fill = false).widthIn(max = 560.dp).fillMaxWidth()
+                    .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp)),
+            )
+            if (busy) Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            if (error != null) Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+        }
+        return@BoxWithConstraints
         val short = maxHeight < 560.dp
         val circle = (maxHeight * 0.30f).coerceIn(110.dp, 200.dp)
         Column(

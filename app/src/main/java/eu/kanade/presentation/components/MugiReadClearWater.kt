@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -358,6 +359,8 @@ fun ClearWaterReadBar(
     onHold: () -> Unit = {},
     /** Shows the round Watch button to the left of the island (the Library's one switch target). */
     sideSwitch: Boolean = true,
+    /** Library locked (Modern): the island keeps its normal size and shows "Unlock Library" (handoff Dec 15). */
+    lockedUnlock: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -466,6 +469,7 @@ fun ClearWaterReadBar(
     if (modern && sideSwitch) {
         val watchTarget = aetherCinema().takeIf { canEnter(it) }
         ReadFoldDock(
+            lockedUnlock = lockedUnlock,
             switchEnabled = watchTarget != null && !busy && !popoverOpen,
             onSwitch = { if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
             needleAngle = needle.value,
@@ -1229,11 +1233,12 @@ val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
  * during the drag. − / + / the strip work on the Library grid (eu.kanade.presentation.library.components.MugiWheel).
  */
 @Composable
-private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAngle: Float, holdReveal: Boolean, onHold: () -> Unit) {
+private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAngle: Float, holdReveal: Boolean, onHold: () -> Unit, lockedUnlock: (() -> Unit)? = null) {
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secret by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val compactTarget = MugiReadScrollGuard.compact.value
+    // locked: always the normal (expanded) size — never the last scroll's compact state (the r730 resize)
+    val compactTarget = MugiReadScrollGuard.compact.value && lockedUnlock == null
     val anim by androidx.compose.animation.core.animateFloatAsState(if (compactTarget) 1f else 0f, tween(210), label = "readFold")
     var frozenAt by remember { mutableStateOf<Float?>(null) }
     val progress = frozenAt ?: anim
@@ -1279,6 +1284,16 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                 // the island glass shrinks uniformly to 73 % toward the Watch circle (gap kept)
                 .foldGlass(islandS, originX = 0f, shiftPx = shift),
         ) {
+            if (lockedUnlock != null) {
+                Row(
+                    Modifier.fillMaxSize().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Unlock Library", onClick = lockedUnlock),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+            } else
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 FoldSignCell("‹", "Previous book", accent, books.size > 1, Modifier.weight(1f), {
                     scaleX = islandS; scaleY = islandS; translationX = cellX(0, 3)
@@ -1299,7 +1314,7 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
             }
             // the thumbwheel strip: wins over the compass at the top edge; its hit area stays put, the ticks follow
             // the compact glass
-            if (books.isNotEmpty()) Box(
+            if (books.isNotEmpty() && lockedUnlock == null) Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth(0.56f).height(16.dp)
                     .semantics { contentDescription = "Thumbwheel: drag sideways through ${books.size} books" }
                     .pointerInput(books.size) {

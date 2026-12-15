@@ -671,6 +671,7 @@ private fun MangaScreenSmallImpl(
                             )
                         }
                         FenrirBookTab.Bookmarks -> {}
+                        FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiStoryTab(state.manga) }
                         FenrirBookTab.Reviews -> item(key = "fenrir-reviews", contentType = "fenrir-reviews") {
                             androidx.compose.foundation.layout.Box(Modifier.fillParentMaxHeight()) {
                                 eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize())
@@ -1122,6 +1123,7 @@ fun MangaScreenLargeImpl(
                                     )
                                 }
                                 FenrirBookTab.Bookmarks -> {}
+                                FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiStoryTab(state.manga) }
                                 FenrirBookTab.Reviews -> item(key = "fenrir-reviews", contentType = "fenrir-reviews") {
                             androidx.compose.foundation.layout.Box(Modifier.fillParentMaxHeight()) {
                                 eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize())

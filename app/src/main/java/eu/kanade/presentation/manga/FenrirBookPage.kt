@@ -112,7 +112,7 @@ private val Pink: Color get() = if (MugiBook.on) MugiBook.Amber else Pink
 /** Text on a Red (Modern: amber) fill. */
 private val OnRed: Color get() = if (MugiBook.on) MugiBook.OnAmber else Color.White
 
-enum class FenrirBookTab { Chapters, Pages, Bookmarks, Reviews }
+enum class FenrirBookTab { Story, Chapters, Pages, Bookmarks, Reviews }
 
 /** Page bookmarks (chapter + page + optional note), kept on the phone per book. */
 object FenrirPageBookmarks {
@@ -1074,7 +1074,8 @@ fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, m
             .padding(horizontal = if (modern) 16.dp else 8.dp),
     ) {
         // Modern calls the page preview tab "Preview" (same tab, same behaviour)
-        listOf(FenrirBookTab.Chapters to "Chapters", FenrirBookTab.Pages to (if (modern) "Preview" else "Pages"), FenrirBookTab.Reviews to "Reviews").forEach { (tab, label) ->
+        // Book-page handoff (Dec 15): Story · Chapters · Preview · Reviews in Modern
+        (listOfNotNull(if (MugiBook.modern) FenrirBookTab.Story to "Story" else null) + listOf(FenrirBookTab.Chapters to "Chapters", FenrirBookTab.Pages to (if (modern) "Preview" else "Pages"), FenrirBookTab.Reviews to "Reviews")).forEach { (tab, label) ->
             val on = tab == selected
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable { onSelect(tab) }.padding(top = 12.dp),
