@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.asImageBitmap
 import tachiyomi.domain.manga.model.Manga
@@ -360,7 +362,7 @@ object MugiWheelTarget {
     }
 
     suspend fun resolve(mangaId: Long): Target? = runCatching {
-        val chapters = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+        val chapters = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
             .await(mangaId, applyScanlatorFilter = true)
             .sortedByDescending { it.sourceOrder }
         val (c, page) = pick(chapters) ?: return@runCatching null
@@ -382,9 +384,9 @@ object MugiWheelTarget {
 
     /** The page at [t], loaded the way the reader loads it (same book and source); capped to ~2000 px. */
     suspend fun loadPage(context: android.content.Context, t: Target): Page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val manga = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(t.mangaId) ?: return@withContext Page.Unavailable
-        val source = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(manga.source)
-        val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, uy.kohesive.injekt.Injekt.get(), uy.kohesive.injekt.Injekt.get(), manga, source)
+        val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(t.mangaId) ?: return@withContext Page.Unavailable
+        val source = Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(manga.source)
+        val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, Injekt.get(), Injekt.get(), manga, source)
         val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter)
         rc.ref()
         try {
