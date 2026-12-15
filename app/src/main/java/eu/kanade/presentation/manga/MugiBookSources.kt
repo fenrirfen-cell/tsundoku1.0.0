@@ -174,7 +174,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 }
                 Text(
                     when (picked) {
-                        null -> "Auto: $mainSourceName, switching to a backup only if it fails."
+                        null -> "Auto opens the first working source. Progress and downloads stay saved."
                         manga.source -> "Only $mainSourceName, no backup (good for testing it)."
                         else -> "Chapters open from ${choices.firstOrNull { it.first == picked }?.second}. Your progress stays the same. Downloaded chapters still open offline."
                     },
@@ -454,7 +454,7 @@ private fun MugiReadingSourceCard(
         Text(
             when {
                 backups.isEmpty() -> "Add a backup so this book keeps working when $mainSourceName is down."
-                picked == null -> "Auto switches to a backup only if $mainSourceName fails. Progress and downloads stay saved."
+                picked == null -> "Auto opens the first working source. Progress and downloads stay saved."
                 else -> "Progress and downloads stay saved."
             },
             color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),

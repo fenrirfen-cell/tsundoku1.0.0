@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.draw.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
@@ -698,9 +699,51 @@ internal class FenrirCollapsingHeader {
  * Library cover like the preview: rounded cover, red unread badge, reading progress line,
  * title under the cover and "18% read" / "Done" / "New" under the title.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun FenrirLibraryGridItem(
+    item: eu.kanade.tachiyomi.ui.library.LibraryItem,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    titleMaxLines: Int = 2,
+    flyOnClick: Boolean = false,
+    index: Int = -1,
+) {
+    // Read wheel focus on EVERY Library grid (manga, novels, sections, every look) — owner's 38765: the Novels shelf
+    // stayed flat because only one grid branch had it
+    MugiWheelFocus(item.libraryManga.manga.id) {
+        FenrirLibraryGridItemBody(item, isSelected, onClick, onLongClick, titleMaxLines, flyOnClick, index)
+    }
+}
+
+/**
+ * While the Read wheel is dragged: the focused book lifts (≈6 %, 8 dp up) with a cyan edge, the others soften to 55 %
+ * (covers recognizable, titles readable); after a jump the book keeps the edge briefly. Visual only (graphicsLayer).
+ */
+@Composable
+internal fun MugiWheelFocus(mangaId: Long, content: @Composable () -> Unit) {
+    val wheelIndex = MugiWheel.preview.value
+    val focused = wheelIndex != null && MugiWheel.books.value.getOrNull(wheelIndex)?.id == mangaId
+    val lit = focused || MugiWheelHighlight.id.value == mangaId
+    val soft = wheelIndex != null && !focused
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelLift")
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (soft) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelSoft")
+    Box(
+        Modifier
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer {
+                val sc = 1f + 0.06f * lift
+                scaleX = sc; scaleY = sc
+                translationY = -8.dp.toPx() * lift
+                alpha = 1f - 0.45f * dim
+            }
+            .then(if (lit) Modifier.border(2.5.dp, Color(0xFF19F4FF), RoundedCornerShape(10.dp)) else Modifier),
+    ) { content() }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun FenrirLibraryGridItemBody(
     item: eu.kanade.tachiyomi.ui.library.LibraryItem,
     isSelected: Boolean,
     onClick: () -> Unit,

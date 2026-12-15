@@ -21,6 +21,7 @@ import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalNovelSource
 import tachiyomi.source.local.LocalSource
+import kotlinx.coroutines.launch
 import tachiyomi.source.local.io.Format
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -74,6 +75,17 @@ class ChapterLoader(
                         chapter.pageLoader = fb.first
                         if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
                         chapter.state = ReaderChapter.State.Loaded(fb.second)
+                        return@withIOContext
+                    }
+                }
+                // Auto (owner, Dec 15): the preferred source and the configured backup race when both have this chapter;
+                // the first readable result wins (preferred on a tie); downloads and manual choices are untouched
+                if (picked == null && hasBackups && !forceFromSource && !isDownloaded(chapter) && source !is LocalSource && source !is LocalNovelSource) {
+                    val won = runCatching { raceAuto(chapter) }.getOrNull()
+                    if (won != null) {
+                        chapter.pageLoader = won.first
+                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
+                        chapter.state = ReaderChapter.State.Loaded(won.second)
                         return@withIOContext
                     }
                 }
@@ -134,6 +146,38 @@ class ChapterLoader(
     private fun isDownloaded(chapter: ReaderChapter): Boolean = runCatching {
         downloadManager.isChapterDownloaded(chapter.chapter.name, chapter.chapter.scanlator, chapter.chapter.url, manga.title, manga.source, skipCache = true)
     }.getOrDefault(false)
+
+    /**
+     * Auto: preferred vs backup in parallel. A source that answered for this chapter in the last few minutes (e.g. the
+     * wheel's page preview) is used again directly, so the reader opens the same source the preview showed.
+     */
+    private suspend fun raceAuto(chapter: ReaderChapter): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? = kotlinx.coroutines.coroutineScope {
+        val key = chapter.chapter.id ?: -1L
+        val remembered = MugiAutoRace.recent(key)
+        suspend fun main(): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? = runCatching {
+            val l = getPageLoader(chapter)
+            val p = l.getPages().onEach { it.chapter = chapter }
+            if (p.isEmpty()) { l.recycle(); null } else l to p
+        }.getOrNull()
+        suspend fun backup() = runCatching { fromBackup(chapter) }.getOrNull()
+        if (remembered == MugiAutoRace.Winner.BACKUP) backup()?.let { return@coroutineScope it }
+        if (remembered == MugiAutoRace.Winner.MAIN) main()?.let { return@coroutineScope it }
+        val results = kotlinx.coroutines.channels.Channel<Pair<MugiAutoRace.Winner, Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>?>>(2)
+        val jobs = listOf(
+            launch { results.send(MugiAutoRace.Winner.MAIN to main()) },
+            launch { results.send(MugiAutoRace.Winner.BACKUP to backup()) },
+        )
+        var first = results.receive()
+        if (first.second == null) first = results.receive()
+        else if (first.first == MugiAutoRace.Winner.BACKUP) {
+            // tie-breaker: the preferred source still wins if it is ready within a moment
+            kotlinx.coroutines.withTimeoutOrNull(MugiAutoRace.TIE_MS) { results.receive() }?.let { m ->
+                if (m.second != null) { first.second?.first?.recycle(); first = m }
+            }
+        }
+        jobs.forEach { it.cancel() }
+        first.second?.also { MugiAutoRace.remember(key, first.first) }
+    }
 
     private suspend fun fromBackup(chapter: ReaderChapter, sourceId: Long? = null): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
         val alt = eu.kanade.tachiyomi.data.library.MugiAltSources.sameChapterInBackup(manga, chapter.chapter, sourceId) ?: return null
@@ -236,5 +280,25 @@ class ChapterLoader(
             }
             else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
         }
+    }
+}
+
+
+/** Auto source race memory (per chapter, a few minutes) so a wheel preview and the reader use the same source. */
+object MugiAutoRace {
+    enum class Winner { MAIN, BACKUP }
+    const val TIE_MS = 60L
+    private const val KEEP_MS = 5 * 60_000L
+    private val memo = java.util.concurrent.ConcurrentHashMap<Long, Pair<Winner, Long>>()
+    fun remember(chapterId: Long, w: Winner) { memo[chapterId] = w to System.currentTimeMillis() }
+    fun recent(chapterId: Long): Winner? = memo[chapterId]?.takeIf { System.currentTimeMillis() - it.second < KEEP_MS }?.first
+
+    /** Pure (unit-tested): who wins given finish times (ms, null = failed) — the faster readable one, preferred on a tie. */
+    fun pick(mainMs: Long?, backupMs: Long?): Winner? = when {
+        mainMs == null && backupMs == null -> null
+        mainMs == null -> Winner.BACKUP
+        backupMs == null -> Winner.MAIN
+        backupMs + TIE_MS < mainMs -> Winner.BACKUP
+        else -> Winner.MAIN
     }
 }

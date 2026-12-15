@@ -67,11 +67,12 @@ object MugiWheel {
     fun follow(index: Int) {
         val g = grid ?: return
         val item = MugiThumbwheelMath.gridIndex(index)
-        val visible = g.layoutInfo.visibleItemsInfo
-        val first = visible.firstOrNull()?.index ?: return
-        val last = visible.lastOrNull()?.index ?: return
-        // keep a row of margin so the focused cover is never under the info card / dock
-        if (item <= first || item >= last - 2) scope?.launch { runCatching { g.animateScrollToItem(item, -g.layoutInfo.viewportSize.height / 3) } }
+        val info = g.layoutInfo
+        val v = info.visibleItemsInfo.firstOrNull { it.index == item }
+        // the whole cover must sit in the upper ~55 % of the page: the info card and the dock cover the rest
+        val clearBottom = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) * 0.55f
+        val inView = v != null && v.offset.y >= info.viewportStartOffset && v.offset.y + v.size.height <= clearBottom
+        if (!inView) scope?.launch { runCatching { g.animateScrollToItem(item, -(info.viewportSize.height * 0.12f).toInt()) } }
     }
 
     /** The first book in view (grid item 0 is the page header). */

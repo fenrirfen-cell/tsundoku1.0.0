@@ -1338,6 +1338,7 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                                 dragStartAt = android.os.SystemClock.uptimeMillis()
                                 W.lastMoveAt.longValue = dragStartAt
                                 W.preview.value = startIndex
+                                W.follow(startIndex)
                             },
                             onDragCancel = { frozenAt = null; MugiReadScrollGuard.frozen = false; W.preview.value = null },
                             onDragEnd = {
