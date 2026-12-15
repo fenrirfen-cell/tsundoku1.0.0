@@ -72,6 +72,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.positionChange
@@ -1254,8 +1256,19 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
     var islandW by remember { mutableStateOf(0f) }
     var islandH by remember { mutableStateOf(0f) }
     fun cellX(index: Int, count: Int) = shift - (index + 0.5f) * islandW / count * (1f - islandS)
+    // owner (38769): the locked Library must use the normal island's exact bottom inset. The open Library's dock
+    // records its gap to the window bottom; the locked dock moves to that same gap (its container's insets differ)
+    var lockedShift by remember { mutableStateOf(0) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(56.dp),
+        Modifier.fillMaxWidth()
+            .onGloballyPositioned { c ->
+                val root = c.findRootCoordinates().size.height
+                val gap = root - c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y.toInt()
+                if (lockedUnlock == null) MugiReadDockGeometry.normalGap = gap
+                else MugiReadDockGeometry.normalGap?.let { lockedShift = gap - it }
+            }
+            .offset { androidx.compose.ui.unit.IntOffset(0, lockedShift) }
+            .padding(start = 4.dp, end = 4.dp).height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         // Watch circle (anchored): the glass and icon shrink to 68 % around its centre, the tap area doesn't
@@ -1289,9 +1302,9 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                     Modifier.fillMaxSize().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Unlock Library", onClick = lockedUnlock),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                 }
             } else
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -1438,6 +1451,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWheelStar(color
         close()
     }
     drawPath(path, color.copy(alpha = alpha), style = Stroke(1.6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+/** The open Library dock's gap to the window bottom (px), so the locked dock can sit exactly where it does. */
+object MugiReadDockGeometry {
+    @Volatile var normalGap: Int? = null
 }
 
 /** − / + cell of the Fold island: fixed tap area, the sign drawn where the compact glass puts it. */

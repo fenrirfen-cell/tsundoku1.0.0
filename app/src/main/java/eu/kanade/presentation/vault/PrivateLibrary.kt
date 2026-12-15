@@ -1752,12 +1752,18 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
     // owner's Book-page & Library-lock handoff (Dec 15): the approved comic splash — cyan locked book, halftone,
     // "LIBRARY LOCKED · Use your app PIN or fingerprint" — fit to the screen; unlocking is the island's button below
     BoxWithConstraints(modifier) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        // owner (38769): art + caption as wide as the mockup (16 dp side margins), original proportions — never
+        // stretched or cropped; on a short screen the page scrolls instead of shrinking the art
+        Column(
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
             androidx.compose.foundation.Image(
                 androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
                 contentDescription = "Library locked. Use your app PIN or fingerprint.",
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier = Modifier.weight(1f, fill = false).widthIn(max = 560.dp).fillMaxWidth()
+                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().aspectRatio(784f / 1205f)
                     .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp)),
             )
             if (busy) Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
