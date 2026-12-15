@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -106,11 +107,15 @@ internal fun MugiBookActionRow(
     }
     androidx.compose.foundation.layout.Row(
         androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            // Modern (book page handoff p.1): one hairline above the row, compact two-line cells
+            .then(if (MugiBook.modern) androidx.compose.ui.Modifier.drawBehind {
+                drawLine(MugiBook.Border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
+            } else androidx.compose.ui.Modifier)
             .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
         ActionCell(
-            Icons.Outlined.HourglassEmpty, "Next update", update,
+            if (MugiBook.modern) Icons.Outlined.CalendarToday else Icons.Outlined.HourglassEmpty, "Next update", update,
             tint = if (isUserIntervalMode) MugiBook.Amber else MugiBook.Text,
             onClick = { onEditInterval?.invoke() }, onLongClick = null,
         )
@@ -151,11 +156,12 @@ private fun androidx.compose.foundation.layout.RowScope.ActionCell(
     ) {
         // Voyage: gold icons
         val t = if (MugiBook.voyage && tint == MugiBook.Text) MugiBook.Amber else tint
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = t, modifier = androidx.compose.ui.Modifier.size(20.dp))
+        val m = MugiBook.modern
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = t, modifier = androidx.compose.ui.Modifier.size(if (m) 18.dp else 20.dp))
         androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
         androidx.compose.foundation.layout.Column {
-            if (label != null) androidx.compose.material3.Text(label, color = MugiBook.Muted, fontSize = 12.sp, maxLines = 1)
-            androidx.compose.material3.Text(value, color = MugiBook.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (label != null) androidx.compose.material3.Text(label, color = MugiBook.Muted, fontSize = if (m) 11.sp else 12.sp, maxLines = 1)
+            androidx.compose.material3.Text(value, color = MugiBook.Text, fontSize = if (m) 13.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

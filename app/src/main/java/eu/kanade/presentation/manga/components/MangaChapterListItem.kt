@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
@@ -71,6 +75,8 @@ fun MangaChapterListItem(
     modifier: Modifier = Modifier,
     /** MugiVerse: the backup source this chapter comes from (shown as a small gray tag). */
     backupSource: String? = null,
+    /** MugiVerse Modern: the saved chapter Continue opens (cyan glass row with "Resume"). */
+    resume: Boolean = false,
 ) {
     val start = getSwipeAction(
         action = chapterSwipeStartAction,
@@ -106,7 +112,14 @@ fun MangaChapterListItem(
                     onLongClick = onLongClick,
                 )
                 .then(
-                    if (modern) {
+                    if (modern && resume) {
+                        // book page handoff p.1: the resume chapter is a cyan-rimmed glass card
+                        val accent = eu.kanade.presentation.manga.MugiBook.Amber
+                        val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(shape)
+                            .background(accent.copy(alpha = 0.10f), shape)
+                            .border(1.dp, accent.copy(alpha = 0.55f), shape)
+                    } else if (modern) {
                         Modifier.drawBehind {
                             drawLine(
                                 eu.kanade.presentation.manga.MugiBook.Border.copy(alpha = if (eu.kanade.presentation.manga.MugiBook.voyage) 0.35f else 1f),
@@ -119,7 +132,7 @@ fun MangaChapterListItem(
                         Modifier
                     },
                 )
-                .padding(start = if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
+                .padding(start = if (modern && resume) 12.dp else if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
             verticalAlignment = if (modern) Alignment.CenterVertically else Alignment.Top,
         ) {
             Column(
@@ -165,7 +178,7 @@ fun MangaChapterListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
-                        color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else 1f),
+                        color = LocalContentColor.current.copy(alpha = if (read) (if (modern) 0.8f else DISABLED_ALPHA) else 1f),
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (backupSource != null) {
@@ -192,6 +205,15 @@ fun MangaChapterListItem(
                                 .copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
                         )
                     ProvideTextStyle(value = subtitleStyle) {
+                        if (modern && resume) {
+                            Text(
+                                text = "Resume",
+                                maxLines = 1,
+                                color = eu.kanade.presentation.manga.MugiBook.Amber,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            )
+                            if (date != null || readProgress != null || scanlator != null) DotSeparatorText()
+                        }
                         if (date != null) {
                             Text(
                                 text = date,
@@ -220,6 +242,15 @@ fun MangaChapterListItem(
                 }
             }
 
+            if (modern && read) {
+                // book page handoff p.1: completed chapters get a cyan check beside the download button
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = "Read",
+                    tint = eu.kanade.presentation.manga.MugiBook.Amber,
+                    modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                )
+            }
             ChapterDownloadIndicator(
                 enabled = downloadIndicatorEnabled,
                 modifier = Modifier.padding(start = 4.dp),

@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -202,6 +206,10 @@ fun FenrirBookInfoCard(manga: Manga, source: Source, chapters: List<Chapter>, is
     val left = total - read
     val per = minutesPerChapter(isNovel)
     val lastRead = chapters.filter { it.read }.maxByOrNull { it.chapterNumber }
+    if (MugiBook.modern) {
+        MugiBookProgress(manga, source, total, read, lastRead)
+        return
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -240,6 +248,43 @@ fun FenrirBookInfoCard(manga: Manga, source: Source, chapters: List<Chapter>, is
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Modern (book page handoff p.1): "English · 87 chapters", then a slim cyan progress bar with the last read
+ * chapter at its right. The source and its status live in the Reading source card (library books); a book
+ * outside the library names its source on the first line.
+ */
+@Composable
+private fun MugiBookProgress(manga: Manga, source: Source, total: Int, read: Int, lastRead: Chapter?) {
+    val lang = remember(source.lang) {
+        runCatching { java.util.Locale.forLanguageTag(source.lang).displayLanguage }.getOrNull()?.takeIf { it.isNotBlank() } ?: source.lang
+    }
+    val line = listOfNotNull(
+        lang.takeIf { it.isNotBlank() },
+        if (total > 0) (if (total == 1) "1 chapter" else "$total chapters") else null,
+        if (!manga.favorite) source.name else null,
+    ).joinToString(" · ")
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
+        if (line.isNotBlank()) Text(line, color = MugiBook.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (total > 0) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val fraction = (read.toFloat() / total).coerceIn(0f, 1f)
+                Box(
+                    Modifier.weight(1f).height(4.dp).clip(CircleShape).background(MugiBook.Text.copy(alpha = 0.14f))
+                        .semantics { contentDescription = "$read of $total chapters read" },
+                ) {
+                    if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(MugiBook.Amber))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    lastRead?.let { "Ch. ${formatNumber(it.chapterNumber)}" } ?: "Not started",
+                    color = MugiBook.Muted, fontSize = 12.sp, maxLines = 1,
                 )
             }
         }
@@ -1270,6 +1315,42 @@ fun FenrirChapterOrderRow(newestFirst: Boolean, onToggle: () -> Unit) {
     }
 }
 
+
+/**
+ * MugiVerse Modern (book page handoff p.1): "87 chapters" on the left (tap for filters, missing count beside it)
+ * and the order on the right ("Newest first ▾" / "Ch. 1 first ▾", tap to flip). One row, above the list.
+ */
+@Composable
+fun MugiChapterCountRow(
+    count: Int,
+    missing: Int,
+    newestFirst: Boolean,
+    enabled: Boolean,
+    onFilter: () -> Unit,
+    onToggleOrder: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f, fill = false).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled, onClickLabel = "Filter chapters", onClick = onFilter).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (count == 1) "1 chapter" else "$count chapters", color = MugiBook.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (missing > 0) Text("  ·  $missing missing", color = MugiBook.Muted, fontSize = 12.sp, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.FilterList, contentDescription = null, tint = MugiBook.Muted, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled, onClickLabel = "Change chapter order", onClick = onToggleOrder).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (newestFirst) "Newest first" else "Ch. 1 first", color = MugiBook.Text, fontSize = 13.sp, maxLines = 1)
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = MugiBook.Text, modifier = Modifier.size(18.dp))
+        }
+    }
+}
 
 /** MugiVerse Modern: the compact graphite island (🔖 · Start/Continue · ⋮) with an amber button. */
 @Composable

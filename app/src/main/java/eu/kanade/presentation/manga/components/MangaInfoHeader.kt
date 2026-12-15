@@ -128,9 +128,11 @@ fun MangaInfoBox(
 ) {
     Box(modifier = modifier) {
         // Backdrop
+        val mugiModern = eu.kanade.presentation.manga.MugiBook.modern
+        // Modern (book page handoff p.1): the cover as a darkened backdrop that fades into the page
         val backdropGradientColors = listOf(
             Color.Transparent,
-            MaterialTheme.colorScheme.background,
+            if (mugiModern) eu.kanade.presentation.manga.MugiBook.Bg else MaterialTheme.colorScheme.background,
         )
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
@@ -147,8 +149,8 @@ fun MangaInfoBox(
                         brush = Brush.verticalGradient(colors = backdropGradientColors),
                     )
                 }
-                .blur(4.dp)
-                .alpha(0.2f),
+                .blur(if (mugiModern) 2.dp else 4.dp)
+                .alpha(if (mugiModern) 0.38f else 0.2f),
         )
 
         // Manga & source info
@@ -459,18 +461,75 @@ private fun MangaAndSourceTitlesSmall(
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            MangaContentInfo(
-                title = manga.title,
-                alternativeTitles = manga.alternativeTitles,
-                author = manga.author,
-                artist = manga.artist,
-                status = manga.status,
-                sourceName = sourceName,
-                isStubSource = isStubSource,
-                categories = categories,
-                doSearch = doSearch,
-            )
+            if (eu.kanade.presentation.manga.MugiBook.modern) {
+                // Book page handoff p.1: serif display title, then "Type · Status" in the UI font
+                MugiModernTitle(manga, doSearch)
+            } else {
+                MangaContentInfo(
+                    title = manga.title,
+                    alternativeTitles = manga.alternativeTitles,
+                    author = manga.author,
+                    artist = manga.artist,
+                    status = manga.status,
+                    sourceName = sourceName,
+                    isStubSource = isStubSource,
+                    categories = categories,
+                    doSearch = doSearch,
+                )
+            }
         }
+    }
+}
+
+/** Modern book header (book page handoff p.1): serif title, "Manga · Ongoing", author as a quiet line. */
+@Composable
+private fun MugiModernTitle(manga: Manga, doSearch: (query: String, global: Boolean) -> Unit) {
+    val context = LocalContext.current
+    val title = manga.title.ifBlank { stringResource(MR.strings.unknown_title) }
+    Text(
+        text = title,
+        fontFamily = eu.kanade.presentation.components.MugiPlayfair,
+        fontSize = if (title.length > 28) 24.sp else 30.sp,
+        lineHeight = if (title.length > 28) 28.sp else 34.sp,
+        color = eu.kanade.presentation.manga.MugiBook.Text,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clickableNoIndication(
+            onLongClick = { if (manga.title.isNotBlank()) context.copyToClipboard(manga.title, manga.title) },
+            onClick = { if (manga.title.isNotBlank()) doSearch(manga.title, true) },
+        ),
+    )
+    val type = eu.kanade.presentation.library.components.mugiTypeBadge(manga).first
+        .lowercase().replaceFirstChar { it.uppercase() }.replace('_', ' ')
+    val status = when (manga.status) {
+        SManga.ONGOING.toLong() -> stringResource(MR.strings.ongoing)
+        SManga.COMPLETED.toLong() -> stringResource(MR.strings.completed)
+        SManga.LICENSED.toLong() -> stringResource(MR.strings.licensed)
+        SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
+        SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
+        SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
+        else -> null
+    }
+    Text(
+        text = listOfNotNull(type, status).joinToString(" · "),
+        fontSize = 14.sp,
+        color = eu.kanade.presentation.manga.MugiBook.Muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    val author = manga.author?.takeIf { it.isNotBlank() }
+    if (author != null) {
+        Text(
+            text = author,
+            fontSize = 13.sp,
+            color = eu.kanade.presentation.manga.MugiBook.Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickableNoIndication(
+                onLongClick = { context.copyToClipboard(author, author) },
+                onClick = { doSearch(author, true) },
+            ),
+        )
     }
 }
 

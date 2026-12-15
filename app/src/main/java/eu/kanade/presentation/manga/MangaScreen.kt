@@ -635,7 +635,7 @@ private fun MangaScreenSmallImpl(
                         val missingChapterCount = remember(chapters) {
                             chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                         }
-                        ChapterHeader(
+                        if (MugiBook.modern) MugiChapterCountRow(chapters.size, missingChapterCount, state.manga.sortDescending(), !isAnySelected, onFilterClicked, onToggleChapterOrder) else ChapterHeader(
                             enabled = !isAnySelected,
                             chapterCount = chapters.size,
                             missingChapterCount = missingChapterCount,
@@ -644,7 +644,7 @@ private fun MangaScreenSmallImpl(
                     }
 
                     item(key = "fenrir-order", contentType = "fenrir-order") {
-                        FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
+                        if (!MugiBook.modern) FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
                     }
                     sharedChapterItems(
                         manga = state.manga,
@@ -657,6 +657,7 @@ private fun MangaScreenSmallImpl(
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
                         isNovel = state.isNovel,
+                        resumeChapterId = mugiResumeId(fenrirTarget, state.chapters),
                     )
                         }
                         FenrirBookTab.Pages -> item(key = "fenrir-pages", contentType = "fenrir-pages") {
@@ -1087,7 +1088,7 @@ fun MangaScreenLargeImpl(
                                 val missingChapterCount = remember(chapters) {
                                     chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                                 }
-                                ChapterHeader(
+                                if (MugiBook.modern) MugiChapterCountRow(chapters.size, missingChapterCount, state.manga.sortDescending(), !isAnySelected, onFilterButtonClicked, onToggleChapterOrder) else ChapterHeader(
                                     enabled = !isAnySelected,
                                     chapterCount = chapters.size,
                                     missingChapterCount = missingChapterCount,
@@ -1096,7 +1097,7 @@ fun MangaScreenLargeImpl(
                             }
 
                             item(key = "fenrir-order", contentType = "fenrir-order") {
-                        FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
+                        if (!MugiBook.modern) FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
                     }
                     sharedChapterItems(
                                 manga = state.manga,
@@ -1109,6 +1110,7 @@ fun MangaScreenLargeImpl(
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
                                 isNovel = state.isNovel,
+                                resumeChapterId = mugiResumeId(fenrirTarget, state.chapters),
                             )
                                 }
                                 FenrirBookTab.Pages -> item(key = "fenrir-pages", contentType = "fenrir-pages") {
@@ -1305,6 +1307,8 @@ private fun LazyListScope.sharedChapterItems(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
     isNovel: Boolean = false,
+    /** MugiVerse Modern: the saved chapter Continue opens (marked "Resume"). */
+    resumeChapterId: Long? = null,
 ) {
     items(
         items = chapters,
@@ -1394,6 +1398,7 @@ private fun LazyListScope.sharedChapterItems(
                     onChapterSwipe = {
                         onChapterSwipe(item, it)
                     },
+                    resume = resumeChapterId != null && item.id == resumeChapterId,
                 )
             }
         }
@@ -1428,3 +1433,8 @@ private fun mugiBookBottom(scaffold: androidx.compose.ui.unit.Dp): androidx.comp
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     return maxOf(scaffold, 112.dp + nav)
 }
+
+
+/** MugiVerse Modern: the chapter Continue resumes, once the book has been started (book page handoff p.1). */
+private fun mugiResumeId(target: Chapter?, chapters: List<ChapterList.Item>): Long? =
+    target?.takeIf { t -> t.lastPageRead > 0L || chapters.fastAny { it.chapter.read } }?.id
