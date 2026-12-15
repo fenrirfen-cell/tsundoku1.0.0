@@ -269,6 +269,34 @@ object MugiCatalogs {
         }.first
     }
 
+    /** Book page Story card: the anime that ADAPTS a trusted-identified book (AniList relations, cached 14 days). */
+    data class AnimeAdaptation(val id: Int, val idMal: Int?, val title: String, val cover: String?, val movie: Boolean)
+
+    suspend fun anilistAdaptation(id: Long): AnimeAdaptation? = runCatching {
+        val q = "query(\$id:Int){Media(id:\$id,type:MANGA){relations{edges{relationType node{id idMal type format title{romaji english} coverImage{large medium}}}}}}"
+        val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { put("id", id) }) }.toString()
+        val text = cached("alrel|$body", 14) {
+            paced("anilist", 2_400) {
+                client.newCall(
+                    Request.Builder().url("https://graphql.anilist.co").header("User-Agent", ua)
+                        .post(body.toRequestBody("application/json".toMediaType())).build(),
+                ).execute().use { r -> if (r.isSuccessful) r.body.string() else throw eu.kanade.tachiyomi.network.HttpException(r.code) }
+            }
+        }.first
+        parse(text).obj()?.get("data").obj()?.get("Media").obj()?.get("relations").obj()?.get("edges").arr().firstNotNullOfOrNull { e ->
+            val eo = e.obj() ?: return@firstNotNullOfOrNull null
+            if (eo.s("relationType") != "ADAPTATION") return@firstNotNullOfOrNull null
+            val n = eo["node"].obj() ?: return@firstNotNullOfOrNull null
+            if (n.s("type") != "ANIME") return@firstNotNullOfOrNull null
+            val t = n["title"].obj()
+            AnimeAdaptation(
+                n.s("id")?.toIntOrNull() ?: return@firstNotNullOfOrNull null, n.s("idMal")?.toIntOrNull(),
+                t.s("english") ?: t.s("romaji") ?: return@firstNotNullOfOrNull null,
+                n["coverImage"].obj()?.let { it.s("large") ?: it.s("medium") }, n.s("format") == "MOVIE",
+            )
+        }
+    }.getOrNull()
+
     suspend fun anilist(search: String?, id: Long? = null, novel: Boolean?, idMal: Long? = null): Outcome {
         val text = anilistText(search, id, novel, idMal) ?: return Outcome(emptyList(), false)
         return Outcome(parseAniList(text), true)

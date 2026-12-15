@@ -55,6 +55,12 @@ object MugiBookStory {
 
     fun label(n: Double): String = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
 
+    val trusted = setOf(
+        eu.kanade.presentation.more.MugiBookIdentity.Status.LINKED,
+        eu.kanade.presentation.more.MugiBookIdentity.Status.VERIFIED,
+        eu.kanade.presentation.more.MugiBookIdentity.Status.STRONG,
+    )
+
     data class Adaptation(val aniListId: Int, val malId: Int?, val title: String, val cover: String?, val movie: Boolean)
 }
 
@@ -78,6 +84,14 @@ internal fun MugiStoryTab(manga: Manga) {
                 book?.works?.firstOrNull { it.anime && it.relation == "Adaptation" }?.let {
                     MugiBookStory.Adaptation(it.id, it.malId, it.title, it.cover, it.format == "Movie")
                 }
+                // Reading Atlas off (default): a book already identified with confidence (tracker, confirmed, strong
+                // match) still gets its adaptation from AniList relations — never for suggested / unsure matches
+                    ?: eu.kanade.presentation.more.MugiBookIdentity.matches(context)
+                        .firstOrNull { it.mangaId == manga.id && it.status in MugiBookStory.trusted && it.aniListId != null }
+                        ?.let { m ->
+                            bookAniList = m.aniListId!!
+                            eu.kanade.presentation.more.MugiCatalogs.anilistAdaptation(m.aniListId.toLong())
+                        }?.let { MugiBookStory.Adaptation(it.id, it.idMal, it.title, it.cover, it.movie) }
             }.getOrNull()
         }
     }
