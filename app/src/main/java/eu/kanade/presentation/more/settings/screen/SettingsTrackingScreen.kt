@@ -76,6 +76,33 @@ import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+/**
+ * MugiVerse shared Trackers (design handoff p.17): Cinema and Library open ONE Trackers screen (the app's).
+ * The app host wires this (androidApp ReadModeController, see VISUAL_UPDATE_PLAN.md ROUND 8b):
+ * - [snapshot] → the app's MugiTrackersRow.readerTrackers (real logged-in state and account name per tracker id);
+ * - [openShared] → the app opens its Trackers page; Library's Trackers entries call [openTrackers] so they reach the
+ *   same screen as Cinema (falls back to this reader screen when the host hasn't wired it);
+ * - sign-in for a reader tracker from the shared list: the host opens this screen (its own login dialogs / OAuth), so
+ *   every existing flow is kept. (Not redirected from getPreferences: Settings search composes it too.)
+ */
+object MugiSharedTrackers {
+    data class Entry(val id: Long, val name: String, val loggedIn: Boolean, val account: String?)
+
+    @Volatile var openShared: (() -> Unit)? = null
+
+    /** Library's Trackers entry: the shared screen when wired (Modern), else the reader's own tracking settings. */
+    fun openTrackers(openReaderScreen: () -> Unit) {
+        val shared = openShared
+        if (shared != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) shared() else openReaderScreen()
+    }
+
+    fun snapshot(): List<Entry> = runCatching {
+        Injekt.get<TrackerManager>().trackers.map { t ->
+            Entry(t.id, t.name, t.isLoggedIn, runCatching { t.getUsername() }.getOrNull()?.takeIf { it.isNotBlank() })
+        }
+    }.getOrDefault(emptyList())
+}
+
 object SettingsTrackingScreen : SearchableSettings {
 
     @ReadOnlyComposable
