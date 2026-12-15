@@ -386,6 +386,24 @@ object MugiWheelTarget {
     suspend fun loadPage(context: android.content.Context, t: Target): Page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(t.mangaId) ?: return@withContext Page.Unavailable
         val source = Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(manga.source)
+        // r730 emulator: reading a local / downloaded archive through the reader's native archive loader during the
+        // hold killed the app (black screen, then the Cinema launcher). Archives and folders are read here with plain
+        // java.util.zip / file listing; only online chapters go through the reader's HTTP page loader.
+        val sChapter = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter).chapter
+        val offline: com.hippo.unifile.UniFile? = runCatching {
+            val dm = Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
+            if (dm.isChapterDownloaded(t.chapter.name, t.chapter.scanlator, t.chapter.url, manga.title, manga.source, skipCache = true)) {
+                Injekt.get<eu.kanade.tachiyomi.data.download.DownloadProvider>().findChapterDir(t.chapter.name, t.chapter.scanlator, t.chapter.url, manga.title, source)
+            } else if (source is tachiyomi.source.local.LocalSource) {
+                when (val f = source.getFormat(sChapter)) {
+                    is tachiyomi.source.local.io.Format.Archive -> f.file
+                    is tachiyomi.source.local.io.Format.Directory -> f.file
+                    else -> null
+                }
+            } else null
+        }.getOrNull()
+        if (offline != null) return@withContext offlinePage(offline, t.page)
+        if (source is tachiyomi.source.local.LocalSource || source !is eu.kanade.tachiyomi.source.online.HttpSource) return@withContext Page.Unavailable
         val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, Injekt.get(), Injekt.get(), manga, source)
         val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter)
         rc.ref()
@@ -418,4 +436,56 @@ object MugiWheelTarget {
             rc.unref()
         }
     }
+
+    private val imageExt = Regex("\\.(jpe?g|png|webp|gif|avif|bmp|jxl)$", RegexOption.IGNORE_CASE)
+
+    /** Pure (unit-tested): page files in reading order (natural sort by name). */
+    fun pageOrder(names: List<String>): List<String> = names.filter { imageExt.containsMatchIn(it) && !it.substringAfterLast('/').startsWith(".") }
+        .sortedWith { a, b -> naturalCompare(a.lowercase(), b.lowercase()) }
+
+    private fun naturalCompare(a: String, b: String): Int {
+        val ra = Regex("\\d+|\\D+").findAll(a).map { it.value }.toList()
+        val rb = Regex("\\d+|\\D+").findAll(b).map { it.value }.toList()
+        for (i in 0 until minOf(ra.size, rb.size)) {
+            val x = ra[i]; val y = rb[i]
+            val c = if (x[0].isDigit() && y[0].isDigit()) (x.toBigInteger().compareTo(y.toBigInteger())) else x.compareTo(y)
+            if (c != 0) return c
+        }
+        return ra.size - rb.size
+    }
+
+    private fun decode(bytes: ByteArray): Page {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outHeight / sample > 2000 || bounds.outWidth / sample > 2000) sample *= 2
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return Page.Unavailable
+        return Page.Image(bmp.asImageBitmap())
+    }
+
+    /** A downloaded / local chapter: a folder of images or a CBZ / ZIP, read without the native archive loader. */
+    private fun offlinePage(file: com.hippo.unifile.UniFile, page: Int): Page = runCatching {
+        if (file.isDirectory) {
+            val files = file.listFiles().orEmpty().filter { it.isFile }
+            val byName = files.associateBy { it.name.orEmpty() }
+            val order = pageOrder(byName.keys.toList())
+            val pick = order.getOrNull(page.coerceIn(0, (order.size - 1).coerceAtLeast(0))) ?: return Page.Unavailable
+            val bytes = byName[pick]?.openInputStream()?.use { it.readBytes() } ?: return Page.Unavailable
+            return decode(bytes)
+        }
+        val names = ArrayList<String>()
+        java.util.zip.ZipInputStream(file.openInputStream().buffered()).use { z ->
+            while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) names += e.name }
+        }
+        val order = pageOrder(names)
+        val pick = order.getOrNull(page.coerceIn(0, (order.size - 1).coerceAtLeast(0))) ?: return Page.Unavailable
+        java.util.zip.ZipInputStream(file.openInputStream().buffered()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (e.name == pick) return decode(z.readBytes())
+            }
+        }
+        Page.Unavailable
+    }.getOrElse { Page.Unavailable }
 }

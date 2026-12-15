@@ -46,4 +46,9 @@ class MugiReadWheelTest {
         assertEquals("x".repeat(70) + ".", MugiWheelInfo.premise(long))
         assertNull(MugiWheelInfo.premise(null))
     }
+
+    @Test
+    fun offlinePagesInNaturalOrder() {
+        assertEquals(listOf("p/2.jpg", "p/10.jpg", "p/11.png"), MugiWheelTarget.pageOrder(listOf("p/10.jpg", "ComicInfo.xml", "p/2.jpg", "p/11.png", "p/.thumb.jpg")))
+    }
 }
