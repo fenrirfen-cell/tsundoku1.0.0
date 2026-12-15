@@ -624,6 +624,12 @@ class MainActivity : BaseActivity() {
                 null
             }
             // Cinema's assistant handing a reading request to the Library's Reading Assistant (only the request text)
+            // Shared Trackers (Cinema) → sign in to a reader tracker: the reader's own tracking settings
+            "eu.kanade.tachiyomi.TRACKERS" -> {
+                navigator.popUntilRoot()
+                navigator.push(eu.kanade.tachiyomi.ui.setting.SettingsScreen(eu.kanade.tachiyomi.ui.setting.SettingsScreen.Destination.Tracking))
+                null
+            }
             "eu.kanade.tachiyomi.ASSISTANT" -> {
                 navigator.popUntilRoot()
                 eu.kanade.presentation.more.MugiReadingAssistant.open(this, intent.getStringExtra(INTENT_SEARCH_QUERY))
