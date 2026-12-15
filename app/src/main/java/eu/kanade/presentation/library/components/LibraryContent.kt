@@ -709,6 +709,15 @@ fun LibraryContent(
                 MugiWheel.scope = wheelScope
                 if (MugiWheel.books.value != wheelBooks) MugiWheel.books.value = wheelBooks
             }
+            // Back from the reader: the same shelf and the same book in view, highlighted (owner's 38784 @0:25–0:29)
+            val wheelLife = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(wheelLife) {
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                    if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) MugiWheel.restoreReturn()
+                }
+                wheelLife.lifecycle.addObserver(obs)
+                onDispose { wheelLife.lifecycle.removeObserver(obs) }
+            }
             androidx.compose.runtime.DisposableEffect(Unit) {
                 onDispose { MugiWheel.books.value = emptyList(); MugiWheel.grid = null; MugiWheel.preview.value = null }
             }

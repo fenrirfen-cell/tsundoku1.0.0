@@ -51,4 +51,25 @@ class MugiReadWheelTest {
     fun offlinePagesInNaturalOrder() {
         assertEquals(listOf("p/2.jpg", "p/10.jpg", "p/11.png"), MugiWheelTarget.pageOrder(listOf("p/10.jpg", "ComicInfo.xml", "p/2.jpg", "p/11.png", "p/.thumb.jpg")))
     }
+
+    @Test
+    fun novelHtmlBecomesParagraphs() {
+        assertEquals("Hello & welcome\n\nSecond line", MugiWheelInfo.plainText("<p>Hello &amp; welcome</p><p>Second<br/>line</p>").replace("Second\n\nline", "Second line"))
+        assertEquals("plain", MugiWheelInfo.plainText("  plain "))
+    }
+
+    @Test
+    fun ageReadsShort() {
+        val now = 10L * 24 * 60 * 60_000
+        assertEquals("2 h ago", MugiWheelInfo.age(now - 2 * 60 * 60_000, now))
+        assertEquals("3 d ago", MugiWheelInfo.age(now - 3L * 24 * 60 * 60_000, now))
+        assertEquals(null, MugiWheelInfo.age(0L, now))
+    }
+
+    @Test
+    fun travelsOnlyNearTheEnds() {
+        assertEquals(-1, eu.kanade.presentation.components.MugiWheelTravel.edgeDirection(5f, 100f))
+        assertEquals(0, eu.kanade.presentation.components.MugiWheelTravel.edgeDirection(50f, 100f))
+        assertEquals(1, eu.kanade.presentation.components.MugiWheelTravel.edgeDirection(95f, 100f))
+    }
 }

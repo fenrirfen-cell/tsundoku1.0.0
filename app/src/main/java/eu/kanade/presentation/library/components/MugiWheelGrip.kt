@@ -81,6 +81,28 @@ object MugiWheel {
     /** The book the ‹ › arrows and the wheel start from (one book per step, this category only). */
     var cursor: Int? = null
 
+    /** A deliberate release: open this book once its preview has visibly rendered (MugiWheelPreview does it). */
+    val pendingOpen = mutableStateOf<Long?>(null)
+    fun openAfterPreview(mangaId: Long) { pendingOpen.value = mangaId }
+
+    /** After Back from the reader: bring this book (same shelf) back into view, then forget it. */
+    var returnToId: Long? = null
+
+    fun restoreReturn() {
+        val id = returnToId ?: return
+        val i = books.value.indexOfFirst { it.id == id }
+        if (i < 0) return
+        returnToId = null
+        cursor = i
+        val g = grid ?: return
+        scope?.launch {
+            runCatching { g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -(g.layoutInfo.viewportSize.height * 0.12f).toInt()) }
+            MugiWheelHighlight.id.value = id
+            kotlinx.coroutines.delay(1600)
+            if (MugiWheelHighlight.id.value == id) MugiWheelHighlight.id.value = null
+        }
+    }
+
     fun step(delta: Int) {
         val list = books.value
         if (list.isEmpty()) return
@@ -122,6 +144,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
     var holding by remember(m.id) { mutableStateOf(false) }
     val lastMove = MugiWheel.lastMoveAt.longValue
     androidx.compose.runtime.LaunchedEffect(m.id, lastMove) {
+        if (MugiWheel.pendingOpen.value == m.id) return@LaunchedEffect
         holding = false
         kotlinx.coroutines.delay(MugiWheel.HOLD_MS)
         holding = true
@@ -131,6 +154,27 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         val t = target ?: return@LaunchedEffect
         if (holding && page == null) page = MugiWheelTarget.loadPage(context, t)
     }
+    // deliberate release: keep this book's preview on screen until the page has rendered, then open the reader at the
+    // same book, source and position (the preview's loader result is reused through MugiAutoRace); a different book
+    // or leaving cancels
+    val pending = MugiWheel.pendingOpen.value
+    androidx.compose.runtime.LaunchedEffect(pending, m.id, target) {
+        if (pending == null) return@LaunchedEffect
+        if (pending != m.id) { MugiWheel.pendingOpen.value = null; return@LaunchedEffect }
+        holding = true
+        val t = target ?: return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(7_000) {
+            while (page == null) kotlinx.coroutines.delay(50)
+        }
+        if (page != null && page !is MugiWheelTarget.Page.Unavailable) kotlinx.coroutines.delay(450)
+        if (MugiWheel.pendingOpen.value == m.id) {
+            MugiWheel.pendingOpen.value = null
+            MugiWheel.returnToId = m.id
+            MugiWheel.preview.value = null
+            MugiWheelTarget.open(context, t)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MugiWheel.pendingOpen.value = null } }
     val showPage = holding && page != null && page !is MugiWheelTarget.Page.Unavailable
     Box(modifier) {
         androidx.compose.animation.AnimatedVisibility(
@@ -186,19 +230,30 @@ private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.T
                 Text(m.title, color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("${index + 1} / $count", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
             }
-            val kind = listOfNotNull(MugiWheelInfo.format(m), m.genre?.firstOrNull()).joinToString(" · ")
+            // r734 handoff: genre · status / You're on (or Not started) / Latest update / Last read · source
+            val kind = listOfNotNull(m.genre?.firstOrNull() ?: MugiWheelInfo.format(m), MugiWheelInfo.status(m.status)).joinToString(" · ")
             if (kind.isNotBlank()) Text(kind, color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
-            MugiWheelInfo.premise(m.description)?.let {
-                Text(it, color = Color(0xFFE3E7EE), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            }
+            val now = System.currentTimeMillis()
             Text(
                 when {
                     t == null -> " "
-                    t.started -> "Saved page · ${t.chapterLabel} · Page ${t.page + 1}"
-                    else -> "First page · ${t.chapterLabel}"
+                    t.started -> "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · Page ${t.page + 1}"
+                    else -> "Not started"
                 },
                 color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 4.dp),
             )
+            t?.latest?.let { l ->
+                Text(
+                    listOfNotNull("Latest update · $l", MugiWheelInfo.age(t.latestAt, now)).joinToString(" · "),
+                    color = Color(0xFFE3E7EE), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (t != null && (t.lastReadAt > 0 || t.sourceName != null)) {
+                Text(
+                    listOfNotNull(MugiWheelInfo.age(t.lastReadAt, now)?.let { "Last read · $it" }, t.sourceName).joinToString(" · "),
+                    color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text("Release to read", color = Color(0xFF8D94A1), fontSize = 11.sp)
         }
     }
@@ -214,6 +269,43 @@ object MugiWheelInfo {
         val dot = cut.lastIndexOf(". ")
         return if (dot >= 60) cut.substring(0, dot + 1) else cut.trimEnd() + "…"
     }
+
+    /** Novel chapter HTML → readable paragraphs (unit-tested). */
+    fun plainText(raw: String): String {
+        if (!raw.contains('<')) return raw.trim()
+        val withBreaks = raw.replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</h\\d>"), "\n")
+        val noTags = withBreaks.replace(Regex("(?s)<(script|style)[^>]*>.*?</\\1>"), "").replace(Regex("<[^>]+>"), "")
+        val unescaped = noTags.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&rsquo;", "\u2019").replace("&lsquo;", "\u2018")
+            .replace("&ldquo;", "\u201C").replace("&rdquo;", "\u201D").replace("&hellip;", "\u2026")
+        return unescaped.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    /** "2 h ago", "3 d ago", "5 mo ago" (unit-tested); null for unknown dates. */
+    fun age(at: Long, now: Long): String? {
+        if (at <= 0L) return null
+        val m = ((now - at).coerceAtLeast(0L)) / 60_000L
+        return when {
+            m < 60 -> "${m.coerceAtLeast(1)} min ago"
+            m < 60 * 24 -> "${m / 60} h ago"
+            m < 60 * 24 * 30 -> "${m / (60 * 24)} d ago"
+            m < 60 * 24 * 365 -> "${m / (60 * 24 * 30)} mo ago"
+            else -> "${m / (60 * 24 * 365)} y ago"
+        }
+    }
+
+    fun status(s: Long): String? = when (s) {
+        1L -> "Ongoing"
+        2L -> "Completed"
+        3L -> "Licensed"
+        4L -> "Publishing finished"
+        5L -> "Cancelled"
+        6L -> "On hiatus"
+        else -> null
+    }
+
+    fun chapterNo(c: tachiyomi.domain.chapter.model.Chapter): String =
+        if (c.chapterNumber >= 0) "Ch ${c.chapterNumber.toString().removeSuffix(".0")}" else c.name
 
     fun format(m: Manga): String? {
         val g = m.genre.orEmpty().map { it.lowercase() }
@@ -349,6 +441,12 @@ object MugiWheelTarget {
         val page: Int,
         val started: Boolean,
         val chapterLabel: String,
+        /** Newest chapter (by number, else source order) and when it was uploaded / fetched. */
+        val latest: String? = null,
+        val latestAt: Long = 0L,
+        /** When this book was last opened in the reader (history), and the source it reads from. */
+        val lastReadAt: Long = 0L,
+        val sourceName: String? = null,
     )
 
     /** Pure (unit-tested): the chapter + page to open, from chapters in reading order (oldest first). */
@@ -369,7 +467,21 @@ object MugiWheelTarget {
         val (c, page) = pick(chapters) ?: return@runCatching null
         val started = chapters.any { it.read || it.lastPageRead > 0 }
         val label = if (c.chapterNumber >= 0) "Chapter ${c.chapterNumber.toString().removeSuffix(".0")}" else c.name
-        Target(mangaId, c, page, started, label)
+        val newest = chapters.maxWithOrNull(compareBy({ it.chapterNumber }, { it.dateUpload }))
+        val lastRead = runCatching {
+            Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(mangaId).maxOfOrNull { it.readAt?.time ?: 0L }
+        }.getOrNull() ?: 0L
+        val sourceName = runCatching {
+            val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)
+            manga?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(it.source).name }
+        }.getOrNull()
+        Target(
+            mangaId, c, page, started, label,
+            latest = newest?.let { MugiWheelInfo.chapterNo(it) },
+            latestAt = newest?.let { if (it.dateUpload > 0) it.dateUpload else it.dateFetch } ?: 0L,
+            lastReadAt = lastRead,
+            sourceName = sourceName,
+        )
     }.getOrNull()
 
     /** Opens the reader on [t] (its saved page for a started chapter, the first page otherwise). */
@@ -403,8 +515,9 @@ object MugiWheelTarget {
                 }
             } else null
         }.getOrNull()
-        if (offline != null) return@withContext offlinePage(offline, t.page)
-        if (source is tachiyomi.source.local.LocalSource || source !is eu.kanade.tachiyomi.source.online.HttpSource) return@withContext Page.Unavailable
+        if (offline != null && !source.isNovelSource) return@withContext offlinePage(offline, t.page)
+        // novels (owner's 38784 @0:24–0:27): the text page comes from the reader's own novel loader
+        if (!source.isNovelSource && (source is tachiyomi.source.local.LocalSource || source !is eu.kanade.tachiyomi.source.online.HttpSource)) return@withContext Page.Unavailable
         val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, Injekt.get(), Injekt.get(), manga, source)
         val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter)
         rc.ref()
@@ -412,8 +525,15 @@ object MugiWheelTarget {
             kotlinx.coroutines.withTimeoutOrNull(8_000) { loader.loadChapter(rc) } ?: return@withContext Page.Unavailable
             val pages = rc.pages ?: return@withContext Page.Unavailable
             val page = pages.getOrNull(t.page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))) ?: return@withContext Page.Unavailable
-            page.text?.takeIf { it.isNotBlank() }?.let { return@withContext Page.Text(it) }
+            page.text?.takeIf { it.isNotBlank() }?.let { return@withContext Page.Text(MugiWheelInfo.plainText(it)) }
             val pl = rc.pageLoader
+            if (source.isNovelSource && pl != null) {
+                // the reader's own novel path (novel sources and Auto's backup alike): wait for the saved chapter text
+                val ok = kotlinx.coroutines.coroutineScope {
+                    eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelPageLoader.awaitPageText("MugiWheel", page, pl, 8_000, this)
+                }
+                return@withContext page.text?.takeIf { ok && it.isNotBlank() }?.let { Page.Text(MugiWheelInfo.plainText(it)) } ?: Page.Unavailable
+            }
             kotlinx.coroutines.coroutineScope {
                 val job = launch { runCatching { pl?.loadPage(page) } }
                 kotlinx.coroutines.withTimeoutOrNull(6_000) {
