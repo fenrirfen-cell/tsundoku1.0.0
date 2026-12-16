@@ -696,6 +696,9 @@ fun LibraryContent(
             }
             // scroll-linked, not a timed pop: the bar slides down exactly as the expanded header's last
             // part scrolls up, its bottom edge on the header's bottom edge (no gap, no overlap, no jump)
+            // while the wheel is browsing, the compact bar keeps its own top space (the pager is padded below it)
+            val wheelPicking = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && selection.isEmpty() &&
+                MugiWheel.preview.value != null
             if ((wheelPicking || remaining < barPx) && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 Box(
                     Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
