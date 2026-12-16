@@ -389,13 +389,20 @@ private fun WheelInfoCard(
         modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF21C2233), Color(0xF5121624))))
-            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0x33FFFFFF))), shape)
+            // approved mockup: the same cyan-violet rim as the dock glass
+            .border(
+                1.3.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xCCA293FF), accent.copy(alpha = 0.9f), Color(0xCCA293FF)),
+                ),
+                shape,
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         // design 01: no thumbnail here — the real cover in the grid is the one lit (pearl edge) above this card
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 21.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("${index + 1} / $count", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
             }
             // r734 handoff: genre · status / You're on (or Not started) / Latest update / Last read · source

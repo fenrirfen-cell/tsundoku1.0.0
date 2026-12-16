@@ -204,6 +204,10 @@ object HomeScreen : Screen() {
                         )
                         // Fenrir: what's behind the island, so its glass can blur it (like the Watch side).
                         val fenrirHaze = dev.chrisbanes.haze.rememberHazeState()
+                        androidx.compose.runtime.DisposableEffect(fenrirHaze) {
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadHaze.state.value = fenrirHaze
+                            onDispose { if (eu.kanade.presentation.components.MugiReadHaze.state.value === fenrirHaze) eu.kanade.presentation.components.MugiReadHaze.state.value = null }
+                        }
                         // Fenrir: every Read page sits on the same dark wood as the library, with gold
                         // headings and gold-edged lines (the pages' own dark backgrounds go see-through).
                         val fenrirWood = false // wood and gold pages were tried; the other pages stay plain
@@ -224,7 +228,10 @@ object HomeScreen : Screen() {
                         ) {
                         AnimatedContent(
                             // MugiVerse's island doesn't blur: no per-frame blur copy of the whole Read screen
-                            modifier = Modifier.then(woodBack).then(if (mugi) Modifier else Modifier.hazeSource(state = fenrirHaze)),
+                            // r739 review: the Modern Library dock is frosted glass over the real page (Haze blur)
+                            modifier = Modifier.then(woodBack).then(
+                                if (mugi && !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier else Modifier.hazeSource(state = fenrirHaze),
+                            ),
                             targetState = tabNavigator.current,
                             transitionSpec = {
                                 materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith

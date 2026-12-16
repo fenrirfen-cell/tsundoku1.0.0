@@ -1,5 +1,9 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -1249,7 +1253,8 @@ private fun ReadFoldDock(
         Box(
             Modifier.size(56.dp)
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                .mugiFoldDockGlass(secret = secret)
+                .mugiDockGlow(CircleShape, secret)
+                .mugiFrostedGlass(CircleShape, secret, blur = lockedUnlock == null)
                 .clip(CircleShape)
                 .clickable(
                     enabled = switchEnabled,
@@ -1265,13 +1270,17 @@ private fun ReadFoldDock(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                // approved mockup: a play mark in a rounded screen
+                Icon(Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
                 Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
         Box(
             Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
-                .mugiFoldDockGlass(secret = secret),
+                .mugiDockGlow(RoundedCornerShape(50), secret)
+                .mugiFrostedGlass(RoundedCornerShape(50), secret, blur = lockedUnlock == null)
+                // approved mockup: the four-point star sits centred on the island's top rim (not on the wheel)
+                .then(if (lockedUnlock == null) Modifier.drawWithContent { drawContent(); drawDockStar(accent) } else Modifier),
         ) {
             if (lockedUnlock != null) {
                 Row(
@@ -1468,44 +1477,19 @@ private fun WheelTrack(
     ) {
         val at = (W.preview.value ?: W.cursor ?: focused).coerceIn(0, (books.size - 1).coerceAtLeast(0))
         val marker = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp)) {
-            // The marker tracks the book. The mode star stays centered on the glass.
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 6.dp)) {
+            // white ticks, the cyan (Secret: red) marker follows the book; the star rides on the island rim above
             val n = 21
             val tick = 1.dp.toPx()
-            val top = 14.dp.toPx()
-            val band = size.height - top
-            val cy = top + band / 2
+            val cy = size.height / 2
             for (i in 0 until n) {
                 val x = size.width * i / (n - 1)
-                val h = if (i % 5 == 0) band * 0.62f else band * 0.42f
-                drawLine(Color(0xA6E7FFFF), Offset(x, cy - h / 2), Offset(x, cy + h / 2), tick)
+                val h = if (i % 5 == 0) size.height * 0.62f else size.height * 0.44f
+                drawLine(Color(0xB3E9F2FF), Offset(x, cy - h / 2), Offset(x, cy + h / 2), tick)
             }
             val kx = size.width * marker
-            drawLine(accent.copy(alpha = 0.35f), Offset(kx, top), Offset(kx, size.height), 6.dp.toPx())
-            drawLine(accent, Offset(kx, top), Offset(kx, size.height), 2.5.dp.toPx())
-            val sx = center.x
-            val sy = 7.dp.toPx()
-            val point = Offset(sx, sy)
-            val glowRadius = 10.dp.toPx()
-            drawCircle(
-                Brush.radialGradient(listOf(accent.copy(alpha = 0.30f), Color.Transparent), point, glowRadius),
-                radius = glowRadius,
-                center = point,
-            )
-            val r = 6.5.dp.toPx()
-            val k = 1.7.dp.toPx()
-            val star = androidx.compose.ui.graphics.Path().apply {
-                moveTo(sx, sy - r)
-                lineTo(sx + k, sy - k)
-                lineTo(sx + r, sy)
-                lineTo(sx + k, sy + k)
-                lineTo(sx, sy + r)
-                lineTo(sx - k, sy + k)
-                lineTo(sx - r, sy)
-                lineTo(sx - k, sy - k)
-                close()
-            }
-            drawPath(star, accent)
+            drawLine(accent.copy(alpha = 0.32f), Offset(kx, 0f), Offset(kx, size.height), 7.dp.toPx())
+            drawLine(accent, Offset(kx, 0f), Offset(kx, size.height), 2.6.dp.toPx())
         }
     }
 }
@@ -1599,4 +1583,103 @@ internal fun Modifier.mugiFoldDockGlass(secret: Boolean = false): Modifier = dra
         ),
         origin, glassSize, radius, style = Stroke(1.15.dp.toPx()),
     )
+}
+
+/** The Read side's backdrop for frosted glass (set by HomeScreen around the page content; null = tinted fallback). */
+object MugiReadHaze {
+    val state = androidx.compose.runtime.mutableStateOf<dev.chrisbanes.haze.HazeState?>(null)
+}
+
+/**
+ * Approved Library mockup glass (r739 review): the covers underneath are blurred and darkened so the controls read
+ * clearly, then a light body tint, a soft top reflection and a bright cyan-violet rim. Real blur through Haze where the
+ * phone supports it (Android 12+); a dense tinted glass otherwise. Secret Library: the same glass in red.
+ */
+@Composable
+internal fun Modifier.mugiFrostedGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, blur: Boolean = true): Modifier {
+    // never on the lock screen: the blurred backdrop would be the hidden Library under the gate
+    val haze = MugiReadHaze.state.value.takeIf { blur }
+    val tint = if (secret) Color(0x8C2A0C16) else Color(0x8C111733)
+    val fallback = if (secret) Color(0xEB1E0A12) else Color(0xEB121628)
+    val frost = if (haze != null) {
+        Modifier.hazeEffect(state = haze) {
+            blurRadius = 22.dp
+            backgroundColor = Color(0xFF0B0E16)
+            tints = listOf(dev.chrisbanes.haze.HazeTint(tint))
+            fallbackTint = dev.chrisbanes.haze.HazeTint(fallback)
+            noiseFactor = 0f
+        }
+    } else {
+        Modifier.background(fallback)
+    }
+    return this.then(
+        Modifier.drawWithContent {
+            // the frosted layer is drawn by the clipped child below; here: nothing behind, rim on top
+            drawContent()
+            drawDockRim(shape, secret)
+        }.then(Modifier.clip(shape).then(frost).drawBehind { drawDockBody(shape, secret) }),
+    )
+}
+
+/** Outer glow around the glass (outside its edge, so it is never clipped), with violet light under the dock. */
+internal fun Modifier.mugiDockGlow(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier = drawBehind {
+    val glow = if (secret) Color(0xFFFF3B57) else Color(0xFF8E7BFF)
+    val cyan = if (secret) Color(0xFFFF8F9A) else Color(0xFF5FE8FF)
+    val outline = shape.createOutline(size, layoutDirection, this)
+    drawOutline(outline, glow.copy(alpha = 0.10f), style = Stroke(12.dp.toPx()))
+    drawOutline(outline, glow.copy(alpha = 0.20f), style = Stroke(6.dp.toPx()))
+    drawOutline(outline, cyan.copy(alpha = 0.18f), style = Stroke(3.dp.toPx()))
+    // light spilling under the dock (the mockup's violet bloom along the bottom)
+    val w = size.width; val h = size.height
+    drawOval(
+        Brush.radialGradient(listOf(glow.copy(alpha = 0.22f), Color.Transparent), Offset(w / 2, h), w * 0.55f),
+        topLeft = Offset(-w * 0.05f, h * 0.55f), size = androidx.compose.ui.geometry.Size(w * 1.1f, h * 0.9f),
+    )
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockBody(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val top = if (secret) Color(0x33FF8A9A) else Color(0x339DB4FF)
+    drawOutline(outline, Brush.verticalGradient(listOf(top, Color.Transparent, if (secret) Color(0x26FF3B57) else Color(0x267C6CFF))))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
+    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+    val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
+    val stroke = 1.4.dp.toPx()
+    val inner = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+    val o = shape.createOutline(inner, layoutDirection, this)
+    translate(stroke / 2, stroke / 2) {
+        // bright clear rim: white along the top, cyan in the middle, violet at the ends and along the bottom
+        drawOutline(
+            o,
+            Brush.linearGradient(
+                0f to violet.copy(alpha = 0.85f), 0.5f to cyan, 1f to violet.copy(alpha = 0.85f),
+                start = Offset.Zero, end = Offset(inner.width, 0f),
+            ),
+            style = Stroke(stroke),
+        )
+        drawOutline(
+            o,
+            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.35f to Color.Transparent, 1f to Color.Transparent),
+            style = Stroke(stroke),
+        )
+    }
+}
+
+/** The four-point star with its glow, centred on the top rim. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent: Color) {
+    val sx = size.width / 2
+    val sy = 0f
+    val point = Offset(sx, sy)
+    val glowRadius = 13.dp.toPx()
+    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent), point, glowRadius), glowRadius, point)
+    val r = 7.dp.toPx()
+    val k = 1.8.dp.toPx()
+    val star = androidx.compose.ui.graphics.Path().apply {
+        moveTo(sx, sy - r); lineTo(sx + k, sy - k); lineTo(sx + r, sy); lineTo(sx + k, sy + k)
+        lineTo(sx, sy + r); lineTo(sx - k, sy + k); lineTo(sx - r, sy); lineTo(sx - k, sy - k); close()
+    }
+    drawPath(star, Color.White.copy(alpha = 0.9f))
+    drawPath(star, accent.copy(alpha = 0.75f))
 }
