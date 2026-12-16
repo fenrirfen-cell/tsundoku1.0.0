@@ -393,10 +393,10 @@ private fun MugiReadingSourceCard(
     onAdd: () -> Unit,
 ) {
     var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
-    // the source chapters actually come from right now
-    val active = picked ?: manga.source
+    val served = if (backups.isEmpty()) null else MugiAltSources.servedFrom(manga.id)
+    val active = picked ?: served ?: manga.source
     val sm = remember { Injekt.get<SourceManager>() }
-    val label = MugiAltSources.sourceLabel(picked, manga.source, if (backups.isEmpty()) null else MugiAltSources.servedFrom(manga.id)) { id ->
+    val label = MugiAltSources.sourceLabel(picked, manga.source, served) { id ->
         if (id == manga.source) mainSourceName else backups.firstOrNull { it.first == id }?.second ?: sm.get(id)?.name
     }
     val health = sourceHealth(active)

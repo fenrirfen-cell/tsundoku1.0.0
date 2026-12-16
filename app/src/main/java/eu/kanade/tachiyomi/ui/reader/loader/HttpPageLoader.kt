@@ -34,6 +34,8 @@ internal class HttpPageLoader(
     private val source: HttpSource,
     private val chapterCache: ChapterCache = Injekt.get(),
 ) : PageLoader() {
+    internal val sourceId: Long get() = source.id
+
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

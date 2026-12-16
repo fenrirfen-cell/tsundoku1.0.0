@@ -315,7 +315,10 @@ class ReaderViewModel @JvmOverloads constructor(
             .filterNotNull()
             .onEach { currentChapter ->
                 // Fenrir: a page picked on the book page (also for chapters already read).
-                val fenrirJump = currentChapter.chapter.id?.let { eu.kanade.presentation.manga.FenrirReaderJump.take(it) }
+                val previewPage = savedState.remove<Int>(ReaderActivity.EXTRA_PREVIEW_PAGE)
+                    ?.takeIf { currentChapter.chapter.id == initialChapterId && chapterPageIndex < 0 }
+                val fenrirJump = previewPage
+                    ?: currentChapter.chapter.id?.let { eu.kanade.presentation.manga.FenrirReaderJump.take(it) }
                 // Fenrir: automatic bookmark of the chapter you're in.
                 if (!incognitoMode) {
                     val mid = manga?.id
@@ -403,7 +406,9 @@ class ReaderViewModel @JvmOverloads constructor(
                 val source = sourceManager.getOrStub(manga.source)
                 loader = ChapterLoader(context, downloadManager, downloadProvider, manga, source)
 
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                val previewSourceId = savedState.remove<Long>(ReaderActivity.EXTRA_PREVIEW_SOURCE_ID)
+                    ?.takeIf { chapterId == initialChapterId }
+                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id }, previewSourceId = previewSourceId)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -421,12 +426,13 @@ class ReaderViewModel @JvmOverloads constructor(
         loader: ChapterLoader,
         chapter: ReaderChapter,
         forceFromSource: Boolean = false,
+        previewSourceId: Long? = null,
     ): ViewerChapters {
         // Capture instead of letting this propagate immediately, so viewerChapters below still
         // updates to the errored chapter (chapter.state is already Error(e), set by loader) and the
         // viewer gets a chance to show it via setChapters.
         val loadError = try {
-            loader.loadChapter(chapter, forceFromSource)
+            loader.loadChapter(chapter, forceFromSource, previewSourceId)
             null
         } catch (e: CancellationException) {
             throw e

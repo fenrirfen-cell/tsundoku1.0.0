@@ -9,6 +9,10 @@ import eu.kanade.tachiyomi.jsplugin.JsPluginManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelPageLoader
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.archive.archiveReader
@@ -37,100 +41,94 @@ class ChapterLoader(
     private val source: Source,
     private val jsPluginManager: JsPluginManager = Injekt.get(),
     private val sourceManager: tachiyomi.domain.source.service.SourceManager = Injekt.get(),
+    private val preview: Boolean = false,
 ) {
 
     /**
      * Assigns the chapter's page loader and loads the its pages. Returns immediately if the chapter
      * is already loaded.
      */
-    suspend fun loadChapter(chapter: ReaderChapter, forceFromSource: Boolean = false) {
-        if (!forceFromSource && chapterIsReady(chapter)) {
-            return
-        }
+    suspend fun loadChapter(
+        chapter: ReaderChapter,
+        forceFromSource: Boolean = false,
+        previewSourceId: Long? = null,
+        previewPageIndex: Int? = null,
+    ) {
+        if (!forceFromSource && previewSourceId == null && chapterIsReady(chapter)) return
 
         chapter.state = ReaderChapter.State.Loading
         withIOContext {
-            logcat { "Loading pages for ${chapter.chapter.name}${if (forceFromSource) " (from source)" else ""}" }
+            val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+            val sourceChoice = alts.readFrom(manga.id) ?: previewSourceId
+            val encodedBackup = alts.sourceFor(chapter.chapter.url)
+            val hasAutoBackup = sourceChoice == null && !forceFromSource &&
+                !alts.isAlt(chapter.chapter.url) && alts.backups(manga.id).isNotEmpty() &&
+                source !is LocalSource && source !is LocalNovelSource
+            val downloaded = !forceFromSource && (sourceChoice != null || hasAutoBackup) && isDownloaded(chapter)
+            val canRace = hasAutoBackup && !downloaded
             try {
-                val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
-                val picked = alts.readFrom(manga.id)
-                // "Read from" the main source only: no backup fallback (to test the main source)
-                val mainOnly = picked == manga.source
-                val hasBackups = !mainOnly && !alts.isAlt(chapter.chapter.url) && alts.backups(manga.id).isNotEmpty()
-                // MugiVerse: "Read from" a backup: open this chapter from that backup (unless downloaded)
-                if (picked != null && !mainOnly && !alts.isAlt(chapter.chapter.url) && !isDownloaded(chapter)) {
-                    val fb = runCatching { fromBackup(chapter, picked) }.getOrNull()
-                    if (fb != null) {
-                        chapter.pageLoader = fb.first
-                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
-                        chapter.state = ReaderChapter.State.Loaded(fb.second)
+                if (!downloaded && sourceChoice != null && encodedBackup?.id != sourceChoice) {
+                    if (sourceChoice != manga.source) {
+                        val selected = fromBackup(chapter, sourceChoice)
+                            ?: error("The selected source does not have ${chapter.chapter.name}.")
+                        setLoaded(chapter, selected)
                         return@withIOContext
                     }
-                    alts.noteMissing(context, chapter.chapter.name)
-                }
-                // MugiVerse: the main source is down or slow right now: read straight from the backup
-                if (hasBackups && alts.isDown(manga.source)) {
-                    val fb = runCatching { fromBackup(chapter) }.getOrNull()
-                    if (fb != null) {
-                        chapter.pageLoader = fb.first
-                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
-                        chapter.state = ReaderChapter.State.Loaded(fb.second)
-                        return@withIOContext
+                    if (alts.isAlt(chapter.chapter.url)) {
+                        error("The selected source does not have ${chapter.chapter.name}.")
                     }
                 }
-                // Auto (owner, Dec 15): the preferred source and the configured backup race when both have this chapter;
-                // the first readable result wins (preferred on a tie); downloads and manual choices are untouched
-                if (picked == null && hasBackups && !forceFromSource && !isDownloaded(chapter) && source !is LocalSource && source !is LocalNovelSource) {
-                    val won = runCatching { raceAuto(chapter) }.getOrNull()
-                    if (won != null) {
-                        chapter.pageLoader = won.first
-                        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
-                        chapter.state = ReaderChapter.State.Loaded(won.second)
-                        return@withIOContext
-                    }
-                }
-                val loader = getPageLoader(chapter, forceFromSource)
-                chapter.pageLoader = loader
 
-                val pages = (
-                    if (hasBackups && (!loader.isLocal || (loader is LocalNovelPageLoader && source !is LocalNovelSource))) {
-                        // with a backup, a chapter that takes too long comes from the backup instead
-                        kotlinx.coroutines.withTimeoutOrNull(alts.SLOW_MS) { loader.getPages() }
-                            ?: run { alts.markDown(manga.source); throw Exception("${source.name} is too slow right now") }
-                    } else {
-                        loader.getPages()
-                    }
-                    )
-                    .onEach { it.chapter = chapter }
-
-                if (pages.isEmpty()) {
-                    throw Exception(context.stringResource(MR.strings.page_list_empty_error))
-                }
-                // the book page's Reading source card names the source actually used (r736 handoff)
-                if (hasBackups) runCatching { alts.noteServed(manga.id, manga.source) }
-
-                // If the chapter is partially read, set the starting page to the last the user read
-                // otherwise use the requested page.
-                if (!chapter.chapter.read) {
-                    chapter.requestedPage = chapter.chapter.last_page_read
-                }
-
-                chapter.state = ReaderChapter.State.Loaded(pages)
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                // MugiVerse: the chapter won't open from the main source: read the same chapter from a backup
-                val mainOnly = eu.kanade.tachiyomi.data.library.MugiAltSources.readFrom(manga.id) == manga.source
-                if (!mainOnly && eu.kanade.tachiyomi.data.library.MugiAltSources.backups(manga.id).isNotEmpty()) eu.kanade.tachiyomi.data.library.MugiAltSources.markDown(manga.source)
-                val fallback = if (mainOnly) null else runCatching { fromBackup(chapter) }.getOrNull()
-                if (fallback != null) {
-                    chapter.pageLoader = fallback.first
-                    if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
-                    chapter.state = ReaderChapter.State.Loaded(fallback.second)
+                if (canRace) {
+                    val winner = raceAuto(chapter, previewPageIndex ?: chapter.chapter.last_page_read)
+                        ?: error("No selected reading source could load ${chapter.chapter.name}.")
+                    setLoaded(chapter, winner)
                     return@withIOContext
                 }
+
+                val loaded = loadPages(getPageLoader(chapter, forceFromSource), chapter)
+                    ?: error(context.stringResource(MR.strings.page_list_empty_error))
+                setLoaded(chapter, loaded)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 chapter.state = ReaderChapter.State.Error(e)
                 throw e
             }
+        }
+    }
+
+    private data class LoadedPages(val loader: PageLoader, val pages: List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>)
+
+    internal fun sourceIdFor(loader: PageLoader?): Long? = when (loader) {
+        is HttpPageLoader -> loader.sourceId
+        is LocalNovelPageLoader -> loader.sourceId
+        else -> null
+    }
+
+    private fun setLoaded(chapter: ReaderChapter, result: LoadedPages) {
+        chapter.pageLoader = result.loader
+        if (!chapter.chapter.read) chapter.requestedPage = chapter.chapter.last_page_read
+        if (!preview) sourceIdFor(result.loader)?.let { id ->
+            val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+            runCatching {
+                if (id != manga.source || alts.backups(manga.id).isNotEmpty()) alts.noteServed(manga.id, id)
+                if (id != manga.source) sourceManager.get(id)?.let { alts.noteReadFrom(context, it.name) }
+            }
+        }
+        chapter.state = ReaderChapter.State.Loaded(result.pages)
+    }
+
+    private suspend fun loadPages(loader: PageLoader, chapter: ReaderChapter, verifyPage: Int? = null): LoadedPages? {
+        var keepLoader = false
+        try {
+            val pages = loader.getPages().onEach { it.chapter = chapter }
+            if (pages.isEmpty()) return null
+            if (verifyPage != null && !isReadable(loader, pages[verifyPage.coerceIn(0, pages.lastIndex)])) return null
+            keepLoader = true
+            return LoadedPages(loader, pages)
+        } finally {
+            if (!keepLoader) loader.recycle()
         }
     }
 
@@ -141,64 +139,91 @@ class ChapterLoader(
         return chapter.state is ReaderChapter.State.Loaded && chapter.pageLoader != null
     }
 
-    /**
-     * Returns the page loader to use for this [chapter].
-     */
-    /** The same chapter number from a backup source: its page loader and pages, or null. */
     private fun isDownloaded(chapter: ReaderChapter): Boolean = runCatching {
         downloadManager.isChapterDownloaded(chapter.chapter.name, chapter.chapter.scanlator, chapter.chapter.url, manga.title, manga.source, skipCache = true)
     }.getOrDefault(false)
 
-    /**
-     * Auto: preferred vs backup in parallel. A source that answered for this chapter in the last few minutes (e.g. the
-     * wheel's page preview) is used again directly, so the reader opens the same source the preview showed.
-     */
-    private suspend fun raceAuto(chapter: ReaderChapter): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? = kotlinx.coroutines.coroutineScope {
-        val key = chapter.chapter.id ?: -1L
-        val remembered = MugiAutoRace.recent(key)
-        suspend fun main(): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? = runCatching {
-            val l = getPageLoader(chapter)
-            val p = l.getPages().onEach { it.chapter = chapter }
-            if (p.isEmpty()) { l.recycle(); null } else l to p
-        }.getOrNull()
-        suspend fun backup() = runCatching { fromBackup(chapter) }.getOrNull()
-        if (remembered == MugiAutoRace.Winner.BACKUP) backup()?.let { return@coroutineScope it }
-        if (remembered == MugiAutoRace.Winner.MAIN) main()?.let { return@coroutineScope it }
-        val results = kotlinx.coroutines.channels.Channel<Pair<MugiAutoRace.Winner, Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>?>>(2)
-        val jobs = listOf(
-            launch { results.send(MugiAutoRace.Winner.MAIN to main()) },
-            launch { results.send(MugiAutoRace.Winner.BACKUP to backup()) },
-        )
-        var first = results.receive()
-        if (first.second == null) first = results.receive()
-        else if (first.first == MugiAutoRace.Winner.BACKUP) {
-            // tie-breaker: the preferred source still wins if it is ready within a moment
-            kotlinx.coroutines.withTimeoutOrNull(MugiAutoRace.TIE_MS) { results.receive() }?.let { m ->
-                if (m.second != null) { first.second?.first?.recycle(); first = m }
-            }
+    /** A source only wins once the requested page or novel text can be shown. */
+    private suspend fun isReadable(
+        loader: PageLoader,
+        page: eu.kanade.tachiyomi.ui.reader.model.ReaderPage,
+    ): Boolean = kotlinx.coroutines.coroutineScope {
+        if (source.isNovelSource) {
+            return@coroutineScope withTimeoutOrNull(7_000L) {
+                NovelPageLoader.awaitPageText("MugiAuto", page, loader, 8_000L, this@coroutineScope)
+            } == true
         }
-        jobs.forEach { it.cancel() }
-        first.second?.also {
-            MugiAutoRace.remember(key, first.first)
-            if (first.first == MugiAutoRace.Winner.MAIN) eu.kanade.tachiyomi.data.library.MugiAltSources.noteServed(manga.id, manga.source)
+        if (page.stream != null) return@coroutineScope true
+        val loading = launch { loader.loadPage(page) }
+        try {
+            withTimeoutOrNull(7_000L) {
+                page.statusFlow.first { it is Page.State.Error || it == Page.State.Ready || page.stream != null }
+            }
+            page.stream != null
+        } finally {
+            loading.cancel()
         }
     }
 
-    private suspend fun fromBackup(chapter: ReaderChapter, sourceId: Long? = null): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
-        val alt = eu.kanade.tachiyomi.data.library.MugiAltSources.sameChapterInBackup(manga, chapter.chapter, sourceId) ?: return null
-        val src = eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(alt.url) ?: return null
+    private suspend fun raceAuto(chapter: ReaderChapter, pageIndex: Int): LoadedPages? = kotlinx.coroutines.coroutineScope {
+        val results = kotlinx.coroutines.channels.Channel<Pair<MugiAutoRace.Winner, LoadedPages?>>(
+            capacity = 2,
+            onUndeliveredElement = { (_, result) -> result?.loader?.recycle() },
+        )
+        val main = launch {
+            results.send(MugiAutoRace.Winner.MAIN to attempt { loadPages(getPageLoader(chapter), chapter, verifyPage = pageIndex) })
+        }
+        val backup = launch {
+            results.send(MugiAutoRace.Winner.BACKUP to attempt { fromBackup(chapter, verifyPage = pageIndex) })
+        }
+        var selected: LoadedPages? = null
+        var handedOff = false
+        try {
+            val (source, first) = results.receive()
+            selected = first
+            if (first == null) {
+                selected = results.receive().second
+            } else if (source == MugiAutoRace.Winner.BACKUP) {
+                val preferred = kotlinx.coroutines.withTimeoutOrNull(MugiAutoRace.TIE_MS) { results.receive() }?.second
+                if (preferred != null) {
+                    selected = preferred
+                    first.loader.recycle()
+                }
+            }
+            handedOff = true
+            selected
+        } finally {
+            main.cancel()
+            backup.cancel()
+            results.cancel()
+            if (!handedOff) selected?.loader?.recycle()
+        }
+    }
+
+    private suspend fun attempt(load: suspend () -> LoadedPages?): LoadedPages? =
+        try {
+            withTimeoutOrNull(9_000L) { load() }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    private suspend fun fromBackup(chapter: ReaderChapter, sourceId: Long? = null, verifyPage: Int? = null): LoadedPages? {
+        val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+        val alt = alts.sameChapterInBackup(manga, chapter.chapter, sourceId) ?: return null
+        val src = alts.sourceFor(alt.url) ?: return null
         val domain = chapter.chapter.toDomainChapter() ?: return null
         val stand = ReaderChapter(domain.copy(url = alt.url).toDbChapter())
-        val loader: PageLoader = when {
+        val loader = when {
             src is HttpSource -> HttpPageLoader(stand, src)
             src.isNovelSource -> LocalNovelPageLoader(stand, src)
             else -> return null
         }
-        val pages = loader.getPages().onEach { it.chapter = chapter }
-        if (pages.isEmpty()) return null
-        eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, src.name)
-        eu.kanade.tachiyomi.data.library.MugiAltSources.noteServed(manga.id, src.id)
-        return loader to pages
+        return loadPages(loader, chapter, verifyPage)
     }
 
     private suspend fun getPageLoader(chapter: ReaderChapter, forceFromSource: Boolean = false): PageLoader {
@@ -214,7 +239,6 @@ class ChapterLoader(
         // MugiVerse: a chapter that came from a backup source is read from that source
         // (unless it's downloaded, then it opens offline like any other)
         if (!isDownloaded) eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(dbChapter.url)?.let { alt ->
-            eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, alt.name)
             when {
                 alt is HttpSource -> return HttpPageLoader(chapter, alt)
                 alt.isNovelSource -> return LocalNovelPageLoader(chapter, alt)
@@ -290,15 +314,10 @@ class ChapterLoader(
 }
 
 
-/** Auto source race memory (per chapter, a few minutes) so a wheel preview and the reader use the same source. */
+/** Source race tie-breaker. The preview passes its actual source in the reader intent. */
 object MugiAutoRace {
     enum class Winner { MAIN, BACKUP }
     const val TIE_MS = 60L
-    private const val KEEP_MS = 5 * 60_000L
-    private val memo = java.util.concurrent.ConcurrentHashMap<Long, Pair<Winner, Long>>()
-    fun remember(chapterId: Long, w: Winner) { memo[chapterId] = w to System.currentTimeMillis() }
-    fun recent(chapterId: Long): Winner? = memo[chapterId]?.takeIf { System.currentTimeMillis() - it.second < KEEP_MS }?.first
-
     /** Pure (unit-tested): who wins given finish times (ms, null = failed) — the faster readable one, preferred on a tie. */
     fun pick(mainMs: Long?, backupMs: Long?): Winner? = when {
         mainMs == null && backupMs == null -> null

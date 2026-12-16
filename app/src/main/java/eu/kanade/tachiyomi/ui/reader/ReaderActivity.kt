@@ -243,10 +243,21 @@ class ReaderActivity : BaseActivity() {
     }
 
     companion object {
-        fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
+        internal const val EXTRA_PREVIEW_SOURCE_ID = "mugi_preview_source_id"
+        internal const val EXTRA_PREVIEW_PAGE = "mugi_preview_page"
+
+        fun newIntent(
+            context: Context,
+            mangaId: Long?,
+            chapterId: Long?,
+            previewSourceId: Long? = null,
+            previewPage: Int? = null,
+        ): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
                 putExtra("chapter", chapterId)
+                previewSourceId?.let { putExtra(EXTRA_PREVIEW_SOURCE_ID, it) }
+                previewPage?.let { putExtra(EXTRA_PREVIEW_PAGE, it) }
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }

@@ -17,6 +17,8 @@ class LocalNovelPageLoader(
     private val chapter: ReaderChapter,
     private val source: Source,
 ) : PageLoader() {
+    internal val sourceId: Long get() = source.id
+
 
     override var isLocal: Boolean = true
 

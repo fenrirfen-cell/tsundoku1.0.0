@@ -59,6 +59,16 @@ class MugiReadWheelTest {
     }
 
     @Test
+    fun novelPreviewStartsNearSavedPercentage() {
+        val opening = "Opening paragraph. ".repeat(40).trim()
+        val later = "Later paragraph. ".repeat(40).trim()
+        val chapter = "<p>$opening</p><p>$later</p>"
+        assertEquals(true, MugiWheelInfo.novelExcerpt(chapter, 0).startsWith("Opening paragraph."))
+        assertEquals(true, MugiWheelInfo.novelExcerpt(chapter, 60).startsWith("Later paragraph."))
+        assertEquals("", MugiWheelInfo.novelExcerpt("<p> </p>", 90))
+    }
+
+    @Test
     fun ageReadsShort() {
         val now = 10L * 24 * 60 * 60_000
         assertEquals("2 h ago", MugiWheelInfo.age(now - 2 * 60 * 60_000, now))

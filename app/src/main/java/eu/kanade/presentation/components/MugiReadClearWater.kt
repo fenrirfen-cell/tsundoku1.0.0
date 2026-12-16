@@ -472,7 +472,6 @@ fun ClearWaterReadBar(
             lockedUnlock = lockedUnlock,
             switchEnabled = watchTarget != null && !busy && !popoverOpen,
             onSwitch = { if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
-            needleAngle = needle.value,
             holdReveal = holdReveal && !busy && !popoverOpen,
             onHold = onHold,
         )
@@ -1225,48 +1224,32 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
  */
 val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
-/**
- * Library Fold dock (owner's design handoff, FoldVisuals.kt reference): 56 dp Watch circle + 56 dp clear-glass island
- * with [−] previous book · compass (hold = Secret Library, unchanged Silent Reveal incl. its PIN pad) · [+] next book,
- * and a top strip (56 % wide, three ticks) that is the thumbwheel: drag sideways, three covers preview above the dock,
- * release jumps to and highlights the book (never opens it). Compacts inside its bounds while scrolling down; frozen
- * during the drag. − / + / the strip work on the Library grid (eu.kanade.presentation.library.components.MugiWheel).
- */
+/** Modern Read dock. Its layout stays fixed during browsing, preview, and authentication. */
 @Composable
-private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAngle: Float, holdReveal: Boolean, onHold: () -> Unit, lockedUnlock: (() -> Unit)? = null) {
+private fun ReadFoldDock(
+    switchEnabled: Boolean,
+    onSwitch: () -> Unit,
+    holdReveal: Boolean,
+    onHold: () -> Unit,
+    lockedUnlock: (() -> Unit)? = null,
+) {
     val W = eu.kanade.presentation.library.components.MugiWheel
-    val secret by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    val secret = lockedUnlock == null && secretOpen
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    // locked: always the normal (expanded) size — never the last scroll's compact state (the r730 resize)
-    // r736 handoff: Watch and the wheel / Unlock capsule keep one size, baseline and position in every state
-    // (loading, browsing, preview, locked, unlocked) — the scroll compaction is off for the Library dock
-    val compactTarget = false
-    val anim by androidx.compose.animation.core.animateFloatAsState(if (compactTarget) 1f else 0f, tween(210), label = "readFold")
-    var frozenAt by remember { mutableStateOf<Float?>(null) }
-    val progress = frozenAt ?: anim
     val books = W.books.value
     val focused = W.focused()
     val context = LocalContext.current
-    val density = LocalDensity.current
-    // owner decision (Dec 14 17:56 ET): only what is drawn compacts; every hit area (Watch circle, −, compass hold,
-    // +, wheel grip) keeps its full-size position in both states
-    val circleS = 1f - (1f - FOLD_CIRCLE_COMPACT) * progress
-    val islandS = 1f - (1f - FOLD_ISLAND_COMPACT) * progress
-    val shift = with(density) { -56.dp.toPx() * (1f - circleS) / 2f }
-    var islandW by remember { mutableStateOf(0f) }
-    var islandH by remember { mutableStateOf(0f) }
-    fun cellX(index: Int, count: Int) = shift - (index + 0.5f) * islandW / count * (1f - islandS)
     // Both bars are anchored by their parent and use the same live navigation insets.
     Row(
         Modifier.fillMaxWidth()
             .padding(start = 4.dp, end = 4.dp).height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
-        // Watch circle (anchored): the glass and icon shrink to 68 % around its centre, the tap area doesn't
         Box(
             Modifier.size(56.dp)
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                .foldGlass(circleS, secret = secret)
+                .mugiFoldDockGlass(secret = secret)
                 .clip(CircleShape)
                 .clickable(
                     enabled = switchEnabled,
@@ -1278,22 +1261,17 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                 .semantics { contentDescription = "Switch to Watch" },
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.foundation.layout.Column(
-                Modifier.graphicsLayer { scaleX = circleS; scaleY = circleS },
+            Column(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-                Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = 1f - progress })
+                Icon(Icons.Outlined.Movie, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
         Box(
             Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
-                .onSizeChanged { islandW = it.width.toFloat(); islandH = it.height.toFloat() }
-                // the island glass shrinks uniformly to 73 % toward the Watch circle (gap kept)
-                .foldGlass(islandS, originX = 0f, shiftPx = shift, secret = secret),
+                .mugiFoldDockGlass(secret = secret),
         ) {
             if (lockedUnlock != null) {
                 Row(
@@ -1305,25 +1283,14 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                     Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                 }
             } else {
-                // r734 handoff (Library wheel mockup): ‹ · the wheel track · ›  — the old compass is gone; the track
-                // is the thumbwheel (drag = browse one book per tick; holding near an end keeps travelling; a still
-                // hold = Secret Library, as before); arrows step one book. Hit areas fixed; only the drawing compacts.
-                fun visX(cxFrac: Float) = shift - cxFrac * islandW * (1f - islandS)
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    FoldSignCell("‹", "Previous book", accent, books.size > 1, Modifier.weight(0.18f), {
-                        scaleX = islandS; scaleY = islandS; translationX = visX(0.09f)
-                    }) { W.step(-1) }
+                    FoldSignCell("‹", "Previous book", accent, books.size > 1, Modifier.weight(0.18f)) { W.step(-1) }
                     WheelTrack(
                         books = books, focused = focused, accent = accent, context = context,
                         holdReveal = holdReveal, onHold = onHold,
-                        freeze = { frozenAt = it },
-                        progressNow = { progress },
-                        visual = { scaleX = islandS; scaleY = islandS; translationX = visX(0.5f) },
                         modifier = Modifier.weight(0.64f).fillMaxHeight(),
                     )
-                    FoldSignCell("›", "Next book", accent, books.size > 1, Modifier.weight(0.18f), {
-                        scaleX = islandS; scaleY = islandS; translationX = visX(0.91f)
-                    }) { W.step(1) }
+                    FoldSignCell("›", "Next book", accent, books.size > 1, Modifier.weight(0.18f)) { W.step(1) }
                 }
             }
         }
@@ -1346,10 +1313,6 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
         }
     }
 }
-
-/** Compact sizes, same as the Watch dock (MugiFold.CircleCompact / IslandCompact in the app). */
-private const val FOLD_CIRCLE_COMPACT = 0.68f
-private const val FOLD_ISLAND_COMPACT = 0.73f
 
 /** The Read dock's small flat four-point star (outline, Read-wheel handoff mockup). */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWheelStar(color: Color, alpha: Float) {
@@ -1383,9 +1346,6 @@ private fun WheelTrack(
     context: android.content.Context,
     holdReveal: Boolean,
     onHold: () -> Unit,
-    freeze: (Float?) -> Unit,
-    progressNow: () -> Float,
-    visual: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     modifier: Modifier,
 ) {
     val W = eu.kanade.presentation.library.components.MugiWheel
@@ -1396,7 +1356,7 @@ private fun WheelTrack(
     Box(
         modifier
             .semantics {
-                contentDescription = if (books.isEmpty()) "Compass, Library" else "Thumbwheel: drag sideways through ${books.size} books"
+                contentDescription = if (books.isEmpty()) "Library wheel" else "Thumbwheel: drag sideways through ${books.size} books"
                 if (holdOn) customActions = listOf(CustomAccessibilityAction("Secret Library") { hold(); true })
             }
             .pointerInput(books.size) {
@@ -1427,19 +1387,19 @@ private fun WheelTrack(
                     }
                     if (!dragging) return@awaitEachGesture // tap / cancel: stays in the Library
                     // 2) the wheel
-                    freeze(progressNow())
                     MugiReadScrollGuard.frozen = true
-                    W.pinned.value = null; W.ready.value = null
+                    W.dismissPreview()
                     val startIndex = (W.cursor ?: W.focused()).coerceIn(0, books.size - 1)
                     var position = startIndex.toFloat()
                     var travelled = 0f
                     var sinceMark = 0f
                     var lastX = down.position.x
                     val dragStartAt = android.os.SystemClock.uptimeMillis()
-                    W.lastMoveAt.longValue = dragStartAt
+                    W.moved(dragStartAt)
                     W.preview.value = startIndex
                     W.follow(startIndex)
                     var edgeJob: kotlinx.coroutines.Job? = null
+                    var edgeDirection = 0
                     fun setIndex(f: Float) {
                         val before = (position + 0.5f).toInt()
                         position = f.coerceIn(0f, books.size - 1f)
@@ -1447,40 +1407,49 @@ private fun WheelTrack(
                         W.preview.value = now
                         if (now != before) {
                             W.follow(now)
-                            W.lastMoveAt.longValue = android.os.SystemClock.uptimeMillis()
+                            W.moved(android.os.SystemClock.uptimeMillis())
                             runCatching { (context as? android.app.Activity)?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
                         }
                     }
                     var released = false
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!c.pressed) { released = true; break }
-                        val dx = c.position.x - lastX
-                        lastX = c.position.x
-                        c.consume()
-                        travelled += kotlin.math.abs(dx)
-                        sinceMark += dx
-                        if (kotlin.math.abs(sinceMark) >= still) { sinceMark = 0f; W.lastMoveAt.longValue = android.os.SystemClock.uptimeMillis() }
-                        setIndex(position + dx / step)
-                        // continuous travel near the ends of the track
-                        val dir = MugiWheelTravel.edgeDirection(c.position.x, size.width.toFloat())
-                        if (dir == 0) { edgeJob?.cancel(); edgeJob = null }
-                        else if (edgeJob == null) edgeJob = scope.launch {
-                            var wait = 120L
-                            while (true) {
-                                // speeds up the longer it is held, so long shelves reach their real end quickly
-                                kotlinx.coroutines.delay(wait)
-                                wait = (wait - 6L).coerceAtLeast(35L)
-                                // to the actual first / last book (a fractional position must not stop one short)
-                                val next = (kotlin.math.round(position) + dir).coerceIn(0f, books.size - 1f)
-                                if (next == position) break
-                                setIndex(next); travelled += step
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!c.pressed) { released = true; break }
+                            val dx = c.position.x - lastX
+                            lastX = c.position.x
+                            c.consume()
+                            travelled += kotlin.math.abs(dx)
+                            sinceMark += dx
+                            if (kotlin.math.abs(sinceMark) >= still) { sinceMark = 0f; W.moved(android.os.SystemClock.uptimeMillis()) }
+                            setIndex(position + dx / step)
+                            // continuous travel near the ends of the track
+                            val dir = MugiWheelTravel.edgeDirection(c.position.x, size.width.toFloat())
+                            if (dir != edgeDirection) {
+                                edgeJob?.cancel()
+                                edgeJob = null
+                                edgeDirection = dir
+                            }
+                            val roundedIndex = (position + 0.5f).toInt()
+                            if (dir != 0 && roundedIndex + dir in books.indices && edgeJob?.isActive != true) {
+                                edgeJob = scope.launch {
+                                    var wait = 120L
+                                    while (true) {
+                                        kotlinx.coroutines.delay(wait)
+                                        wait = (wait - 6L).coerceAtLeast(35L)
+                                        val next = ((position + 0.5f).toInt() + dir).coerceIn(books.indices)
+                                        if (next == (position + 0.5f).toInt()) break
+                                        setIndex(next.toFloat())
+                                        travelled += step
+                                    }
+                                }
                             }
                         }
+                    } finally {
+                        edgeJob?.cancel()
+                        MugiReadScrollGuard.frozen = false
                     }
-                    edgeJob?.cancel()
-                    freeze(null); MugiReadScrollGuard.frozen = false
                     val now = (position + 0.5f).toInt().coerceIn(0, books.size - 1)
                     W.cursor = now
                     val heldLong = android.os.SystemClock.uptimeMillis() - W.lastMoveAt.longValue >= W.HOLD_MS
@@ -1499,8 +1468,8 @@ private fun WheelTrack(
     ) {
         val at = (W.preview.value ?: W.cursor ?: focused).coerceIn(0, (books.size - 1).coerceAtLeast(0))
         val marker = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp).graphicsLayer(visual)) {
-            // design 01: ticks, the marker line, and a small four-point star with a soft glow riding above it
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp)) {
+            // The marker tracks the book. The mode star stays centered on the glass.
             val n = 21
             val tick = 1.dp.toPx()
             val top = 14.dp.toPx()
@@ -1514,12 +1483,27 @@ private fun WheelTrack(
             val kx = size.width * marker
             drawLine(accent.copy(alpha = 0.35f), Offset(kx, top), Offset(kx, size.height), 6.dp.toPx())
             drawLine(accent, Offset(kx, top), Offset(kx, size.height), 2.5.dp.toPx())
-            val sy = 6.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.28f), 7.dp.toPx(), Offset(kx, sy))
-            val r = 6.dp.toPx(); val k = 1.6.dp.toPx()
+            val sx = center.x
+            val sy = 7.dp.toPx()
+            val point = Offset(sx, sy)
+            val glowRadius = 10.dp.toPx()
+            drawCircle(
+                Brush.radialGradient(listOf(accent.copy(alpha = 0.30f), Color.Transparent), point, glowRadius),
+                radius = glowRadius,
+                center = point,
+            )
+            val r = 6.5.dp.toPx()
+            val k = 1.7.dp.toPx()
             val star = androidx.compose.ui.graphics.Path().apply {
-                moveTo(kx, sy - r); lineTo(kx + k, sy - k); lineTo(kx + r, sy); lineTo(kx + k, sy + k)
-                lineTo(kx, sy + r); lineTo(kx - k, sy + k); lineTo(kx - r, sy); lineTo(kx - k, sy - k); close()
+                moveTo(sx, sy - r)
+                lineTo(sx + k, sy - k)
+                lineTo(sx + r, sy)
+                lineTo(sx + k, sy + k)
+                lineTo(sx, sy + r)
+                lineTo(sx - k, sy + k)
+                lineTo(sx - r, sy)
+                lineTo(sx - k, sy - k)
+                close()
             }
             drawPath(star, accent)
         }
@@ -1537,7 +1521,7 @@ object MugiWheelTravel {
     }
 }
 
-/** − / + cell of the Fold island: fixed tap area, the sign drawn where the compact glass puts it. */
+/** The wheel arrow keeps its full-size hit target. */
 @Composable
 private fun FoldSignCell(
     sign: String,
@@ -1545,7 +1529,6 @@ private fun FoldSignCell(
     accent: Color,
     enabled: Boolean,
     modifier: Modifier,
-    visual: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     onClick: () -> Unit,
 ) {
     Box(
@@ -1556,49 +1539,64 @@ private fun FoldSignCell(
     ) {
         Text(
             sign, color = accent, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
-            modifier = Modifier.graphicsLayer(visual).graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+            modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f },
         )
     }
 }
 
-/**
- * Clear glass drawn at the visible (compact) rect inside unchanged bounds (handoff `Modifier.glass`): [scale] around
- * the vertical centre, [originX] 0.5 = around the centre (circle), 0 = from the left edge (island), [shiftPx] sideways.
- */
-private fun Modifier.foldGlass(scale: Float = 1f, originX: Float = 0.5f, shiftPx: Float = 0f, secret: Boolean = false): Modifier = drawBehind {
-    val h = size.height * scale
-    val w = size.width * scale
-    val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
-    val radius = androidx.compose.ui.geometry.CornerRadius(h / 2)
-    val sz = androidx.compose.ui.geometry.Size(w, h)
-    // r736 handoff glass: layered clear glass — blue-violet (Secret Library: red) — with a visible rim glow
-    val glow = if (secret) Color(0xFFFF4D5E) else Color(0xFF7C6CFF)
-    val edge = if (secret) Color(0xFFFF8A94) else Color(0xFF5FE8FF)
-    // outer rim glow (drawn outside the glass, soft)
-    for ((wd, a) in listOf(7.dp.toPx() to 0.10f, 3.5.dp.toPx() to 0.20f)) {
-        drawRoundRect(glow.copy(alpha = a), origin, sz, radius, style = Stroke(wd))
-    }
-    // frost veil + tinted body
+/** Layers of clear glass for the regular, Secret, and locked Read dock. */
+internal fun Modifier.mugiFoldDockGlass(secret: Boolean = false): Modifier = drawBehind {
+    val h = size.height
+    val w = size.width
+    val origin = Offset.Zero
+    val radius = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+    if (w <= 0f || h <= 0f) return@drawBehind
+    val endX = origin.x + w
+    val endY = origin.y + h
+    val glassSize = androidx.compose.ui.geometry.Size(w, h)
+    val violet = if (secret) Color(0xFFFF405F) else Color(0xFFA293FF)
+    val cyan = if (secret) Color(0xFFFF9299) else Color(0xFF79EAFF)
+
+    // Broad, low-alpha strokes give the rim a soft glow without dimming the content.
+    drawRoundRect(violet.copy(alpha = 0.08f), origin, glassSize, radius, style = Stroke(8.dp.toPx()))
+    drawRoundRect(cyan.copy(alpha = 0.13f), origin, glassSize, radius, style = Stroke(4.dp.toPx()))
     drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-            if (secret) listOf(Color(0x66301A22), Color(0x57180C12), Color(0x5E14080C))
-            else listOf(Color(0x5C262A48), Color(0x4A121628), Color(0x52101420)),
-            origin.y, origin.y + h,
+        Brush.verticalGradient(
+            0f to if (secret) Color(0x583E1C2A) else Color(0x582D4164),
+            0.28f to if (secret) Color(0x26190912) else Color(0x26111C30),
+            0.73f to if (secret) Color(0x26190912) else Color(0x26111C30),
+            1f to if (secret) Color(0x4B321320) else Color(0x4B243355),
+            startY = origin.y,
+            endY = endY,
         ),
-        origin, sz, radius,
+        origin, glassSize, radius,
+    )
+    // A separate inner reflection keeps the full-height glass body clear.
+    val inset = 1.6.dp.toPx()
+    val innerSize = androidx.compose.ui.geometry.Size((w - inset * 2).coerceAtLeast(0f), (h - inset * 2).coerceAtLeast(0f))
+    val innerOrigin = origin + Offset(inset, inset)
+    val innerRadius = androidx.compose.ui.geometry.CornerRadius((h / 2f - inset).coerceAtLeast(0f))
+    drawRoundRect(
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.23f),
+            0.23f to Color.Transparent,
+            0.79f to Color.Transparent,
+            1f to violet.copy(alpha = 0.22f),
+            startY = origin.y,
+            endY = endY,
+        ),
+        innerOrigin, innerSize, innerRadius, style = Stroke(0.75.dp.toPx()),
     )
     drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(glow.copy(alpha = 0.16f), Color.Transparent, edge.copy(alpha = 0.10f)), origin.y, origin.y + h),
-        origin, sz, radius,
-    )
-    // lit top band (the reflection)
-    drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color.Transparent), origin.y, origin.y + h * 0.5f),
-        origin, androidx.compose.ui.geometry.Size(w, h * 0.5f), radius,
-    )
-    // bright clear rim, brightest on top, tinted along the bottom
-    drawRoundRect(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF0F2FFFF), edge.copy(alpha = 0.65f), glow.copy(alpha = 0.75f)), origin.y, origin.y + h),
-        origin, sz, radius, style = Stroke(1.3.dp.toPx()),
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.92f),
+            0.25f to violet.copy(alpha = 0.82f),
+            0.52f to cyan.copy(alpha = 0.94f),
+            0.76f to violet.copy(alpha = 0.74f),
+            1f to cyan.copy(alpha = 0.62f),
+            start = origin,
+            end = Offset(endX, endY),
+        ),
+        origin, glassSize, radius, style = Stroke(1.15.dp.toPx()),
     )
 }

@@ -258,6 +258,17 @@ fun LibraryContent(
       androidx.compose.runtime.CompositionLocalProvider(LocalFenrirHeader provides scrollHeader, LocalLuxGeom provides geom) {
       FenrirLibraryLookPicker()
       Box(Modifier.fillMaxSize()) {
+        val wheelPicking = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && selection.isEmpty() &&
+            MugiWheel.preview.value != null
+        val wheelDockInset = if (wheelPicking) eu.kanade.presentation.components.mugiIslandBottomInset(10.dp) else 0.dp
+        val cardInset = if (wheelPicking) with(density) {
+            MugiWheel.cardHeightPx.intValue.takeIf { it > 0 }?.toDp() ?: 124.dp
+        } else 0.dp
+        // The wheel footer owns real space below the pager. The pager cannot draw across the info card.
+        val wheelFooter = if (wheelPicking) wheelDockInset + cardInset + 8.dp else 0.dp
+        val wheelHeader = if (wheelPicking) 56.dp else 0.dp
+        val wheelTopClearance = with(density) { (if (wheelPicking) 8.dp else 72.dp).toPx() }
+        androidx.compose.runtime.SideEffect { MugiWheel.topReservePx = wheelTopClearance }
         PullRefresh(
             refreshing = isRefreshing,
             enabled = selection.isEmpty(),
@@ -277,9 +288,12 @@ fun LibraryContent(
         ) {
             LibraryPager(
                 state = pagerState,
-                // MugiVerse: the last rows always clear the floating island and the phone's nav bar
+                modifier = Modifier.padding(top = wheelHeader, bottom = wheelFooter).clipToBounds(),
+                // Outside wheel browsing, the last rows can still scroll above the floating island.
                 contentPadding = PaddingValues(
-                    bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    bottom = if (wheelPicking) {
+                        0.dp
+                    } else if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                         // measured from the island itself (any phone, Fold or tablet), not a guess
                         maxOf(contentPadding.calculateBottomPadding(), eu.kanade.presentation.components.mugiIslandBottomInset())
                     } else {
@@ -386,7 +400,9 @@ fun LibraryContent(
                     },
                 )
                 .onSizeChanged { scrollHeader.heightPx = it.height }
-                .graphicsLayer { translationY = scrollHeader.offsetFor(pagerState.currentPage) }
+                .graphicsLayer {
+                    translationY = if (wheelPicking) -size.height - 1f else scrollHeader.offsetFor(pagerState.currentPage)
+                }
                 .androidx_scrollable(headerScroll)
                 // MugiVerse Infinity Shelf: a sideways swipe anywhere on the top part (Library row,
                 // Horizon, chips, counts, empty space) turns the shelf exactly like swiping the books.
@@ -680,10 +696,10 @@ fun LibraryContent(
             }
             // scroll-linked, not a timed pop: the bar slides down exactly as the expanded header's last
             // part scrolls up, its bottom edge on the header's bottom edge (no gap, no overlap, no jump)
-            if (remaining < barPx && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+            if ((wheelPicking || remaining < barPx) && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 Box(
                     Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
-                        .graphicsLayer { translationY = -remaining.coerceIn(0f, barPx) },
+                        .graphicsLayer { translationY = if (wheelPicking) 0f else -remaining.coerceIn(0f, barPx) },
                 ) {
                     MugiCompactLibraryBar(
                         categories = categories,
@@ -705,12 +721,24 @@ fun LibraryContent(
             val wheelBooks = remember(wheelItems) { wheelItems.map { it.libraryManga.manga } }
             val wheelScope = androidx.compose.runtime.rememberCoroutineScope()
             androidx.compose.runtime.SideEffect {
-                MugiWheel.grid = wheelGrid
-                MugiWheel.scope = wheelScope
-                if (MugiWheel.books.value != wheelBooks) MugiWheel.books.value = wheelBooks
+                MugiWheel.attach(wheelGrid, wheelBooks, wheelScope)
             }
             // Back from the reader: the same shelf and the same book in view, highlighted (owner's 38784 @0:25–0:29)
             val wheelLife = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            val wheelIndex = MugiWheel.preview.value
+            val measuredCardHeight = MugiWheel.cardHeightPx.intValue
+            LaunchedEffect(wheelGrid, wheelIndex, measuredCardHeight) {
+                if (wheelIndex != null && MugiWheel.pinned.value == null) {
+                    // Wait for the clipped viewport to adopt the new footer height.
+                    androidx.compose.runtime.withFrameNanos { }
+                    MugiWheel.follow(wheelIndex)
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(wheelGrid, wheelBooks) {
+                if (wheelLife.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    MugiWheel.restoreReturn()
+                }
+            }
             androidx.compose.runtime.DisposableEffect(wheelLife) {
                 val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
                     if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) MugiWheel.restoreReturn()
@@ -719,7 +747,7 @@ fun LibraryContent(
                 onDispose { wheelLife.lifecycle.removeObserver(obs) }
             }
             androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose { MugiWheel.books.value = emptyList(); MugiWheel.grid = null; MugiWheel.preview.value = null }
+                onDispose { MugiWheel.detach() }
             }
             MugiWheelPreview(
                 accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),

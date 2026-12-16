@@ -2,6 +2,8 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +67,45 @@ object MugiWheel {
     /** Uptime (ms) of the last real sideways movement on the wheel: a still thumb for ~0.5 s shows the whole page. */
     val lastMoveAt = androidx.compose.runtime.mutableLongStateOf(0L)
     const val HOLD_MS = 500L
+    private var scrollJob: kotlinx.coroutines.Job? = null
+    private var highlightJob: kotlinx.coroutines.Job? = null
+    private var arrowDismissJob: kotlinx.coroutines.Job? = null
+    val arrowBrowsing = mutableStateOf(false)
+
+    fun moved(now: Long) {
+        ready.value = null
+        lastMoveAt.longValue = now
+    }
+
+    fun attach(
+        nextGrid: LazyGridState?,
+        nextBooks: List<Manga>,
+        nextScope: kotlinx.coroutines.CoroutineScope,
+    ) {
+        val oldId = cursor?.let { books.value.getOrNull(it)?.id }
+        if (grid !== nextGrid || oldId != cursor?.let { nextBooks.getOrNull(it)?.id }) {
+            scrollJob?.cancel()
+            highlightJob?.cancel()
+            cursor = null
+            MugiWheelHighlight.id.value = null
+            dismissPreview()
+        }
+        grid = nextGrid
+        scope = nextScope
+        if (books.value != nextBooks) books.value = nextBooks
+    }
+
+    fun detach() {
+        scrollJob?.cancel()
+        highlightJob?.cancel()
+        MugiWheelHighlight.id.value = null
+        dismissPreview()
+        books.value = emptyList()
+        cardHeightPx.intValue = 0
+        cursor = null
+        grid = null
+        scope = null
+    }
 
     /** During a drag: the grid follows focus (the focused book is scrolled into view, never opened). */
     fun follow(index: Int) {
@@ -74,9 +115,10 @@ object MugiWheel {
         val v = info.visibleItemsInfo.firstOrNull { it.index == item }
         // the whole cover + title must clear the header (top) and the info card above the wheel (bottom)
         val top = info.viewportStartOffset + topReservePx
-        val clearBottom = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) * (1f - bottomReserveFraction)
+        val clearBottom = info.viewportEndOffset - info.afterContentPadding
         val inView = v != null && v.offset.y >= top && v.offset.y + v.size.height <= clearBottom
-        if (!inView) scope?.launch { runCatching { g.animateScrollToItem(item, -topReservePx.toInt()) } }
+        scrollJob?.cancel()
+        if (!inView) scrollJob = scope?.launch { g.animateScrollToItem(item, -topReservePx.toInt()) }
     }
 
     /** The first book in view (grid item 0 is the page header). */
@@ -99,13 +141,15 @@ object MugiWheel {
     }
 
     fun dismissPreview() {
+        arrowDismissJob?.cancel()
+        arrowBrowsing.value = false
         pinned.value = null; ready.value = null; openNow.value = null
         preview.value = null
     }
 
     /** Space the focused cover must keep clear: header at the top, info card + dock at the bottom (px). */
     var topReservePx = 0f
-    var bottomReserveFraction = 0.45f
+    val cardHeightPx = mutableIntStateOf(0)
 
     /** After Back from the reader: bring this book (same shelf) back into view, then forget it. */
     var returnToId: Long? = null
@@ -115,20 +159,18 @@ object MugiWheel {
         val id = returnToId ?: return
         val i = books.value.indexOfFirst { it.id == id }
         if (i < 0) return
+        val g = grid ?: return
+        val owner = scope ?: return
         returnToId = null
         cursor = i
-        val g = grid ?: return
-        scope?.launch {
-            // the exact scroll position the reader was opened from (same shelf / sort), else the book below the header
-            val at = returnScroll
-            returnScroll = null
-            runCatching {
-                if (at != null) g.scrollToItem(at.first, at.second)
-                else g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -topReservePx.toInt())
-            }
-            MugiWheelHighlight.id.value = id
-            kotlinx.coroutines.delay(3000) // long enough to spot after Back (1.6 s had faded by the r736 frame)
-            if (MugiWheelHighlight.id.value == id) MugiWheelHighlight.id.value = null
+        val at = returnScroll
+        returnScroll = null
+        scrollJob?.cancel()
+        scrollJob = owner.launch {
+            // Restore the exact position if the saved index still exists in this shelf.
+            if (at != null && at.first < g.layoutInfo.totalItemsCount) g.scrollToItem(at.first, at.second)
+            else g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -topReservePx.toInt())
+            highlight(id, 3000L)
         }
     }
 
@@ -140,18 +182,29 @@ object MugiWheel {
         val from = (cursor ?: focused()).coerceIn(0, list.lastIndex)
         val to = (from + delta).coerceIn(0, list.lastIndex)
         cursor = to
+        arrowBrowsing.value = true
+        preview.value = to
         jump(to)
+        arrowDismissJob = scope?.launch {
+            kotlinx.coroutines.delay(3000L)
+            if (arrowBrowsing.value) dismissPreview()
+        }
     }
 
     fun jump(index: Int) {
         val list = books.value
         if (list.isEmpty()) return
         val i = index.coerceIn(0, list.lastIndex)
-        MugiWheelHighlight.id.value = list[i].id
-        scope?.launch {
-            runCatching { grid?.animateScrollToItem(MugiThumbwheelMath.gridIndex(i), -topReservePx.toInt()) }
-            kotlinx.coroutines.delay(1600)
-            if (MugiWheelHighlight.id.value == list[i].id) MugiWheelHighlight.id.value = null
+        highlight(list[i].id, if (arrowBrowsing.value) 3000L else 1600L)
+        follow(i)
+    }
+
+    private fun highlight(id: Long, duration: Long) {
+        highlightJob?.cancel()
+        MugiWheelHighlight.id.value = id
+        highlightJob = scope?.launch {
+            kotlinx.coroutines.delay(duration)
+            if (MugiWheelHighlight.id.value == id) MugiWheelHighlight.id.value = null
         }
     }
 }
@@ -170,21 +223,25 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
     val books = W.books.value
     val m = books.getOrNull(shown) ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    // the focused cover keeps clear of the sticky header (slim category bar + margin)
-    W.topReservePx = with(density) { 72.dp.toPx() }
     var target by remember(m.id) { mutableStateOf<MugiWheelTarget.Target?>(null) }
-    androidx.compose.runtime.LaunchedEffect(m.id) { target = MugiWheelTarget.resolve(m.id) }
+    var resolving by remember(m.id) { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(m.id) {
+        target = MugiWheelTarget.resolve(m.id)
+        resolving = false
+    }
     val pinned = W.pinned.value == m.id
     // hold: same book, no sideways movement for HOLD_MS (or released early: the preview stays)
     var still by remember(m.id) { mutableStateOf(false) }
     val lastMove = W.lastMoveAt.longValue
-    androidx.compose.runtime.LaunchedEffect(m.id, lastMove) {
+    val arrows = W.arrowBrowsing.value
+    androidx.compose.runtime.LaunchedEffect(m.id, lastMove, arrows) {
         still = false
-        kotlinx.coroutines.delay(W.HOLD_MS)
-        still = true
+        if (!arrows) {
+            kotlinx.coroutines.delay(W.HOLD_MS)
+            still = true
+        }
     }
-    val holding = still || pinned
+    val holding = !arrows && (still || pinned)
     // moving to another book invalidates the previous preview
     androidx.compose.runtime.LaunchedEffect(m.id) {
         if (W.ready.value != m.id) W.ready.value = null
@@ -195,10 +252,11 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         val t = target ?: return@LaunchedEffect
         if (holding && page == null) page = MugiWheelTarget.loadPage(context, t)
     }
-    val content = page != null && page !is MugiWheelTarget.Page.Unavailable
+    val visiblePage = page ?: MugiWheelTarget.Page.Unavailable.takeIf { !resolving && target == null }
+    val content = visiblePage is MugiWheelTarget.Page.Readable
     val showPanel = holding
     // "Release to read" only after the real page / text has been visible ~350 ms
-    androidx.compose.runtime.LaunchedEffect(m.id, showPanel, content) {
+    androidx.compose.runtime.LaunchedEffect(m.id, lastMove, showPanel, content) {
         if (showPanel && content) {
             kotlinx.coroutines.delay(W.READY_MS)
             W.ready.value = m.id
@@ -218,11 +276,11 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         W.returnToId = m.id
         W.grid?.let { g -> W.returnScroll = g.firstVisibleItemIndex to g.firstVisibleItemScrollOffset }
         W.preview.value = null
-        MugiWheelTarget.open(context, t)
+        MugiWheelTarget.open(context, t, page as? MugiWheelTarget.Page.Readable)
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { W.pinned.value = null; W.ready.value = null; W.openNow.value = null } }
     androidx.activity.compose.BackHandler(enabled = pinned) { W.dismissPreview() }
-    Box(modifier.onSizeChanged { box -> if (box.height > 0) boxH = box.height }) {
+    Box(modifier) {
         androidx.compose.animation.AnimatedVisibility(
             visible = showPanel,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
@@ -239,7 +297,11 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close preview", tint = Color(0xFFF5F7FA))
                     }
                     Text(
-                        target?.let { "${MugiWheelInfo.chapterNo(it.chapter).replace("Ch ", "Chapter ")} · Page ${it.page + 1}" } ?: m.title,
+                        target?.let {
+                            val pageIndex = (visiblePage as? MugiWheelTarget.Page.Readable)?.index ?: it.page
+                            val position = if (it.novel) "${it.page.coerceIn(0, 100)}% read" else "Page ${pageIndex + 1}"
+                            "${MugiWheelInfo.chapterNo(it.chapter).replace("Ch ", "Chapter ")} · $position"
+                        } ?: m.title,
                         color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
@@ -249,14 +311,16 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                         .clip(RoundedCornerShape(6.dp)).background(Color(0xFFF2F2F2)).padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    when (val p = page) {
+                    when (val p = visiblePage) {
                         is MugiWheelTarget.Page.Image -> androidx.compose.foundation.Image(
-                            p.bitmap, contentDescription = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${(target?.page ?: 0) + 1}",
+                            p.bitmap, contentDescription = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${p.index + 1}",
                             contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
                         )
                         is MugiWheelTarget.Page.Text -> Text(
-                            p.text.take(2400), color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp,
-                            modifier = Modifier.fillMaxSize().padding(10.dp),
+                            p.text, color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp,
+                            modifier = Modifier.fillMaxSize()
+                                .verticalScroll(rememberScrollState(), enabled = pinned)
+                                .padding(10.dp),
                         )
                         MugiWheelTarget.Page.Unavailable -> Text("Preview unavailable for this chapter", color = Color(0xFF3A3F48), fontSize = 14.sp)
                         null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,19 +330,28 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                     }
                 }
                 if (pinned) {
-                    val canOpen = page != null && target != null
+                    val canOpen = visiblePage != null && target != null
                     androidx.compose.material3.OutlinedButton(
                         onClick = { W.openNow.value = m.id },
                         enabled = canOpen,
                         border = androidx.compose.foundation.BorderStroke(1.2.dp, if (canOpen) accent else Color(0x55FFFFFF)),
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF5F7FA)),
                         modifier = Modifier.padding(vertical = 8.dp).widthIn(min = 200.dp),
-                    ) { Text(if (canOpen) "Open chapter" else "Loading preview…", fontSize = 15.sp) }
+                    ) {
+                        Text(
+                            when {
+                                canOpen -> "Open chapter"
+                                visiblePage == MugiWheelTarget.Page.Unavailable -> "No chapter available"
+                                else -> "Loading preview…"
+                            },
+                            fontSize = 15.sp,
+                        )
+                    }
                 } else {
                     Text(
                         when {
                             ready -> "Release to read"
-                            page == null -> "Loading preview…"
+                            visiblePage == null -> "Loading preview…"
                             content -> "Hold…"
                             else -> "Release to choose"
                         },
@@ -292,23 +365,28 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
             visible = !showPanel,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { card ->
-                // the focused cover must stay above the card (follow reserves this share of the page)
-                if (boxH > 0) W.bottomReserveFraction = ((card.height + with(density) { 16.dp.toPx() }) / boxH.toFloat()).coerceIn(0.2f, 0.7f)
-            },
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            WheelInfoCard(m, shown, books.size, target, accent)
+            WheelInfoCard(
+                m, shown, books.size, target, accent,
+                modifier = Modifier.onSizeChanged { if (it.height > 0) W.cardHeightPx.intValue = it.height },
+            )
         }
     }
 }
 
-private var boxH = 0
-
 @Composable
-private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.Target?, accent: Color) {
+private fun WheelInfoCard(
+    m: Manga,
+    index: Int,
+    count: Int,
+    t: MugiWheelTarget.Target?,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp)
+        modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF21C2233), Color(0xF5121624))))
             .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0x33FFFFFF))), shape)
@@ -327,7 +405,10 @@ private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.T
             Text(
                 when {
                     t == null -> " "
-                    t.started -> "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · Page ${t.page + 1}"
+                    t.started -> {
+                        val position = if (t.novel) "${t.page.coerceIn(0, 100)}% read" else "Page ${t.page + 1}"
+                        "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · $position"
+                    }
                     else -> "Not started"
                 },
                 color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 4.dp),
@@ -369,6 +450,20 @@ object MugiWheelInfo {
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&rsquo;", "\u2019").replace("&lsquo;", "\u2018")
             .replace("&ldquo;", "\u201C").replace("&rdquo;", "\u201D").replace("&hellip;", "\u2026")
         return unescaped.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    /** Approximate the reader's saved scroll ratio in the plain-text preview. */
+    fun novelExcerpt(raw: String, progress: Int): String {
+        val text = plainText(raw)
+        if (text.isBlank()) return text
+        val offset = (text.length * (progress.coerceIn(0, 100) / 100f)).toInt()
+            .coerceAtMost((text.length - 160).coerceAtLeast(0))
+        val boundary = text.lastIndexOf('\n', offset)
+        val start = if (boundary >= 0 && offset - boundary <= 240) boundary + 1 else {
+            val space = text.lastIndexOf(' ', offset)
+            if (space >= 0 && offset - space <= 40) space + 1 else offset
+        }
+        return text.drop(start).take(2400).trim()
     }
 
     /** "2 h ago", "3 d ago", "5 mo ago" (unit-tested); null for unknown dates. */
@@ -567,7 +662,9 @@ object MugiWheelTarget {
             val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)
             manga?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(it.source) }
         }.getOrNull()
-        val sourceName = src?.name
+        val lastSource = eu.kanade.tachiyomi.data.library.MugiAltSources.servedFrom(mangaId)
+        val sourceName = lastSource?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(it)?.name }
+            ?: src?.name
         Target(
             mangaId, c, page, started, label,
             latest = newest?.let { MugiWheelInfo.chapterNo(it) },
@@ -579,16 +676,26 @@ object MugiWheelTarget {
     }.getOrNull()
 
     /** Opens the reader on [t] (its saved page for a started chapter, the first page otherwise). */
-    fun open(context: android.content.Context, t: Target) {
-        // the reader opens on the previewed page (a read chapter would otherwise reopen at its last page — 38790 1:07);
-        // novels keep the reader's own saved text position
-        if (!t.novel) t.chapter.id.let { eu.kanade.presentation.manga.FenrirReaderJump.set(it, t.page) }
-        context.startActivity(eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(context, t.mangaId, t.chapter.id))
+    fun open(context: android.content.Context, t: Target, page: Page.Readable?) {
+        val index = if (t.novel) null else page?.index ?: t.page
+        context.startActivity(
+            eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(
+                context, t.mangaId, t.chapter.id, previewSourceId = page?.sourceId, previewPage = index,
+            ),
+        )
     }
 
     sealed interface Page {
-        data class Image(val bitmap: androidx.compose.ui.graphics.ImageBitmap) : Page
-        data class Text(val text: String) : Page
+        sealed interface Readable : Page {
+            val index: Int
+            val sourceId: Long?
+        }
+        data class Image(
+            val bitmap: androidx.compose.ui.graphics.ImageBitmap,
+            override val index: Int,
+            override val sourceId: Long?,
+        ) : Readable
+        data class Text(val text: String, override val index: Int, override val sourceId: Long?) : Readable
         data object Unavailable : Page
     }
 
@@ -615,21 +722,27 @@ object MugiWheelTarget {
         if (offline != null && !source.isNovelSource) return@withContext offlinePage(offline, t.page)
         // novels (owner's 38784 @0:24–0:27): the text page comes from the reader's own novel loader
         if (!source.isNovelSource && (source is tachiyomi.source.local.LocalSource || source !is eu.kanade.tachiyomi.source.online.HttpSource)) return@withContext Page.Unavailable
-        val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, Injekt.get(), Injekt.get(), manga, source)
+        val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(
+            context, Injekt.get(), Injekt.get(), manga, source, preview = true,
+        )
         val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(t.chapter)
         rc.ref()
         try {
-            kotlinx.coroutines.withTimeoutOrNull(8_000) { loader.loadChapter(rc) } ?: return@withContext Page.Unavailable
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { loader.loadChapter(rc, previewPageIndex = if (t.novel) 0 else t.page) } ?: return@withContext Page.Unavailable
             val pages = rc.pages ?: return@withContext Page.Unavailable
-            val page = pages.getOrNull(t.page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))) ?: return@withContext Page.Unavailable
-            page.text?.takeIf { it.isNotBlank() }?.let { return@withContext Page.Text(MugiWheelInfo.plainText(it)) }
+            val index = (if (t.novel) 0 else t.page).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            val page = pages.getOrNull(index) ?: return@withContext Page.Unavailable
             val pl = rc.pageLoader
+            val resolvedSourceId = loader.sourceIdFor(pl)
+            page.text?.takeIf { it.isNotBlank() }?.let {
+                return@withContext Page.Text(MugiWheelInfo.novelExcerpt(it, t.page), index, resolvedSourceId)
+            }
             if (source.isNovelSource && pl != null) {
                 // the reader's own novel path (novel sources and Auto's backup alike): wait for the saved chapter text
                 val ok = kotlinx.coroutines.coroutineScope {
                     eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelPageLoader.awaitPageText("MugiWheel", page, pl, 8_000, this)
                 }
-                return@withContext page.text?.takeIf { ok && it.isNotBlank() }?.let { Page.Text(MugiWheelInfo.plainText(it)) } ?: Page.Unavailable
+                return@withContext page.text?.takeIf { ok && it.isNotBlank() }?.let { Page.Text(MugiWheelInfo.novelExcerpt(it, t.page), index, resolvedSourceId) } ?: Page.Unavailable
             }
             kotlinx.coroutines.coroutineScope {
                 val job = launch { runCatching { pl?.loadPage(page) } }
@@ -645,7 +758,7 @@ object MugiWheelTarget {
             while (bounds.outHeight / sample > 2000 || bounds.outWidth / sample > 2000) sample *= 2
             val bmp = open().use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
                 ?: return@withContext Page.Unavailable
-            Page.Image(bmp.asImageBitmap())
+            Page.Image(bmp.asImageBitmap(), index, resolvedSourceId)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -672,14 +785,14 @@ object MugiWheelTarget {
         return ra.size - rb.size
     }
 
-    private fun decode(bytes: ByteArray): Page {
+    private fun decode(bytes: ByteArray, index: Int): Page {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outHeight / sample > 2000 || bounds.outWidth / sample > 2000) sample *= 2
         val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
             ?: return Page.Unavailable
-        return Page.Image(bmp.asImageBitmap())
+        return Page.Image(bmp.asImageBitmap(), index, null)
     }
 
     /** A downloaded / local chapter: a folder of images or a CBZ / ZIP, read without the native archive loader. */
@@ -688,20 +801,22 @@ object MugiWheelTarget {
             val files = file.listFiles().orEmpty().filter { it.isFile }
             val byName = files.associateBy { it.name.orEmpty() }
             val order = pageOrder(byName.keys.toList())
-            val pick = order.getOrNull(page.coerceIn(0, (order.size - 1).coerceAtLeast(0))) ?: return Page.Unavailable
+            val index = page.coerceIn(0, (order.size - 1).coerceAtLeast(0))
+            val pick = order.getOrNull(index) ?: return Page.Unavailable
             val bytes = byName[pick]?.openInputStream()?.use { it.readBytes() } ?: return Page.Unavailable
-            return decode(bytes)
+            return decode(bytes, index)
         }
         val names = ArrayList<String>()
         java.util.zip.ZipInputStream(file.openInputStream().buffered()).use { z ->
             while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) names += e.name }
         }
         val order = pageOrder(names)
-        val pick = order.getOrNull(page.coerceIn(0, (order.size - 1).coerceAtLeast(0))) ?: return Page.Unavailable
+        val index = page.coerceIn(0, (order.size - 1).coerceAtLeast(0))
+        val pick = order.getOrNull(index) ?: return Page.Unavailable
         java.util.zip.ZipInputStream(file.openInputStream().buffered()).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
-                if (e.name == pick) return decode(z.readBytes())
+                if (e.name == pick) return decode(z.readBytes(), index)
             }
         }
         Page.Unavailable

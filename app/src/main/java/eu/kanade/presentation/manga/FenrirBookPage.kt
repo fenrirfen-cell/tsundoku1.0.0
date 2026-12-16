@@ -1,5 +1,7 @@
 package eu.kanade.presentation.manga
 
+import androidx.compose.material.icons.outlined.PlayArrow
+import eu.kanade.presentation.components.mugiFoldDockGlass
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.filled.FastForward
@@ -1352,7 +1354,7 @@ fun MugiChapterCountRow(
     }
 }
 
-/** MugiVerse Modern: the compact graphite island (🔖 · Start/Continue · ⋮) with an amber button. */
+/** Reading actions: clear glass in Modern and the carved dock in Voyage. */
 @Composable
 private fun MugiReadingIsland(
     continueLabel: String?,
@@ -1362,6 +1364,14 @@ private fun MugiReadingIsland(
     menuOpen: Boolean,
     onMenu: () -> Unit,
 ) {
+    val voyage = MugiBook.voyage
+    val continueColor = if (voyage) MugiBook.OnAmber else MugiBook.Amber
+    val surface = if (voyage) {
+        Modifier.clip(CircleShape).background(MugiBook.Walnut).mugiWalnut()
+            .border(1.5.dp, MugiBook.Brass, CircleShape)
+    } else {
+        Modifier.mugiFoldDockGlass().clip(CircleShape)
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -1370,13 +1380,10 @@ private fun MugiReadingIsland(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier
-                .widthIn(max = 420.dp)
-                .clip(CircleShape)
-                .background(if (MugiBook.voyage) MugiBook.Walnut else Color(0xF21B1D22))
-                .mugiWalnut()
-                .border(if (MugiBook.voyage) 1.5.dp else 1.dp, if (MugiBook.voyage) MugiBook.Brass else MugiBook.Border, CircleShape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+            Modifier.widthIn(max = 420.dp)
+                .then(if (voyage) Modifier else Modifier.fillMaxWidth())
+                .then(surface)
+                .padding(horizontal = 6.dp, vertical = if (voyage) 6.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -1390,14 +1397,18 @@ private fun MugiReadingIsland(
             Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.6f) else MugiBook.Border))
             if (continueLabel != null) {
                 Row(
-                    Modifier.weight(1f, fill = false).heightIn(min = 48.dp).clip(CircleShape).background(MugiBook.Amber)
-                        .clickable(onClick = onContinue).padding(horizontal = 22.dp),
+                    Modifier.weight(1f, fill = !voyage).heightIn(min = 48.dp).clip(CircleShape)
+                        .then(if (voyage) Modifier.background(MugiBook.Amber) else Modifier)
+                        .clickable(onClick = onContinue).padding(horizontal = if (voyage) 22.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = MugiBook.OnAmber, modifier = Modifier.size(19.dp))
+                    Icon(
+                        if (voyage) Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.PlayArrow,
+                        contentDescription = null, tint = continueColor, modifier = Modifier.size(21.dp),
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text(continueLabel, color = MugiBook.OnAmber, fontSize = if (MugiBook.voyage) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(continueLabel, color = continueColor, fontSize = if (voyage) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = MugiBook.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.6f) else MugiBook.Border))
             }

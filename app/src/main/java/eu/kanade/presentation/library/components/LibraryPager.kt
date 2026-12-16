@@ -70,6 +70,7 @@ fun LibraryPager(
     onLoadMore: (Category) -> Unit = {},
     getLoadMoreKey: (Category) -> Long = { 0 },
     isCategoryLoading: (Category) -> Boolean = { false },
+    modifier: Modifier = Modifier,
 ) {
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val shelfContext = androidx.compose.ui.platform.LocalContext.current
@@ -79,7 +80,7 @@ fun LibraryPager(
     // grid or the pager claims the drag) and the pager ignores that whole gesture when it's vertical or unclear.
     val verticalLock = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     HorizontalPager(
-        modifier = Modifier.fillMaxSize().then(
+        modifier = modifier.fillMaxSize().then(
             if (mugi) Modifier.pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
