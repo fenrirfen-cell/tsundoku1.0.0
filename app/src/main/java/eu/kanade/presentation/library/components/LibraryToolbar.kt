@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
@@ -221,7 +222,22 @@ private fun LibrarySelectionToolbar(
     onClickSelectAll: () -> Unit,
     onClickInvertSelection: () -> Unit,
 ) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     AppBar(
+        // owner (Dec 16): Modern — the island's dark navy with one thin light edge along the bottom (no glow)
+        modifier = if (modern) {
+            Modifier.drawBehind {
+                drawLine(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(androidx.compose.ui.graphics.Color(0x00A293FF), androidx.compose.ui.graphics.Color(0x996FEBFF), androidx.compose.ui.graphics.Color(0x00A293FF)),
+                    ),
+                    androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f), androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f), 1f,
+                )
+            }
+        } else {
+            Modifier
+        },
+        backgroundColor = if (modern) androidx.compose.ui.graphics.Color(0xF5101828) else null,
         titleContent = { Text(text = "$selectedCount") },
         actions = {
             AppBarActions(

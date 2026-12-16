@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiFrostedGlass
+import eu.kanade.presentation.components.mugiDockGlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -100,14 +102,10 @@ fun MugiLibrarySelectionBar(
                         .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                         .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                         .widthIn(max = 640.dp)
-                        .drawBehind {
-                            val o = androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(30.dp.toPx())))
-                            drawOutline(o, Color(0xFF7C6CFF).copy(alpha = 0.12f), style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx()))
-                            drawOutline(o, Color(0xFF7C6CFF).copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.5.dp.toPx()))
-                        }
+                        // owner (Dec 16): the same glass as the reading island (glow, frosted body, light outline)
+                        .mugiDockGlow(shape, secret = false)
+                        .mugiFrostedGlass(shape, secret = false, blur = false) // inside the page the blur samples: tinted glass
                         .clip(shape)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2232845), Color(0xF5131628))))
-                        .border(1.3.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF0F2FFFF), Color(0xA65FE8FF), Color(0xBF7C6CFF))), shape)
                     else Modifier
                         .clip(shape)
                         .background(bg)

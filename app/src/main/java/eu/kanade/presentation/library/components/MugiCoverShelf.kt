@@ -569,6 +569,10 @@ private fun ShelfControlsBody(shelf: ShelfState, modern: Boolean, roomy: Boolean
             }
         }
     }
+    // owner (Dec 16): while you're in the Secret Library, adding a book offers the Secret Library first; elsewhere My
+    // Library stays first. Only the order changes — choosing still goes through the same checks.
+    val secretFirst = eu.kanade.tachiyomi.vault.Vault.currentView().secret
+    val libraryRow: @Composable () -> Unit = {
     ShelfRow(
         label = "My Library",
         icon = Icons.Outlined.BookmarkAdd,
@@ -583,7 +587,8 @@ private fun ShelfControlsBody(shelf: ShelfState, modern: Boolean, roomy: Boolean
         modern = modern,
         labelSize = labelSize,
     )
-    HorizontalDivider(color = if (modern) Color(0x26FFFFFF) else Color(0xFF8A6526).copy(alpha = 0.5f), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+    val secretRow: @Composable () -> Unit = {
     ShelfRow(
         label = "Secret Library",
         icon = Icons.Outlined.Lock,
@@ -598,6 +603,10 @@ private fun ShelfControlsBody(shelf: ShelfState, modern: Boolean, roomy: Boolean
         modern = modern,
         labelSize = labelSize,
     )
+    }
+    if (secretFirst) secretRow() else libraryRow()
+    HorizontalDivider(color = if (modern) Color(0x26FFFFFF) else Color(0xFF8A6526).copy(alpha = 0.5f), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
+    if (secretFirst) libraryRow() else secretRow()
     if (modern) HorizontalDivider(color = Color(0x26FFFFFF), thickness = 1.dp, modifier = Modifier.padding(horizontal = 4.dp))
     // small muted smart-sort line, or the outcome of a failed attempt (actionable, never a false success)
     val line = shelf.note ?: when {
