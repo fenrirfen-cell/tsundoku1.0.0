@@ -1228,6 +1228,8 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
  */
 val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
+private val ReadFoldDockHeight = 72.dp
+
 /** Modern Read dock. Its layout stays fixed during browsing, preview, and authentication. */
 @Composable
 private fun ReadFoldDock(
@@ -1244,18 +1246,22 @@ private fun ReadFoldDock(
     val books = W.books.value
     val focused = W.focused()
     val context = LocalContext.current
-    // Both bars are anchored by their parent and use the same live navigation insets.
+    val tray = RoundedCornerShape(50)
+    val unlocked = lockedUnlock == null
     Row(
-        Modifier.fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp).height(56.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Modifier.widthIn(max = 480.dp)
+            .fillMaxWidth()
+            .height(ReadFoldDockHeight)
+            .mugiDockGlow(tray, secret)
+            .mugiFrostedGlass(tray, secret, blur = unlocked)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            Modifier.size(56.dp)
+            Modifier.size(54.dp)
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                .mugiDockGlow(CircleShape, secret)
-                .mugiFrostedGlass(CircleShape, secret, blur = lockedUnlock == null)
-                .clip(CircleShape)
+                .readDockControlGlass()
                 .clickable(
                     enabled = switchEnabled,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1270,38 +1276,28 @@ private fun ReadFoldDock(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // approved mockup: a play mark in a rounded screen
                 Icon(Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
                 Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
-        Box(
-            Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
-                .mugiDockGlow(RoundedCornerShape(50), secret)
-                // approved mockup: the four-point star sits whole on the island's top rim — drawn outside the glass clip
-                .then(if (lockedUnlock == null) Modifier.drawWithContent { drawContent(); drawDockStar(accent) } else Modifier)
-                .mugiFrostedGlass(RoundedCornerShape(50), secret, blur = lockedUnlock == null),
-        ) {
-            if (lockedUnlock != null) {
-                Row(
-                    Modifier.fillMaxSize().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Unlock Library", onClick = lockedUnlock),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                }
-            } else {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    FoldSignCell("‹", "Previous book", accent, books.size > 1, Modifier.weight(0.18f)) { W.step(-1) }
-                    WheelTrack(
-                        books = books, focused = focused, accent = accent, context = context,
-                        holdReveal = holdReveal, onHold = onHold,
-                        modifier = Modifier.weight(0.64f).fillMaxHeight(),
-                    )
-                    FoldSignCell("›", "Next book", accent, books.size > 1, Modifier.weight(0.18f)) { W.step(1) }
-                }
+        if (lockedUnlock != null) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Unlock Library", onClick = lockedUnlock),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
             }
+        } else {
+            FoldSignCell("−", "Previous book", books.size > 1) { W.step(-1) }
+            WheelTrack(
+                books = books, focused = focused, accent = accent, context = context,
+                holdReveal = holdReveal, onHold = onHold,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            FoldSignCell("+", "Next book", books.size > 1) { W.step(1) }
         }
     }
     // Silent Reveal prompt (same as the old island): capsule or PIN pad above the dock
@@ -1314,7 +1310,7 @@ private fun ReadFoldDock(
         val revealReduce = remember { reduceMotion(context) }
         androidx.compose.ui.window.Popup(
             alignment = Alignment.BottomCenter,
-            offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { (-(64.dp)).roundToPx() }),
+            offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { -(ReadFoldDockHeight + 8.dp).roundToPx() }),
             onDismissRequest = if (pinPad) ({ MugiReveal.cancelPin() }) else null,
             properties = androidx.compose.ui.window.PopupProperties(focusable = pinPad, dismissOnBackPress = pinPad, dismissOnClickOutside = false),
         ) {
@@ -1477,24 +1473,24 @@ private fun WheelTrack(
     ) {
         val at = (W.preview.value ?: W.cursor ?: focused).coerceIn(0, (books.size - 1).coerceAtLeast(0))
         val marker = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 6.dp)) {
-            // white ticks, the cyan (Secret: red) marker follows the book; the star rides on the island rim above
-            // approved mockup: 15 fine ticks fading toward the ends, a glowing marker
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawDockStar(accent, Offset(size.width / 2, 18.dp.toPx()))
             val n = 15
-            val tick = 1.2.dp.toPx()
-            val cy = size.height / 2
-            val pad = 10.dp.toPx()
+            val tick = 1.15.dp.toPx()
+            val cy = size.height / 2 + 8.dp.toPx()
+            val pad = minOf(10.dp.toPx(), size.width / 4)
             val span = size.width - pad * 2
+            val tickHalfHeight = 5.dp.toPx()
+            val markerHalfHeight = 10.dp.toPx()
             for (i in 0 until n) {
                 val x = pad + span * i / (n - 1)
                 val fromMid = kotlin.math.abs(i - (n - 1) / 2f) / ((n - 1) / 2f)
-                val h = size.height * 0.50f
-                drawLine(Color(0xFFE9F2FF).copy(alpha = 0.85f - 0.45f * fromMid), Offset(x, cy - h / 2), Offset(x, cy + h / 2), tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(Color(0xFFE9F2FF).copy(alpha = 0.85f - 0.45f * fromMid), Offset(x, cy - tickHalfHeight), Offset(x, cy + tickHalfHeight), tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
             val kx = pad + span * marker
-            drawLine(accent.copy(alpha = 0.18f), Offset(kx, cy - size.height * 0.45f), Offset(kx, cy + size.height * 0.45f), 10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(accent.copy(alpha = 0.35f), Offset(kx, cy - size.height * 0.42f), Offset(kx, cy + size.height * 0.42f), 5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(Color(0xFFDFFBFF), Offset(kx, cy - size.height * 0.40f), Offset(kx, cy + size.height * 0.40f), 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(accent.copy(alpha = 0.18f), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(accent.copy(alpha = 0.35f), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFFDFFBFF), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -1510,34 +1506,33 @@ object MugiWheelTravel {
     }
 }
 
-/** The wheel arrow keeps its full-size hit target. */
 @Composable
 private fun FoldSignCell(
     sign: String,
     label: String,
-    accent: Color,
     enabled: Boolean,
-    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        modifier.fillMaxHeight()
+        Modifier.width(44.dp).height(48.dp).clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        // approved mockup: each arrow in a small clear-glass circle with a fine light rim
         Box(
-            Modifier.size(34.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF))))
-                .border(1.dp, Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x55A293FF))), CircleShape),
+            Modifier.size(34.dp)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+                .readDockControlGlass(),
             contentAlignment = Alignment.Center,
         ) {
             Text(sign, color = Color(0xFFF2F6FF), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
         }
     }
 }
+
+private fun Modifier.readDockControlGlass(): Modifier = clip(CircleShape)
+    .background(Brush.verticalGradient(listOf(Color(0x4DDDEBFF), Color(0x14171A38), Color(0x369686FF))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0xDBECF5FF), Color(0x889DABF9))), CircleShape)
 
 /** Layers of clear glass for the regular, Secret, and locked Read dock. */
 internal fun Modifier.mugiFoldDockGlass(secret: Boolean = false): Modifier = drawBehind {
@@ -1693,11 +1688,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: 
     }
 }
 
-/** The four-point star with its glow, centred on the top rim. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent: Color) {
-    val sx = size.width / 2
-    val sy = 0f
-    val point = Offset(sx, sy)
+/** Fixed guide above the ticks; the book marker moves independently. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent: Color, point: Offset) {
+    val sx = point.x
+    val sy = point.y
     val glowRadius = 13.dp.toPx()
     drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent), point, glowRadius), glowRadius, point)
     val r = 7.dp.toPx()

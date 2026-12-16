@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,14 +112,27 @@ object MugiWheel {
     fun follow(index: Int) {
         val g = grid ?: return
         val item = MugiThumbwheelMath.gridIndex(index)
-        val info = g.layoutInfo
-        val v = info.visibleItemsInfo.firstOrNull { it.index == item }
-        // the whole cover + title must clear the header (top) and the info card above the wheel (bottom)
-        val top = info.viewportStartOffset + topReservePx
-        val clearBottom = info.viewportEndOffset - info.afterContentPadding
-        val inView = v != null && v.offset.y >= top && v.offset.y + v.size.height <= clearBottom
         scrollJob?.cancel()
-        if (!inView) scrollJob = scope?.launch { g.animateScrollToItem(item, -topReservePx.toInt()) }
+        scrollJob = scope?.launch {
+            val before = g.layoutInfo
+            val wasOffBottom = item > (before.visibleItemsInfo.lastOrNull()?.index ?: item)
+            if (before.visibleItemsInfo.none { it.index == item }) {
+                g.scrollToItem(item, -topReservePx.toInt())
+            }
+            val layout = g.layoutInfo
+            val tile = layout.visibleItemsInfo.firstOrNull { it.index == item } ?: return@launch
+            // Use the measured tile, including the title and progress, with room for its lift.
+            val top = layout.viewportStartOffset + layout.beforeContentPadding + topReservePx
+            val bottom = layout.viewportEndOffset - maxOf(layout.afterContentPadding.toFloat(), bottomReservePx)
+            val tileBottom = tile.offset.y + tile.size.height
+            val delta = when {
+                tile.size.height > bottom - top -> tile.offset.y - top
+                wasOffBottom || tileBottom > bottom -> tileBottom - bottom
+                tile.offset.y < top -> tile.offset.y - top
+                else -> 0f
+            }
+            if (delta != 0f) g.scrollBy(delta)
+        }
     }
 
     /** The first book in view (grid item 0 is the page header). */
@@ -149,6 +163,7 @@ object MugiWheel {
 
     /** Space the focused cover must keep clear: header at the top, info card + dock at the bottom (px). */
     var topReservePx = 0f
+    var bottomReservePx = 0f
     val cardHeightPx = mutableIntStateOf(0)
 
     /** After Back from the reader: bring this book (same shelf) back into view, then forget it. */

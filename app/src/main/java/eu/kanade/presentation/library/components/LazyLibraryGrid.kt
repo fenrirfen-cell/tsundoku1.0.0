@@ -51,7 +51,11 @@ internal fun LazyLibraryGrid(
                 onDispose { if (header.grids[page] === gridState) header.grids.remove(page) }
             }
         }
-        val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { (header?.heightPx ?: 0).toDp() }
+        val wheelViewport = header != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern &&
+            MugiWheel.preview.value != null
+        val headerDp = if (wheelViewport) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) {
+            (header?.heightPx ?: 0).toDp()
+        }
         // Fenrir: how many shelves fit on the screen under the header. A spot's height is taken
         // from the grid once it's laid out (a close guess until then).
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -64,15 +68,12 @@ internal fun LazyLibraryGrid(
         }
         val rowH = if (measuredPx > 0) with(density) { measuredPx.toDp() } else guessH
         // Fenrir: keep the last shelf's titles clear of the glass island at the bottom.
-        val islandPad = if (header != null || eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-                // Library runs behind the floating island: end the content above it (island + navigation bar)
-                eu.kanade.presentation.components.LocalMugiIslandInset.current + 12.dp
-            } else {
-                92.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            }
-        } else {
-            0.dp
+        val islandPad = when {
+            // LibraryContent already shortens the viewport by the dock and card while browsing.
+            wheelViewport -> 8.dp
+            eu.kanade.tachiyomi.EmbeddedHost.isMugi -> eu.kanade.presentation.components.LocalMugiIslandInset.current + 12.dp
+            header != null -> 92.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            else -> 0.dp
         }
         val bottomPad = contentPadding.calculateBottomPadding() + islandPad
         val room = maxHeight - headerDp - bottomPad - 16.dp

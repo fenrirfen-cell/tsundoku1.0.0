@@ -267,8 +267,12 @@ fun LibraryContent(
         // The wheel footer owns real space below the pager. The pager cannot draw across the info card.
         val wheelFooter = if (wheelPicking) wheelDockInset + cardInset + 8.dp else 0.dp
         val wheelHeader = if (wheelPicking) 56.dp else 0.dp
-        val wheelTopClearance = with(density) { (if (wheelPicking) 8.dp else 72.dp).toPx() }
-        androidx.compose.runtime.SideEffect { MugiWheel.topReservePx = wheelTopClearance }
+        val wheelTopClearance = with(density) { (if (wheelPicking) 20.dp else 72.dp).toPx() }
+        val wheelBottomClearance = with(density) { 10.dp.toPx() }
+        androidx.compose.runtime.SideEffect {
+            MugiWheel.topReservePx = wheelTopClearance
+            MugiWheel.bottomReservePx = wheelBottomClearance
+        }
         PullRefresh(
             refreshing = isRefreshing,
             enabled = selection.isEmpty(),
@@ -730,7 +734,10 @@ fun LibraryContent(
             val wheelLife = androidx.lifecycle.compose.LocalLifecycleOwner.current
             val wheelIndex = MugiWheel.preview.value
             val measuredCardHeight = MugiWheel.cardHeightPx.intValue
-            LaunchedEffect(wheelGrid, wheelIndex, measuredCardHeight) {
+            val wheelViewportHeight by remember(wheelGrid) {
+                androidx.compose.runtime.derivedStateOf { wheelGrid?.layoutInfo?.viewportSize?.height }
+            }
+            LaunchedEffect(wheelGrid, wheelIndex, measuredCardHeight, wheelViewportHeight) {
                 if (wheelIndex != null && MugiWheel.pinned.value == null) {
                     // Wait for the clipped viewport to adopt the new footer height.
                     androidx.compose.runtime.withFrameNanos { }
