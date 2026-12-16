@@ -1369,13 +1369,13 @@ private fun MugiReadingIsland(
     backdrop: HazeState?,
 ) {
     val voyage = MugiBook.voyage
-    val continueColor = if (voyage) MugiBook.OnAmber else MugiBook.Amber
+    val continueColor = if (voyage) MugiBook.OnAmber else MugiBook.glassAccent // red on a Secret Library book
     val surface = if (voyage) {
         Modifier.clip(CircleShape).background(MugiBook.Walnut).mugiWalnut()
             .border(1.5.dp, MugiBook.Brass, CircleShape)
     } else {
-        Modifier.mugiDockGlow(CircleShape, secret = false)
-            .mugiFrostedGlass(CircleShape, secret = false, backdrop = backdrop)
+        Modifier.mugiDockGlow(CircleShape, secret = MugiBook.secret.value)
+            .mugiFrostedGlass(CircleShape, secret = MugiBook.secret.value, backdrop = backdrop)
     }
     Box(
         Modifier

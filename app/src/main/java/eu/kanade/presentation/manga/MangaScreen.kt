@@ -161,6 +161,9 @@ fun MangaScreen(
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
 ) {
+    // the book's glass accents follow the Secret Library (red island) when this book is private
+    val mugiPrivateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
+    androidx.compose.runtime.SideEffect { MugiBook.secret.value = state.manga.id in mugiPrivateIds }
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
         if (it.isNotEmpty()) {

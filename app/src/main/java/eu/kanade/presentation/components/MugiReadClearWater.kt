@@ -1676,3 +1676,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent
     drawPath(star, Color.White.copy(alpha = 0.9f))
     drawPath(star, accent.copy(alpha = 0.75f))
 }
+
+/** The reading island's glass for cards and pills inside a page (no blur sampling there; red for the Secret Library). */
+@Composable
+fun mugiIslandGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier =
+    Modifier.mugiFrostedGlass(shape, secret = secret, blur = false)

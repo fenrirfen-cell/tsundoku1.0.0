@@ -112,7 +112,12 @@ fun MangaChapterListItem(
                     onLongClick = onLongClick,
                 )
                 .then(
-                    if (modern && resume) {
+                    if (resume && eu.kanade.presentation.manga.MugiBook.modern) {
+                        // owner (39050 / 39067): the resume chapter wears the reading island's glass (red in the Secret Library)
+                        val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            .then(eu.kanade.presentation.components.mugiIslandGlass(shape, eu.kanade.presentation.manga.MugiBook.secret.value))
+                    } else if (modern && resume) {
                         // book page handoff p.1: the resume chapter is a cyan-rimmed glass card
                         val accent = eu.kanade.presentation.manga.MugiBook.Amber
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)

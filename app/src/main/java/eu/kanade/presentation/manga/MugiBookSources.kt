@@ -506,15 +506,20 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
                         Box(
                             Modifier
                                 .heightIn(min = 44.dp)
+                                // owner (39067): the picked source wears the island glass in Modern (red for a Secret
+                                // Library book); Voyage keeps its amber pill
+                                .then(
+                                    if (on && MugiBook.modern) eu.kanade.presentation.components.mugiIslandGlass(shape, MugiBook.secret.value)
+                                    else Modifier.clip(shape).background(if (on) MugiBook.Amber else Color.Transparent),
+                                )
                                 .clip(shape)
-                                .background(if (on) MugiBook.Amber else Color.Transparent)
                                 .clickable(onClickLabel = "Read from $label") { onSelect(i) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 label, maxLines = 1, softWrap = false,
-                                color = if (on) MugiBook.OnAmber else MugiBook.Text,
+                                color = if (on && MugiBook.modern) MugiBook.glassAccent else if (on) MugiBook.OnAmber else MugiBook.Text,
                                 fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }

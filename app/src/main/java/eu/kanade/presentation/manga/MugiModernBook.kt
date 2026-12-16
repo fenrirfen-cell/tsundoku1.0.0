@@ -44,6 +44,9 @@ internal object MugiBook {
     val on: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val modern: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val voyage: Boolean get() = on && !modern
+    /** The open book is in the Secret Library: its glass accents (Resume row, source pick) turn red like that island. */
+    val secret = androidx.compose.runtime.mutableStateOf(false)
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val Bg: Color get() = if (voyage) Color(0xFF071521) else Color(0xFF121316)
     val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
     val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
