@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.imageResource
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NewReleases
@@ -1365,7 +1364,7 @@ fun CaptainsQuartersGate() {
             visible = true
         }
     }
-    if (!visible) return
+    if (!locked && !visible) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val reduce = remember { reduceMotion(context) }
@@ -1459,9 +1458,44 @@ fun CaptainsQuartersGate() {
     // the closed door is generic art and may be captured; from the moment it opens (when the
     // library starts to show behind it) screen capture is blocked
     if (opening || !locked) SecureWindow()
+    val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val dock: @Composable () -> Unit = {
+        var lensMenu by remember { mutableStateOf(false) }
+        eu.kanade.presentation.components.ClearWaterReadBar(
+            // Modern: the same Fold dock as the open Library, normal size, with "Unlock Library" inside
+            lockedUnlock = if (modern) ({ if (!opening) unlock {} }) else null,
+            popoverOpen = lensMenu,
+            onPopoverChange = { lensMenu = it },
+            onSwitch = { m ->
+                val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
+                when (m) {
+                    eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
+                    eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
+                    eu.kanade.presentation.components.MugiReadMode.READ -> Unit
+                }
+            },
+            canEnter = { m ->
+                when (m) {
+                    eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch != null
+                    eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama != null
+                    eu.kanade.presentation.components.MugiReadMode.READ -> true
+                }
+            },
+            left = {
+                LockedReadTab("Library", Icons.Outlined.CollectionsBookmark)
+                LockedReadTab("Updates", Icons.Outlined.NewReleases)
+            },
+            right = {
+                LockedReadTab("History", Icons.Outlined.History)
+                LockedReadTab("Browse", Icons.Outlined.Explore)
+            },
+        )
+    }
     Box(
         Modifier
             .fillMaxSize()
+            .then(if (modern && locked) Modifier.background(Color(0xFF0D0F12)) else Modifier)
             // nothing underneath can be touched while the door is shut
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { },
     ) {
@@ -1481,15 +1515,11 @@ fun CaptainsQuartersGate() {
                     .clipToBounds(),
             ) {
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                    // Modern (Phase 2, picture 1 left): book-and-lock icon, heading, amber Unlock Read button.
-                    // Opening is a short fade (the Voyage door scene below is unchanged).
-                    val navBottomM = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     ModernReadLock(
                         busy = busy,
                         error = error,
-                        hint = if (usePin) "Use your app PIN or fingerprint" else "Use fingerprint or PIN",
+                        modifier = Modifier.fillMaxSize(),
                         onUnlock = { if (!opening) unlock {} },
-                        modifier = Modifier.fillMaxSize().padding(bottom = 116.dp + navBottomM),
                     )
                     return@BoxWithConstraints
                 }
@@ -1579,42 +1609,11 @@ fun CaptainsQuartersGate() {
                     )
                 }
             }
+            // Measure the footer in this window so the artwork reserves exactly the remaining space.
+            if (mugi && modern) dock()
         }
-        // MugiVerse: the Clear Water island over the floor, like every other screen (no dark band
-        // behind it). Swipe it (or tap the lens) to go to Watch or Ani-Drama; Read's tabs stay dimmed.
-        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                var lensMenu by remember { mutableStateOf(false) }
-                eu.kanade.presentation.components.ClearWaterReadBar(
-                    // Modern: the same Fold dock as the open Library, normal size, with "Unlock Library" inside
-                    lockedUnlock = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) ({ if (!opening) unlock {} }) else null,
-                    popoverOpen = lensMenu,
-                    onPopoverChange = { lensMenu = it },
-                    onSwitch = { m ->
-                        val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
-                        when (m) {
-                            eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
-                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
-                            eu.kanade.presentation.components.MugiReadMode.READ -> Unit
-                        }
-                    },
-                    canEnter = { m ->
-                        when (m) {
-                            eu.kanade.presentation.components.MugiReadMode.WATCH -> eu.kanade.tachiyomi.EmbeddedHost.openWatch != null
-                            eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> eu.kanade.tachiyomi.EmbeddedHost.openAniDrama != null
-                            eu.kanade.presentation.components.MugiReadMode.READ -> true
-                        }
-                    },
-                    left = {
-                        LockedReadTab("Library", Icons.Outlined.CollectionsBookmark)
-                        LockedReadTab("Updates", Icons.Outlined.NewReleases)
-                    },
-                    right = {
-                        LockedReadTab("History", Icons.Outlined.History)
-                        LockedReadTab("Browse", Icons.Outlined.Explore)
-                    },
-                )
-            }
+        if (mugi && !modern) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { dock() }
         }
     }
 }
@@ -1742,82 +1741,39 @@ private fun CabinDoorScene(
 }
 
 
-/** Modern Read lock: centred amber book-and-lock icon, "Reading is locked", Unlock Read. */
+/** Modern library lock artwork. Authentication is started from the dock below it. */
 @Composable
-private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, modifier: Modifier = Modifier, hint: String = "Use fingerprint or PIN") {
-    // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFF19F4FF)
-    // fits any height (unfolded Fold, landscape): the picture shrinks first, the button keeps its
-    // full size, and if it still doesn't fit the page scrolls instead of squashing the button
-    // owner's Book-page & Library-lock handoff (Dec 15): the approved comic splash — cyan locked book, halftone,
-    // "LIBRARY LOCKED · Use your app PIN or fingerprint" — fit to the screen; unlocking is the island's button below
+private fun ModernReadLock(busy: Boolean, error: String?, modifier: Modifier = Modifier, onUnlock: (() -> Unit)? = null) {
     BoxWithConstraints(modifier) {
-        // owner (38769): art + caption as wide as the mockup (16 dp side margins), original proportions — never
-        // stretched or cropped; on a short screen the page scrolls instead of shrinking the art
-        // r736 handoff (38790 0:50–0:56, Fold cover): the whole comic incl. its caption stays visible above the island
-        // — the art is sized to the room left (same proportions, never cropped), and only a very short screen scrolls.
-        // Busy / error text lives in a fixed slot, so opening or closing the PIN prompt never moves the art.
-        val island = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 12.dp)
-        val slot = 30.dp
-        val room = (maxHeight - island - slot - 16.dp).coerceAtLeast(0.dp)
-        val artW = minOf(maxWidth - 32.dp, 640.dp, room * (784f / 1205f)).coerceAtLeast(220.dp)
+        val captionRatio = 784f / 1205f
+        val maxArtWidth = (maxWidth - 32.dp).coerceIn(0.dp, 640.dp)
+        val statusHeight = 30.dp
+        val availableHeight = (maxHeight - statusHeight - 16.dp).coerceAtLeast(0.dp)
+        // On short screens, scroll the art and caption together while the footer stays visible.
+        val artWidth = (availableHeight * captionRatio).coerceIn(minOf(220.dp, maxArtWidth), maxArtWidth)
         Column(
-            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = island),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             androidx.compose.foundation.Image(
                 androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
                 contentDescription = "Library locked. Use your app PIN or fingerprint.",
-                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                modifier = Modifier.width(artW).aspectRatio(784f / 1205f)
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.width(artWidth).aspectRatio(captionRatio)
                     .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp))
-                    // tapping the comic unlocks too (PIN / fingerprint), so the Library is never unreachable
-                    .clickable(onClickLabel = "Unlock Library", enabled = !busy) { onUnlock() },
+                    // tapping the comic starts the same PIN / fingerprint unlock as the dock's Unlock Library
+                    .then(if (onUnlock != null) Modifier.clickable(enabled = !busy, onClickLabel = "Unlock Library") { onUnlock() } else Modifier),
             )
-            Box(Modifier.height(slot).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(statusHeight).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when {
                     error != null -> Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
                     busy -> Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp)
                 }
             }
         }
-        return@BoxWithConstraints
-        val short = maxHeight < 560.dp
-        val circle = (maxHeight * 0.30f).coerceIn(110.dp, 200.dp)
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        ) {
-            Box(
-                Modifier.size(circle).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFF262A34), Color(0xFF1A1D24)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, null, tint = amber, modifier = Modifier.size(circle * 0.48f).offset(y = circle * 0.08f))
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Lock, null, tint = amber, modifier = Modifier.size(circle * 0.28f).offset(y = -circle * 0.17f))
-            }
-            Spacer(Modifier.height(if (short) 16.dp else 28.dp))
-            Text("Reading is locked", color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = if (short) 24.sp else 30.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text("Unlock to access your library", color = Color(0xFFB9BEC9), fontSize = if (short) 15.sp else 17.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(if (short) 18.dp else 28.dp))
-            Box(
-                Modifier.widthIn(max = 420.dp).fillMaxWidth(0.8f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(amber)
-                    .clickable(enabled = !busy, onClickLabel = "Unlock Read", onClick = onUnlock),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (busy) "Unlocking…" else "Unlock Read", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-            Spacer(Modifier.height(14.dp))
-            Text(hint, color = Color(0xFFB9BEC9), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp)
-            if (error != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center)
-            }
-        }
     }
 }
-
 
 /**
  * Modern Private Library unlock (Phase 2 picture 3): a small card over the Library (at most ~40% of

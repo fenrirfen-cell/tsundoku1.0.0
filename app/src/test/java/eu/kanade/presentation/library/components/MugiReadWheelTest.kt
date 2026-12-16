@@ -72,17 +72,4 @@ class MugiReadWheelTest {
         assertEquals(0, eu.kanade.presentation.components.MugiWheelTravel.edgeDirection(50f, 100f))
         assertEquals(1, eu.kanade.presentation.components.MugiWheelTravel.edgeDirection(95f, 100f))
     }
-
-    @Test
-    fun lockedDockNeverLeavesTheScreen() {
-        val G = eu.kanade.presentation.components.MugiReadDockGeometry
-        // a gap recorded mid-slide (negative / huge) is ignored
-        assertFalse(G.plausible(-300, 2000))
-        assertFalse(G.plausible(900, 2000))
-        assertEquals(0, G.lockedShift(60, -300, 2000, 100))
-        // a real difference moves it, bounded, and never below the screen edge
-        assertEquals(20, G.lockedShift(80, 60, 2000, 100))
-        assertEquals(100, G.lockedShift(400, 60, 2000, 100))
-        assertEquals(-100, G.lockedShift(10, 300, 2000, 100))
-    }
 }

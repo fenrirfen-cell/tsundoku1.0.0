@@ -244,7 +244,13 @@ class MainActivity : BaseActivity() {
                         }
                         // Fenrir: a book flying off the shelf and opening, over everything (the
                         // library's top crown and the bottom island used to show on top of it).
-                        eu.kanade.presentation.library.components.FenrirBookFlightOverlay()
+                        if (!readLocked) {
+                            eu.kanade.presentation.library.components.FenrirBookFlightOverlay()
+                        } else {
+                            LaunchedEffect(Unit) {
+                                eu.kanade.presentation.library.components.FenrirBookFlight.clear()
+                            }
+                        }
                         // Fenrir Vault: the opening animation when the app starts on Read.
                         eu.kanade.tachiyomi.EmbeddedHost.splash?.invoke()
                         // the arched cabin door over everything while Read is locked

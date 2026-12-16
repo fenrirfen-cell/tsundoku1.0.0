@@ -72,8 +72,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.positionChange
@@ -1258,28 +1256,9 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
     var islandW by remember { mutableStateOf(0f) }
     var islandH by remember { mutableStateOf(0f) }
     fun cellX(index: Int, count: Int) = shift - (index + 0.5f) * islandW / count * (1f - islandS)
-    // owner (38769): the locked Library must use the normal island's exact bottom inset. The open Library's dock
-    // records its gap to the window bottom; the locked dock moves to that same gap (its container's insets differ)
-    var lockedShift by remember { mutableStateOf(0) }
+    // Both bars are anchored by their parent and use the same live navigation insets.
     Row(
         Modifier.fillMaxWidth()
-            .onGloballyPositioned { c ->
-                val rootSize = c.findRootCoordinates().size
-                val bottom = c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y.toInt()
-                // measured outside .offset below, so this is the dock's natural (unshifted) gap
-                val gap = rootSize.height - bottom
-                // r737 (owner 38939): a gap recorded while the dock was sliding away (selection bar, transitions) pushed
-                // the locked dock off the screen. Only a plausible gap is kept, and the locked dock moves at most a
-                // few dp — never off screen.
-                val limit = with(density) { 40.dp.toPx() }.toInt()
-                if (lockedUnlock == null) {
-                    if (MugiReadDockGeometry.plausible(gap, rootSize.height)) MugiReadDockGeometry.remember(context, rootSize.width, rootSize.height, gap)
-                } else {
-                    val normal = MugiReadDockGeometry.normalGap ?: MugiReadDockGeometry.known(context, rootSize.width, rootSize.height)
-                    lockedShift = MugiReadDockGeometry.lockedShift(gap, normal, rootSize.height, limit)
-                }
-            }
-            .offset { androidx.compose.ui.unit.IntOffset(0, lockedShift) }
             .padding(start = 4.dp, end = 4.dp).height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
@@ -1288,12 +1267,14 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
             Modifier.size(56.dp)
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
                 .foldGlass(circleS, secret = secret)
-                // the pressed highlight stays a circle (r736 handoff)
+                .clip(CircleShape)
                 .clickable(
+                    enabled = switchEnabled,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = androidx.compose.material3.ripple(bounded = false, radius = 28.dp),
+                    indication = androidx.compose.material3.ripple(),
                     role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch to Watch",
-                ) { if (switchEnabled) onSwitch() }
+                    onClick = onSwitch,
+                )
                 .semantics { contentDescription = "Switch to Watch" },
             contentAlignment = Alignment.Center,
         ) {
@@ -1554,46 +1535,6 @@ object MugiWheelTravel {
         x > width * (1f - EDGE) -> 1
         else -> 0
     }
-}
-
-/** The open Library dock's gap to the window bottom (px), so the locked dock can sit exactly where it does. */
-object MugiReadDockGeometry {
-    @Volatile var normalGap: Int? = null
-
-    /**
-     * Cold start straight into the locked Library (owner, r734): the open Library has not been drawn yet in this run,
-     * so its gap is remembered across runs per window size (folded / unfolded differ). A lock can only be set from the
-     * open Library, so a gap is always known by the time the locked dock shows.
-     */
-    /** Pure (unit-tested): a dock bottom gap worth remembering (on screen, in the bottom quarter). */
-    fun plausible(gap: Int, rootHeight: Int): Boolean = gap in 0..(rootHeight / 4)
-
-    /** Pure (unit-tested): how far the locked dock moves to sit where the open one does — bounded, 0 if unknown. */
-    fun lockedShift(gap: Int, normal: Int?, rootHeight: Int, limit: Int): Int {
-        if (normal == null || !plausible(normal, rootHeight)) return 0
-        return (gap - normal).coerceIn(-limit, limit).coerceAtMost(gap)
-    }
-
-    private const val PREFS = "mugi_read_dock_v2"
-    fun key(w: Int, h: Int) = "gap_${w}x$h"
-
-    fun remember(context: android.content.Context, w: Int, h: Int, gap: Int) {
-        if (normalGap == gap) return
-        normalGap = gap
-        runCatching {
-            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-                .putInt(key(w, h), gap).putInt("gap_last", gap).apply()
-        }
-    }
-
-    fun known(context: android.content.Context, w: Int, h: Int): Int? = runCatching {
-        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-        when {
-            p.contains(key(w, h)) -> p.getInt(key(w, h), 0)
-            p.contains("gap_last") -> p.getInt("gap_last", 0)
-            else -> null
-        }
-    }.getOrNull()
 }
 
 /** − / + cell of the Fold island: fixed tap area, the sign drawn where the compact glass puts it. */
