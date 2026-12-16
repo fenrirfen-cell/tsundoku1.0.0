@@ -1,7 +1,9 @@
 package eu.kanade.presentation.manga
 
 import androidx.compose.material.icons.outlined.PlayArrow
-import eu.kanade.presentation.components.mugiFoldDockGlass
+import dev.chrisbanes.haze.HazeState
+import eu.kanade.presentation.components.mugiDockGlow
+import eu.kanade.presentation.components.mugiFrostedGlass
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.filled.FastForward
@@ -1154,9 +1156,10 @@ fun FenrirBookBar(
     onBookmarks: () -> Unit,
     menuOpen: Boolean,
     onMenu: () -> Unit,
+    backdrop: HazeState?,
 ) {
     if (MugiBook.on) {
-        MugiReadingIsland(continueLabel, onContinue, bookmarksOpen, onBookmarks, menuOpen, onMenu)
+        MugiReadingIsland(continueLabel, onContinue, bookmarksOpen, onBookmarks, menuOpen, onMenu, backdrop)
         return
     }
     Box(
@@ -1363,6 +1366,7 @@ private fun MugiReadingIsland(
     onBookmarks: () -> Unit,
     menuOpen: Boolean,
     onMenu: () -> Unit,
+    backdrop: HazeState?,
 ) {
     val voyage = MugiBook.voyage
     val continueColor = if (voyage) MugiBook.OnAmber else MugiBook.Amber
@@ -1370,7 +1374,8 @@ private fun MugiReadingIsland(
         Modifier.clip(CircleShape).background(MugiBook.Walnut).mugiWalnut()
             .border(1.5.dp, MugiBook.Brass, CircleShape)
     } else {
-        Modifier.mugiFoldDockGlass().clip(CircleShape)
+        Modifier.mugiDockGlow(CircleShape, secret = false)
+            .mugiFrostedGlass(CircleShape, secret = false, backdrop = backdrop)
     }
     Box(
         Modifier

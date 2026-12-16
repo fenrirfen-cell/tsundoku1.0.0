@@ -54,6 +54,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
@@ -386,6 +388,7 @@ private fun MangaScreenSmallImpl(
         if (fenrirTarget != null) onContinueReading() else fenrirOrdered.firstOrNull()?.let(onChapterClicked)
     }
 
+    val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
         containerColor = if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
@@ -460,6 +463,7 @@ private fun MangaScreenSmallImpl(
                     onBookmarks = { fenrirPopup = if (fenrirPopup == "bookmarks") null else "bookmarks" },
                     menuOpen = fenrirPopup == "menu",
                     onMenu = { fenrirPopup = if (fenrirPopup == "menu") null else "menu" },
+                    backdrop = readingBackdrop,
                 )
             }
             if (isAnySelected) SharedMangaBottomActionMenu(
@@ -482,6 +486,7 @@ private fun MangaScreenSmallImpl(
         val topPadding = contentPadding.calculateTopPadding()
 
         PullRefresh(
+            modifier = readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             onForceRefresh = onForceRefresh,
@@ -679,7 +684,9 @@ private fun MangaScreenSmallImpl(
                             }
                         }
                     }
-                    item(key = "fenrir-bottom-space") { androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp)) }
+                    if (!MugiBook.modern) {
+                        item(key = "fenrir-bottom-space") { androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp)) }
+                    }
                 }
             }
         }
@@ -869,6 +876,7 @@ fun MangaScreenLargeImpl(
         if (fenrirTarget != null) onContinueReading() else fenrirOrdered.firstOrNull()?.let(onChapterClicked)
     }
 
+    val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
         containerColor = if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
@@ -934,6 +942,7 @@ fun MangaScreenLargeImpl(
                             onBookmarks = { fenrirPopup = if (fenrirPopup == "bookmarks") null else "bookmarks" },
                             menuOpen = fenrirPopup == "menu",
                             onMenu = { fenrirPopup = if (fenrirPopup == "menu") null else "menu" },
+                            backdrop = readingBackdrop,
                         )
                     }
                 }
@@ -956,6 +965,7 @@ fun MangaScreenLargeImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         PullRefresh(
+            modifier = readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             onForceRefresh = onForceRefresh,
@@ -1042,7 +1052,9 @@ fun MangaScreenLargeImpl(
                             manga = state.manga,
                             onOpenManga = { id -> fenrirNavigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(id)) },
                         )
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp))
+                        if (!MugiBook.modern) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp))
+                        }
                     }
                 },
                 endContent = {
@@ -1132,7 +1144,9 @@ fun MangaScreenLargeImpl(
                             }
                         }
                             }
-                            item(key = "fenrir-bottom-space") { androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp)) }
+                            if (!MugiBook.modern) {
+                                item(key = "fenrir-bottom-space") { androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp)) }
+                            }
                         }
                     }
                 },
@@ -1424,12 +1438,13 @@ private fun fenrirChapterNumber(chapter: Chapter): String =
 
 
 /**
- * MugiVerse: the book page always ends far enough below the floating Continue bar (bar + its
- * margin + the system navigation) that the last rows can be scrolled fully clear of it.
+ * Modern uses the Scaffold's measured bottom bar (including its navigation inset) with a gap
+ * before the last row. Content can still move behind the glass during a scroll.
  */
 @Composable
 private fun mugiBookBottom(scaffold: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
-    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi) return scaffold
+    if (MugiBook.modern) return scaffold + 12.dp
+    if (!MugiBook.on) return scaffold
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     return maxOf(scaffold, 112.dp + nav)
 }

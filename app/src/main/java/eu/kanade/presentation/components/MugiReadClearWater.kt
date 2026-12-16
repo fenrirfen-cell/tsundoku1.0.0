@@ -1534,63 +1534,6 @@ private fun Modifier.readDockControlGlass(): Modifier = clip(CircleShape)
     .background(Brush.verticalGradient(listOf(Color(0x4DDDEBFF), Color(0x14171A38), Color(0x369686FF))))
     .border(1.dp, Brush.verticalGradient(listOf(Color(0xDBECF5FF), Color(0x889DABF9))), CircleShape)
 
-/** Layers of clear glass for the regular, Secret, and locked Read dock. */
-internal fun Modifier.mugiFoldDockGlass(secret: Boolean = false): Modifier = drawBehind {
-    val h = size.height
-    val w = size.width
-    val origin = Offset.Zero
-    val radius = androidx.compose.ui.geometry.CornerRadius(h / 2f)
-    if (w <= 0f || h <= 0f) return@drawBehind
-    val endX = origin.x + w
-    val endY = origin.y + h
-    val glassSize = androidx.compose.ui.geometry.Size(w, h)
-    val violet = if (secret) Color(0xFFFF405F) else Color(0xFFA293FF)
-    val cyan = if (secret) Color(0xFFFF9299) else Color(0xFF79EAFF)
-
-    // Broad, low-alpha strokes give the rim a soft glow without dimming the content.
-    drawRoundRect(violet.copy(alpha = 0.08f), origin, glassSize, radius, style = Stroke(8.dp.toPx()))
-    drawRoundRect(cyan.copy(alpha = 0.13f), origin, glassSize, radius, style = Stroke(4.dp.toPx()))
-    drawRoundRect(
-        Brush.verticalGradient(
-            0f to if (secret) Color(0x583E1C2A) else Color(0x582D4164),
-            0.28f to if (secret) Color(0x26190912) else Color(0x26111C30),
-            0.73f to if (secret) Color(0x26190912) else Color(0x26111C30),
-            1f to if (secret) Color(0x4B321320) else Color(0x4B243355),
-            startY = origin.y,
-            endY = endY,
-        ),
-        origin, glassSize, radius,
-    )
-    // A separate inner reflection keeps the full-height glass body clear.
-    val inset = 1.6.dp.toPx()
-    val innerSize = androidx.compose.ui.geometry.Size((w - inset * 2).coerceAtLeast(0f), (h - inset * 2).coerceAtLeast(0f))
-    val innerOrigin = origin + Offset(inset, inset)
-    val innerRadius = androidx.compose.ui.geometry.CornerRadius((h / 2f - inset).coerceAtLeast(0f))
-    drawRoundRect(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.23f),
-            0.23f to Color.Transparent,
-            0.79f to Color.Transparent,
-            1f to violet.copy(alpha = 0.22f),
-            startY = origin.y,
-            endY = endY,
-        ),
-        innerOrigin, innerSize, innerRadius, style = Stroke(0.75.dp.toPx()),
-    )
-    drawRoundRect(
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.92f),
-            0.25f to violet.copy(alpha = 0.82f),
-            0.52f to cyan.copy(alpha = 0.94f),
-            0.76f to violet.copy(alpha = 0.74f),
-            1f to cyan.copy(alpha = 0.62f),
-            start = origin,
-            end = Offset(endX, endY),
-        ),
-        origin, glassSize, radius, style = Stroke(1.15.dp.toPx()),
-    )
-}
-
 /** The Read side's backdrop for frosted glass (set by HomeScreen around the page content; null = tinted fallback). */
 object MugiReadHaze {
     val state = androidx.compose.runtime.mutableStateOf<dev.chrisbanes.haze.HazeState?>(null)
@@ -1601,9 +1544,14 @@ object MugiReadHaze {
  * where supported. Older devices and the lock screen use a dense tint. Secret Library uses a red palette.
  */
 @Composable
-internal fun Modifier.mugiFrostedGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, blur: Boolean = true): Modifier {
-    // never on the lock screen: the blurred backdrop would be the hidden Library under the gate
-    val haze = MugiReadHaze.state.value.takeIf { blur }
+internal fun Modifier.mugiFrostedGlass(
+    shape: androidx.compose.ui.graphics.Shape,
+    secret: Boolean,
+    blur: Boolean = true,
+    backdrop: dev.chrisbanes.haze.HazeState? = MugiReadHaze.state.value,
+): Modifier {
+    // Never sample the shelf behind the lock screen.
+    val haze = backdrop.takeIf { blur }
     val tint = if (secret) Color(0x852A0C16) else Color(0x800B1930)
     val fallback = if (secret) Color(0xF51E0A12) else Color(0xF5101828)
     val frost = if (haze != null) {
