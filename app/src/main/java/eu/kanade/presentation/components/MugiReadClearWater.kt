@@ -1268,9 +1268,16 @@ private fun ReadFoldDock(switchEnabled: Boolean, onSwitch: () -> Unit, needleAng
                 val bottom = c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y.toInt()
                 // measured outside .offset below, so this is the dock's natural (unshifted) gap
                 val gap = rootSize.height - bottom
-                if (lockedUnlock == null) MugiReadDockGeometry.remember(context, rootSize.width, rootSize.height, gap)
-                else (MugiReadDockGeometry.normalGap ?: MugiReadDockGeometry.known(context, rootSize.width, rootSize.height))
-                    ?.let { lockedShift = gap - it }
+                // r737 (owner 38939): a gap recorded while the dock was sliding away (selection bar, transitions) pushed
+                // the locked dock off the screen. Only a plausible gap is kept, and the locked dock moves at most a
+                // few dp — never off screen.
+                val limit = with(density) { 40.dp.toPx() }.toInt()
+                if (lockedUnlock == null) {
+                    if (MugiReadDockGeometry.plausible(gap, rootSize.height)) MugiReadDockGeometry.remember(context, rootSize.width, rootSize.height, gap)
+                } else {
+                    val normal = MugiReadDockGeometry.normalGap ?: MugiReadDockGeometry.known(context, rootSize.width, rootSize.height)
+                    lockedShift = MugiReadDockGeometry.lockedShift(gap, normal, rootSize.height, limit)
+                }
             }
             .offset { androidx.compose.ui.unit.IntOffset(0, lockedShift) }
             .padding(start = 4.dp, end = 4.dp).height(56.dp),
@@ -1558,7 +1565,16 @@ object MugiReadDockGeometry {
      * so its gap is remembered across runs per window size (folded / unfolded differ). A lock can only be set from the
      * open Library, so a gap is always known by the time the locked dock shows.
      */
-    private const val PREFS = "mugi_read_dock"
+    /** Pure (unit-tested): a dock bottom gap worth remembering (on screen, in the bottom quarter). */
+    fun plausible(gap: Int, rootHeight: Int): Boolean = gap in 0..(rootHeight / 4)
+
+    /** Pure (unit-tested): how far the locked dock moves to sit where the open one does — bounded, 0 if unknown. */
+    fun lockedShift(gap: Int, normal: Int?, rootHeight: Int, limit: Int): Int {
+        if (normal == null || !plausible(normal, rootHeight)) return 0
+        return (gap - normal).coerceIn(-limit, limit).coerceAtMost(gap)
+    }
+
+    private const val PREFS = "mugi_read_dock_v2"
     fun key(w: Int, h: Int) = "gap_${w}x$h"
 
     fun remember(context: android.content.Context, w: Int, h: Int, gap: Int) {

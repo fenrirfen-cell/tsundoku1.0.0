@@ -1771,7 +1771,9 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
                 contentDescription = "Library locked. Use your app PIN or fingerprint.",
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
                 modifier = Modifier.width(artW).aspectRatio(784f / 1205f)
-                    .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp)),
+                    .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp))
+                    // tapping the comic unlocks too (PIN / fingerprint), so the Library is never unreachable
+                    .clickable(onClickLabel = "Unlock Library", enabled = !busy) { onUnlock() },
             )
             Box(Modifier.height(slot).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when {
