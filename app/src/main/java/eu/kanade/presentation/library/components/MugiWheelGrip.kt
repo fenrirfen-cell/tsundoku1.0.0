@@ -368,7 +368,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             WheelInfoCard(
-                m, shown, books.size, target, accent,
+                m, shown, books.size, target, accent, resolved = !resolving,
                 modifier = Modifier.onSizeChanged { if (it.height > 0) W.cardHeightPx.intValue = it.height },
             )
         }
@@ -383,6 +383,7 @@ private fun WheelInfoCard(
     t: MugiWheelTarget.Target?,
     accent: Color,
     modifier: Modifier = Modifier,
+    resolved: Boolean = true,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -411,7 +412,7 @@ private fun WheelInfoCard(
             val now = System.currentTimeMillis()
             Text(
                 when {
-                    t == null -> " "
+                    t == null -> if (resolved) "No chapters yet" else "Loading…"
                     t.started -> {
                         val position = if (t.novel) "${t.page.coerceIn(0, 100)}% read" else "Page ${t.page + 1}"
                         "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · $position"

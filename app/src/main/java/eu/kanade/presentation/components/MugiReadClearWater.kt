@@ -1278,9 +1278,9 @@ private fun ReadFoldDock(
         Box(
             Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
                 .mugiDockGlow(RoundedCornerShape(50), secret)
-                .mugiFrostedGlass(RoundedCornerShape(50), secret, blur = lockedUnlock == null)
-                // approved mockup: the four-point star sits centred on the island's top rim (not on the wheel)
-                .then(if (lockedUnlock == null) Modifier.drawWithContent { drawContent(); drawDockStar(accent) } else Modifier),
+                // approved mockup: the four-point star sits whole on the island's top rim — drawn outside the glass clip
+                .then(if (lockedUnlock == null) Modifier.drawWithContent { drawContent(); drawDockStar(accent) } else Modifier)
+                .mugiFrostedGlass(RoundedCornerShape(50), secret, blur = lockedUnlock == null),
         ) {
             if (lockedUnlock != null) {
                 Row(
@@ -1479,17 +1479,22 @@ private fun WheelTrack(
         val marker = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 6.dp)) {
             // white ticks, the cyan (Secret: red) marker follows the book; the star rides on the island rim above
-            val n = 21
-            val tick = 1.dp.toPx()
+            // approved mockup: 15 fine ticks fading toward the ends, a glowing marker
+            val n = 15
+            val tick = 1.2.dp.toPx()
             val cy = size.height / 2
+            val pad = 10.dp.toPx()
+            val span = size.width - pad * 2
             for (i in 0 until n) {
-                val x = size.width * i / (n - 1)
-                val h = if (i % 5 == 0) size.height * 0.62f else size.height * 0.44f
-                drawLine(Color(0xB3E9F2FF), Offset(x, cy - h / 2), Offset(x, cy + h / 2), tick)
+                val x = pad + span * i / (n - 1)
+                val fromMid = kotlin.math.abs(i - (n - 1) / 2f) / ((n - 1) / 2f)
+                val h = size.height * 0.50f
+                drawLine(Color(0xFFE9F2FF).copy(alpha = 0.85f - 0.45f * fromMid), Offset(x, cy - h / 2), Offset(x, cy + h / 2), tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
-            val kx = size.width * marker
-            drawLine(accent.copy(alpha = 0.32f), Offset(kx, 0f), Offset(kx, size.height), 7.dp.toPx())
-            drawLine(accent, Offset(kx, 0f), Offset(kx, size.height), 2.6.dp.toPx())
+            val kx = pad + span * marker
+            drawLine(accent.copy(alpha = 0.18f), Offset(kx, cy - size.height * 0.45f), Offset(kx, cy + size.height * 0.45f), 10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(accent.copy(alpha = 0.35f), Offset(kx, cy - size.height * 0.42f), Offset(kx, cy + size.height * 0.42f), 5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFFDFFBFF), Offset(kx, cy - size.height * 0.40f), Offset(kx, cy + size.height * 0.40f), 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -1521,10 +1526,16 @@ private fun FoldSignCell(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            sign, color = accent, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
-            modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f },
-        )
+        // approved mockup: each arrow in a small clear-glass circle with a fine light rim
+        Box(
+            Modifier.size(34.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x55A293FF))), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(sign, color = Color(0xFFF2F6FF), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
+        }
     }
 }
 
@@ -1599,7 +1610,7 @@ object MugiReadHaze {
 internal fun Modifier.mugiFrostedGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, blur: Boolean = true): Modifier {
     // never on the lock screen: the blurred backdrop would be the hidden Library under the gate
     val haze = MugiReadHaze.state.value.takeIf { blur }
-    val tint = if (secret) Color(0x8C2A0C16) else Color(0x8C111733)
+    val tint = if (secret) Color(0x732A0C16) else Color(0x66141B3D)
     val fallback = if (secret) Color(0xEB1E0A12) else Color(0xEB121628)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
@@ -1626,9 +1637,14 @@ internal fun Modifier.mugiDockGlow(shape: androidx.compose.ui.graphics.Shape, se
     val glow = if (secret) Color(0xFFFF3B57) else Color(0xFF8E7BFF)
     val cyan = if (secret) Color(0xFFFF8F9A) else Color(0xFF5FE8FF)
     val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(outline, glow.copy(alpha = 0.10f), style = Stroke(12.dp.toPx()))
-    drawOutline(outline, glow.copy(alpha = 0.20f), style = Stroke(6.dp.toPx()))
-    drawOutline(outline, cyan.copy(alpha = 0.18f), style = Stroke(3.dp.toPx()))
+    drawOutline(outline, glow.copy(alpha = 0.12f), style = Stroke(16.dp.toPx()))
+    drawOutline(outline, glow.copy(alpha = 0.24f), style = Stroke(8.dp.toPx()))
+    drawOutline(outline, cyan.copy(alpha = 0.30f), style = Stroke(3.5.dp.toPx()))
+    // light bloom riding the top edge (violet → cyan)
+    drawOval(
+        Brush.radialGradient(listOf(cyan.copy(alpha = 0.30f), glow.copy(alpha = 0.12f), Color.Transparent), Offset(size.width / 2, 0f), size.width * 0.5f),
+        topLeft = Offset(size.width * 0.05f, -size.height * 0.35f), size = androidx.compose.ui.geometry.Size(size.width * 0.9f, size.height * 0.7f),
+    )
     // light spilling under the dock (the mockup's violet bloom along the bottom)
     val w = size.width; val h = size.height
     drawOval(
@@ -1640,13 +1656,23 @@ internal fun Modifier.mugiDockGlow(shape: androidx.compose.ui.graphics.Shape, se
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockBody(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
     val outline = shape.createOutline(size, layoutDirection, this)
     val top = if (secret) Color(0x33FF8A9A) else Color(0x339DB4FF)
-    drawOutline(outline, Brush.verticalGradient(listOf(top, Color.Transparent, if (secret) Color(0x26FF3B57) else Color(0x267C6CFF))))
+    drawOutline(outline, Brush.verticalGradient(listOf(top, Color.Transparent, if (secret) Color(0x33FF3B57) else Color(0x387C6CFF))))
+    // inner light along the top and a cool glow at the bottom (the mockup's lit glass)
+    val w = size.width; val h = size.height
+    drawOval(
+        Brush.radialGradient(listOf((if (secret) Color(0xFFFF6B7D) else Color(0xFF9F8CFF)).copy(alpha = 0.30f), Color.Transparent), Offset(w / 2, 0f), w * 0.45f),
+        topLeft = Offset(w * 0.05f, -h * 0.5f), size = androidx.compose.ui.geometry.Size(w * 0.9f, h),
+    )
+    drawOval(
+        Brush.radialGradient(listOf((if (secret) Color(0xFFFF8F9A) else Color(0xFF5FE8FF)).copy(alpha = 0.16f), Color.Transparent), Offset(w * 0.7f, h), w * 0.4f),
+        topLeft = Offset(w * 0.3f, h * 0.5f), size = androidx.compose.ui.geometry.Size(w * 0.8f, h),
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
     val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
     val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
-    val stroke = 1.4.dp.toPx()
+    val stroke = 1.9.dp.toPx()
     val inner = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
     val o = shape.createOutline(inner, layoutDirection, this)
     translate(stroke / 2, stroke / 2) {
@@ -1661,7 +1687,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: 
         )
         drawOutline(
             o,
-            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.35f to Color.Transparent, 1f to Color.Transparent),
+            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.95f), 0.40f to Color.White.copy(alpha = 0.10f), 1f to Color.Transparent),
             style = Stroke(stroke),
         )
     }
