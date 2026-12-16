@@ -1754,20 +1754,31 @@ private fun ModernReadLock(busy: Boolean, error: String?, onUnlock: () -> Unit, 
     BoxWithConstraints(modifier) {
         // owner (38769): art + caption as wide as the mockup (16 dp side margins), original proportions — never
         // stretched or cropped; on a short screen the page scrolls instead of shrinking the art
+        // r736 handoff (38790 0:50–0:56, Fold cover): the whole comic incl. its caption stays visible above the island
+        // — the art is sized to the room left (same proportions, never cropped), and only a very short screen scrolls.
+        // Busy / error text lives in a fixed slot, so opening or closing the PIN prompt never moves the art.
+        val island = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 12.dp)
+        val slot = 30.dp
+        val room = (maxHeight - island - slot - 16.dp).coerceAtLeast(0.dp)
+        val artW = minOf(maxWidth - 32.dp, 640.dp, room * (784f / 1205f)).coerceAtLeast(220.dp)
         Column(
-            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = island),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
             androidx.compose.foundation.Image(
                 androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
                 contentDescription = "Library locked. Use your app PIN or fingerprint.",
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().aspectRatio(784f / 1205f)
+                modifier = Modifier.width(artW).aspectRatio(784f / 1205f)
                     .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp)),
             )
-            if (busy) Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
-            if (error != null) Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            Box(Modifier.height(slot).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when {
+                    error != null -> Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
+                    busy -> Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp)
+                }
+            }
         }
         return@BoxWithConstraints
         val short = maxHeight < 560.dp

@@ -736,9 +736,27 @@ internal fun MugiWheelFocus(mangaId: Long, content: @Composable () -> Unit) {
                 translationY = -8.dp.toPx() * lift
                 alpha = 1f - 0.45f * dim
             }
-            .then(if (lit) Modifier.border(2.5.dp, Color(0xFF19F4FF), RoundedCornerShape(10.dp)) else Modifier),
+            // r736 handoff: the focused cover while browsing the wheel gets the pearl edge (accents stay cyan / red)
+            .then(if (lit) Modifier.mugiPearlEdge(RoundedCornerShape(10.dp)) else Modifier),
     ) { content() }
 }
+
+/** Pearl selection (design 02, left): pearl-white rim + restrained white glow. */
+internal object MugiPearl {
+    val Rim = Color(0xFFF7F4EE)
+    val Glow = Color(0x59FFFFFF)
+    val Badge = Color(0xFFF7F4EE)
+}
+
+internal fun Modifier.mugiPearlEdge(shape: androidx.compose.ui.graphics.Shape): Modifier = this
+    .drawBehind {
+        // restrained glow: two soft strokes just outside the rim
+        val outline = shape.createOutline(size, layoutDirection, this)
+        for ((w, a) in listOf(9.dp.toPx() to 0.10f, 5.dp.toPx() to 0.18f)) {
+            drawOutline(outline, MugiPearl.Glow.copy(alpha = a), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        }
+    }
+    .border(2.5.dp, MugiPearl.Rim, shape)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1818,8 +1836,20 @@ private fun MugiFoldGridItem(
             )
             // PDF p.11: plain covers (type tag, unread count and unsure dot removed after the r720 review)
             if (isSelected) {
-                // prototype `.chosen .art`: 3 dp accent outline
-                Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.16f)).border(3.dp, accent, shape))
+                // r736 handoff (pearl, the left option of design 02): bright pearl outline, a restrained white glow and a
+                // pearl badge with a dark check — the same in My Library and the Secret Library
+                Box(Modifier.matchParentSize().background(Color(0x14FFFFFF)).mugiPearlEdge(shape))
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape).background(MugiPearl.Badge)
+                        .border(1.dp, Color(0x33000000), androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Filled.Check, contentDescription = null,
+                        tint = Color(0xFF111418), modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
         Text(

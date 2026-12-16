@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -309,18 +310,28 @@ internal fun MugiPrivacyUndoBar(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (modern) Color(0xF21D2028) else Color(0xF22A1A0E))
-            .padding(start = 14.dp)
+            .clip(RoundedCornerShape(if (modern) 24.dp else 14.dp))
+            .then(
+                if (modern) Modifier
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2232845), Color(0xF5131628))))
+                    .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCCF2FFFF), Color(0x997C6CFF))), RoundedCornerShape(24.dp))
+                else Modifier.background(Color(0xF22A1A0E)),
+            )
+            .padding(start = 18.dp)
             .semantics(mergeDescendants = false) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(c.message, color = Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f))
+        // r736 handoff design 03: "Moved to Secret Library · Undo" (never titles)
+        val text = when {
+            modern && c.madePrivate -> if (c.ids.size == 1) "Moved to Secret Library" else "${c.ids.size} books moved to Secret Library"
+            else -> c.message
+        }
+        Text(text, color = Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(
             "Undo", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
             modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { undoScope.launch { eu.kanade.tachiyomi.data.library.MugiCollectionMove.undo(c) } }.padding(horizontal = 12.dp, vertical = 14.dp),
         )
-        if (c.madePrivate) {
+        if (c.madePrivate && !modern) {
             Text(
                 "View", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                 modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { mugiViewPrivate(activity, c) }.padding(horizontal = 12.dp, vertical = 14.dp),

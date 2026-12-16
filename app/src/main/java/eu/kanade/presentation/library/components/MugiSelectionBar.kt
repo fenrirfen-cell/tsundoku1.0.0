@@ -5,6 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,13 +88,31 @@ fun MugiLibrarySelectionBar(
         val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
         val secret = privacy == SelectionPrivacy.ALL_PRIVATE
         val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.of(modern, false)
+        // r736 handoff design 03 (Modern): a floating glass capsule where the island sits — same bottom inset, rim
+        // glow; Private keeps its cyan ring
+        val shape = if (modern) RoundedCornerShape(30.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(bg)
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .padding(horizontal = 6.dp, vertical = 8.dp),
+                .then(
+                    if (modern) Modifier
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                        .widthIn(max = 640.dp)
+                        .drawBehind {
+                            val o = androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(30.dp.toPx())))
+                            drawOutline(o, Color(0xFF7C6CFF).copy(alpha = 0.12f), style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx()))
+                            drawOutline(o, Color(0xFF7C6CFF).copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.5.dp.toPx()))
+                        }
+                        .clip(shape)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2232845), Color(0xF5131628))))
+                        .border(1.3.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF0F2FFFF), Color(0xA65FE8FF), Color(0xBF7C6CFF))), shape)
+                    else Modifier
+                        .clip(shape)
+                        .background(bg)
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                )
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             SelectionAction("Move", Icons.AutoMirrored.Outlined.Label, ink, onClick = onMove)
@@ -154,7 +175,11 @@ private fun RowScope.SelectionAction(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .then(if (highlighted) Modifier.background(tint.copy(alpha = 0.14f)) else Modifier)
+                .then(
+                    if (highlighted) Modifier.background(tint.copy(alpha = 0.14f))
+                        .border(1.5.dp, tint.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                    else Modifier,
+                )
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                 .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

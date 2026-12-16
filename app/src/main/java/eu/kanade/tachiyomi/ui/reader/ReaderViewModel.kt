@@ -1390,6 +1390,9 @@ class ReaderViewModel @JvmOverloads constructor(
         val default = readerPreferences.defaultReadingMode.get()
         val readingMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
         return when {
+            // r736 handoff: with no per-book choice, webtoons (manhwa / manhua / long strip) open as Long strip
+            resolveDefault && readingMode == ReadingMode.DEFAULT && MugiWebtoonDefault.isLongStrip(manga?.genre) ->
+                ReadingMode.WEBTOON.flagValue
             resolveDefault && readingMode == ReadingMode.DEFAULT -> default
             else -> manga?.readingMode?.toInt() ?: default
         }

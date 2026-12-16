@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,10 +71,11 @@ object MugiWheel {
         val item = MugiThumbwheelMath.gridIndex(index)
         val info = g.layoutInfo
         val v = info.visibleItemsInfo.firstOrNull { it.index == item }
-        // the whole cover must sit in the upper ~55 % of the page: the info card and the dock cover the rest
-        val clearBottom = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) * 0.55f
-        val inView = v != null && v.offset.y >= info.viewportStartOffset && v.offset.y + v.size.height <= clearBottom
-        if (!inView) scope?.launch { runCatching { g.animateScrollToItem(item, -(info.viewportSize.height * 0.12f).toInt()) } }
+        // the whole cover + title must clear the header (top) and the info card above the wheel (bottom)
+        val top = info.viewportStartOffset + topReservePx
+        val clearBottom = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) * (1f - bottomReserveFraction)
+        val inView = v != null && v.offset.y >= top && v.offset.y + v.size.height <= clearBottom
+        if (!inView) scope?.launch { runCatching { g.animateScrollToItem(item, -topReservePx.toInt()) } }
     }
 
     /** The first book in view (grid item 0 is the page header). */
@@ -81,12 +84,31 @@ object MugiWheel {
     /** The book the ‹ › arrows and the wheel start from (one book per step, this category only). */
     var cursor: Int? = null
 
-    /** A deliberate release: open this book once its preview has visibly rendered (MugiWheelPreview does it). */
-    val pendingOpen = mutableStateOf<Long?>(null)
-    fun openAfterPreview(mangaId: Long) { pendingOpen.value = mangaId }
+    /** The book whose preview page / text has been visible long enough (~350 ms): releasing now opens it. */
+    val ready = mutableStateOf<Long?>(null)
+    /** Released before [ready]: its preview stays on screen with "Open chapter". */
+    val pinned = mutableStateOf<Long?>(null)
+    /** Open this book now (MugiWheelPreview does it, with the resolved target). */
+    val openNow = mutableStateOf<Long?>(null)
+    const val READY_MS = 350L
+
+    /** A deliberate release on [mangaId] (r736 handoff). */
+    fun release(mangaId: Long) {
+        if (ready.value == mangaId) openNow.value = mangaId else pinned.value = mangaId
+    }
+
+    fun dismissPreview() {
+        pinned.value = null; ready.value = null; openNow.value = null
+        preview.value = null
+    }
+
+    /** Space the focused cover must keep clear: header at the top, info card + dock at the bottom (px). */
+    var topReservePx = 0f
+    var bottomReserveFraction = 0.45f
 
     /** After Back from the reader: bring this book (same shelf) back into view, then forget it. */
     var returnToId: Long? = null
+    var returnScroll: Pair<Int, Int>? = null
 
     fun restoreReturn() {
         val id = returnToId ?: return
@@ -96,7 +118,13 @@ object MugiWheel {
         cursor = i
         val g = grid ?: return
         scope?.launch {
-            runCatching { g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -(g.layoutInfo.viewportSize.height * 0.12f).toInt()) }
+            // the exact scroll position the reader was opened from (same shelf / sort), else the book below the header
+            val at = returnScroll
+            returnScroll = null
+            runCatching {
+                if (at != null) g.scrollToItem(at.first, at.second)
+                else g.scrollToItem(MugiThumbwheelMath.gridIndex(i), -topReservePx.toInt())
+            }
             MugiWheelHighlight.id.value = id
             kotlinx.coroutines.delay(3000) // long enough to spot after Back (1.6 s had faded by the r736 frame)
             if (MugiWheelHighlight.id.value == id) MugiWheelHighlight.id.value = null
@@ -104,6 +132,8 @@ object MugiWheel {
     }
 
     fun step(delta: Int) {
+        // an arrow only browses: a pinned / held preview closes, the reader never opens
+        if (pinned.value != null || preview.value != null) dismissPreview()
         val list = books.value
         if (list.isEmpty()) return
         val from = (cursor ?: focused()).coerceIn(0, list.lastIndex)
@@ -118,7 +148,7 @@ object MugiWheel {
         val i = index.coerceIn(0, list.lastIndex)
         MugiWheelHighlight.id.value = list[i].id
         scope?.launch {
-            runCatching { grid?.animateScrollToItem(MugiThumbwheelMath.gridIndex(i)) }
+            runCatching { grid?.animateScrollToItem(MugiThumbwheelMath.gridIndex(i), -topReservePx.toInt()) }
             kotlinx.coroutines.delay(1600)
             if (MugiWheelHighlight.id.value == list[i].id) MugiWheelHighlight.id.value = null
         }
@@ -134,59 +164,87 @@ object MugiWheel {
  */
 @Composable
 internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
-    val shown = MugiWheel.preview.value ?: return
-    val books = MugiWheel.books.value
+    val W = MugiWheel
+    val shown = W.preview.value ?: return
+    val books = W.books.value
     val m = books.getOrNull(shown) ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // the focused cover keeps clear of the sticky header (slim category bar + margin)
+    W.topReservePx = with(density) { 72.dp.toPx() }
     var target by remember(m.id) { mutableStateOf<MugiWheelTarget.Target?>(null) }
     androidx.compose.runtime.LaunchedEffect(m.id) { target = MugiWheelTarget.resolve(m.id) }
-    // hold: same book, no sideways movement for HOLD_MS
-    var holding by remember(m.id) { mutableStateOf(false) }
-    val lastMove = MugiWheel.lastMoveAt.longValue
+    val pinned = W.pinned.value == m.id
+    // hold: same book, no sideways movement for HOLD_MS (or released early: the preview stays)
+    var still by remember(m.id) { mutableStateOf(false) }
+    val lastMove = W.lastMoveAt.longValue
     androidx.compose.runtime.LaunchedEffect(m.id, lastMove) {
-        if (MugiWheel.pendingOpen.value == m.id) return@LaunchedEffect
-        holding = false
-        kotlinx.coroutines.delay(MugiWheel.HOLD_MS)
-        holding = true
+        still = false
+        kotlinx.coroutines.delay(W.HOLD_MS)
+        still = true
+    }
+    val holding = still || pinned
+    // moving to another book invalidates the previous preview
+    androidx.compose.runtime.LaunchedEffect(m.id) {
+        if (W.ready.value != m.id) W.ready.value = null
+        if (W.pinned.value != null && W.pinned.value != m.id) W.pinned.value = null
     }
     var page by remember(m.id) { mutableStateOf<MugiWheelTarget.Page?>(null) }
     androidx.compose.runtime.LaunchedEffect(m.id, target, holding) {
         val t = target ?: return@LaunchedEffect
         if (holding && page == null) page = MugiWheelTarget.loadPage(context, t)
     }
-    // deliberate release: keep this book's preview on screen until the page has rendered, then open the reader at the
-    // same book, source and position (the preview's loader result is reused through MugiAutoRace); a different book
-    // or leaving cancels
-    val pending = MugiWheel.pendingOpen.value
-    androidx.compose.runtime.LaunchedEffect(pending, m.id, target) {
-        if (pending == null) return@LaunchedEffect
-        if (pending != m.id) { MugiWheel.pendingOpen.value = null; return@LaunchedEffect }
-        holding = true
-        val t = target ?: return@LaunchedEffect
-        kotlinx.coroutines.withTimeoutOrNull(7_000) {
-            while (page == null) kotlinx.coroutines.delay(50)
-        }
-        if (page != null && page !is MugiWheelTarget.Page.Unavailable) kotlinx.coroutines.delay(450)
-        if (MugiWheel.pendingOpen.value == m.id) {
-            MugiWheel.pendingOpen.value = null
-            MugiWheel.returnToId = m.id
-            MugiWheel.preview.value = null
-            MugiWheelTarget.open(context, t)
+    val content = page != null && page !is MugiWheelTarget.Page.Unavailable
+    val showPanel = holding
+    // "Release to read" only after the real page / text has been visible ~350 ms
+    androidx.compose.runtime.LaunchedEffect(m.id, showPanel, content) {
+        if (showPanel && content) {
+            kotlinx.coroutines.delay(W.READY_MS)
+            W.ready.value = m.id
+        } else if (W.ready.value == m.id) {
+            W.ready.value = null
         }
     }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MugiWheel.pendingOpen.value = null } }
-    val showPage = holding && page != null && page !is MugiWheelTarget.Page.Unavailable
-    Box(modifier) {
+    val ready = W.ready.value == m.id
+    // open: same book, source, chapter and page as the preview
+    val openReq = W.openNow.value
+    androidx.compose.runtime.LaunchedEffect(openReq, target) {
+        if (openReq != m.id) return@LaunchedEffect
+        val t = target ?: return@LaunchedEffect
+        W.openNow.value = null
+        W.pinned.value = null
+        W.ready.value = null
+        W.returnToId = m.id
+        W.grid?.let { g -> W.returnScroll = g.firstVisibleItemIndex to g.firstVisibleItemScrollOffset }
+        W.preview.value = null
+        MugiWheelTarget.open(context, t)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { W.pinned.value = null; W.ready.value = null; W.openNow.value = null } }
+    androidx.activity.compose.BackHandler(enabled = pinned) { W.dismissPreview() }
+    Box(modifier.onSizeChanged { box -> if (box.height > 0) boxH = box.height }) {
         androidx.compose.animation.AnimatedVisibility(
-            visible = showPage,
+            visible = showPanel,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // the whole page at reader size: the full width above the dock, uncropped (Fit)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // design 01 "Chapter preview": ← Chapter · Page, the whole page uncropped, then Open chapter / Release to read
+            Column(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color(0xF20B1018)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClick = { W.dismissPreview() }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close preview", tint = Color(0xFFF5F7FA))
+                    }
+                    Text(
+                        target?.let { "${MugiWheelInfo.chapterNo(it.chapter).replace("Ch ", "Chapter ")} · Page ${it.page + 1}" } ?: m.title,
+                        color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
                         .clip(RoundedCornerShape(6.dp)).background(Color(0xFFF2F2F2)).padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -195,39 +253,70 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                             p.bitmap, contentDescription = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${(target?.page ?: 0) + 1}",
                             contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
                         )
-                        is MugiWheelTarget.Page.Text -> Text(p.text.take(1800), color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(10.dp))
-                        else -> Unit
+                        is MugiWheelTarget.Page.Text -> Text(
+                            p.text.take(2400), color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp,
+                            modifier = Modifier.fillMaxSize().padding(10.dp),
+                        )
+                        MugiWheelTarget.Page.Unavailable -> Text("Preview unavailable for this chapter", color = Color(0xFF3A3F48), fontSize = 14.sp)
+                        null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF2A6F86), strokeWidth = 2.dp)
+                            Text("Loading preview…", color = Color(0xFF3A3F48), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                        }
                     }
                 }
-                Text("Move to browse  ·  Release to read", color = Color(0xFFB9BEC9), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                if (pinned) {
+                    val canOpen = page != null && target != null
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { W.openNow.value = m.id },
+                        enabled = canOpen,
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, if (canOpen) accent else Color(0x55FFFFFF)),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF5F7FA)),
+                        modifier = Modifier.padding(vertical = 8.dp).widthIn(min = 200.dp),
+                    ) { Text(if (canOpen) "Open chapter" else "Loading preview…", fontSize = 15.sp) }
+                } else {
+                    Text(
+                        when {
+                            ready -> "Release to read"
+                            page == null -> "Loading preview…"
+                            content -> "Hold…"
+                            else -> "Release to choose"
+                        },
+                        color = if (ready) accent else Color(0xFFB9BEC9), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+                }
             }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = !showPage,
+            visible = !showPanel,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { card ->
+                // the focused cover must stay above the card (follow reserves this share of the page)
+                if (boxH > 0) W.bottomReserveFraction = ((card.height + with(density) { 16.dp.toPx() }) / boxH.toFloat()).coerceIn(0.2f, 0.7f)
+            },
         ) {
             WheelInfoCard(m, shown, books.size, target, accent)
         }
     }
 }
 
+private var boxH = 0
+
 @Composable
 private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.Target?, accent: Color) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp)
-            .clip(shape).background(Color(0xF2141A22))
-            .border(1.dp, Color(0x40FFFFFF), shape)
-            .padding(10.dp),
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF21C2233), Color(0xF5121624))))
+            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0x33FFFFFF))), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1B1F27))) {
-            AsyncImage(m.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        // design 01: no thumbnail here — the real cover in the grid is the one lit (pearl edge) above this card
+        Column(Modifier.weight(1f).padding(start = 6.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("${index + 1} / $count", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
             }
             // r734 handoff: genre · status / You're on (or Not started) / Latest update / Last read · source
@@ -254,7 +343,7 @@ private fun WheelInfoCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.T
                     color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text("Release to read", color = Color(0xFF8D94A1), fontSize = 11.sp)
+            Text("Hold to preview", color = Color(0xFF8D94A1), fontSize = 11.sp)
         }
     }
 }
@@ -447,6 +536,7 @@ object MugiWheelTarget {
         /** When this book was last opened in the reader (history), and the source it reads from. */
         val lastReadAt: Long = 0L,
         val sourceName: String? = null,
+        val novel: Boolean = false,
     )
 
     /** Pure (unit-tested): the chapter + page to open, from chapters in reading order (oldest first). */
@@ -472,21 +562,26 @@ object MugiWheelTarget {
         val label = if (c.chapterNumber >= 0) "Chapter ${c.chapterNumber.toString().removeSuffix(".0")}" else c.name
         val newest = chapters.maxWithOrNull(compareBy({ it.chapterNumber }, { it.dateUpload }))
         val lastRead = history.maxOfOrNull { it.readAt?.time ?: 0L } ?: 0L
-        val sourceName = runCatching {
+        val src = runCatching {
             val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)
-            manga?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(it.source).name }
+            manga?.let { Injekt.get<tachiyomi.domain.source.service.SourceManager>().getOrStub(it.source) }
         }.getOrNull()
+        val sourceName = src?.name
         Target(
             mangaId, c, page, started, label,
             latest = newest?.let { MugiWheelInfo.chapterNo(it) },
             latestAt = newest?.let { if (it.dateUpload > 0) it.dateUpload else it.dateFetch } ?: 0L,
             lastReadAt = lastRead,
             sourceName = sourceName,
+            novel = src?.isNovelSource == true,
         )
     }.getOrNull()
 
     /** Opens the reader on [t] (its saved page for a started chapter, the first page otherwise). */
     fun open(context: android.content.Context, t: Target) {
+        // the reader opens on the previewed page (a read chapter would otherwise reopen at its last page — 38790 1:07);
+        // novels keep the reader's own saved text position
+        if (!t.novel) t.chapter.id.let { eu.kanade.presentation.manga.FenrirReaderJump.set(it, t.page) }
         context.startActivity(eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(context, t.mangaId, t.chapter.id))
     }
 

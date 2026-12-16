@@ -800,6 +800,8 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        // r736 handoff (38790 1:33): reader messages never follow you back to the Library
+        if (isFinishing) { menuToggleToast?.cancel(); readingModeToast?.cancel() }
         when (val viewer = viewModel.state.value.viewer) {
             is NovelViewer -> viewer.flushProgress()
             is NovelWebViewViewer -> viewer.flushProgress()
@@ -886,6 +888,7 @@ class ReaderActivity : BaseActivity() {
      * delegated to the presenter.
      */
     override fun finish() {
+        menuToggleToast?.cancel(); readingModeToast?.cancel()
         viewModel.onActivityFinish()
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
