@@ -227,6 +227,16 @@ class SyncChaptersWithSource(
             chapter
         }
 
+        // MugiVerse (owner, Dec 16): a backup chapter replaced by the main source's copy of the same number keeps its
+        // reading history (last read time and time spent), not only its read / bookmark state
+        val movedHistory = runCatching {
+            val altRemoved = removedChapters.filter { eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(it.url) && it.isRecognizedNumber }
+            if (altRemoved.isEmpty()) emptyMap() else {
+                val byId = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(manga.id).associateBy { it.chapterId }
+                altRemoved.mapNotNull { c -> byId[c.id]?.let { h -> c.chapterNumber to h } }.toMap()
+            }
+        }.getOrDefault(emptyMap())
+
         if (removedChapters.isNotEmpty()) {
             val toDeleteIds = removedChapters.map { it.id }
             chapterRepository.removeChaptersWithIds(toDeleteIds)
@@ -234,6 +244,15 @@ class SyncChaptersWithSource(
 
         if (updatedToAdd.isNotEmpty()) {
             updatedToAdd = chapterRepository.addAll(updatedToAdd)
+        }
+
+        if (movedHistory.isNotEmpty()) runCatching {
+            val history = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.history.repository.HistoryRepository>()
+            updatedToAdd.filter { it.isRecognizedNumber }.forEach { added ->
+                movedHistory[added.chapterNumber]?.let { h ->
+                    history.upsertHistory(tachiyomi.domain.history.model.HistoryUpdate(added.id, h.readAt ?: java.util.Date(), h.readDuration))
+                }
+            }
         }
 
         if (updatedChapters.isNotEmpty()) {

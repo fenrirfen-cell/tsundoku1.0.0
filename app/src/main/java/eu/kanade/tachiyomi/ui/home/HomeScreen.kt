@@ -196,7 +196,9 @@ object HomeScreen : Screen() {
                             showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                         }
                         val islandVisible = (mugiMenu.value || bottomNavVisible && barsShown) &&
-                            eu.kanade.presentation.library.components.FenrirBookFlight.current == null
+                            eu.kanade.presentation.library.components.FenrirBookFlight.current == null &&
+                            // a released wheel preview has the screen to itself until Open chapter / Back
+                            eu.kanade.presentation.library.components.MugiWheel.pinned.value == null
                         val islandShown by androidx.compose.animation.core.animateFloatAsState(
                             targetValue = if (islandVisible) 1f else 0f,
                             animationSpec = androidx.compose.animation.core.tween(260),

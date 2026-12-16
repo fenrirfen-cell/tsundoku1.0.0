@@ -902,15 +902,15 @@ class ReaderActivity : BaseActivity() {
         menuToggleToast?.cancel(); readingModeToast?.cancel()
         viewModel.onActivityFinish()
         super.finish()
+        // MugiVerse Modern (owner, 39034 @0:16): the comic page flashed behind the Library grid and island during the
+        // sliding pop — Back now cuts straight to the Library (same shelf, highlighted book)
+        val enter = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0 else R.anim.shared_axis_x_pop_enter
+        val exit = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0 else R.anim.shared_axis_x_pop_exit
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            overrideActivityTransition(
-                OVERRIDE_TRANSITION_CLOSE,
-                R.anim.shared_axis_x_pop_enter,
-                R.anim.shared_axis_x_pop_exit,
-            )
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, enter, exit)
         } else {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
+            overridePendingTransition(enter, exit)
         }
     }
 

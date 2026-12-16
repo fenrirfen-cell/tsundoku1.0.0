@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.foundation.layout.offset
@@ -762,8 +763,15 @@ fun LibraryContent(
             MugiWheelPreview(
                 accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),
                 // Read-wheel handoff: the card sits above the island; the held page fills the area above it
-                modifier = Modifier.fillMaxSize()
-                    .padding(top = androidx.compose.ui.unit.Dp(8f), bottom = eu.kanade.presentation.components.mugiIslandBottomInset(10.dp)),
+                // owner (Dec 16): once released the preview takes the screen — the Library header and the dock step
+                // away (LibraryTab / HomeScreen read MugiWheel.pinned), leaving only the system bars
+                modifier = Modifier.fillMaxSize().then(
+                    if (MugiWheel.pinned.value != null) {
+                        Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                    } else {
+                        Modifier.padding(top = androidx.compose.ui.unit.Dp(8f), bottom = eu.kanade.presentation.components.mugiIslandBottomInset(10.dp))
+                    },
+                ),
             )
         }
 

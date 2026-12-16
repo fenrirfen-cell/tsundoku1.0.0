@@ -259,7 +259,8 @@ class LibraryUpdateNotifier(
                     ?: return@run ""
                 val backup = eu.kanade.tachiyomi.data.library.MugiAltSources.sourceFor(alt.url)?.name ?: return@run ""
                 val main = runCatching { Injekt.get<SourceManager>().get(manga.source)?.name }.getOrNull()
-                "\nFrom backup: $backup" + (main?.let { "\n$it wasn't answering" } ?: "")
+                // the backup was ahead (or the main source wasn't answering): name both, without guessing which
+                "\nFrom backup: $backup" + (main?.let { " · not on $it yet" } ?: "")
             }
             setContentText(description)
             setStyle(NotificationCompat.BigTextStyle().bigText(description))

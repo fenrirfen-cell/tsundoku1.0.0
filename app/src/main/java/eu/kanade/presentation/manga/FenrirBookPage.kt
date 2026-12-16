@@ -1501,9 +1501,9 @@ fun MugiReadingOptionsSheet(
                 OptionCard(
                     icon = androidx.compose.material.icons.Icons.Filled.FastForward,
                     title = "Latest · Ch. ${formatNumber(ch.chapterNumber)}",
-                    sub = "Newest chapter",
+                    sub = "Newest chapter across this book's sources",
                     highlighted = false,
-                ) { close { fenrirOpenAt(context, manga.id, ch, 0) } }
+                ) { close { MugiOpenLatest.launch(context, manga) } }
             }
             SheetDivider()
             OptionRow(androidx.compose.material.icons.Icons.Outlined.VisibilityOff, "Read incognito") { close(onIncognito) }

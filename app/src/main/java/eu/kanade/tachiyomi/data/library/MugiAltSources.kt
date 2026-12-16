@@ -200,6 +200,40 @@ object MugiAltSources {
     }
 
     /**
+     * Every backup's chapters (owner, Dec 16: a backup that gets Ch 41 first must be noticed even when another backup
+     * answers first). Each number comes from the first backup in your order that has it. Null when none answered.
+     */
+    private suspend fun allWorking(manga: Manga): List<SChapter>? {
+        val lists = backups(manga.id).mapNotNull { alt -> backupChapters(manga, alt)?.takeIf { it.isNotEmpty() } }
+        if (lists.isEmpty()) return null
+        val seen = HashSet<Double>()
+        return lists.flatMap { list -> list.filter { c -> number(manga, c).let { n -> n < 0 || seen.add(n) } } }
+    }
+
+    /** How long a book's backup chapter lists count as fresh (background checks; Open Latest refreshes older ones). */
+    const val BACKUP_FRESH_MS = 3 * 3600_000L
+    const val LATEST_FRESH_MS = 20 * 60_000L
+
+    /** True when the backups were last asked longer ago than [maxAgeMs]. */
+    fun backupsStale(mangaId: Long, maxAgeMs: Long): Boolean =
+        backups(mangaId).isNotEmpty() && System.currentTimeMillis() - checkedAt(mangaId) > maxAgeMs
+
+    /** The next chapter-list refresh of this book asks its backups again (Open Latest). */
+    fun forceCheck(mangaId: Long) {
+        runCatching { db.writableDatabase.execSQL("UPDATE alt SET checked_at = 0 WHERE manga_id = ?", arrayOf<Any>(mangaId)) }
+    }
+
+    /** Backup chapters you are partway through (urls): they stay on the backup until finished, so your page is kept. */
+    private suspend fun inProgressAlt(mangaId: Long): Set<String> = runCatching {
+        Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(mangaId)
+            .filter { isAlt(it.url) && !it.read && it.lastPageRead > 0 }.map { it.url }.toSet()
+    }.getOrDefault(emptySet())
+
+    /** Pure (unit-tested): which chapter numbers stay on the backup while the main source also has them. */
+    fun keepOnBackup(existingAlt: List<Pair<String, Double>>, inProgress: Set<String>, mainNums: Set<Double>): Set<String> =
+        existingAlt.filter { (url, n) -> n !in mainNums || url in inProgress }.map { it.first }.toSet()
+
+    /**
      * The chapter list to save for a book with backups. [main] is the main source's list (null when
      * it failed), [existing] what's saved now. Your chapters from the main source always stay;
      * backup chapters only add numbers the main source doesn't have. With no backups (or nothing to
@@ -208,17 +242,24 @@ object MugiAltSources {
     suspend fun chapterList(manga: Manga, main: List<SChapter>?, existing: List<SChapter>, background: Boolean): List<SChapter>? {
         val alts = backups(manga.id)
         if (alts.isEmpty()) return main
-        val mainList = main ?: existing.filterNot { isAlt(it.url) }
-        // backup chapters you already have stay, unless the main source now has that number
+        val fullMain = main ?: existing.filterNot { isAlt(it.url) }
+        val fullMainNums = fullMain.map { number(manga, it) }.filter { it >= 0 }.toHashSet()
+        // backup chapters you already have stay, unless the main source now has that number — except one you are partway
+        // through: it stays on the backup (your page and history with it) until you finish it, and the main source's copy
+        // of that number waits (page layouts can differ, so a saved page is never moved to another source's pages)
+        val inProgress = inProgressAlt(manga.id)
+        val keepUrls = keepOnBackup(existing.filter { isAlt(it.url) }.map { it.url to number(manga, it) }, inProgress, fullMainNums)
+        val keep = existing.filter { it.url in keepUrls }
+        val heldNums = keep.filter { it.url in inProgress }.map { number(manga, it) }.toHashSet()
+        val mainList = if (heldNums.isEmpty()) fullMain else fullMain.filterNot { number(manga, it) in heldNums }
         val mainNums = mainList.map { number(manga, it) }.filter { it >= 0 }.toHashSet()
-        val keep = existing.filter { isAlt(it.url) && number(manga, it) !in mainNums }
-        // ask a backup only when the main source failed, or in the background at most twice a day
-        val ask = main == null || (background && System.currentTimeMillis() - checkedAt(manga.id) > 12 * 3600_000L)
-        val fresh = if (ask) firstWorking(manga).also { markChecked(manga.id) } else null
+        // ask the backups when the main source failed, or in the background every few hours (all backups, owner Dec 16)
+        val ask = main == null || (background && System.currentTimeMillis() - checkedAt(manga.id) > BACKUP_FRESH_MS)
+        val fresh = if (ask) allWorking(manga).also { markChecked(manga.id) } else null
         if (main == null && fresh == null && keep.isEmpty()) return null // nothing works: report the main error
         val have = (mainNums + keep.map { number(manga, it) }).toHashSet()
         val add = fresh.orEmpty().filter { number(manga, it).let { n -> n >= 0 && n !in have } }
-        if (keep.isEmpty() && add.isEmpty()) return mainList
+        if (keep.isEmpty() && add.isEmpty()) return if (mainList.size == fullMain.size) fullMain else mainList
         // newest first, like a source's own list
         return (mainList + keep + add).sortedByDescending { number(manga, it) }
     }

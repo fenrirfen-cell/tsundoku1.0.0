@@ -160,7 +160,8 @@ data object LibraryTab : Tab {
                 // Fenrir: the title row tucks away while scrolling down (a small pill shows instead).
                 val fenrirBarsShown by eu.kanade.presentation.components.FenrirBars.shown.collectAsState()
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = fenrirBarsShown || state.selectionMode || state.toolbarQuery != null,
+                    visible = (fenrirBarsShown && eu.kanade.presentation.library.components.MugiWheel.pinned.value == null) ||
+                        state.selectionMode || state.toolbarQuery != null,
                     enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
                 ) {

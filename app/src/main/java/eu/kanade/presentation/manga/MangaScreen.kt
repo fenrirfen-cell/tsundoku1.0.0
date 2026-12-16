@@ -446,7 +446,7 @@ private fun MangaScreenSmallImpl(
                 chapters.filter { it.selected }
             }
             if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu")) {
-                val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read } }
+                val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } } // a page saved (Ch 187 · page 3) is Continue, not Start
                 FenrirBookBar(
                     continueLabel = when {
                         fenrirTab == FenrirBookTab.Pages && fenrirPicked != null -> "Read Ch. ${fenrirChapterNumber(fenrirPicked!!)}"
@@ -924,7 +924,7 @@ fun MangaScreenLargeImpl(
                     chapters.filter { it.selected }
                 }
                 if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu")) {
-                    val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read } }
+                    val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } } // a page saved (Ch 187 · page 3) is Continue, not Start
                     Box(Modifier.fillMaxWidth(0.5f)) {
                         FenrirBookBar(
                             continueLabel = when {
