@@ -50,7 +50,10 @@ object MugiBookStory {
     /** Pure (unit-tested): the last completed chapter number in reading order, or null when nothing is finished. */
     fun recapCutoff(chapters: List<Chapter>): Double? {
         val read = chapters.filter { it.read && it.chapterNumber >= 0 }
-        return read.maxOfOrNull { it.chapterNumber }
+        // r736 handoff: never past where you are reading now — a chapter still in progress caps it below that chapter
+        // (chapters marked read further ahead don't move the recap past your saved place)
+        val inProgress = chapters.filter { !it.read && it.lastPageRead > 0 && it.chapterNumber >= 0 }.minOfOrNull { it.chapterNumber }
+        return read.filter { inProgress == null || it.chapterNumber < inProgress }.maxOfOrNull { it.chapterNumber }
     }
 
     fun label(n: Double): String = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
@@ -65,14 +68,15 @@ object MugiBookStory {
 }
 
 @Composable
-internal fun MugiStoryTab(manga: Manga) {
+internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
     val context = LocalContext.current
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     var bookAniList by remember(manga.id) { mutableStateOf(0) }
     val onOpenRecap = { navigator?.push(eu.kanade.presentation.more.MugiStoryMemoryScreen(manga.id, bookAniList, manga.title)); Unit }
     var cutoff by remember(manga.id) { mutableStateOf<Double?>(null) }
     var adaptation by remember(manga.id) { mutableStateOf<MugiBookStory.Adaptation?>(null) }
-    LaunchedEffect(manga.id) {
+    // re-read when reading progress changes (Back from the reader, chapters marked read)
+    LaunchedEffect(manga.id, progressKey) {
         cutoff = withContext(Dispatchers.IO) {
             runCatching { MugiBookStory.recapCutoff(Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)) }.getOrNull()
         }

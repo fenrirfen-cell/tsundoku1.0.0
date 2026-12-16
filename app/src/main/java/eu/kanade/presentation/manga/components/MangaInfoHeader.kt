@@ -520,7 +520,8 @@ private fun MugiModernTitle(manga: Manga, doSearch: (query: String, global: Bool
     val author = manga.author?.takeIf { it.isNotBlank() }
     if (author != null) {
         Text(
-            text = author,
+            // r736 handoff p.4: "Author · Name" beneath Format · Status
+            text = "Author · $author",
             fontSize = 13.sp,
             color = eu.kanade.presentation.manga.MugiBook.Muted,
             maxLines = 1,

@@ -395,6 +395,10 @@ private fun MugiReadingSourceCard(
     var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
     // the source chapters actually come from right now
     val active = picked ?: manga.source
+    val sm = remember { Injekt.get<SourceManager>() }
+    val label = MugiAltSources.sourceLabel(picked, manga.source, if (backups.isEmpty()) null else MugiAltSources.servedFrom(manga.id)) { id ->
+        if (id == manga.source) mainSourceName else backups.firstOrNull { it.first == id }?.second ?: sm.get(id)?.name
+    }
     val health = sourceHealth(active)
     val shape = RoundedCornerShape(16.dp)
     val voyage = MugiBook.voyage
@@ -434,10 +438,11 @@ private fun MugiReadingSourceCard(
             Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(mainSourceName, color = MugiBook.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(" · Preferred", color = MugiBook.Muted, fontSize = 13.sp, maxLines = 1)
-            }
+            // r736 handoff p.4: "Preferred · <source>" beside Manage sources while Auto; a hand-picked source is named
+            Text(
+                label.primary, color = MugiBook.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
             Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = if (backups.isEmpty()) onAdd else onManage).padding(start = 8.dp, end = 2.dp),
@@ -448,6 +453,13 @@ private fun MugiReadingSourceCard(
                     androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null, tint = MugiBook.Muted, modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+        // when Auto actually used a backup last time, say so — distinct from the preferred source
+        label.active?.let { a ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF19F4FF)))
+                Text("  $a", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))

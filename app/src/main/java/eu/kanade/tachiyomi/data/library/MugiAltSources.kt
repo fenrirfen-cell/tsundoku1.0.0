@@ -261,6 +261,34 @@ object MugiAltSources {
         pickedLists.keys.removeAll { it.startsWith("$mangaId:") }
     }
 
+    private fun servedPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_served_from"), android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    /** The source the reader last actually loaded this book's chapter from (main or a backup), or null if unknown. */
+    fun servedFrom(mangaId: Long): Long? =
+        servedPrefs()?.getLong(mangaId.toString(), Long.MIN_VALUE)?.takeIf { it != Long.MIN_VALUE }
+
+    fun noteServed(mangaId: Long, sourceId: Long) {
+        val p = servedPrefs() ?: return
+        if (p.getLong(mangaId.toString(), Long.MIN_VALUE) != sourceId) p.edit().putLong(mangaId.toString(), sourceId).apply()
+    }
+
+    /**
+     * Pure (unit-tested): what the Reading source card says about the source in use. Auto shows the preferred source,
+     * plus the backup when one was actually used last; a hand-picked source is named as such.
+     */
+    data class SourceLabel(val primary: String, val active: String?)
+    fun sourceLabel(picked: Long?, mainId: Long, served: Long?, nameOf: (Long) -> String?): SourceLabel {
+        val main = nameOf(mainId) ?: "Main source"
+        return when {
+            picked != null && picked != mainId -> SourceLabel("Reading from · ${nameOf(picked) ?: "Backup"}", null)
+            picked == mainId -> SourceLabel("Reading from · $main only", null)
+            served != null && served != mainId -> SourceLabel("Preferred · $main", "Last read from · ${nameOf(served) ?: "a backup"} (backup)")
+            else -> SourceLabel("Preferred · $main", null)
+        }
+    }
+
     /** The picked backup doesn't have this chapter: it opens from the main source instead. */
     fun noteMissing(context: android.content.Context, chapterName: String) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
