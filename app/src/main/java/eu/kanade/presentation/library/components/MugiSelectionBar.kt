@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.vault.SelectionPrivacy
+import androidx.compose.ui.graphics.drawOutline
 
 /**
  * MugiVerse library selection bar (long-press books): Move · Read · Private · Download · More, each

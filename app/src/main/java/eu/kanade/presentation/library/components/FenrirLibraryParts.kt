@@ -81,6 +81,8 @@ import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.asMangaCover
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.drawOutline
 
 internal val FenrirRed = Color(0xFFFF4D57)
 private val FenrirMuted = Color(0xFF9A9AA6)

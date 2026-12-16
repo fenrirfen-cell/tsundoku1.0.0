@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.asImageBitmap
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 
 /**
  * The Library thumbwheel's shared state (Fold dock in MugiReadClearWater ↔ the Library grid in LibraryContent): the
