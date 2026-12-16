@@ -1,5 +1,6 @@
 package eu.kanade.domain.chapter.interactor
 
+import uy.kohesive.injekt.api.get
 import eu.kanade.domain.chapter.model.copyFromSChapter
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
@@ -229,10 +230,13 @@ class SyncChaptersWithSource(
 
         // MugiVerse (owner, Dec 16): a backup chapter replaced by the main source's copy of the same number keeps its
         // reading history (last read time and time spent), not only its read / bookmark state
-        val movedHistory = runCatching {
+        val movedHistory: Map<Double, tachiyomi.domain.history.model.History> = runCatching {
             val altRemoved = removedChapters.filter { eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(it.url) && it.isRecognizedNumber }
-            if (altRemoved.isEmpty()) emptyMap() else {
-                val byId = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(manga.id).associateBy { it.chapterId }
+            if (altRemoved.isEmpty()) {
+                emptyMap()
+            } else {
+                val getHistory: tachiyomi.domain.history.interactor.GetHistory = uy.kohesive.injekt.Injekt.get()
+                val byId: Map<Long, tachiyomi.domain.history.model.History> = getHistory.await(manga.id).associateBy { h -> h.chapterId }
                 altRemoved.mapNotNull { c -> byId[c.id]?.let { h -> c.chapterNumber to h } }.toMap()
             }
         }.getOrDefault(emptyMap())
@@ -247,7 +251,7 @@ class SyncChaptersWithSource(
         }
 
         if (movedHistory.isNotEmpty()) runCatching {
-            val history = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.history.repository.HistoryRepository>()
+            val history: tachiyomi.domain.history.repository.HistoryRepository = uy.kohesive.injekt.Injekt.get()
             updatedToAdd.filter { it.isRecognizedNumber }.forEach { added ->
                 movedHistory[added.chapterNumber]?.let { h ->
                     history.upsertHistory(tachiyomi.domain.history.model.HistoryUpdate(added.id, h.readAt ?: java.util.Date(), h.readDuration))
