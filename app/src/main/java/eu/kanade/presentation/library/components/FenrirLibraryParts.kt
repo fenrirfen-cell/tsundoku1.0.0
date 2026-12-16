@@ -718,25 +718,28 @@ internal fun FenrirLibraryGridItem(
 }
 
 /**
- * While the Read wheel is dragged: the focused book lifts (≈6 %, 8 dp up) with a cyan edge, the others soften to 55 %
- * (covers recognizable, titles readable); after a jump the book keeps the edge briefly. Visual only (graphicsLayer).
+ * The wheel's current book owns the lift, brightness and pearl edge. After the wheel closes,
+ * the return highlight can keep the edge on the last book briefly.
  */
 @Composable
 internal fun MugiWheelFocus(mangaId: Long, content: @Composable () -> Unit) {
-    val wheelIndex = MugiWheel.preview.value
-    val focused = wheelIndex != null && MugiWheel.books.value.getOrNull(wheelIndex)?.id == mangaId
-    val lit = focused || MugiWheelHighlight.id.value == mangaId
-    val soft = wheelIndex != null && !focused
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelLift")
-    val dim by androidx.compose.animation.core.animateFloatAsState(if (soft) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelSoft")
+    val wheelBook = MugiWheel.preview.value?.let { MugiWheel.books.value.getOrNull(it)?.id }
+    val focused = wheelBook == mangaId
+    val lit = mangaId == (wheelBook ?: MugiWheelHighlight.id.value)
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (focused) 1f else 0f, androidx.compose.animation.core.tween(140), label = "wheelLift",
+    )
     Box(
         Modifier
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer {
-                val sc = 1f + 0.06f * lift
-                scaleX = sc; scaleY = sc
-                translationY = -8.dp.toPx() * lift
-                alpha = 1f - 0.45f * dim
+                // The old tile gives up brightness and lift as soon as the info card changes book.
+                val activeLift = if (focused) lift else 0f
+                val scale = 1f + 0.06f * activeLift
+                scaleX = scale
+                scaleY = scale
+                translationY = -8.dp.toPx() * activeLift
+                alpha = if (wheelBook != null && !focused) 0.55f else 1f
             }
             // r736 handoff: the focused cover while browsing the wheel gets the pearl edge (accents stay cyan / red)
             .then(if (lit) Modifier.mugiPearlEdge(RoundedCornerShape(10.dp)) else Modifier),

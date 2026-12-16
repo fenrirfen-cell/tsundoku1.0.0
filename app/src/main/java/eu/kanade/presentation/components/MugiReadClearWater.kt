@@ -1597,16 +1597,15 @@ object MugiReadHaze {
 }
 
 /**
- * Approved Library mockup glass (r739 review): the covers underneath are blurred and darkened so the controls read
- * clearly, then a light body tint, a soft top reflection and a bright cyan-violet rim. Real blur through Haze where the
- * phone supports it (Android 12+); a dense tinted glass otherwise. Secret Library: the same glass in red.
+ * Frosted Library glass with a dark body and small reflections along the edge. Haze samples the page
+ * where supported. Older devices and the lock screen use a dense tint. Secret Library uses a red palette.
  */
 @Composable
 internal fun Modifier.mugiFrostedGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, blur: Boolean = true): Modifier {
     // never on the lock screen: the blurred backdrop would be the hidden Library under the gate
     val haze = MugiReadHaze.state.value.takeIf { blur }
-    val tint = if (secret) Color(0x732A0C16) else Color(0x66141B3D)
-    val fallback = if (secret) Color(0xEB1E0A12) else Color(0xEB121628)
+    val tint = if (secret) Color(0x852A0C16) else Color(0x800B1930)
+    val fallback = if (secret) Color(0xF51E0A12) else Color(0xF5101828)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
             blurRadius = 22.dp
@@ -1627,64 +1626,76 @@ internal fun Modifier.mugiFrostedGlass(shape: androidx.compose.ui.graphics.Shape
     )
 }
 
-/** Outer glow around the glass (outside its edge, so it is never clipped), with violet light under the dock. */
+private fun dockViolet(secret: Boolean) = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+
+private fun dockCyan(secret: Boolean) = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
+
+/** A quiet outline with soft pools of reflected light near the rim. */
 internal fun Modifier.mugiDockGlow(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier = drawBehind {
-    val glow = if (secret) Color(0xFFFF3B57) else Color(0xFF8E7BFF)
-    val cyan = if (secret) Color(0xFFFF8F9A) else Color(0xFF5FE8FF)
+    val violet = dockViolet(secret)
+    val cyan = dockCyan(secret)
     val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(outline, glow.copy(alpha = 0.12f), style = Stroke(16.dp.toPx()))
-    drawOutline(outline, glow.copy(alpha = 0.24f), style = Stroke(8.dp.toPx()))
-    drawOutline(outline, cyan.copy(alpha = 0.30f), style = Stroke(3.5.dp.toPx()))
-    // light bloom riding the top edge (violet → cyan)
-    drawOval(
-        Brush.radialGradient(listOf(cyan.copy(alpha = 0.30f), glow.copy(alpha = 0.12f), Color.Transparent), Offset(size.width / 2, 0f), size.width * 0.5f),
-        topLeft = Offset(size.width * 0.05f, -size.height * 0.35f), size = androidx.compose.ui.geometry.Size(size.width * 0.9f, size.height * 0.7f),
-    )
-    // light spilling under the dock (the mockup's violet bloom along the bottom)
-    val w = size.width; val h = size.height
-    drawOval(
-        Brush.radialGradient(listOf(glow.copy(alpha = 0.22f), Color.Transparent), Offset(w / 2, h), w * 0.55f),
-        topLeft = Offset(-w * 0.05f, h * 0.55f), size = androidx.compose.ui.geometry.Size(w * 1.1f, h * 0.9f),
-    )
+    drawOutline(outline, violet.copy(alpha = 0.07f), style = Stroke(10.dp.toPx()))
+    val radius = size.height * 0.52f
+    drawDockBloom(Offset(size.width * 0.48f, 0f), radius, cyan.copy(alpha = 0.20f))
+    drawDockBloom(Offset(size.width * 0.30f, size.height), radius, violet.copy(alpha = 0.22f))
+    drawDockBloom(Offset(size.width * 0.76f, size.height), radius, cyan.copy(alpha = 0.16f))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockBloom(
+    point: Offset,
+    radius: Float,
+    tint: Color,
+) {
+    drawCircle(Brush.radialGradient(listOf(tint, Color.Transparent), point, radius), radius, point)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockBody(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
     val outline = shape.createOutline(size, layoutDirection, this)
-    val top = if (secret) Color(0x33FF8A9A) else Color(0x339DB4FF)
-    drawOutline(outline, Brush.verticalGradient(listOf(top, Color.Transparent, if (secret) Color(0x33FF3B57) else Color(0x387C6CFF))))
-    // inner light along the top and a cool glow at the bottom (the mockup's lit glass)
-    val w = size.width; val h = size.height
-    drawOval(
-        Brush.radialGradient(listOf((if (secret) Color(0xFFFF6B7D) else Color(0xFF9F8CFF)).copy(alpha = 0.30f), Color.Transparent), Offset(w / 2, 0f), w * 0.45f),
-        topLeft = Offset(w * 0.05f, -h * 0.5f), size = androidx.compose.ui.geometry.Size(w * 0.9f, h),
-    )
-    drawOval(
-        Brush.radialGradient(listOf((if (secret) Color(0xFFFF8F9A) else Color(0xFF5FE8FF)).copy(alpha = 0.16f), Color.Transparent), Offset(w * 0.7f, h), w * 0.4f),
-        topLeft = Offset(w * 0.3f, h * 0.5f), size = androidx.compose.ui.geometry.Size(w * 0.8f, h),
+    val cyan = dockCyan(secret)
+    val violet = dockViolet(secret)
+    drawOutline(
+        outline,
+        Brush.verticalGradient(
+            0f to cyan.copy(alpha = 0.09f),
+            0.36f to Color.Transparent,
+            0.72f to Color.Transparent,
+            1f to violet.copy(alpha = 0.10f),
+        ),
     )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: androidx.compose.ui.graphics.Shape, secret: Boolean) {
-    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
-    val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
-    val stroke = 1.9.dp.toPx()
+    val violet = dockViolet(secret)
+    val cyan = dockCyan(secret)
+    val stroke = 1.dp.toPx()
     val inner = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-    val o = shape.createOutline(inner, layoutDirection, this)
+    val outline = shape.createOutline(inner, layoutDirection, this)
+    val edge = Stroke(stroke)
+    val radius = inner.height * 0.58f
     translate(stroke / 2, stroke / 2) {
-        // bright clear rim: white along the top, cyan in the middle, violet at the ends and along the bottom
         drawOutline(
-            o,
-            Brush.linearGradient(
-                0f to violet.copy(alpha = 0.85f), 0.5f to cyan, 1f to violet.copy(alpha = 0.85f),
-                start = Offset.Zero, end = Offset(inner.width, 0f),
+            outline,
+            Brush.verticalGradient(
+                0f to Color(0xFFCCD8F4).copy(alpha = 0.48f),
+                0.5f to violet.copy(alpha = 0.30f),
+                1f to Color(0xFFCCD8F4).copy(alpha = 0.28f),
             ),
-            style = Stroke(stroke),
+            style = edge,
         )
-        drawOutline(
-            o,
-            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.95f), 0.40f to Color.White.copy(alpha = 0.10f), 1f to Color.Transparent),
-            style = Stroke(stroke),
+        val reflections = listOf(
+            Offset(inner.width * 0.34f, 0f) to violet.copy(alpha = 0.62f),
+            Offset(inner.width * 0.49f, 0f) to cyan.copy(alpha = 0.88f),
+            Offset(inner.width * 0.30f, inner.height) to violet.copy(alpha = 0.75f),
+            Offset(inner.width * 0.75f, inner.height) to cyan.copy(alpha = 0.72f),
         )
+        for ((point, tint) in reflections) {
+            drawOutline(
+                outline,
+                Brush.radialGradient(listOf(tint, Color.Transparent), point, radius),
+                style = edge,
+            )
+        }
     }
 }
 
