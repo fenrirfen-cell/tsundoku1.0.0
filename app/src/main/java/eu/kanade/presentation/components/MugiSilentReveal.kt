@@ -180,7 +180,12 @@ object MugiReveal {
  * blue, Voyage warm gold. Neutral words only; the phone's own prompt does the real checking.
  */
 @Composable
-fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Modifier) {
+fun MugiRevealCapsule(
+    modern: Boolean,
+    reduce: Boolean,
+    modifier: Modifier = Modifier,
+    showBeam: Boolean = true,
+) {
     // "Identity verified": a glowing pill projected over the compass (after the phone's prompt)
     val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE4BC77)
     val surface = if (modern) Color(0xE6141B24) else Color(0xE63A2A14)
@@ -209,7 +214,7 @@ fun MugiRevealCapsule(modern: Boolean, reduce: Boolean, modifier: Modifier = Mod
             Spacer(Modifier.width(12.dp))
             Text("Identity verified", color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
-        HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
+        if (showBeam) HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
 }
 

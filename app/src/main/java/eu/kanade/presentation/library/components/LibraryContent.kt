@@ -262,7 +262,7 @@ fun LibraryContent(
             MugiWheel.preview.value != null
         val wheelDockInset = if (wheelPicking) eu.kanade.presentation.components.mugiIslandBottomInset(10.dp) else 0.dp
         val cardInset = if (wheelPicking) with(density) {
-            MugiWheel.cardHeightPx.intValue.takeIf { it > 0 }?.toDp() ?: 124.dp
+            MugiWheel.cardHeightPx.intValue.takeIf { it > 0 }?.toDp() ?: 86.dp
         } else 0.dp
         // The wheel footer owns real space below the pager. The pager cannot draw across the info card.
         val wheelFooter = if (wheelPicking) wheelDockInset + cardInset + 8.dp else 0.dp

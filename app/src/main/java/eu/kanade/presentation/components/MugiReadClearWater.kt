@@ -1248,12 +1248,22 @@ private fun ReadFoldDock(
     val context = LocalContext.current
     val tray = RoundedCornerShape(50)
     val unlocked = lockedUnlock == null
+    val secretShelf by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+    val verifyPrompt = MugiReveal.asking.value
+    var backdropReady by remember(unlocked, secretOpen, secretShelf, verifyPrompt) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(unlocked, secretOpen, secretShelf, verifyPrompt) {
+        if (unlocked && !verifyPrompt) {
+            // Draw the new shelf before sampling it through the tray.
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+            backdropReady = true
+        }
+    }
     Row(
         Modifier.widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(ReadFoldDockHeight)
             .mugiDockGlow(tray, secret)
-            .mugiFrostedGlass(tray, secret, blur = unlocked)
+            .mugiFrostedGlass(tray, secret, blur = backdropReady)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1314,7 +1324,11 @@ private fun ReadFoldDock(
             onDismissRequest = if (pinPad) ({ MugiReveal.cancelPin() }) else null,
             properties = androidx.compose.ui.window.PopupProperties(focusable = pinPad, dismissOnBackPress = pinPad, dismissOnClickOutside = false),
         ) {
-            if (pinPad) MugiRevealPinPad(modern = true) else MugiRevealCapsule(modern = true, reduce = revealReduce)
+            if (pinPad) {
+                MugiRevealPinPad(modern = true, showBeam = false)
+            } else {
+                MugiRevealCapsule(modern = true, reduce = revealReduce, showBeam = false)
+            }
         }
     }
 }

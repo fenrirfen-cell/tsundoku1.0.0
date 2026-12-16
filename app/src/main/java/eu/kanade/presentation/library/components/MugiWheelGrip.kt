@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -224,13 +226,7 @@ object MugiWheel {
     }
 }
 
-/**
- * While the dock's wheel is dragged (Read-wheel handoff): ONE cover with its book info above the island — title,
- * "i / n", format · genre, a short premise and the saved position (or "First page · Chapter 1" for an unread book),
- * "Release to read". A still thumb for ~0.5 s on the same book shows that whole page at reader size (uncropped) in
- * place of the card; the wheel stays visible; moving sideways brings the card back. Late page results for a book that
- * is no longer focused are dropped.
- */
+/** The wheel shows a compact reading summary and replaces it with the chapter preview after a hold. */
 @Composable
 internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
     val W = MugiWheel
@@ -302,12 +298,11 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // design 01 "Chapter preview": ← Chapter · Page, the whole page uncropped, then Open chapter / Release to read
             Column(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color(0xF20B1018)),
+                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B1018)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.IconButton(onClick = { W.dismissPreview() }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close preview", tint = Color(0xFFF5F7FA))
                     }
@@ -322,20 +317,40 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                     )
                 }
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(6.dp)).background(Color(0xFFF2F2F2)).padding(6.dp),
+                    Modifier.weight(1f).widthIn(max = 500.dp).fillMaxWidth()
+                        .padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (visiblePage is MugiWheelTarget.Page.Image) Color(0xFF090D13) else Color(0xFFF2F2F2)),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (val p = visiblePage) {
-                        is MugiWheelTarget.Page.Image -> androidx.compose.foundation.Image(
-                            p.bitmap, contentDescription = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${p.index + 1}",
-                            contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
-                        )
+                        is MugiWheelTarget.Page.Image -> {
+                            val aspect = p.bitmap.width.toFloat() / p.bitmap.height
+                            val description = "${m.title}, ${target?.chapterLabel.orEmpty()}, page ${p.index + 1}"
+                            if (aspect < 0.60f) {
+                                // A tall webtoon strip is readable at page width. Scroll it after
+                                // an early release without changing the reader's resume position.
+                                Column(
+                                    Modifier.fillMaxWidth().fillMaxHeight()
+                                        .verticalScroll(rememberScrollState(), enabled = pinned),
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        p.bitmap, contentDescription = description,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(aspect),
+                                    )
+                                }
+                            } else {
+                                androidx.compose.foundation.Image(
+                                    p.bitmap, contentDescription = description,
+                                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                         is MugiWheelTarget.Page.Text -> Text(
-                            p.text, color = Color(0xFF15171C), fontSize = 15.sp, lineHeight = 22.sp,
+                            p.text, color = Color(0xFF15171C), fontSize = 16.sp, lineHeight = 24.sp,
                             modifier = Modifier.fillMaxSize()
                                 .verticalScroll(rememberScrollState(), enabled = pinned)
-                                .padding(10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                         MugiWheelTarget.Page.Unavailable -> Text("Preview unavailable for this chapter", color = Color(0xFF3A3F48), fontSize = 14.sp)
                         null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,7 +366,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                         enabled = canOpen,
                         border = androidx.compose.foundation.BorderStroke(1.2.dp, if (canOpen) accent else Color(0x55FFFFFF)),
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF5F7FA)),
-                        modifier = Modifier.padding(vertical = 8.dp).widthIn(min = 200.dp),
+                        modifier = Modifier.padding(vertical = 3.dp).widthIn(min = 200.dp),
                     ) {
                         Text(
                             when {
@@ -371,7 +386,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                             else -> "Release to choose"
                         },
                         color = if (ready) accent else Color(0xFFB9BEC9), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(vertical = 10.dp),
+                        modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
             }
@@ -401,11 +416,21 @@ private fun WheelInfoCard(
     resolved: Boolean = true,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    Row(
+    val now = System.currentTimeMillis()
+    val progress = when {
+        t == null -> if (resolved) "No chapters yet" else "Loading…"
+        !t.started -> "Not started"
+        else -> {
+            val position = if (t.novel) "${t.page.coerceIn(0, 100)}% read" else "Page ${t.page + 1}"
+            "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · $position"
+        }
+    }
+    val lastRead = MugiWheelInfo.age(t?.lastReadAt ?: 0L, now)?.let { "Last read · $it" }
+    val sourceLine = listOfNotNull(lastRead, t?.sourceName).joinToString(" · ")
+    Column(
         modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF21C2233), Color(0xF5121624))))
-            // approved mockup: the same cyan-violet rim as the dock glass
             .border(
                 1.3.dp,
                 androidx.compose.ui.graphics.Brush.linearGradient(
@@ -413,43 +438,45 @@ private fun WheelInfoCard(
                 ),
                 shape,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        // design 01: no thumbnail here — the real cover in the grid is the one lit (pearl edge) above this card
-        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(m.title, color = Color(0xFFF5F7FA), fontSize = 21.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("${index + 1} / $count", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
-            }
-            // r734 handoff: genre · status / You're on (or Not started) / Latest update / Last read · source
-            val kind = listOfNotNull(m.genre?.firstOrNull() ?: MugiWheelInfo.format(m), MugiWheelInfo.status(m.status)).joinToString(" · ")
-            if (kind.isNotBlank()) Text(kind, color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
-            val now = System.currentTimeMillis()
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when {
-                    t == null -> if (resolved) "No chapters yet" else "Loading…"
-                    t.started -> {
-                        val position = if (t.novel) "${t.page.coerceIn(0, 100)}% read" else "Page ${t.page + 1}"
-                        "You're on · ${MugiWheelInfo.chapterNo(t.chapter)} · $position"
-                    }
-                    else -> "Not started"
-                },
-                color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 4.dp),
+                m.title,
+                color = Color(0xFFF5F7FA),
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            t?.latest?.let { l ->
-                Text(
-                    listOfNotNull("Latest update · $l", MugiWheelInfo.age(t.latestAt, now)).joinToString(" · "),
-                    color = Color(0xFFE3E7EE), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (t != null && (t.lastReadAt > 0 || t.sourceName != null)) {
-                Text(
-                    listOfNotNull(MugiWheelInfo.age(t.lastReadAt, now)?.let { "Last read · $it" }, t.sourceName).joinToString(" · "),
-                    color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text("Hold to preview", color = Color(0xFF8D94A1), fontSize = 11.sp)
+            Text(
+                "${index + 1} / $count",
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
+        Text(
+            progress, color = accent, fontSize = 12.sp, lineHeight = 15.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        t?.latest?.let { latest ->
+            Text(
+                listOfNotNull("Latest update · $latest", MugiWheelInfo.age(t.latestAt, now)).joinToString(" · "),
+                color = Color(0xFFE3E7EE), fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            sourceLine.ifBlank { "Hold to preview" },
+            color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

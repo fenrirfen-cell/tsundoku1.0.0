@@ -1356,6 +1356,7 @@ private fun QuartersPreview() {
 fun CaptainsQuartersGate() {
     remember { Vault.ensureLoaded() }
     val locked by Vault.readLockedFlow.collectAsState()
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     var visible by remember { mutableStateOf(locked) }
     var opening by remember { mutableStateOf(false) }
     LaunchedEffect(locked) {
@@ -1374,11 +1375,11 @@ fun CaptainsQuartersGate() {
     val swing = remember { androidx.compose.animation.core.Animatable(0f) }
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     var afterUnlock by remember { mutableStateOf<(() -> Unit)?>(null) }
-    LaunchedEffect(opening, locked) {
+    LaunchedEffect(opening, locked, modern) {
         if (opening && !locked) {
-            if (reduce) {
+            if (!modern && reduce) {
                 swing.snapTo(1f); enter.snapTo(1f)
-            } else {
+            } else if (!modern) {
                 swing.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
                 kotlinx.coroutines.delay(100)
                 enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
@@ -1459,7 +1460,6 @@ fun CaptainsQuartersGate() {
     // library starts to show behind it) screen capture is blocked
     if (opening || !locked) SecureWindow()
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
-    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val dock: @Composable () -> Unit = {
         var lensMenu by remember { mutableStateOf(false) }
         eu.kanade.presentation.components.ClearWaterReadBar(
@@ -1495,7 +1495,7 @@ fun CaptainsQuartersGate() {
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (modern && locked) Modifier.background(Color(0xFF0D0F12)) else Modifier)
+            .then(if (modern) Modifier.background(Color(0xFF0D0F12)) else Modifier)
             // nothing underneath can be touched while the door is shut
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { },
     ) {
@@ -1744,30 +1744,53 @@ private fun CabinDoorScene(
 /** Modern library lock artwork. Authentication is started from the dock below it. */
 @Composable
 private fun ModernReadLock(busy: Boolean, error: String?, modifier: Modifier = Modifier, onUnlock: (() -> Unit)? = null) {
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(
+        modifier.background(
+            Brush.verticalGradient(
+                0f to Color(0xFF0D0F12),
+                0.45f to Color(0xFF122131),
+                1f to Color(0xFF0D0F12),
+            ),
+        ),
+    ) {
         val captionRatio = 784f / 1205f
-        val maxArtWidth = (maxWidth - 32.dp).coerceIn(0.dp, 640.dp)
-        val statusHeight = 30.dp
-        val availableHeight = (maxHeight - statusHeight - 16.dp).coerceAtLeast(0.dp)
-        // On short screens, scroll the art and caption together while the footer stays visible.
+        val stageHeight = maxHeight
+        val padding = 16.dp
+        val frameInset = 6.dp
+        val statusHeight = 36.dp
+        val maxArtWidth = (maxWidth - padding * 2 - frameInset * 2).coerceIn(0.dp, 400.dp)
+        val availableHeight = (stageHeight - padding * 2 - frameInset * 2 - statusHeight - 8.dp).coerceAtLeast(0.dp)
         val artWidth = (availableHeight * captionRatio).coerceIn(minOf(220.dp, maxArtWidth), maxArtWidth)
+        val shape = RoundedCornerShape(18.dp)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = stageHeight)
+                .padding(padding),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
-                contentDescription = "Library locked. Use your app PIN or fingerprint.",
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier = Modifier.width(artWidth).aspectRatio(captionRatio)
-                    .border(2.dp, Color(0xFF0A0F14), RoundedCornerShape(2.dp))
-                    // tapping the comic starts the same PIN / fingerprint unlock as the dock's Unlock Library
-                    .then(if (onUnlock != null) Modifier.clickable(enabled = !busy, onClickLabel = "Unlock Library") { onUnlock() } else Modifier),
-            )
+            Box(
+                Modifier.clip(shape)
+                    .background(Color(0xFF101A27))
+                    .border(1.dp, Brush.linearGradient(listOf(Color(0x9968BED7), Color(0x33455978))), shape)
+                    .then(if (onUnlock != null) Modifier.clickable(
+                        enabled = !busy,
+                        onClickLabel = "Unlock Library",
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onUnlock,
+                    ) else Modifier)
+                    .padding(frameInset),
+            ) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_library_locked_comic),
+                    contentDescription = "Library locked. Use your app PIN or fingerprint.",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.width(artWidth).aspectRatio(captionRatio).clip(RoundedCornerShape(12.dp)),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Box(Modifier.height(statusHeight).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when {
-                    error != null -> Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
+                    error != null -> Text(error, color = Color(0xFFF2B8A8), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
                     busy -> Text("Unlocking…", color = Color(0xFFB9BEC9), fontSize = 14.sp)
                 }
             }
