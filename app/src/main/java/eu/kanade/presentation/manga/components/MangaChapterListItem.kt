@@ -116,9 +116,13 @@ fun MangaChapterListItem(
                         // book page handoff p.1: the resume chapter is a cyan-rimmed glass card
                         val accent = eu.kanade.presentation.manga.MugiBook.Amber
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                        // r736 handoff p.4: a clear Resume marker — brighter glass, firmer rim
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(shape)
-                            .background(accent.copy(alpha = 0.10f), shape)
-                            .border(1.dp, accent.copy(alpha = 0.55f), shape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent.copy(alpha = 0.26f), accent.copy(alpha = 0.10f))),
+                                shape,
+                            )
+                            .border(1.5.dp, accent.copy(alpha = 0.85f), shape)
                     } else if (modern) {
                         Modifier.drawBehind {
                             drawLine(
@@ -207,7 +211,7 @@ fun MangaChapterListItem(
                     ProvideTextStyle(value = subtitleStyle) {
                         if (modern && resume) {
                             Text(
-                                text = "Resume",
+                                text = "▶ Resume",
                                 maxLines = 1,
                                 color = eu.kanade.presentation.manga.MugiBook.Amber,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,

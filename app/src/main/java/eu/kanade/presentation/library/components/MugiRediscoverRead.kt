@@ -67,6 +67,12 @@ data class ReadRediscover(val mangaId: Long, val title: String, val cover: Strin
 
 private const val DAY = 86_400_000L
 
+/** Pure (unit-tested): one detail line per fact ("12 unread", "new since you stopped 3 weeks ago"). */
+object MugiRediscoverInfo {
+    fun detailLines(detail: String): List<String> =
+        detail.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }.map { it.replaceFirstChar { c -> c.uppercase() } }
+}
+
 private fun ago(now: Long, then: Long): String {
     val d = ((now - then) / DAY).coerceAtLeast(0)
     return when { d < 14 -> "$d days ago"; d < 60 -> "${d / 7} weeks ago"; d < 730 -> "${d / 30} months ago"; else -> "${d / 365} years ago" }
@@ -254,7 +260,7 @@ private fun RediscoverShelf(items: List<ReadRediscover>, onDismiss: () -> Unit, 
                 }
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(bottom = 72.dp)) {
                     items(items, key = { it.mangaId }) { r ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(glass)
@@ -271,8 +277,15 @@ private fun RediscoverShelf(items: List<ReadRediscover>, onDismiss: () -> Unit, 
                                     modifier = Modifier.clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                                 Text(r.title, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(r.detail, color = muted, fontSize = 12.sp, maxLines = 2)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // r736 handoff: "12 unread" and "new since you stopped 3 weeks ago" each keep their own
+                                // line instead of being cut mid-phrase on the Fold cover screen
+                                MugiRediscoverInfo.detailLines(r.detail).forEach { line ->
+                                    Text(line, color = muted, fontSize = 12.sp, lineHeight = 16.sp)
+                                }
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     Text(
                                         "Open", color = Color(0xFF06222E), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50)).background(accent)

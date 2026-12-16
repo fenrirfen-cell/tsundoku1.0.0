@@ -106,6 +106,8 @@ class ChapterLoader(
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
                 }
+                // the book page's Reading source card names the source actually used (r736 handoff)
+                if (hasBackups) runCatching { alts.noteServed(manga.id, manga.source) }
 
                 // If the chapter is partially read, set the starting page to the last the user read
                 // otherwise use the requested page.
@@ -176,7 +178,10 @@ class ChapterLoader(
             }
         }
         jobs.forEach { it.cancel() }
-        first.second?.also { MugiAutoRace.remember(key, first.first) }
+        first.second?.also {
+            MugiAutoRace.remember(key, first.first)
+            if (first.first == MugiAutoRace.Winner.MAIN) eu.kanade.tachiyomi.data.library.MugiAltSources.noteServed(manga.id, manga.source)
+        }
     }
 
     private suspend fun fromBackup(chapter: ReaderChapter, sourceId: Long? = null): Pair<PageLoader, List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>>? {
@@ -192,6 +197,7 @@ class ChapterLoader(
         val pages = loader.getPages().onEach { it.chapter = chapter }
         if (pages.isEmpty()) return null
         eu.kanade.tachiyomi.data.library.MugiAltSources.noteReadFrom(context, src.name)
+        eu.kanade.tachiyomi.data.library.MugiAltSources.noteServed(manga.id, src.id)
         return loader to pages
     }
 
