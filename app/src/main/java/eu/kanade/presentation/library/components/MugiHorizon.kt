@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -566,7 +567,7 @@ internal fun MugiFoldCategoryTabs(
                 }
                 Spacer(Modifier.size(width = 18.dp, height = 1.dp))
             }
-            MugiShelvesStar(total = categories.size, secret = secret, onClick = { if (enabled) shelvesOpen = true })
+            MugiShelvesStar(total = categories.size, secret = secret, onClick = { if (enabled) shelvesOpen = true }, onLongClick = { if (enabled) onSort() })
         }
     }
     if (shelvesOpen) MugiShelvesPanel(
@@ -591,15 +592,23 @@ internal fun MugiFoldCategoryTabs(
 }
 
 /** The star button (owner pick D): the wheel dock's star in a glowing glass circle; badge = number of shelves. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit) {
+private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val core = if (secret) Color(0x40FF4D66) else Color(0x4019F4FF)
     val circle = androidx.compose.foundation.shape.CircleShape
     Box(
         Modifier.size(48.dp)
-            .clickable(role = Role.Button, onClickLabel = "All shelves", onClick = onClick)
-            .semantics { contentDescription = "All shelves, $total" },
+            // tap: every shelf; long-press: sort this shelf straight away (owner Dec 17)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = "All shelves",
+                onLongClickLabel = "Sort books",
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "All shelves, $total. Long-press to sort" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
