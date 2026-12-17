@@ -214,8 +214,23 @@ object HomeScreen : Screen() {
                         // headings and gold-edged lines (the pages' own dark backgrounds go see-through).
                         val fenrirWood = false // wood and gold pages were tried; the other pages stay plain
                         val baseScheme = MaterialTheme.colorScheme
-                        val woodScheme = remember(baseScheme, fenrirWood) {
-                            if (!fenrirWood) baseScheme else baseScheme.copy(
+                        // Private Library mode (owner Dec 17): every Read page's highlights (tabs, chips,
+                        // buttons, scroll bars) turn the private red; regular mode keeps its cyan
+                        val privateRed by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+                        val redOn = privateRed && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                        val woodScheme = remember(baseScheme, fenrirWood, redOn) {
+                            if (redOn) {
+                                val red = androidx.compose.ui.graphics.Color(0xFFFF797D)
+                                val onRed = androidx.compose.ui.graphics.Color(0xFF2A0508)
+                                val deep = androidx.compose.ui.graphics.Color(0xFF4A1219)
+                                val light = androidx.compose.ui.graphics.Color(0xFFFFD9DC)
+                                baseScheme.copy(
+                                    primary = red, onPrimary = onRed, secondary = red, onSecondary = onRed,
+                                    primaryContainer = deep, onPrimaryContainer = light,
+                                    secondaryContainer = deep, onSecondaryContainer = light,
+                                    tertiary = red, onTertiary = onRed,
+                                )
+                            } else if (!fenrirWood) baseScheme else baseScheme.copy(
                                 background = androidx.compose.ui.graphics.Color.Transparent,
                                 surface = androidx.compose.ui.graphics.Color.Transparent,
                                 outline = androidx.compose.ui.graphics.Color(0xFF9A7638),

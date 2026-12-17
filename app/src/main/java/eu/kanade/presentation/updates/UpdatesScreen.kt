@@ -223,6 +223,10 @@ fun UpdateScreen(
                                     if (showMangaFilter) {
                                         eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_manga), state.filter == UpdatesFilter.MANGA) { onFilterSelected(UpdatesFilter.MANGA) }
                                     }
+                                    if (showMangaFilter) {
+                                        eu.kanade.presentation.components.MugiReadChip("Manhwa", state.filter == UpdatesFilter.MANHWA) { onFilterSelected(UpdatesFilter.MANHWA) }
+                                        eu.kanade.presentation.components.MugiReadChip("Manhua", state.filter == UpdatesFilter.MANHUA) { onFilterSelected(UpdatesFilter.MANHUA) }
+                                    }
                                     eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_novels), state.filter == UpdatesFilter.NOVELS) { onFilterSelected(UpdatesFilter.NOVELS) }
                                 }
                             }

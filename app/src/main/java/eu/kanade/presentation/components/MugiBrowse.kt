@@ -61,15 +61,15 @@ object MugiBrowse {
     val Background get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF0D0F12) else Color(0xFF160E08)
     val Surface get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF191D23) else Color(0xFF241A12)
     val SurfaceElevated get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF262A34) else Color(0xFF302217)
-    val Gold get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF19F4FF) else Color(0xFFD9AE62)
+    val Gold get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiScreenColors.Accent else Color(0xFFD9AE62)
     /** Text on the selected ice-blue control (Modern): dark, never white. */
-    val OnIce = Color(0xFF06222E)
-    val GoldLight get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF19F4FF) else Color(0xFFF5D891)
+    val OnIce get() = MugiScreenColors.OnAccent
+    val GoldLight get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiScreenColors.Accent else Color(0xFFF5D891)
     val GoldDark get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFF8C602B)
     val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else Color(0xFFF5E8CE)
     val Secondary get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFAAA49A)
     val MutedBorder get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFF796343)
-    val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF19F4FF), Color(0xFF19F4FF))) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
+    val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(MugiScreenColors.Accent, MugiScreenColors.Accent)) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
     val WarmGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(Color(0xFF262A34), Color(0xFF191D23))) else Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
     val CardGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Smoke else Brush.verticalGradient(listOf(Color(0xFF2E2116), Color(0xFF1E150D)))
     val Serif get() = MugiPlayfair

@@ -64,6 +64,8 @@ enum class UpdatesFilter {
     ALL,
     MANGA,
     NOVELS,
+    MANHWA,
+    MANHUA,
 }
 
 /**
@@ -252,8 +254,12 @@ class UpdatesViewModel(
             .filter { update ->
                 when (filter) {
                     UpdatesFilter.ALL -> true
-                    UpdatesFilter.MANGA -> !isNovel(update.sourceId)
                     UpdatesFilter.NOVELS -> isNovel(update.sourceId)
+                    else -> eu.kanade.tachiyomi.ui.history.mugiTypeMatches(
+                        isNovel(update.sourceId), eu.kanade.tachiyomi.ui.history.mugiComicKind(update.mangaId),
+                        manga = filter == UpdatesFilter.MANGA, novels = false,
+                        manhwa = filter == UpdatesFilter.MANHWA, manhua = filter == UpdatesFilter.MANHUA,
+                    )
                 }
             }
             .map { update ->

@@ -157,6 +157,9 @@ fun AppBar(
                 containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
                     elevation = if (isActionMode) 3.dp else 0.dp,
                 ),
+                // MugiVerse (owner Dec 17): a see-through bar stays see-through while the list scrolls.
+                // Before, it turned lighter and the filter chips under it looked like a black band.
+                scrolledContainerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainer,
             ),
             scrollBehavior = scrollBehavior,
         )

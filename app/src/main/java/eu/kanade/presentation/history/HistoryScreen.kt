@@ -180,6 +180,10 @@ fun HistoryScreen(
                     if (showMangaFilter) {
                         eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_manga), state.filter == HistoryFilter.MANGA) { onFilterSelected(HistoryFilter.MANGA) }
                     }
+                    if (showMangaFilter) {
+                        eu.kanade.presentation.components.MugiReadChip("Manhwa", state.filter == HistoryFilter.MANHWA) { onFilterSelected(HistoryFilter.MANHWA) }
+                        eu.kanade.presentation.components.MugiReadChip("Manhua", state.filter == HistoryFilter.MANHUA) { onFilterSelected(HistoryFilter.MANHUA) }
+                    }
                     eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_novels), state.filter == HistoryFilter.NOVELS) { onFilterSelected(HistoryFilter.NOVELS) }
                 }
             } else if (showFilterChips) {

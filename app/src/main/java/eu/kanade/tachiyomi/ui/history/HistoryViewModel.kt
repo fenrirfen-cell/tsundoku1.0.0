@@ -46,7 +46,29 @@ import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-enum class HistoryFilter { ALL, MANGA, NOVELS }
+enum class HistoryFilter { ALL, MANGA, NOVELS, MANHWA, MANHUA }
+
+/**
+ * MugiVerse (owner Dec 17): Manhwa / Manhua from the book's known kind (the same one the Library's
+ * folders use). Manga = every comic that isn't a known manhwa or manhua; a book whose kind isn't known
+ * yet stays under Manga.
+ */
+internal fun mugiComicKind(mangaId: Long): eu.kanade.tachiyomi.data.library.MugiMetadata.Kind? =
+    runCatching {
+        eu.kanade.tachiyomi.data.library.MugiMetadata.cached(mangaId)
+            ?.takeIf { it.manual || it.confidence >= 0.5 }?.kind
+    }.getOrNull()
+
+internal fun mugiTypeMatches(isNovel: Boolean, kind: eu.kanade.tachiyomi.data.library.MugiMetadata.Kind?, manga: Boolean, novels: Boolean, manhwa: Boolean, manhua: Boolean): Boolean {
+    val K = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
+    return when {
+        novels -> isNovel
+        manhwa -> !isNovel && kind == K.MANHWA
+        manhua -> !isNovel && kind == K.MANHUA
+        manga -> !isNovel && kind != K.MANHWA && kind != K.MANHUA
+        else -> true
+    }
+}
 
 class HistoryViewModel(
     private val addTracks: AddTracks = Injekt.get(),
@@ -108,11 +130,11 @@ class HistoryViewModel(
     private fun List<HistoryWithRelations>.filterBy(filter: HistoryFilter): List<HistoryWithRelations> {
         return filter { history ->
             val isNovel = sourceManager.getOrStub(history.coverData.sourceId).isNovelSource()
-            when (filter) {
-                HistoryFilter.ALL -> true
-                HistoryFilter.MANGA -> !isNovel
-                HistoryFilter.NOVELS -> isNovel
-            }
+            filter == HistoryFilter.ALL || mugiTypeMatches(
+                isNovel, mugiComicKind(history.mangaId),
+                manga = filter == HistoryFilter.MANGA, novels = filter == HistoryFilter.NOVELS,
+                manhwa = filter == HistoryFilter.MANHWA, manhua = filter == HistoryFilter.MANHUA,
+            )
         }
     }
 
