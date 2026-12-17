@@ -181,12 +181,8 @@ internal fun mugiReduceMotion(context: android.content.Context): Boolean =
 @Composable
 internal fun MugiLibraryModeEffects(secret: Boolean) {
     val activity = LocalContext.current as? android.app.Activity
-    DisposableEffect(secret) {
-        if (secret) activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            if (secret) activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
-    }
+    // (the screen shield now lives in HomeScreen: on for every Read page while private mode is on,
+    // so recordings no longer flash black between pages; owner Dec 17)
     // chips picked in one collection don't filter the other one (chips never reveal privacy, so
     // swapping right after the frame is safe)
     val last = androidx.compose.runtime.remember { intArrayOf(if (secret) 1 else 0) }

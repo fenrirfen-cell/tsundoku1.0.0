@@ -55,6 +55,18 @@ object Vault {
      */
     val silentRevealEnabled = MutableStateFlow(true)
 
+    /**
+     * Private Library mode keeps the screen out of screenshots, recordings and the recent-apps preview,
+     * on every Read page, for as long as it's on. This switch lets screen recordings through (to record
+     * a problem); off by default (owner Dec 17).
+     */
+    val allowRecording = MutableStateFlow(false)
+
+    fun setAllowRecording(on: Boolean) {
+        allowRecording.value = on
+        prefs.edit().putBoolean("allow_private_recording", on).apply()
+    }
+
     fun setSilentRevealEnabled(on: Boolean) {
         silentRevealEnabled.value = on
         prefs.edit().putBoolean("silent_reveal_enabled", on).apply()
@@ -251,6 +263,7 @@ object Vault {
             revealAnimation.value = runCatching { RevealAnimation.valueOf(prefs.getString("reveal_animation", null) ?: "HOLOGRAM") }.getOrDefault(RevealAnimation.HOLOGRAM)
             revealGesture.value = prefs.getBoolean("reveal_gesture", true)
             silentRevealEnabled.value = prefs.getBoolean("silent_reveal_enabled", true)
+            allowRecording.value = prefs.getBoolean("allow_private_recording", false)
             verifyMethod.value = runCatching { VerifyMethod.valueOf(prefs.getString("verify_method", null) ?: "PHONE") }.getOrDefault(VerifyMethod.PHONE)
                 .let { if (it == VerifyMethod.APP_PIN && prefs.getString("app_pin_hash", null) == null) VerifyMethod.PHONE else it }
             // Before the two levels existed the vault always asked: keep that for anyone with private books.

@@ -133,8 +133,11 @@ private fun reduceMotion(context: android.content.Context): Boolean =
 private fun SecureWindow() {
     val activity = LocalContext.current.findFragmentActivity()
     DisposableEffect(activity) {
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        // the whole of Read is shielded from HomeScreen while private mode is on; here only the gate
+        // and the Private Library screen itself (unless recordings are allowed)
+        val shield = !Vault.allowRecording.value
+        if (shield) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (shield && !(Vault.unlocked.value && !Vault.allowRecording.value)) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }
 
@@ -789,6 +792,8 @@ class ReadPrivacySettingsScreen : Screen() {
                 MPCard {
                     val silentOn by Vault.silentRevealEnabled.collectAsState()
                     MPSwitch("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                    val recOn by Vault.allowRecording.collectAsState()
+                    MPSwitch("Allow screen recording", "Off: in Private Library mode every Read page stays out of screenshots and recordings. On: you can record the screen (to show a problem).", recOn) { on -> Vault.setAllowRecording(on) }
                     MPDivider()
                     MPSwitch("Hold the compass", "Hold 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                     MPDivider()
@@ -900,6 +905,8 @@ class ReadPrivacySettingsScreen : Screen() {
                 Divider()
                 val silentOn by Vault.silentRevealEnabled.collectAsState()
                 SettingRow("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                val recOn by Vault.allowRecording.collectAsState()
+                SettingRow("Allow screen recording", "Off: in Private Library mode every Read page stays out of screenshots and recordings. On: you can record the screen (to show a problem).", recOn) { on -> Vault.setAllowRecording(on) }
                 Divider()
                 SettingRow("Hold the compass", "In the Read library, hold the compass 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                 Divider()

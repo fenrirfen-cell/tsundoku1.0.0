@@ -217,6 +217,17 @@ object HomeScreen : Screen() {
                         // Private Library mode (owner Dec 17): every Read page's highlights (tabs, chips,
                         // buttons, scroll bars) turn the private red; regular mode keeps its cyan
                         val privateRed by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+                        // Private Library mode: every Read page stays out of screenshots, recordings and the
+                        // recent-apps preview the whole time (one shield, no switching between pages, so no
+                        // black flashes and no page slipping through), unless recordings are allowed
+                        val allowRec by eu.kanade.tachiyomi.vault.Vault.allowRecording.collectAsState()
+                        val shieldOn = privateRed && !allowRec
+                        val shieldActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                        androidx.compose.runtime.DisposableEffect(shieldOn) {
+                            val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                            if (shieldOn) shieldActivity?.window?.addFlags(flag) else shieldActivity?.window?.clearFlags(flag)
+                            onDispose { if (shieldOn) shieldActivity?.window?.clearFlags(flag) }
+                        }
                         val redOn = privateRed && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
                         val woodScheme = remember(baseScheme, fenrirWood, redOn) {
                             if (redOn) {
