@@ -285,7 +285,44 @@ object AniyomiExtensions {
         }
     }
 
-    private suspend fun downloadAndInstall(item: Available) = withContext(Dispatchers.IO) {
+    /** MugiVerse (plugin updates): fetches the repository lists again and waits for them (daily background check). */
+    suspend fun refreshNow() {
+        reload()
+        refreshAvailable()
+    }
+
+    /**
+     * MugiVerse (plugin updates): installs [pkg]'s newer version from its repository and waits; true when updated.
+     * [requireSameSigner] (automatic updates): only when the new file is signed by the key already trusted for it,
+     * otherwise nothing is changed and it waits for the user.
+     */
+    suspend fun updateNow(pkg: String, requireSameSigner: Boolean): Boolean {
+        if (!eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) return false
+        val current = _state.value.installed.firstOrNull { it.pkg == pkg } ?: return false
+        val item = _state.value.available.firstOrNull { it.pkg == pkg } ?: return false
+        if (item.versionCode <= current.versionCode) return false
+        val expected = if (requireSameSigner) {
+            trustedSignerOf(pkg) ?: return false
+        } else {
+            null
+        }
+        _state.update { it.copy(busy = true, message = "Updating ${item.name}…") }
+        val result = runCatching { downloadAndInstall(item, expectedSigner = expected) }
+        _state.update {
+            it.copy(
+                busy = false,
+                message = result.exceptionOrNull()?.let { e -> "Couldn't update ${item.name}: ${e.message}" },
+            )
+        }
+        reload()
+        return result.isSuccess && _state.value.installed.any { it.pkg == pkg && it.versionCode >= item.versionCode }
+    }
+
+    /** The signing key trusted for [pkg] in this profile, or null. */
+    private fun trustedSignerOf(pkg: String): String? =
+        trusted().firstOrNull { it.startsWith("$pkg:") }?.removePrefix("$pkg:")
+
+    private suspend fun downloadAndInstall(item: Available, expectedSigner: String? = null) = withContext(Dispatchers.IO) {
         val temp = File(app.cacheDir, "anime_ext_${item.pkg}.apk")
         network.client.newCall(Request.Builder().url(item.apkUrl).build()).execute().use { response ->
             if (!response.isSuccessful) error("download failed (HTTP ${response.code})")
@@ -295,6 +332,10 @@ object AniyomiExtensions {
             ?: error("not a valid extension file")
         if (!isExtension(info)) error("not an Aniyomi extension")
         val signature = signatures(info)?.lastOrNull() ?: error("not signed")
+        if (!AniyomiSigner.same(expectedSigner, signature)) {
+            temp.delete()
+            error("signed by a different key; update it yourself if you trust it")
+        }
         val target = File(privateDir(), "${info.packageName}.ext")
         target.setWritable(true)
         target.delete()
@@ -747,4 +788,9 @@ object AniyomiExtensions {
         val (source, ep) = synchronized(episodes) { episodes[episodeKey] } ?: return@withContext emptyList()
         videosOf(source, ep)
     }
+}
+
+/** MugiVerse plugin updates. Pure (unit-tested): an automatic update goes ahead only with the same signer as the trusted one. */
+internal object AniyomiSigner {
+    fun same(expected: String?, actual: String): Boolean = expected == null || expected == actual
 }
