@@ -103,8 +103,8 @@ fun MugiLibrarySelectionBar(
                         .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                         .widthIn(max = 640.dp)
                         // owner (Dec 16): the same glass as the reading island (glow, frosted body, light outline)
-                        .mugiDockGlow(shape, secret = false)
-                        .mugiFrostedGlass(shape, secret = false, blur = false) // inside the page the blur samples: tinted glass
+                        .mugiDockGlow(shape, secret = eu.kanade.tachiyomi.vault.Vault.unlocked.value)
+                        .mugiFrostedGlass(shape, secret = eu.kanade.tachiyomi.vault.Vault.unlocked.value, blur = false) // inside the page the blur samples: tinted glass
                         .clip(shape)
                     else Modifier
                         .clip(shape)

@@ -163,7 +163,9 @@ fun MangaScreen(
 ) {
     // the book's glass accents follow the Secret Library (red island) when this book is private
     val mugiPrivateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
-    androidx.compose.runtime.SideEffect { MugiBook.secret.value = state.manga.id in mugiPrivateIds }
+    val mugiPrivateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    // red when the book is in the Secret Library or you're browsing in Private Library mode (owner, Dec 17)
+    androidx.compose.runtime.SideEffect { MugiBook.secret.value = state.manga.id in mugiPrivateIds || mugiPrivateMode }
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
         if (it.isNotEmpty()) {

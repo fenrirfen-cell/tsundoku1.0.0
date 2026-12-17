@@ -493,6 +493,7 @@ fun ClearWaterReadBar(
     // the round Watch button to the left of the island: back to the Cinema side last shown (Aether),
     // Watch in Voyage. Tap only; Secret Library locking runs as before (Vault.leaveRead in onSwitch).
     val sideTarget = (if (modern) aetherCinema() else MugiReadMode.WATCH).takeIf { sideSwitch && canEnter(it) }
+    val privateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     // design handoff p.12: compact while scrolling down (visual only: scale toward the Watch button, same touch areas)
     val compactF by androidx.compose.animation.core.animateFloatAsState(
         if (modern && MugiReadScrollGuard.compact.value) 1f else 0f, tween(220), label = "readIslandCompact",
@@ -507,6 +508,7 @@ fun ClearWaterReadBar(
     ) {
         if (sideTarget != null) {
             ReadModeSideButton(
+                privateMode = privateMode && modern,
                 label = "Switch to Watch",
                 enabled = !busy && !popoverOpen,
                 onClick = { if (!busy && enter(sideTarget)) commit(sideTarget, -1) },
@@ -606,7 +608,10 @@ fun ClearWaterReadBar(
                         if (modern) {
                             // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
                             // premium smoked island glass (opaque body, reflection, depth, floating shadow) — same as Cinema
-                            Modifier.mugiReadIslandGlass(32.dp)
+                            // owner (Dec 17): the same glass as the Library island on every Read screen — red in
+                            // Private Library mode
+                            Modifier.mugiDockGlow(RoundedCornerShape(32.dp), privateMode)
+                                .mugiFrostedGlass(RoundedCornerShape(32.dp), privateMode)
                         } else Modifier,
                     )
                     .drawBehind {
@@ -732,14 +737,18 @@ private fun ReadModeSideButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    privateMode: Boolean = false,
 ) {
     val rim = remember { Brush.linearGradient(*MugiReadGlass.IslandRim) }
+    val modernGlass = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     Box(
         modifier
             .size(ReadSideButtonSize)
-            .clip(CircleShape)
-            .background(ReadSideButtonTint)
-            .border(1.dp, rim, CircleShape)
+            .then(
+                // Modern: the Library island's glass (red in Private Library mode)
+                if (modernGlass) Modifier.mugiDockGlow(CircleShape, privateMode).mugiFrostedGlass(CircleShape, privateMode).clip(CircleShape)
+                else Modifier.clip(CircleShape).background(ReadSideButtonTint).border(1.dp, rim, CircleShape),
+            )
             .drawBehind {
                 // edge highlight: a soft light along the upper rim
                 val inset = 1.6.dp.toPx()
