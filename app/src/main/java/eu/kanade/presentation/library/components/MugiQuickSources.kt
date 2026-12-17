@@ -64,6 +64,9 @@ import eu.kanade.domain.source.interactor.GetEnabledSources
 import eu.kanade.domain.source.interactor.ToggleSourcePin
 import eu.kanade.domain.source.service.SourcePreferences
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.onEach
 import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
 import uy.kohesive.injekt.Injekt
@@ -262,6 +265,33 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     },
                     color = muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                // owner Dec 17: update every extension from here (one at a time, same queue as Manage extensions)
+                run {
+                    val installedExt by remember { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow }
+                        .collectAsState(initial = emptyList())
+                    val updating by eu.kanade.presentation.browse.FenrirUpdateQueue.running.collectAsState()
+                    var checkingExt by remember { mutableStateOf(false) }
+                    val pending = installedExt.count { it.hasUpdate }
+                    val label = when {
+                        updating -> "Updating extensions…"
+                        checkingExt -> "Checking for extension updates…"
+                        pending > 0 -> "Update extensions · $pending"
+                        else -> "Check for extension updates"
+                    }
+                    QuickAction(label, if (pending > 0 || updating) accent else muted, Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        when {
+                            updating || checkingExt -> Unit
+                            pending > 0 -> MugiExtensionUpdates.updateAll(installedExt.filter { it.hasUpdate })
+                            else -> {
+                                checkingExt = true
+                                scope.launch {
+                                    runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().findAvailableExtensions() }
+                                    checkingExt = false
+                                }
+                            }
+                        }
+                    }
+                }
                 // compact actions side by side
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction(if (modern) "All sources" else "All sources →", if (modern) text else accent, Modifier.weight(1f)) {
@@ -388,4 +418,27 @@ private fun QuickAction(label: String, color: Color, modifier: Modifier, onClick
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+}
+
+/** Updates installed extensions one by one through the shared update queue (as Manage extensions does). */
+internal object MugiExtensionUpdates {
+    fun updateAll(list: List<eu.kanade.tachiyomi.extension.model.Extension.Installed>) {
+        val manager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+        eu.kanade.presentation.browse.FenrirUpdateQueue.run(
+            list.map { ext ->
+                Triple<String, String, suspend () -> Boolean>(ext.pkgName, ext.name) {
+                    var last: eu.kanade.tachiyomi.extension.model.InstallStep? = null
+                    val finished = kotlinx.coroutines.withTimeoutOrNull(180_000) {
+                        manager.updateExtension(ext)
+                            .onEach { step -> last = step }
+                            .takeWhile { step -> step != eu.kanade.tachiyomi.extension.model.InstallStep.Installed && step != eu.kanade.tachiyomi.extension.model.InstallStep.Error }
+                            .collect()
+                        true
+                    }
+                    if (finished == null) manager.cancelInstallUpdateExtension(ext)
+                    last == eu.kanade.tachiyomi.extension.model.InstallStep.Installed
+                }
+            },
+        )
+    }
 }

@@ -216,18 +216,27 @@ fun UpdateScreen(
                         }
                         if (showFilterChips && mugi) {
                             item(key = "filter_chips") {
-                                eu.kanade.presentation.components.MugiReadChipRow {
-                                    if (showAllFilter) {
-                                        eu.kanade.presentation.components.MugiReadChip(stringResource(MR.strings.all), state.filter == UpdatesFilter.ALL) { onFilterSelected(UpdatesFilter.ALL) }
-                                    }
+                                // owner Dec 17: same as History — All, Manga, Novel, Manhwa, Manhua, compact on one row
+                                val chips = buildList {
+                                    if (showAllFilter) add("All" to UpdatesFilter.ALL)
+                                    if (showMangaFilter) add(stringResource(TDMR.strings.label_manga) to UpdatesFilter.MANGA)
+                                    add("Novel" to UpdatesFilter.NOVELS)
                                     if (showMangaFilter) {
-                                        eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_manga), state.filter == UpdatesFilter.MANGA) { onFilterSelected(UpdatesFilter.MANGA) }
+                                        add("Manhwa" to UpdatesFilter.MANHWA)
+                                        add("Manhua" to UpdatesFilter.MANHUA)
                                     }
-                                    if (showMangaFilter) {
-                                        eu.kanade.presentation.components.MugiReadChip("Manhwa", state.filter == UpdatesFilter.MANHWA) { onFilterSelected(UpdatesFilter.MANHWA) }
-                                        eu.kanade.presentation.components.MugiReadChip("Manhua", state.filter == UpdatesFilter.MANHUA) { onFilterSelected(UpdatesFilter.MANHUA) }
+                                }
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    chips.forEach { (label, f) ->
+                                        eu.kanade.presentation.components.MugiReadChip(
+                                            label, state.filter == f, compact = true,
+                                            modifier = Modifier.weight(label.length + 3f),
+                                        ) { onFilterSelected(f) }
                                     }
-                                    eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_novels), state.filter == UpdatesFilter.NOVELS) { onFilterSelected(UpdatesFilter.NOVELS) }
                                 }
                             }
                         } else if (showFilterChips) {
