@@ -183,22 +183,8 @@ internal fun MugiContinueReadingPager(
             )
             return@Column
         }
-        if (modern) {
-            // PDF p.11 / prototype `.reader`: ONE card (no pager, no dots, no ⓘ — removed after the r720 review)
-            val e = entries.first()
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.TopCenter) {
-                FoldReadingCard(
-                    e = e,
-                    secret = secret,
-                    picked = picked[e.mangaId],
-                    onResume = { resume(e) },
-                    onChapters = { chaptersFor = e },
-                    onSources = { sourcesFor = e },
-                    onQuickSources = onQuickSources ?: { sourcesFor = e },
-                    modifier = Modifier.widthIn(max = 620.dp),
-                )
-            }
-        } else
+        // owner Dec 17: several books again (swipe the card; the next one peeks in, dots under it).
+        // r720 had one card only; the pager below now serves Modern and Voyage alike.
         androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 HorizontalPager(
