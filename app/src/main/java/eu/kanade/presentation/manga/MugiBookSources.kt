@@ -406,10 +406,15 @@ private fun MugiReadingSourceCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (voyage) MugiBook.Walnut else MugiBook.Card)
-            .mugiWalnut()
-            .then(if (voyage) Modifier else Modifier.border(1.dp, MugiBook.Border, shape))
+            // owner (39235, option A): Modern — the card is the reading island's glass (soft glow, navy body, light
+            // outline), red for a Secret Library book; Voyage keeps its walnut card
+            .then(
+                if (voyage) {
+                    Modifier.clip(shape).background(MugiBook.Walnut).mugiWalnut()
+                } else {
+                    Modifier.then(eu.kanade.presentation.components.mugiIslandCard(shape, MugiBook.secret.value)).clip(shape)
+                },
+            )
             .padding(horizontal = if (voyage) 18.dp else 14.dp, vertical = if (voyage) 14.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -509,7 +514,7 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
                                 // owner (39067): the picked source wears the island glass in Modern (red for a Secret
                                 // Library book); Voyage keeps its amber pill
                                 .then(
-                                    if (on && MugiBook.modern) eu.kanade.presentation.components.mugiIslandGlass(shape, MugiBook.secret.value)
+                                    if (on && MugiBook.modern) eu.kanade.presentation.components.mugiLitPick(shape, MugiBook.secret.value)
                                     else Modifier.clip(shape).background(if (on) MugiBook.Amber else Color.Transparent),
                                 )
                                 .clip(shape)
@@ -519,7 +524,7 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
                         ) {
                             Text(
                                 label, maxLines = 1, softWrap = false,
-                                color = if (on && MugiBook.modern) MugiBook.glassAccent else if (on) MugiBook.OnAmber else MugiBook.Text,
+                                color = if (on && MugiBook.modern) Color.White else if (on) MugiBook.OnAmber else MugiBook.Text,
                                 fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }

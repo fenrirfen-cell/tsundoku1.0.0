@@ -1681,3 +1681,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent
 @Composable
 fun mugiIslandGlass(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier =
     Modifier.mugiFrostedGlass(shape, secret = secret, blur = false)
+
+/** A page card in the island's glass, with the island's soft outer glow (Reading source card). */
+@Composable
+fun mugiIslandCard(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier =
+    Modifier.mugiDockGlow(shape, secret).mugiFrostedGlass(shape, secret = secret, blur = false)
+
+/**
+ * The picked option inside an island-glass card (owner 39235, option A): lit violet glass with a bright violet rim and
+ * a soft glow, so it stands out from the card; red on a Secret Library book.
+ */
+fun mugiLitPick(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier {
+    val hue = if (secret) Color(0xFFFF5A6E) else Color(0xFFA293FF)
+    val rim = if (secret) Color(0xFFFFB3BC) else Color(0xFFC8BEFF)
+    return Modifier
+        .drawBehind {
+            val o = shape.createOutline(size, layoutDirection, this)
+            drawOutline(o, hue.copy(alpha = 0.18f), style = Stroke(10.dp.toPx()))
+            drawOutline(o, hue.copy(alpha = 0.28f), style = Stroke(5.dp.toPx()))
+        }
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(hue.copy(alpha = 0.45f), hue.copy(alpha = 0.24f))))
+        .border(2.dp, rim.copy(alpha = 0.95f), shape)
+}
