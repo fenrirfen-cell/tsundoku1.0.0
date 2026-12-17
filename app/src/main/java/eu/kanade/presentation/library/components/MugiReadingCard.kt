@@ -191,8 +191,14 @@ internal fun MugiContinueReadingPager(
                     state = pager,
                     // wide screens: the card stops growing (no stretched panel)
                     modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = if (count > 1) 22.dp else 12.dp, vertical = 6.dp),
-                    pageSpacing = 10.dp,
+                    // Modern: the card keeps nearly its full width (a thin peek of the next book on the right only),
+                    // so the title and "Ch. 363 / 660" aren't squeezed (owner Dec 17)
+                    contentPadding = if (modern) {
+                        PaddingValues(start = 12.dp, end = if (count > 1) 24.dp else 12.dp, top = 6.dp, bottom = 6.dp)
+                    } else {
+                        PaddingValues(horizontal = if (count > 1) 22.dp else 12.dp, vertical = 6.dp)
+                    },
+                    pageSpacing = if (modern) 8.dp else 10.dp,
                     // the carousel holds still while the cover or a picker is open
                     userScrollEnabled = shelfOpenFor == null && chaptersFor == null && sourcesFor == null,
                     key = { entries[it].mangaId },

@@ -106,6 +106,28 @@ data class BrowseSourceScreen(
 
     @Composable
     override fun Content() {
+        // MugiVerse Private Library mode: a source page opened from it uses the private red for its
+        // chips, buttons and highlights (owner Dec 17); otherwise the normal theme
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && eu.kanade.tachiyomi.vault.Vault.currentView().secret) {
+            val red = androidx.compose.ui.graphics.Color(0xFFFF797D)
+            val scheme = androidx.compose.material3.MaterialTheme.colorScheme.copy(
+                primary = red,
+                onPrimary = androidx.compose.ui.graphics.Color(0xFF2A0508),
+                secondary = red,
+                onSecondary = androidx.compose.ui.graphics.Color(0xFF2A0508),
+                primaryContainer = androidx.compose.ui.graphics.Color(0xFF4A1219),
+                onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFFFD9DC),
+                secondaryContainer = androidx.compose.ui.graphics.Color(0xFF4A1219),
+                onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFD9DC),
+            )
+            androidx.compose.material3.MaterialTheme(colorScheme = scheme) { SourceContent() }
+        } else {
+            SourceContent()
+        }
+    }
+
+    @Composable
+    private fun SourceContent() {
         if (!ifSourcesLoaded()) {
             LoadingScreen()
             return

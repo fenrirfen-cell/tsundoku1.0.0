@@ -469,7 +469,7 @@ internal fun MugiFoldCategoryTabs(
         val tabPad = if (narrow) 8.dp else 12.dp
         val nameSize = if (narrow) 13.5.sp else 15.sp
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 52.dp),
+            Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp).heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val viewport = remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -477,7 +477,9 @@ internal fun MugiFoldCategoryTabs(
                 Modifier.weight(1f)
                     // the row's visible width, so a tab that doesn't fully fit stays hidden until you slide to it
                     .onSizeChanged { viewport.intValue = it.width }
-                    .horizontalScroll(scroll),
+                    .horizontalScroll(scroll)
+                    // room for the selected pill's glow at the left edge (it was clipped)
+                    .padding(start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 categories.forEachIndexed { i, c ->
@@ -486,9 +488,18 @@ internal fun MugiFoldCategoryTabs(
                     val n = if (on) count else countFor(c)
                     val fresh = newFor(c)
                     val tabX = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val tabW = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                    // a hidden (partly fitting) tab can't be tapped by accident; slide to it first
+                    val tappable by remember {
+                        androidx.compose.runtime.derivedStateOf {
+                            val vw = viewport.intValue
+                            val left = tabX.floatValue - scroll.value
+                            vw == 0 || tabW.intValue == 0 || (left >= -tabW.intValue * 0.25f && left + tabW.intValue * 0.75f <= vw)
+                        }
+                    }
                     Box(
                         Modifier
-                            .onPlaced { tabX.floatValue = it.positionInParent().x }
+                            .onPlaced { tabX.floatValue = it.positionInParent().x; tabW.intValue = it.size.width }
                             // owner Dec 17: never a half-cut tab (the "C" of Comics): a tab that only partly
                             // fits stays hidden and fades in as you slide the row to it (either edge)
                             .graphicsLayer {
@@ -501,10 +512,10 @@ internal fun MugiFoldCategoryTabs(
                                 }
                             }
                             .heightIn(min = 44.dp)
-                            .pointerInput(enabled, i, on) {
+                            .pointerInput(enabled, i, on, tappable) {
                                 detectTapGestures(
-                                    onTap = { if (enabled) onPick(i) },
-                                    onLongPress = { if (enabled && on) onOpenPicker() },
+                                    onTap = { if (enabled && tappable) onPick(i) },
+                                    onLongPress = { if (enabled && on && tappable) onOpenPicker() },
                                 )
                             }
                             .semantics {
