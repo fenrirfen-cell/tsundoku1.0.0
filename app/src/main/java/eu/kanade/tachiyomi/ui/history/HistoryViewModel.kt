@@ -60,12 +60,13 @@ internal fun mugiComicKind(mangaId: Long): eu.kanade.tachiyomi.data.library.Mugi
     }.getOrNull()
 
 internal fun mugiTypeMatches(isNovel: Boolean, kind: eu.kanade.tachiyomi.data.library.MugiMetadata.Kind?, manga: Boolean, novels: Boolean, manhwa: Boolean, manhua: Boolean): Boolean {
-    val K = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
+    val manhwaKind = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHWA
+    val manhuaKind = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHUA
     return when {
         novels -> isNovel
-        manhwa -> !isNovel && kind == K.MANHWA
-        manhua -> !isNovel && kind == K.MANHUA
-        manga -> !isNovel && kind != K.MANHWA && kind != K.MANHUA
+        manhwa -> !isNovel && kind == manhwaKind
+        manhua -> !isNovel && kind == manhuaKind
+        manga -> !isNovel && kind != manhwaKind && kind != manhuaKind
         else -> true
     }
 }
