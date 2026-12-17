@@ -1,6 +1,7 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
 import dev.chrisbanes.haze.hazeEffect
@@ -365,6 +366,8 @@ fun ClearWaterReadBar(
     sideSwitch: Boolean = true,
     /** Library locked (Modern): the island keeps its normal size and shows "Unlock Library" (handoff Dec 15). */
     lockedUnlock: (() -> Unit)? = null,
+    /** Pages other than the Library: the round button goes Home (to the Library) instead of to Watch. */
+    homeButton: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -474,8 +477,9 @@ fun ClearWaterReadBar(
         val watchTarget = aetherCinema().takeIf { canEnter(it) }
         ReadFoldDock(
             lockedUnlock = lockedUnlock,
-            switchEnabled = watchTarget != null && !busy && !popoverOpen,
-            onSwitch = { if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
+            switchEnabled = if (homeButton != null) !popoverOpen else watchTarget != null && !busy && !popoverOpen,
+            onSwitch = { if (homeButton != null) homeButton() else if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
+            home = homeButton != null,
             holdReveal = holdReveal && !busy && !popoverOpen,
             onHold = onHold,
         )
@@ -1244,6 +1248,8 @@ private val ReadFoldDockHeight = 72.dp
 private fun ReadFoldDock(
     switchEnabled: Boolean,
     onSwitch: () -> Unit,
+    /** The round button is Home (house icon, "Home") instead of Watch. */
+    home: Boolean = false,
     holdReveal: Boolean,
     onHold: () -> Unit,
     lockedUnlock: (() -> Unit)? = null,
@@ -1285,18 +1291,18 @@ private fun ReadFoldDock(
                     enabled = switchEnabled,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = androidx.compose.material3.ripple(),
-                    role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch to Watch",
+                    role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (home) "Go to Library home" else "Switch to Watch",
                     onClick = onSwitch,
                 )
-                .semantics { contentDescription = "Switch to Watch" },
+                .semantics { contentDescription = if (home) "Home" else "Switch to Watch" },
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Text("Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Icon(if (home) Icons.Outlined.Home else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(if (home) "Home" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
         if (lockedUnlock != null) {

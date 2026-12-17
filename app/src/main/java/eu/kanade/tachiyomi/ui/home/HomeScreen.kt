@@ -102,6 +102,9 @@ object HomeScreen : Screen() {
     @Suppress("ConstPropertyName")
     private const val TabNavigatorKey = "HomeTabs"
 
+    /** The Library page you were last on (the Home button goes back to it). */
+    private var mugiLastLibraryTab: eu.kanade.presentation.util.Tab = NovelsTab
+
     private val TABS = listOf(
         NovelsTab,
         LibraryTab,
@@ -487,7 +490,17 @@ object HomeScreen : Screen() {
                 }
             },
             // (a compass tap no longer opens Reading Atlas: Atlas is hidden; the hold above is unchanged)
+            // owner Dec 17: on Browse, Updates, History and Settings the round Watch button is a Home button
+            // (back to the Library home); the Library itself keeps Watch
+            homeButton = if (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) {
+                null
+            } else {
+                { tabNavigator.current = mugiLastLibraryTab }
+            },
         )
+        androidx.compose.runtime.SideEffect {
+            if (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) mugiLastLibraryTab = tabNavigator.current as eu.kanade.presentation.util.Tab
+        }
     }
 
     @Composable

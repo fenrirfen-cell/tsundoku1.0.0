@@ -160,27 +160,28 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
 
 /** All | Manga | Novels chips: antique gold with dark brown letters when picked. */
 @Composable
-fun MugiReadChip(label: String, selected: Boolean, onClick: () -> Unit) {
+fun MugiReadChip(label: String, selected: Boolean, compact: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val shape = RoundedCornerShape(if (modernNow) 18.dp else 8.dp)
     val a by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "mugiReadChip")
     Box(
-        Modifier
+        modifier
             .heightIn(min = 36.dp)
-            .widthIn(min = 64.dp)
+            .widthIn(min = if (compact) 0.dp else 64.dp)
             .then(if (modernNow) Modifier.mugiReadGlassPanel(shape) else Modifier.clip(shape).background(Color(0xFF231509)))
             .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
             .then(if (modernNow) Modifier else Modifier.border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
+            softWrap = false,
             color = if (selected) (if (modernNow) MugiScreenColors.OnAccent else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory,
             fontFamily = if (modernNow) null else MugiPlayfair,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 15.sp,
+            fontSize = if (compact) 14.sp else 15.sp,
             maxLines = 1,
         )
     }

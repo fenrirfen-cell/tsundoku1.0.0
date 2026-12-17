@@ -173,18 +173,28 @@ fun HistoryScreen(
             modifier = Modifier.padding(contentPadding),
         ) {
             if (showFilterChips && mugi) {
-                eu.kanade.presentation.components.MugiReadChipRow {
-                    if (showAllFilter) {
-                        eu.kanade.presentation.components.MugiReadChip(stringResource(MR.strings.all), state.filter == HistoryFilter.ALL) { onFilterSelected(HistoryFilter.ALL) }
-                    }
+                // owner Dec 17 (approved mockup): All, Manga, Novel, Manhwa, Manhua, compact on one row (no
+                // sideways scrolling on the Fold); same colors as before
+                val chips = buildList {
+                    if (showAllFilter) add("All" to HistoryFilter.ALL)
+                    if (showMangaFilter) add(stringResource(TDMR.strings.label_manga) to HistoryFilter.MANGA)
+                    add("Novel" to HistoryFilter.NOVELS)
                     if (showMangaFilter) {
-                        eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_manga), state.filter == HistoryFilter.MANGA) { onFilterSelected(HistoryFilter.MANGA) }
+                        add("Manhwa" to HistoryFilter.MANHWA)
+                        add("Manhua" to HistoryFilter.MANHUA)
                     }
-                    if (showMangaFilter) {
-                        eu.kanade.presentation.components.MugiReadChip("Manhwa", state.filter == HistoryFilter.MANHWA) { onFilterSelected(HistoryFilter.MANHWA) }
-                        eu.kanade.presentation.components.MugiReadChip("Manhua", state.filter == HistoryFilter.MANHUA) { onFilterSelected(HistoryFilter.MANHUA) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    chips.forEach { (label, f) ->
+                        eu.kanade.presentation.components.MugiReadChip(
+                            label, state.filter == f, compact = true,
+                            modifier = Modifier.weight(label.length + 3f),
+                        ) { onFilterSelected(f) }
                     }
-                    eu.kanade.presentation.components.MugiReadChip(stringResource(TDMR.strings.label_novels), state.filter == HistoryFilter.NOVELS) { onFilterSelected(HistoryFilter.NOVELS) }
                 }
             } else if (showFilterChips) {
                 Row(
