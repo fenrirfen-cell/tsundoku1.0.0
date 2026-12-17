@@ -154,7 +154,7 @@ private object RediscoverPrefs {
  * the Secret Library). Opens the shelf; hidden when there's nothing to suggest or you turned it off.
  */
 @Composable
-fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier) {
+fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier, secret: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
@@ -162,9 +162,11 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
     // the last result for this profile shows at once (no row popping in and out when the Library
     // recomposes or you come back to it); a fresh, local-only result replaces it
     val profile = remember { eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(context) }
-    var items by remember { mutableStateOf(RediscoverCache.get(profile)) }
+    // Private Library mode: its own list from private books only (never mixed with the regular one)
+    val cacheKey = remember(profile, secret) { profile to secret }
+    var items by remember(secret) { mutableStateOf(RediscoverCache.get(cacheKey)) }
     var open by remember { mutableStateOf(false) }
-    LaunchedEffect(version, off) {
+    LaunchedEffect(version, off, secret) {
         if (off) return@LaunchedEffect
         items = withContext(Dispatchers.IO) {
             runCatching {
@@ -172,14 +174,15 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
                 val now = System.currentTimeMillis()
                 readRediscover(
                     library = Injekt.get<GetLibraryManga>().await(),
-                    isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) },
+                    // regular: private books left out; private mode: only private books
+                    isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) != secret },
                     hidden = { prefs.getLong("h$it", 0L) > now },
                     now = now,
                     score = run {
                         // tracker scores already synced to this phone, as 0–10 (no request is made)
                         val tm = Injekt.get<eu.kanade.tachiyomi.data.track.TrackerManager>()
                         val best = runCatching { Injekt.get<tachiyomi.domain.track.interactor.GetTracks>().awaitAll() }.getOrDefault(emptyList())
-                            .filter { it.score > 0 && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.mangaId) }
+                            .filter { it.score > 0 && eu.kanade.tachiyomi.vault.Vault.isPrivate(it.mangaId) == secret }
                             .groupBy { it.mangaId }
                             .mapValues { (_, ts) -> ts.mapNotNull { t -> tm.get(t.trackerId)?.let { tr -> runCatching { tr.get10PointScore(t) }.getOrNull() } }.maxOrNull() }
                         val f: (Long) -> Double? = { id -> best[id] }
@@ -193,7 +196,7 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
                 )
             }.getOrDefault(emptyList())
         }
-        RediscoverCache.put(profile, items)
+        RediscoverCache.put(cacheKey, items)
     }
     if (off || items.isEmpty()) return
     if (chip) {
@@ -237,6 +240,7 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
     }
     if (open) RediscoverShelf(
         items = items,
+        secret = secret,
         onDismiss = { open = false },
         onHide = { id, until -> prefs.edit().putLong("h$id", until).apply(); version++ },
         onShelfOff = { prefs.edit().putBoolean("off", true).apply(); off = true; open = false },
@@ -244,11 +248,11 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
 }
 
 @Composable
-private fun RediscoverShelf(items: List<ReadRediscover>, onDismiss: () -> Unit, onHide: (Long, Long) -> Unit, onShelfOff: () -> Unit) {
+private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false, onDismiss: () -> Unit, onHide: (Long, Long) -> Unit, onShelfOff: () -> Unit) {
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFB9BEC9)
-    val accent = Color(0xFF19F4FF)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val glass = Brush.verticalGradient(listOf(Color(0xE8232731), Color(0xF0141619)))
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D0F12)).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -256,7 +260,7 @@ private fun RediscoverShelf(items: List<ReadRediscover>, onDismiss: () -> Unit, 
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onDismiss), contentAlignment = Alignment.Center) { Text("←", color = text, fontSize = 24.sp) }
                 Column(Modifier.weight(1f)) {
                     Text("Rediscover", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Text("Books you set aside · your Library only", color = muted, fontSize = 12.sp)
+                    Text(if (secret) "Books you set aside · Private Library only" else "Books you set aside · your Library only", color = muted, fontSize = 12.sp)
                 }
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

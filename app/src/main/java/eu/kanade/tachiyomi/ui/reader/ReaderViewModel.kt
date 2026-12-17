@@ -398,6 +398,9 @@ class ReaderViewModel @JvmOverloads constructor(
         withIOContext {
             try {
                 val manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
+                // Private Library mode (owner Dec 17): a book you haven't saved becomes private when you open
+                // it to read, before anything is recorded, so its history, progress and counts stay private
+                mugiKeepUnsavedPrivate(manga.id, manga.favorite)
                 sourceManager.isInitialized.first { it }
                 mutableState.update { it.copy(manga = manga) }
                 if (chapterId == -1L) chapterId = initialChapterId
@@ -1950,5 +1953,20 @@ class ReaderViewModel @JvmOverloads constructor(
         data class SavedImage(val result: SaveImageResult) : Event
         data class ShareImage(val uri: Uri, val page: ReaderPage) : Event
         data class CopyImage(val uri: Uri) : Event
+    }
+}
+
+/**
+ * Whether a read should make the book private: only in Private Library mode (the private collection
+ * open), only for a book you haven't saved (a saved regular book stays in your regular library), and
+ * only once.
+ */
+internal fun mugiShouldMakePrivate(secretView: Boolean, favorite: Boolean, alreadyPrivate: Boolean): Boolean =
+    secretView && !favorite && !alreadyPrivate
+
+internal fun mugiKeepUnsavedPrivate(mangaId: Long, favorite: Boolean) {
+    val vault = eu.kanade.tachiyomi.vault.Vault
+    if (mugiShouldMakePrivate(vault.currentView().secret, favorite, vault.isPrivate(mangaId))) {
+        vault.addNow(listOf(mangaId))
     }
 }

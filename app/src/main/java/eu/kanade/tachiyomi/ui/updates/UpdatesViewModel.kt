@@ -147,16 +147,17 @@ class UpdatesViewModel(
                         ).distinctUntilChanged()
                     },
                 downloadCache.changes,
-                // MugiVerse: re-filter when the Private Library locks or unlocks
-                combine(downloadManager.queueState, eu.kanade.tachiyomi.vault.Vault.hiddenFlow) { q, _ -> q },
+                // MugiVerse: re-filter when the Private Library locks, unlocks or switches view
+                combine(downloadManager.queueState, eu.kanade.tachiyomi.vault.Vault.libraryView) { q, _ -> q },
                 libraryPreferences.lastUpdatesClearedTimestamp.changes(),
                 // needed for Kotlin filters (downloaded)
                 getUpdatesItemPreferenceFlow().distinctUntilChanged { old, new ->
                     old.filterDownloaded == new.filterDownloaded
                 },
             ) { allUpdates, _, _, clearedAt, itemPreferences ->
-                val hidden = eu.kanade.tachiyomi.vault.Vault.hiddenIds()
-                val updates = if (hidden.isEmpty()) allUpdates else allUpdates.filter { it.mangaId !in hidden }
+                // Updates follows the collection shown, like History: private books only in Private
+                // Library mode, regular books only otherwise (private ones never while locked)
+                val updates = eu.kanade.tachiyomi.vault.Vault.currentView().filter(allUpdates) { it.mangaId }
                 val filteredUpdates = if (clearedAt > 0L) {
                     updates.filter { it.dateFetch > clearedAt }
                 } else {

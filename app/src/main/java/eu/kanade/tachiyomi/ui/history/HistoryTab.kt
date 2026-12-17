@@ -105,6 +105,10 @@ data object HistoryTab : Tab {
                             viewModel.removeFromHistory(dialog.history)
                         }
                     },
+                    // MugiVerse: books read before Private Library mode recorded privately can be moved there
+                    onMakePrivate = dialog.history.mangaId
+                        .takeIf { !eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }
+                        ?.let { id -> { eu.kanade.tachiyomi.vault.Vault.makePrivate(listOf(id)); Unit } },
                 )
             }
             is HistoryViewModel.Dialog.DeleteAll -> {

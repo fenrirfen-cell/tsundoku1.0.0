@@ -22,6 +22,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun HistoryDeleteDialog(
     onDismissRequest: () -> Unit,
     onDelete: (Boolean) -> Unit,
+    /** MugiVerse: moves this book (and all its reading) to the Private Library; null hides the option. */
+    onMakePrivate: (() -> Unit)? = null,
 ) {
     var removeEverything by remember { mutableStateOf(false) }
 
@@ -40,6 +42,14 @@ fun HistoryDeleteDialog(
                     checked = removeEverything,
                     onCheckedChange = { removeEverything = it },
                 )
+                if (onMakePrivate != null) {
+                    TextButton(onClick = {
+                        onMakePrivate()
+                        onDismissRequest()
+                    }) {
+                        Text(text = "Make private (move to Private Library)")
+                    }
+                }
             }
         },
         onDismissRequest = onDismissRequest,

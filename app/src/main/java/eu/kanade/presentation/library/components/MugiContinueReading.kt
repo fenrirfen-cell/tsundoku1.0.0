@@ -109,7 +109,39 @@ fun continueEligible(saved: Boolean, inCategory: Boolean?, allowUnsaved: Boolean
  * Which Continue Reading queue is being built: [categoryId] null = All (every eligible book),
  * otherwise one library category (the same category the Horizon, the counts and the grid show).
  */
-data class ContinueScope(val categoryId: Long?)
+data class ContinueScope(
+    val categoryId: Long?,
+    /** The shelf's book type (manga / novels) for books you read but didn't save; ALL = saved books only. */
+    val type: Int = tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL,
+    /** Your categories, so the existing auto-sorter can name the one shelf an unsaved book goes to. */
+    val userCats: List<tachiyomi.domain.category.model.Category> = emptyList(),
+)
+
+/**
+ * A shelf's book type: its own content type, or from its name when it has none (a "Manga", "Webtoon",
+ * "Manhwa" or "Comics" shelf holds manga; a "Novel" shelf holds novels); anything else is a custom shelf.
+ */
+fun continueShelfType(contentType: Int, name: String): Int {
+    val all = tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL
+    if (contentType != all) return contentType
+    val n = name.lowercase()
+    return when {
+        "novel" in n || "light novel" in n -> tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL
+        listOf("manga", "manhwa", "manhua", "webtoon", "comic").any { it in n } -> tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
+        else -> all
+    }
+}
+
+/**
+ * Whether a book you read but didn't save shows on a shelf (owner Dec 17, "like we had it before"):
+ * where the auto-sorter files it when that shelf exists; otherwise every shelf of its type (manga on
+ * manga shelves, novels on novel shelves). Custom shelves (no type) only show their own saved books.
+ */
+fun continueUnsavedBelongs(shelfId: Long, shelfType: Int, bookType: Int, sorterShelfId: Long?): Boolean = when {
+    shelfType == tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL -> false
+    sorterShelfId != null -> sorterShelfId == shelfId
+    else -> shelfType == bookType
+}
 
 /**
  * Whether a book belongs to a category's queue. The library's own category assignments are the
@@ -237,7 +269,16 @@ internal fun rememberContinueReading(
                         val members = if (manga.favorite && scope.categoryId != null) {
                             runCatching { getCategories.await(h.mangaId).map { it.id } }.getOrDefault(emptyList())
                         } else emptyList()
-                        if (!continueBelongs(scope.categoryId, manga.favorite, members)) continue
+                        val belongs = if (!manga.favorite && scope.categoryId != null) {
+                            // read but not saved: the sorter's shelf, else shelves of the same type
+                            val sorterId = runCatching {
+                                eu.kanade.tachiyomi.data.library.SmartCategories.suggestAlways(manga)
+                                    ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(scope.userCats, it) }?.id
+                            }.getOrNull()
+                            val bookType = if (manga.isNovel) tachiyomi.domain.category.model.Category.CONTENT_TYPE_NOVEL else tachiyomi.domain.category.model.Category.CONTENT_TYPE_MANGA
+                            continueUnsavedBelongs(scope.categoryId, scope.type, bookType, sorterId)
+                        } else continueBelongs(scope.categoryId, manga.favorite, members)
+                        if (!belongs) continue
                     } else {
                         val unsavedOk = allowUnsaved || (!manga.favorite && unsavedFits?.invoke(manga) == true)
                         if (!continueEligible(manga.favorite, savedIn?.contains(h.mangaId), unsavedOk)) continue
@@ -527,6 +568,15 @@ private fun ContinueSeeAll(
                                 Text(
                                     "+ Library", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp)).clickable { onAdd(e) }.padding(horizontal = 8.dp, vertical = 12.dp),
+                                )
+                            }
+                            if (!eu.kanade.tachiyomi.vault.Vault.currentView().secret) {
+                                // moves the book and all its reading to the Private Library (owner Dec 17)
+                                Text(
+                                    "Private", color = muted, fontSize = 13.sp,
+                                    modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                                        eu.kanade.tachiyomi.vault.Vault.makePrivate(listOf(e.mangaId))
+                                    }.padding(horizontal = 8.dp, vertical = 12.dp),
                                 )
                             }
                             Text(

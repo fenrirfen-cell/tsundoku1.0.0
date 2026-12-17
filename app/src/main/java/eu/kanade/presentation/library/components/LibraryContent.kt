@@ -467,13 +467,8 @@ fun LibraryContent(
                 // (refresh stays on pull-to-refresh); the old heading row is only kept for an empty Secret Library
                 // Browse · Updates · History directly under the Library title (owner r720: fixed here, outside the
                 // turning Continue Reading slot, so it's always visible in the regular Library)
-                if (!secretMode) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
-                if (secretMode && view.unlocked) MugiContinueUtilityRow(
-                    secret = secretMode,
-                    onRefresh = { fenrirCheckAppUpdate(context); onRefresh() },
-                    onSources = { quickSources = true },
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
+                if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
@@ -515,7 +510,15 @@ fun LibraryContent(
                     // show): History gives the order, the library's own category assignments decide
                     // membership; All = every eligible book. No other classification.
                     val allView = continueIsAllView(currentCat, categories.size)
-                    val scope = remember(currentCat?.id, allView) { ContinueScope(if (allView) null else currentCat?.id) }
+                    // books you read but didn't save come back on shelves of their type (owner Dec 17)
+                    val userCats = categories.filterNot { it.isSystemCategory }
+                    val scope = remember(currentCat?.id, currentCat?.name, currentCat?.contentType, allView, userCats.map { it.id }) {
+                        ContinueScope(
+                            categoryId = if (allView) null else currentCat?.id,
+                            type = currentCat?.let { continueShelfType(it.contentType, it.name) } ?: tachiyomi.domain.category.model.Category.CONTENT_TYPE_ALL,
+                            userCats = userCats,
+                        )
+                    }
                     // membership changes (moves, manual corrections) refresh the queue straight away
                     val membershipKey = categories.sumOf { c -> getItemsForCategory(c).sumOf { it.libraryManga.manga.id.hashCode() * 31 + c.id.hashCode() } }
                     rememberContinueReading(kinds, scope = scope, membershipKey = membershipKey)
@@ -604,10 +607,15 @@ fun LibraryContent(
                 // Rediscover (approved row: compass, title, subtitle, count, chevron) directly under
                 // Continue Reading, outside its slot: shown whenever eligible stories exist, even when
                 // Continue Reading is empty; regular Library only (never in the Secret Library)
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !secretMode) {
-                    // design handoff p.12: one shelf row (Rediscover is its first chip)
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
+                    // design handoff p.12: one shelf row (Rediscover is its first chip); in Private Library
+                    // mode the same row in red, built from private books only
                     val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
-                    MugiShelfChips(books = shelfBooks, accent = androidx.compose.ui.graphics.Color(0xFF19F4FF))
+                    MugiShelfChips(
+                        books = shelfBooks,
+                        accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),
+                        secret = secretMode,
+                    )
                 }
             }
 

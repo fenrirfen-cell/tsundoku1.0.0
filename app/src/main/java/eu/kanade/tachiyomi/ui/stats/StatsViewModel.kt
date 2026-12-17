@@ -38,7 +38,10 @@ class StatsViewModel(
 
     init {
         viewModelScope.launchIO {
-            val libraryManga = getLibraryManga.await()
+            // Reading counts stay separate (owner Dec 17): the regular stats leave private books out;
+            // in Private Library mode the stats show the private books only (never the two combined)
+            val view = eu.kanade.tachiyomi.vault.Vault.currentView()
+            val libraryManga = getLibraryManga.await().filter { view.shows(it.manga.id) }
 
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
 
@@ -52,7 +55,11 @@ class StatsViewModel(
                 completedMangaCount = distinctLibraryManga.count {
                     it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
                 },
-                totalReadDuration = getTotalReadDuration.await(),
+                totalReadDuration = mugiStatsDuration(
+                    total = getTotalReadDuration.await(),
+                    privateDuration = privateReadDuration(view.privateIds),
+                    secret = view.secret,
+                ),
             )
 
             val titlesStatData = StatsData.Titles(
@@ -132,4 +139,15 @@ class StatsViewModel(
         val service = trackerManager.get(track.trackerId)!!
         return service.get10PointScore(track)
     }
+
+    /** Time read in private books (private books are few, so one history query each is fine). */
+    private suspend fun privateReadDuration(ids: Set<Long>): Long {
+        if (ids.isEmpty()) return 0L
+        val repo = Injekt.get<tachiyomi.domain.history.repository.HistoryRepository>()
+        return ids.sumOf { id -> runCatching { repo.getHistoryByMangaId(id).sumOf { it.readDuration.coerceAtLeast(0L) } }.getOrDefault(0L) }
+    }
 }
+
+/** Reading time shown: private books only in Private Library mode, everything else otherwise. */
+internal fun mugiStatsDuration(total: Long, privateDuration: Long, secret: Boolean): Long =
+    if (secret) privateDuration else (total - privateDuration).coerceAtLeast(0L)

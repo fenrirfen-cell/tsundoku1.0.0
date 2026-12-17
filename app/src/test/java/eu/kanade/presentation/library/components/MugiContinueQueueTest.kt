@@ -100,4 +100,18 @@ class MugiContinueDaysTest {
         assertTrue(continueFinished(read = 80, total = 80, status = 5)) // cancelled
     }
 
+    @Test
+    fun `unsaved books show on shelves of their type, sorter shelf wins, custom shelves never`() {
+        val all = 0; val manga = 1; val novel = 2
+        assertEquals(manga, continueShelfType(all, "Manga"))
+        assertEquals(manga, continueShelfType(all, "Webtoon"))
+        assertEquals(novel, continueShelfType(all, "Novels"))
+        assertEquals(all, continueShelfType(all, "Favorites"))
+        assertEquals(novel, continueShelfType(novel, "Anything"))
+        assertTrue(continueUnsavedBelongs(5, manga, manga, null))
+        assertFalse(continueUnsavedBelongs(5, manga, novel, null))
+        assertFalse(continueUnsavedBelongs(5, all, manga, null))
+        assertTrue(continueUnsavedBelongs(6, manga, manga, 6))
+        assertFalse(continueUnsavedBelongs(5, manga, manga, 6))
+    }
 }

@@ -322,9 +322,19 @@ object FenrirReadForYou {
         app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_foryou_read"), android.content.Context.MODE_PRIVATE)
     }.getOrNull()
 
-    fun show() {
+    /** Whether the rows shown are the Private Library's (built from private books, kept in memory only). */
+    private var secretRows = false
+
+    fun show(secret: Boolean = false) {
         open.value = true
         if (loading.value) return
+        // switching between the regular and the private list starts from empty (never shows the other's rows)
+        if (secret != secretRows) {
+            secretRows = secret
+            rows.value = emptyList()
+            loadedAt = 0L
+            restored = secret // the saved rows are the regular list's; the private list is never saved
+        }
         loading.value = true
         scope.launch {
             try {
@@ -335,12 +345,12 @@ object FenrirReadForYou {
                     restore(library)
                 }
                 if (rows.value.isNotEmpty() && System.currentTimeMillis() - loadedAt < MAX_AGE_MS) return@launch
-                val built = compute(library)
+                val built = compute(library, secret)
                 // offline / nothing found: keep the saved rows rather than emptying the screen
                 if (built.isNotEmpty() || rows.value.isEmpty()) {
                     rows.value = built.map { it.first }
                     loadedAt = System.currentTimeMillis()
-                    if (built.isNotEmpty()) save(built, loadedAt)
+                    if (built.isNotEmpty() && !secret) save(built, loadedAt)
                 }
             } finally {
                 loading.value = false
@@ -366,11 +376,12 @@ object FenrirReadForYou {
     }
 
     /** Each row with the library book it came from (null for "Popular on …"), never a Secret Library book. */
-    private suspend fun compute(library: List<tachiyomi.domain.library.model.LibraryManga>): List<Pair<FenrirRecRow, Long?>> = kotlinx.coroutines.coroutineScope {
+    private suspend fun compute(library: List<tachiyomi.domain.library.model.LibraryManga>, secret: Boolean = false): List<Pair<FenrirRecRow, Long?>> = kotlinx.coroutines.coroutineScope {
         val owned = library.map { it.manga.source to it.manga.url }.toSet()
         fun fresh(list: List<FenrirRec>) = list.filter { (it.sourceId to it.manga.url) !in owned }.distinctBy { it.manga.url }
         // private books are never used as a "because you read …" seed (their titles stay private)
-        val publicLibrary = library.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+        // (Private Library mode: only private books are seeds, so its suggestions come from them alone)
+        val publicLibrary = library.filter { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) == secret }
         val recent = publicLibrary.filter { it.lastRead > 0 }.sortedByDescending { it.lastRead }
         val authorRows = recent
             .mapNotNull { lm -> lm.manga.author?.split(",", "/", "&")?.firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { lm to it } }

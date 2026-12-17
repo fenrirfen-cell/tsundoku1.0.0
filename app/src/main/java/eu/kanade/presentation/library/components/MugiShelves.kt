@@ -134,7 +134,7 @@ object MugiShelves {
  * count. Tap a shelf to show only its books; tap it again (or "All books") to go back.
  */
 @Composable
-internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: Modifier = Modifier) {
+internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: Modifier = Modifier, secret: Boolean = false) {
     val key = remember(books) { books.sumOf { (it.manga.id * 31 + it.readCount * 7 + it.totalChapters + it.lastRead / 1000).hashCode().toLong() } }
     LaunchedEffect(key) { MugiShelves.members.value = MugiShelves.compute(books) }
     val members by MugiShelves.members
@@ -143,8 +143,8 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
     LaunchedEffect(members, picked) { if (picked != null && members[picked].isNullOrEmpty()) MugiShelves.picked.value = null }
     // design handoff / prototype: ONE glass rail — Rediscover | New | Offline | For You | More (no counts)
     var more by remember { mutableStateOf(false) }
-    MugiGlassRail(modifier) {
-        MugiRediscoverLink(accent, chip = true, modifier = Modifier.weight(1.3f))
+    MugiGlassRail(modifier, secret) {
+        MugiRediscoverLink(accent, chip = true, modifier = Modifier.weight(1.3f), secret = secret)
         RailDivider()
         RailPart("New", picked == MugiShelf.NEW_CHAPTERS, accent, Modifier.weight(0.8f)) {
             MugiShelves.picked.value = if (picked == MugiShelf.NEW_CHAPTERS) null else MugiShelf.NEW_CHAPTERS
@@ -154,7 +154,7 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
             MugiShelves.picked.value = if (picked == MugiShelf.READY_OFFLINE) null else MugiShelf.READY_OFFLINE
         }
         RailDivider()
-        RailPart("For You", false, accent, Modifier.weight(1.1f)) { FenrirReadForYou.show() }
+        RailPart("For You", false, accent, Modifier.weight(1.1f)) { FenrirReadForYou.show(secret) }
         RailDivider()
         Box(Modifier.weight(0.9f).fillMaxHeight()) {
             val extraOn = picked == MugiShelf.EXPECTED_SOON || picked == MugiShelf.ALMOST_FINISHED
@@ -183,13 +183,16 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
 
 /** The prototype's clear-glass rail (design.css .rail): pill, thin rim, gradient fill, parts split by thin dividers. */
 @Composable
-internal fun MugiGlassRail(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun MugiGlassRail(modifier: Modifier = Modifier, secret: Boolean = false, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val shape = RoundedCornerShape(50)
+    // Private Library mode: the same rail in the red island's glass
+    val fill = if (secret) listOf(Color(0x595A1622), Color(0x771A0207)) else listOf(Color(0x5916405A), Color(0x7702101A))
+    val rim = if (secret) Color(0x40FF9AA4) else Color(0x33B4DFFF)
     Row(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 44.dp).height(44.dp)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
-            .border(1.dp, Color(0x33B4DFFF), shape),
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(fill))
+            .border(1.dp, rim, shape),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -251,16 +254,17 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
  * books have new chapters since you last read them (the same count as the New shelf), when there are any.
  */
 @Composable
-internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier) {
+internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier, secret: Boolean = false) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val members by MugiShelves.members
     val updates = members[MugiShelf.NEW_CHAPTERS]?.size ?: 0
-    val accent = Color(0xFF19F4FF)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     fun open(tab: eu.kanade.tachiyomi.ui.home.HomeScreen.Tab) {
         scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(tab) }
     }
-    // prototype: one glass rail — Browse | Updates n | History
-    MugiGlassRail(modifier) {
+    // prototype: one glass rail — Browse | Updates n | History (red in Private Library mode, where
+    // Updates and History list private books only)
+    MugiGlassRail(modifier, secret) {
         RailPart("Browse", false, accent, Modifier.weight(1f), icon = androidx.compose.material.icons.Icons.Outlined.GridView) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
         RailDivider()
         RailPart("Updates", false, accent, Modifier.weight(1.2f), icon = androidx.compose.material.icons.Icons.Outlined.NotificationsNone, count = updates.takeIf { it > 0 }) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
