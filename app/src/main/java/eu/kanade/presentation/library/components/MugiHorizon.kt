@@ -52,6 +52,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -471,21 +472,11 @@ internal fun MugiFoldCategoryTabs(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val viewport = remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Row(
                 Modifier.weight(1f)
-                    // a soft fade at the end shows more shelves scroll in (never a half-cut tab)
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        if (scroll.value < scroll.maxValue) {
-                            val w = 28.dp.toPx()
-                            drawRect(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
-                                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                            )
-                        }
-                    }
+                    // the row's visible width, so a tab that doesn't fully fit stays hidden until you slide to it
+                    .onSizeChanged { viewport.intValue = it.width }
                     .horizontalScroll(scroll),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -494,8 +485,22 @@ internal fun MugiFoldCategoryTabs(
                     val name = c.visualName
                     val n = if (on) count else countFor(c)
                     val fresh = newFor(c)
+                    val tabX = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     Box(
-                        Modifier.heightIn(min = 44.dp)
+                        Modifier
+                            .onPlaced { tabX.floatValue = it.positionInParent().x }
+                            // owner Dec 17: never a half-cut tab (the "C" of Comics): a tab that only partly
+                            // fits stays hidden and fades in as you slide the row to it (either edge)
+                            .graphicsLayer {
+                                val vw = viewport.intValue.toFloat()
+                                if (vw > 0f && size.width > 0f) {
+                                    val left = tabX.floatValue - scroll.value
+                                    val right = left + size.width
+                                    val shown = (minOf(right, vw) - maxOf(left, 0f)) / size.width
+                                    alpha = ((shown - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                                }
+                            }
+                            .heightIn(min = 44.dp)
                             .pointerInput(enabled, i, on) {
                                 detectTapGestures(
                                     onTap = { if (enabled) onPick(i) },
