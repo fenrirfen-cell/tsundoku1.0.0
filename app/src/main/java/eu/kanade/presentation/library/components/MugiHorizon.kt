@@ -700,8 +700,9 @@ private fun MugiShelvesPanel(
                             },
                         )
                     }
+                    val names = categories.map { it.visualName }
                     val indexed = categories.mapIndexed { i, c -> i to c }
-                        .filter { (_, c) -> query.isBlank() || c.visualName.contains(query.trim(), ignoreCase = true) }
+                        .filter { (i, _) -> query.isBlank() || names[i].contains(query.trim(), ignoreCase = true) }
                     val pinned = indexed.filter { it.first < 4 }
                     val rest = indexed.filter { it.first >= 4 }
                     @Composable
@@ -721,11 +722,11 @@ private fun MugiShelvesPanel(
                                             .background(if (on) accent.copy(alpha = 0.09f) else Color(0x0AFFFFFF))
                                             .border(1.dp, if (on) accent else Color(0x12FFFFFF), shape)
                                             .clickable(role = Role.Button) { onPick(i) }
-                                            .semantics { contentDescription = "${c.visualName}, $n books" + (if (fresh > 0) ", $fresh new" else "") + (if (on) ", selected" else "") }
+                                            .semantics { contentDescription = "${names[i]}, $n books" + (if (fresh > 0) ", $fresh new" else "") + (if (on) ", selected" else "") }
                                             .padding(12.dp),
                                     ) {
                                         Column(Modifier.padding(end = 10.dp)) {
-                                            Text(c.visualName, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(names[i], color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
                                                 if (fresh > 0) "$n books · $fresh new" else "$n books",
                                                 color = muted, fontSize = 12.5.sp, maxLines = 2,
