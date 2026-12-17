@@ -271,7 +271,12 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                         .collectAsState(initial = emptyList())
                     val updating by eu.kanade.presentation.browse.FenrirUpdateQueue.running.collectAsState()
                     var checkingExt by remember { mutableStateOf(false) }
-                    val pending = installedExt.count { it.hasUpdate }
+                    // the JS novel plugins too (owner Dec 17: no trip to Manage extensions)
+                    val jsManager = remember { Injekt.get<eu.kanade.tachiyomi.jsplugin.JsPluginManager>() }
+                    val jsInstalled by jsManager.installedPlugins.collectAsState()
+                    val jsAvailable by jsManager.availablePlugins.collectAsState()
+                    val jsUpdates = jsInstalled.filter { i -> jsAvailable.any { it.id == i.plugin.id && it.version != i.plugin.version } }
+                    val pending = installedExt.count { it.hasUpdate } + jsUpdates.size
                     val label = when {
                         updating -> "Updating extensions…"
                         checkingExt -> "Checking for extension updates…"
@@ -281,11 +286,12 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                     QuickAction(label, if (pending > 0 || updating) accent else muted, Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         when {
                             updating || checkingExt -> Unit
-                            pending > 0 -> MugiExtensionUpdates.updateAll(installedExt.filter { it.hasUpdate })
+                            pending > 0 -> MugiExtensionUpdates.updateAll(installedExt.filter { it.hasUpdate }, jsUpdates)
                             else -> {
                                 checkingExt = true
                                 scope.launch {
                                     runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().findAvailableExtensions() }
+                                    runCatching { jsManager.refreshAvailablePlugins(forceRefresh = true) }
                                     checkingExt = false
                                 }
                             }
@@ -422,10 +428,18 @@ private fun QuickAction(label: String, color: Color, modifier: Modifier, onClick
 
 /** Updates installed extensions one by one through the shared update queue (as Manage extensions does). */
 internal object MugiExtensionUpdates {
-    fun updateAll(list: List<eu.kanade.tachiyomi.extension.model.Extension.Installed>) {
+    fun updateAll(
+        list: List<eu.kanade.tachiyomi.extension.model.Extension.Installed>,
+        js: List<eu.kanade.tachiyomi.jsplugin.model.InstalledJsPlugin> = emptyList(),
+    ) {
         val manager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+        val jsManager = Injekt.get<eu.kanade.tachiyomi.jsplugin.JsPluginManager>()
         eu.kanade.presentation.browse.FenrirUpdateQueue.run(
-            list.map { ext ->
+            js.map { p ->
+                Triple<String, String, suspend () -> Boolean>("js:" + p.plugin.id, p.plugin.name) {
+                    runCatching { jsManager.updatePlugin(p) }.getOrDefault(false)
+                }
+            } + list.map { ext ->
                 Triple<String, String, suspend () -> Boolean>(ext.pkgName, ext.name) {
                     var last: eu.kanade.tachiyomi.extension.model.InstallStep? = null
                     val finished = kotlinx.coroutines.withTimeoutOrNull(180_000) {
