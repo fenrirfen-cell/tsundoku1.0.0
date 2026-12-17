@@ -427,6 +427,23 @@ internal fun MugiLibraryCategorySection(
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
 }
 
+/**
+ * The gap between category tabs: the tabs that fully fit from the start of the row ([widths] without
+ * gaps, at least 2) spread the leftover room evenly between and after them; 0 until measured.
+ */
+internal fun mugiTabGap(viewport: Int, widths: List<Int>): Int {
+    if (viewport <= 0 || widths.isEmpty() || widths.any { it <= 0 }) return 0
+    var used = 0
+    var fit = 0
+    for (w in widths) {
+        if (used + w > viewport) break
+        used += w; fit++
+    }
+    if (fit == widths.size) return 0 // everything fits: no stretching
+    if (fit < 2) return 0
+    return ((viewport - used) / fit).coerceAtMost(viewport / 8)
+}
+
 /** Books on a shelf with chapters that came after you last read them (the New rule, no downloads needed). */
 internal fun mugiNewCount(books: List<tachiyomi.domain.library.model.LibraryManga>, now: Long = System.currentTimeMillis()): Int =
     books.count { MugiShelf.NEW_CHAPTERS in MugiShelves.shelvesOf(MugiShelves.factsOf(it, 0), now) }
@@ -474,6 +491,15 @@ internal fun MugiFoldCategoryTabs(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val viewport = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            // owner Dec 17: the tabs that fully fit share the row's spare room as even gaps, so there's no
+            // empty stretch before the star where a hidden tab waits (widths are the tabs' own, without gaps)
+            val tabWidths = remember(categories.size) { androidx.compose.runtime.mutableStateListOf(*Array(categories.size) { 0 }) }
+            val padPx = with(LocalDensity.current) { 4.dp.roundToPx() }
+            val gapPx by remember(categories.size, padPx) {
+                androidx.compose.runtime.derivedStateOf {
+                    mugiTabGap(viewport.intValue - padPx, tabWidths.toList())
+                }
+            }
             Row(
                 Modifier.weight(1f)
                     // the row's visible width, so a tab that doesn't fully fit stays hidden until you slide to it
@@ -484,6 +510,7 @@ internal fun MugiFoldCategoryTabs(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 categories.forEachIndexed { i, c ->
+                    if (i > 0 && gapPx > 0) Spacer(Modifier.size(width = with(LocalDensity.current) { gapPx.toDp() }, height = 1.dp))
                     val on = i == current
                     val name = c.visualName
                     val n = if (on) count else countFor(c)
@@ -500,7 +527,10 @@ internal fun MugiFoldCategoryTabs(
                     }
                     Box(
                         Modifier
-                            .onPlaced { tabX.floatValue = it.positionInParent().x; tabW.intValue = it.size.width }
+                            .onPlaced {
+                                tabX.floatValue = it.positionInParent().x; tabW.intValue = it.size.width
+                                if (i < tabWidths.size && tabWidths[i] != it.size.width) tabWidths[i] = it.size.width
+                            }
                             // owner Dec 17: never a half-cut tab (the "C" of Comics): a tab that only partly
                             // fits stays hidden and fades in as you slide the row to it (either edge)
                             .graphicsLayer {
@@ -565,7 +595,7 @@ internal fun MugiFoldCategoryTabs(
                         )
                     }
                 }
-                Spacer(Modifier.size(width = 18.dp, height = 1.dp))
+                Spacer(Modifier.size(width = 6.dp, height = 1.dp))
             }
             MugiShelvesStar(total = categories.size, secret = secret, onClick = { if (enabled) shelvesOpen = true }, onLongClick = { if (enabled) onSort() })
         }

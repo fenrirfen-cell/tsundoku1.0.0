@@ -114,4 +114,12 @@ class MugiContinueDaysTest {
         assertTrue(continueUnsavedBelongs(6, manga, manga, 6))
         assertFalse(continueUnsavedBelongs(5, manga, manga, 6))
     }
+
+    @Test
+    fun `category tabs that fit share the spare room, never when everything fits`() {
+        assertEquals(20, mugiTabGap(400, listOf(100, 80, 100, 40, 120)))
+        assertEquals(0, mugiTabGap(400, listOf(100, 100, 100)))
+        assertEquals(0, mugiTabGap(400, listOf(300, 300)))
+        assertEquals(0, mugiTabGap(0, listOf(100, 100)))
+    }
 }
