@@ -161,14 +161,13 @@ internal fun MugiBookActionRow(
 
 /** Friends format for a book (the kinds the Friends server knows). */
 private fun friendsFormat(manga: tachiyomi.domain.manga.model.Manga): String {
-    val K = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
     return when (eu.kanade.presentation.library.components.MugiCollections.kindOf(manga)) {
-        K.MANHWA -> "manhwa"
-        K.MANHUA -> "manhua"
-        K.WEBTOON -> "webtoon"
-        K.LIGHT_NOVEL -> "light_novel"
-        K.WEB_NOVEL -> "web_novel"
-        K.COMICS -> "other"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHWA -> "manhwa"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.MANHUA -> "manhua"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEBTOON -> "webtoon"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL -> "light_novel"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL -> "web_novel"
+        eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.COMICS -> "other"
         else -> if (manga.isNovel) "web_novel" else "manga"
     }
 }
