@@ -258,11 +258,14 @@ internal object MugiReadGlass {
 
 /** Smoked glass on any shape: body with reflection + clear rim (same as Cinema's mugiGlassPanel). */
 internal fun Modifier.mugiReadGlassPanel(shape: androidx.compose.ui.graphics.Shape): Modifier =
-    this.clip(shape).background(MugiReadGlass.Smoke).border(1.dp, MugiReadGlass.Edge, shape)
+    // Modern (owner Dec 18): the Library home's island glass, red in the Private Library
+    if (modernStyle) this.clip(shape).background(MugiIslandLook.Base.copy(alpha = 0.55f)).background(MugiIslandLook.Card).border(1.dp, MugiIslandLook.Edge, shape)
+    else this.clip(shape).background(MugiReadGlass.Smoke).border(1.dp, MugiReadGlass.Edge, shape)
 
 /** Frosted glass (Continue cards, featured discovery panels): lighter body, soft top light, the same clear rim. */
 internal fun Modifier.mugiReadFrostPanel(shape: androidx.compose.ui.graphics.Shape): Modifier =
-    this.clip(shape).background(MugiReadGlass.Frost).background(MugiReadGlass.FrostSheen).border(1.dp, MugiReadGlass.Edge, shape)
+    if (modernStyle) this.clip(shape).background(MugiIslandLook.Card).border(1.dp, MugiIslandLook.Edge, shape)
+    else this.clip(shape).background(MugiReadGlass.Frost).background(MugiReadGlass.FrostSheen).border(1.dp, MugiReadGlass.Edge, shape)
 
 /** Clear protective edge over opaque artwork (same as Cinema's mugiCoverEdge). */
 internal fun Modifier.mugiReadCoverEdge(radius: androidx.compose.ui.unit.Dp): Modifier =

@@ -168,7 +168,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
     var type by remember { mutableStateOf(startSort.type) }
     var ascending by remember { mutableStateOf(startSort.isAscending) }
     var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
-    val bg = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFF2A1A0E)
+    val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF2A1A0E)
     val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
@@ -509,7 +509,7 @@ internal fun MugiCompactLibraryBar(
                     modifier = Modifier.widthIn(min = 240.dp, max = 320.dp).heightIn(max = 440.dp),
                     offset = androidx.compose.ui.unit.DpOffset(4.dp, 4.dp),
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+                    containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
                     border = androidx.compose.foundation.BorderStroke(1.dp, glassEdge),
                 ) {
                     categories.forEachIndexed { i, c ->

@@ -100,7 +100,7 @@ fun ChapterNavigator(
     // Match with toolbar background color set in ReaderActivity
     val backgroundColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: the shared glass body (the rim is drawn on the page pill below)
-        eu.kanade.presentation.components.MugiReadGlass.Panel
+        eu.kanade.presentation.components.MugiIslandLook.Sheet
     } else MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)

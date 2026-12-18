@@ -297,7 +297,7 @@ private fun MugiHingedCoverBody(
                 if (!inPlace) {
                     DropdownMenu(
                         expanded = open, onDismissRequest = { onOpenChange(false) },
-                        containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFEAD9B5),
+                        containerColor = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFFEAD9B5),
                     ) {
                         Column(Modifier.width(232.dp).padding(horizontal = 8.dp)) { ShelfControls(shelf, modern, roomy = false) }
                     }

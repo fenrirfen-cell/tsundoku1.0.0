@@ -147,6 +147,8 @@ internal fun MugiContinueReadingPager(
     var shelfOpenFor by remember { mutableStateOf<Long?>(null) }
     var chaptersFor by remember { mutableStateOf<ContinueEntry?>(null) }
     var sourcesFor by remember { mutableStateOf<ContinueEntry?>(null) }
+    // owner Dec 18 (option 1): the card's source button opens the Sources panel, "This book" on top
+    var quickFor by remember { mutableStateOf<ContinueEntry?>(null) }
     val pager = rememberPagerState(initialPage = (MugiModeMemory.carousel[memKey] ?: 0).coerceIn(0, (count - 1).coerceAtLeast(0))) { count }
     // a new book read (newest changed) shows first; anything else keeps the card you're on
     val newest = entries.firstOrNull()?.mangaId
@@ -190,10 +192,21 @@ internal fun MugiContinueReadingPager(
                 picked = picked, reduce = reduce,
                 onResume = resume,
                 onChapters = { chaptersFor = it },
-                onSources = { sourcesFor = it },
+                onSources = { quickFor = it },
                 onInfo = { e -> navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
-                pagerEnabled = chaptersFor == null && sourcesFor == null,
+                pagerEnabled = chaptersFor == null && sourcesFor == null && quickFor == null,
             )
+            quickFor?.let { e ->
+                val name = remember(e.sourceId) {
+                    runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
+                }
+                MugiQuickSources(
+                    onDismiss = { quickFor = null },
+                    bookSource = name,
+                    bookIsNovel = e.isNovel,
+                    onSwitchBook = { quickFor = null; sourcesFor = e },
+                )
+            }
             return@Column
         }
         if (count == 0) {
@@ -618,7 +631,7 @@ private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, 
     val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
     val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
     val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Chapters", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             OutlinedTextField(
@@ -717,7 +730,7 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
             if (checking == alt) { result = alt to r; checking = null }
         }
     }
-    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFFF1E2C2)) {
+    ModalBottomSheet(onDismissRequest = { if (!switching) onDismiss() }, containerColor = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
             Text("Source", color = ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             val cur = remember(e.sourceId) { runCatching { sm.getOrStub(e.sourceId) }.getOrNull() }

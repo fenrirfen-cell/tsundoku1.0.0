@@ -169,7 +169,7 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
             RailPart("More", extraOn, accent, Modifier.fillMaxSize()) { more = true }
             androidx.compose.material3.DropdownMenu(
                 expanded = more, onDismissRequest = { more = false },
-                containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+                containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
                 shape = RoundedCornerShape(14.dp),
             ) {
                 listOf(MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->
@@ -373,7 +373,7 @@ internal fun MugiShelfTabs(books: List<LibraryManga>, accent: Color, secret: Boo
             }
             androidx.compose.material3.DropdownMenu(
                 expanded = more, onDismissRequest = { more = false },
-                containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+                containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
                 shape = RoundedCornerShape(14.dp),
             ) {
                 listOf(MugiShelf.READY_OFFLINE, MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->

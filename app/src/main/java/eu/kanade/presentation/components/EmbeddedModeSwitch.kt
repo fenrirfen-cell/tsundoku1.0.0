@@ -1011,7 +1011,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                     onDismissRequest = { bell = false },
                     modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
                     shape = RoundedCornerShape(18.dp),
-                    containerColor = MugiReadGlass.Panel,
+                    containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MugiReadGlass.Edge),
                 ) {
                     val u = appUpdate

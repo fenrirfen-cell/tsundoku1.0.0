@@ -169,7 +169,7 @@ private val MugiModernReadColorScheme = androidx.compose.material3.darkColorSche
     onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
     surfaceTint = androidx.compose.ui.graphics.Color(0xFF19F4FF),
     surfaceContainerLowest = androidx.compose.ui.graphics.Color(0xFF0D0F12),
-    // menus, sheets and dialogs: the shared glass body's average (MugiReadGlass.Panel, opaque)
+    // menus, sheets and dialogs: the shared glass body's average (eu.kanade.presentation.components.MugiIslandLook.Sheet, opaque)
     surfaceContainerLow = androidx.compose.ui.graphics.Color(0xFF1D2028),
     surfaceContainer = androidx.compose.ui.graphics.Color(0xFF1D2028),
     surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF22262F),

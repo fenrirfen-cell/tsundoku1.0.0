@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,10 +102,18 @@ object MugiRecentSources {
  * The library behind it doesn't move.
  */
 @Composable
-internal fun MugiQuickSources(onDismiss: () -> Unit) {
+internal fun MugiQuickSources(
+    onDismiss: () -> Unit,
+    /** Opened from a book's source button (owner Dec 18, option 1): "This book: Novel Archive" on top, tap to switch. */
+    bookSource: String? = null,
+    bookIsNovel: Boolean? = null,
+    onSwitchBook: (() -> Unit)? = null,
+) {
     val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
     val scope = rememberCoroutineScope()
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    // opened from a book: start on its kind (Manga or Novels)
+    androidx.compose.runtime.LaunchedEffect(bookIsNovel) { bookIsNovel?.let { MugiRecentSources.setNovels(it) } }
     val novels by MugiRecentSources.novels
     val manga by remember { Injekt.get<GetEnabledSources>().subscribe() }.collectAsState(initial = emptyList())
     val novel by remember { Injekt.get<GetEnabledNovelSources>().subscribe() }.collectAsState(initial = emptyList())
@@ -200,6 +209,25 @@ internal fun MugiQuickSources(onDismiss: () -> Unit) {
                             textStyle = TextStyle(color = text, fontSize = 15.sp), cursorBrush = SolidColor(accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                }
+                if (bookSource != null && onSwitchBook != null) {
+                    // owner Dec 18 (option 1): this book's source first; tap to switch it to another source
+                    Row(
+                        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp)
+                            .then(if (modern) Modifier.mugiReadGlassPanel(RoundedCornerShape(14.dp)) else Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)))
+                            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Switch this book's source") { onSwitchBook() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Layers, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("This book: $bookSource", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("Tap to switch to another source", color = muted, fontSize = 12.sp, maxLines = 1)
+                        }
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = muted)
                     }
                 }
                 // only this part scrolls

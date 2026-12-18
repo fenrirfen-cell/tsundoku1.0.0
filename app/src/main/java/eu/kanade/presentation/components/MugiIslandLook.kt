@@ -19,6 +19,12 @@ object MugiIslandLook {
 
     fun base(secret: Boolean = secretNow()) = if (secret) Color(0xFF1A0A11) else Color(0xFF0B1324)
 
+    /** Sheets, menus and dialogs (solid, so text over the page stays clear): the island's navy / private plum. */
+    val Sheet: Color get() = if (secretNow()) Color(0xFA24101A) else Color(0xFA122038)
+
+    /** The page base for what's showing now. */
+    val Base: Color get() = base()
+
     /** A card or control body: see-through island navy (plum). */
     val Surface: Color get() = if (secretNow()) Color(0xA62A0C16) else Color(0xA6132036)
 

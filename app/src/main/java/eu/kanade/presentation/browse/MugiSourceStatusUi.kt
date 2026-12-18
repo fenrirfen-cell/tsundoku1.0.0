@@ -115,7 +115,7 @@ fun MugiSourceStatusText(ui: MugiSourceStatusUi.Ui, modifier: Modifier = Modifie
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = { open = false },
-            shape = RoundedCornerShape(14.dp), containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+            shape = RoundedCornerShape(14.dp), containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
         ) {
             Text(ui.advice.orEmpty(), color = Color(0xFFF5F7FA), fontSize = 13.sp, modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = 14.dp, vertical = 8.dp))
         }

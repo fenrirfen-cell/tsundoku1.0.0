@@ -213,7 +213,7 @@ fun FenrirNovelBottomPanel(
                     expanded = menu,
                     onDismissRequest = { menu = false },
                     shape = RoundedCornerShape(22.dp),
-                    containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadGlass.Panel else Color(0xFF1C1C22),
+                    containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF1C1C22),
                     border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
                 ) {
                     DropdownMenuItem(
