@@ -1,5 +1,8 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiDockGlow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.runtime.collectAsState
@@ -189,13 +192,11 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
 internal fun MugiGlassRail(modifier: Modifier = Modifier, secret: Boolean = false, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val shape = RoundedCornerShape(50)
     // Private Library mode: the same rail in the red island's glass
-    val fill = if (secret) listOf(Color(0x595A1622), Color(0x771A0207)) else listOf(Color(0x5916405A), Color(0x7702101A))
-    val rim = if (secret) Color(0x40FF9AA4) else Color(0x33B4DFFF)
+    // owner design 39362: the island's glass bubble
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 48.dp).height(48.dp)
-            .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(fill))
-            .border(1.dp, rim, shape),
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).heightIn(min = 48.dp).height(48.dp)
+            .mugiIslandBubble(shape, secret)
+            .clip(shape),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -203,7 +204,7 @@ internal fun MugiGlassRail(modifier: Modifier = Modifier, secret: Boolean = fals
 
 @Composable
 internal fun RailDivider() {
-    Box(Modifier.width(1.dp).height(24.dp).background(Color(0x33B4DFFF)))
+    Box(Modifier.width(1.dp).height(22.dp).background(Color(0x40B4DFFF)))
 }
 
 @Composable
@@ -220,7 +221,7 @@ internal fun RailPart(label: String, selected: Boolean, accent: Color, modifier:
             androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
             androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         }
-        Text(label, color = if (selected) accent else Color(0xFFF5F7FA), fontSize = 13.sp, maxLines = 1)
+        Text(label, color = if (selected) accent else Color(0xFFE8EEF7), fontSize = 14.sp, maxLines = 1, softWrap = false)
         if (count != null) Text(" $count", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -269,8 +270,8 @@ internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier, secret: Boolean
     // Updates and History list private books only)
     // four parts on a narrow screen (Fold cover): labels only, so "Updates 7" and "Friends" never squeeze
     val friendsShown = !secret && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
-    val narrow = friendsShown && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
-    fun ic(v: androidx.compose.ui.graphics.vector.ImageVector) = if (narrow) null else v
+    // owner design 39362: labels only (no icons), like the design
+    @Suppress("UNUSED_PARAMETER") fun ic(v: androidx.compose.ui.graphics.vector.ImageVector): androidx.compose.ui.graphics.vector.ImageVector? = null
     MugiGlassRail(modifier, secret) {
         RailPart("Browse", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.GridView)) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
         RailDivider()
@@ -412,4 +413,71 @@ private fun CardTab(label: String, selected: Boolean, accent: Color, modifier: M
                 .clip(RoundedCornerShape(2.dp)).background(accent),
         )
     }
+}
+
+/**
+ * Owner design 39362 (Dec 18): the Library page lit like the island — its navy base with a teal light on the left and a
+ * violet light on the right (the red island's plum with red and rose lights in the Private Library). Drawn once behind
+ * the whole Library so the glass rails and card show it through.
+ */
+fun Modifier.mugiLibraryGlow(secret: Boolean): Modifier = drawBehind {
+    drawRect(MugiLibraryBg.of(secret))
+    val teal = if (secret) Color(0xFFFF9AA4) else Color(0xFF19F4FF)
+    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+    fun glow(x: Float, y: Float, r: Float, c: Color, a: Float) {
+        val p = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y)
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), p, size.width * r), size.width * r, p)
+    }
+    glow(-0.05f, 0.30f, 0.85f, teal, 0.16f)
+    glow(1.05f, 0.55f, 0.95f, violet, 0.20f)
+    glow(0.30f, 0.98f, 0.80f, teal, 0.10f)
+    glow(0.90f, 0.12f, 0.55f, violet, 0.08f)
+}
+
+/**
+ * A glass bubble in the island's colours (owner design 39362): see-through body so the page's lights show, a bright
+ * cyan-white top edge fading to violet, a soft sheen on the upper half and the island's outer glow. Red in the Private
+ * Library.
+ */
+internal fun Modifier.mugiIslandBubble(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, glow: Boolean = true): Modifier {
+    val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
+    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+    val body = if (secret) Color(0x8C2A0C16) else Color(0x80101C33)
+    return this
+        .then(if (glow) Modifier.mugiDockGlow(shape, secret) else Modifier)
+        .drawWithContent {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            // body: see-through navy (plum), lit teal at the top and violet at the bottom like the island
+            drawOutline(outline, body)
+            drawOutline(
+                outline,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to cyan.copy(alpha = 0.12f), 0.4f to Color.Transparent, 0.75f to Color.Transparent, 1f to violet.copy(alpha = 0.14f),
+                ),
+            )
+            // sheen over the upper part
+            drawOutline(
+                outline,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.07f), 0.45f to Color.Transparent,
+                ),
+            )
+            drawContent()
+            // rim: bright at the top, teal on the left fading to violet on the right
+            val w = 1.2.dp.toPx()
+            drawOutline(
+                outline,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(cyan.copy(alpha = 0.75f), Color(0xFFCCD8F4).copy(alpha = 0.35f), violet.copy(alpha = 0.65f)),
+                    start = androidx.compose.ui.geometry.Offset.Zero,
+                    end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                ),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+            )
+            drawOutline(
+                outline,
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.White.copy(alpha = 0.45f), 0.18f to Color.Transparent),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+            )
+        }
 }

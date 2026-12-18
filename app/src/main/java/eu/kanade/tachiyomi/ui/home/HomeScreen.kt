@@ -42,6 +42,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import eu.kanade.presentation.library.components.mugiLibraryGlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -292,16 +293,19 @@ object HomeScreen : Screen() {
                                 }
                                 androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalMugiIslandInset provides islandInset) {
                                 Box(Modifier.fillMaxSize()) {
-                                    if (mugi) {
+                                    val libGlow = mugi && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (it == LibraryTab || it == NovelsTab)
+                                    if (libGlow) {
+                                        // owner design 39362: the Library page lit like the island (red in the Private Library)
+                                        val sv by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+                                        val un by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+                                        Box(Modifier.fillMaxSize().mugiLibraryGlow(sv && un))
+                                    } else if (mugi) {
                                         Box(
                                             Modifier.fillMaxSize().background(
                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                                     // Modern: the same graphite as the pages, so no band shows behind the island
                                                     // (the Library itself: the island's navy, or the red island's plum in the Private Library — owner Dec 18)
-                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                                                        val c = if (it == LibraryTab || it == NovelsTab) eu.kanade.presentation.library.components.mugiLibraryBg() else androidx.compose.ui.graphics.Color(0xFF0D0F12)
-                                                        listOf(c, c)
-                                                    }
+                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(androidx.compose.ui.graphics.Color(0xFF0D0F12), androidx.compose.ui.graphics.Color(0xFF0D0F12))
                                                     else listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
                                                 ),
                                             ),

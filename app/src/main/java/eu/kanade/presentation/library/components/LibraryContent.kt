@@ -435,7 +435,7 @@ fun LibraryContent(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
                         FenrirLibraryLook.Look.Regular -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                            Modifier.background(mugiLibraryBg())
+                            Modifier
                         } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),

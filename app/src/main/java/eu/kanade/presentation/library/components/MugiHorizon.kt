@@ -500,13 +500,18 @@ internal fun MugiFoldCategoryTabs(
                     mugiTabGap(viewport.intValue - padPx, tabWidths.toList())
                 }
             }
+            // owner design 39362: the shelf tabs sit in the island's glass rail, the current one underlined
+            Box(
+                Modifier.weight(1f).height(50.dp).padding(end = 6.dp)
+                    .mugiIslandBubble(pill, secret).clip(pill),
+                contentAlignment = Alignment.CenterStart,
+            ) {
             Row(
-                Modifier.weight(1f)
+                Modifier.fillMaxWidth()
                     // the row's visible width, so a tab that doesn't fully fit stays hidden until you slide to it
                     .onSizeChanged { viewport.intValue = it.width }
                     .horizontalScroll(scroll)
-                    // room for the selected pill's glow at the left edge (it was clipped)
-                    .padding(start = 4.dp),
+                    .padding(start = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 categories.forEachIndexed { i, c ->
@@ -563,23 +568,26 @@ internal fun MugiFoldCategoryTabs(
                             Modifier
                                 .then(
                                     if (on) {
+                                        // owner design 39362: an accent underline under the current tab (no pill)
                                         Modifier.drawWithContent {
-                                            // soft glow behind the pill
-                                            drawRoundRect(accent.copy(alpha = 0.14f), topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
                                             drawContent()
+                                            val w = 26.dp.toPx(); val h = 3.dp.toPx()
+                                            drawRoundRect(
+                                                accent, topLeft = Offset((size.width - w) / 2f, size.height - h),
+                                                size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h),
+                                            )
                                         }
-                                            .clip(pill).background(pillFill).border(1.dp, pillRim, pill)
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .padding(horizontal = tabPad, vertical = 7.dp),
+                                .padding(horizontal = tabPad, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 name,
                                 color = if (on) Color.White else muted,
-                                fontSize = nameSize, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = nameSize, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1, softWrap = false,
                             )
                             if (on || !narrow) Text(
@@ -596,6 +604,7 @@ internal fun MugiFoldCategoryTabs(
                     }
                 }
                 Spacer(Modifier.size(width = 6.dp, height = 1.dp))
+            }
             }
             MugiShelvesStar(total = categories.size, secret = secret, onClick = { if (enabled) shelvesOpen = true }, onLongClick = { if (enabled) onSort() })
         }

@@ -965,7 +965,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
         modifier
             .fillMaxWidth()
             // owner Dec 18: the Library matches the island (navy; the red island's plum in the Private Library)
-            .background(if (guard != null) androidx.compose.ui.graphics.Color(0xFF0D0F12) else eu.kanade.presentation.library.components.mugiLibraryBg())
+            .background(if (guard != null) androidx.compose.ui.graphics.Color(0xFF0D0F12) else androidx.compose.ui.graphics.Color.Transparent)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
     ) {

@@ -1813,7 +1813,7 @@ private fun MugiFoldGridItem(
     val manga = item.libraryManga.manga
     val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret
     val accent = MugiLibraryAccent.of(true, secret)
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(14.dp)
     val status = when {
         done -> "Finished"
         total > 0 && read > 0 -> "Chapter $read of $total"
@@ -1832,7 +1832,7 @@ private fun MugiFoldGridItem(
                 .aspectRatio(3f / 4f)
                 .clip(shape)
                 .background(Color(0xFF0A1A26))
-                .border(1.dp, Color(0x24FFFFFF), shape),
+                .border(1.dp, Color(0x40FFFFFF), shape),
         ) {
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 data = cover,
@@ -1857,15 +1857,23 @@ private fun MugiFoldGridItem(
                 }
             }
         }
+        // owner design 39362: title, "Chapter X of Y", then the progress bar with its % beside it
         Text(
-            manga.title, color = Color(0xFFF7FBFF), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp,
-            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp),
+            manga.title, color = Color(0xFFF7FBFF), fontSize = 13.sp, fontWeight = FontWeight.Normal, lineHeight = 16.sp,
+            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
-        Box(
-            Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp).fillMaxWidth().height(4.dp)
-                .clip(RoundedCornerShape(8.dp)).background(Color(0xFF53687D)),
-        ) {
-            if (progress > 0f) Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(8.dp)).background(accent))
+        Text(
+            status, color = if (done) accent else Color(0xFFB5C5D4), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
+        )
+        Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))) {
+                if (progress > 0f) Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(8.dp)).background(accent))
+            }
+            Text(
+                "${(progress * 100).toInt()}%", color = accent, fontSize = 11.5.sp, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(start = 6.dp),
+            )
         }
     }
 }

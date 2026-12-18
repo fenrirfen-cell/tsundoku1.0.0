@@ -151,6 +151,8 @@ data object LibraryTab : Tab {
         }
 
         Scaffold(
+            // owner design 39362: Modern Library shows the island-lit page drawn behind it (HomeScreen)
+            containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
             topBar = { scrollBehavior ->
                 val title = state.getToolbarTitle(
                     defaultTitle = stringResource(TDMR.strings.label_manga),

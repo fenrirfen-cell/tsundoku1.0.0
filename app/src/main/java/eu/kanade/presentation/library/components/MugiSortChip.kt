@@ -473,7 +473,7 @@ internal fun MugiCompactLibraryBar(
     var sorting by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val books = countFor(category)
-    Box(modifier.fillMaxWidth().background(mugiLibraryBg())) {
+    Box(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .widthIn(max = 720.dp)

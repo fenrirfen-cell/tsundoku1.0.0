@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -887,12 +889,12 @@ private fun MugiContinueFramed(
 ) {
     val scope = rememberCoroutineScope()
     val count = entries.size
-    val shape = RoundedCornerShape(24.dp)
-    val fill = if (secret) Color(0xF21E0A12) else Color(0xF2101828)
+    val shape = RoundedCornerShape(28.dp)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        // owner design 39362: the card is the island's glass bubble
         Column(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-                .clip(shape).background(fill).border(1.dp, accent.copy(alpha = 0.42f), shape),
+            Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                .mugiIslandBubble(shape, secret).clip(shape),
         ) {
             tabs()
             if (count == 0) {
@@ -982,81 +984,86 @@ private fun FramedBook(
         else -> "Chapters"
     }
     val req = remember(e.cover) { coil3.request.ImageRequest.Builder(ctx).data(e.cover).build() }
-    Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            // cover 2:3; tap opens the book's details
-            Box(
-                Modifier.size(width = 108.dp, height = 156.dp).clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
-                    .semantics { contentDescription = "${e.title}, book details" },
-            ) {
-                coil3.compose.AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    e.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 25.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
-                )
-                Text(
-                    chapterText, color = muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(role = Role.Button, onClickLabel = "Choose chapter") { onChapters() }
-                        .semantics { contentDescription = "$chapterText. Choose chapter" },
-                )
-                Text("Source", color = muted.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
-                // the book's source: tap to switch to another source of the same book
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(Color(0x14FFFFFF)).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(22.dp))
-                        .clickable(role = Role.Button, onClickLabel = "Change source") { onSources() }
-                        .semantics { contentDescription = "Source: $sourceName. Change source" }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(androidx.compose.material.icons.Icons.Outlined.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(sourceName, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-                }
-                Row(
-                    Modifier.padding(top = 12.dp).semantics { contentDescription = "Book progress $percent percent, ${e.read} of ${e.total} chapters read" },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x2EFFFFFF))) {
-                        Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(accent))
-                    }
-                    Text("$percent%", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-                }
-            }
+    // owner design 39362: cover on the left; title, chapter, source, progress, then Resume and Details on the right
+    Row(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.width(104.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
+                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
+                .semantics { contentDescription = "${e.title}, book details" },
+        ) {
+            coil3.compose.AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                e.title, color = ink, fontWeight = FontWeight.Medium, fontSize = 19.sp, lineHeight = 23.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
+            )
+            Text(
+                chapterText, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = 30.dp).wrapContentHeight(Alignment.CenterVertically)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Choose chapter") { onChapters() }
+                    .semantics { contentDescription = "$chapterText. Choose chapter" },
+            )
+            // the book's source in a small glass pill: tap to switch to another source of the same book
+            val pill = RoundedCornerShape(22.dp)
             Row(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(accent)
-                    .clickable(role = Role.Button, onClickLabel = "Resume reading") { onResume() },
-                horizontalArrangement = Arrangement.Center,
+                Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 44.dp)
+                    .mugiIslandBubble(pill, secret, glow = false).clip(pill)
+                    .clickable(role = Role.Button, onClickLabel = "Change source") { onSources() }
+                    .semantics { contentDescription = "Source: $sourceName. Change source" }
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF04252E), modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    MugiReadingChoice.resumeLabel(picked?.number, picked?.name), color = Color(0xFF04252E),
-                    fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                )
+                Icon(androidx.compose.material.icons.Icons.Outlined.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(sourceName, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
             }
             Row(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0x0FFFFFFF))
-                    .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(26.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
-                horizontalArrangement = Arrangement.Center,
+                Modifier.padding(top = 12.dp).semantics { contentDescription = "Book progress $percent percent, ${e.read} of ${e.total} chapters read" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Details", color = ink, fontSize = 16.sp, maxLines = 1)
+                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x2EFFFFFF))) {
+                    Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(accent))
+                }
+                Text("$percent%", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Resume: a glossy cyan (red) glass bubble
+                val btn = RoundedCornerShape(24.dp)
+                Row(
+                    Modifier.weight(1f).height(48.dp)
+                        .drawBehind {
+                            drawRoundRect(accent.copy(alpha = 0.22f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2), topLeft = androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()))
+                        }
+                        .clip(btn)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.62f))))
+                        .border(1.dp, Color.White.copy(alpha = 0.55f), btn)
+                        .clickable(role = Role.Button, onClickLabel = "Resume reading") { onResume() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        MugiReadingChoice.resumeLabel(picked?.number, picked?.name), color = Color.White,
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    Modifier.weight(1f).height(48.dp).mugiIslandBubble(btn, secret, glow = false).clip(btn)
+                        .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = ink, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Details", color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
