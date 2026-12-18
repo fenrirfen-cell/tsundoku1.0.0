@@ -407,10 +407,17 @@ object FenrirRatings {
             var found: String? = null
             for (q in variants) {
                 val searchUrl = "https://www.webnovel.com/search?keywords=" + java.net.URLEncoder.encode(q.take(100), "UTF-8").replace("+", "%20")
-                val searchHtml = wnPage(searchUrl) ?: throw java.io.IOException("Webnovel unreachable")
-                val doc = org.jsoup.Jsoup.parse(searchHtml, "https://www.webnovel.com")
-                val hit = doc.select(".j_list_container li .g_thumb, .j_list_container li a[title], a[href*=/book/][title]")
-                    .firstOrNull { a -> a.attr("href").contains("/book/") && (matches(title, listOf(a.attr("title"))) || matches(q, listOf(a.attr("title")))) }
+                // Webnovel's search shows Novels by default; fan-fics ("I Stream DC on Marvel") are only in its
+                // Fan-fic results, so both are asked at the same time
+                val pages = kotlinx.coroutines.coroutineScope {
+                    listOf(searchUrl, "$searchUrl&type=fanfic").map { u -> async { wnPage(u) } }.map { it.await() }
+                }
+                if (pages.all { it == null }) throw java.io.IOException("Webnovel unreachable")
+                val hit = pages.filterNotNull().firstNotNullOfOrNull { searchHtml ->
+                    val doc = org.jsoup.Jsoup.parse(searchHtml, "https://www.webnovel.com")
+                    doc.select(".j_list_container li .g_thumb, .j_list_container li a[title], a[href*=/book/][title]")
+                        .firstOrNull { a -> a.attr("href").contains("/book/") && (matches(title, listOf(a.attr("title"))) || matches(q, listOf(a.attr("title")))) }
+                }
                 if (hit != null) {
                     found = hit.absUrl("href").ifBlank { "https://www.webnovel.com" + hit.attr("href") }.substringBefore('?')
                     break
