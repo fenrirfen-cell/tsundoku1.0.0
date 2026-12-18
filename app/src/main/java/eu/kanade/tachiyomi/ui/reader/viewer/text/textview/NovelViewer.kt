@@ -479,6 +479,22 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
             isFocusable = false
         }
 
+        // Dec 17 (owner, Fold unfolded: "the novel wouldn't turn pages at all"): this right-hand page took no touches,
+        // so taps and swipes there did nothing, and the tap zones (measured against the whole reader) never saw the
+        // right side, where "next page" usually is. Its touches now go through the text page's own handling, moved
+        // into the reader's coordinates (taps, page turns, menu).
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            if (!spreadOn) return false
+            val moved = MotionEvent.obtain(ev)
+            moved.offsetLocation((left - scrollView.left).toFloat(), (top - scrollView.top).toFloat())
+            try {
+                scrollView.dispatchTouchEvent(moved)
+            } finally {
+                moved.recycle()
+            }
+            return true
+        }
+
         override fun onDraw(canvas: Canvas) {
             val root = scrollView.getChildAt(0) ?: return
             val top = scrollView.top + scrollView.paddingTop
