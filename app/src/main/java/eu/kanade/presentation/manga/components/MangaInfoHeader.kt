@@ -389,6 +389,7 @@ private fun MangaAndSourceTitlesLarge(
                 onCoverClick = onCoverClick,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 modifier = Modifier.fillMaxWidth(0.65f),
+                libraryButton = true,
             )
         } else {
             MangaCover.Book(
@@ -444,6 +445,7 @@ private fun MangaAndSourceTitlesSmall(
                 onCoverClick = onCoverClick,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 modifier = Modifier.sizeIn(maxWidth = 100.dp).align(Alignment.Top),
+                libraryButton = true,
             )
         } else {
             MangaCover.Book(

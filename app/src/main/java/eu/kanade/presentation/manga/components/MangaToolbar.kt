@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import eu.kanade.presentation.manga.mugiBookTopBarLine
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
@@ -90,10 +91,15 @@ fun MangaToolbar(
                 AppBarTitle(title, modifier = Modifier.alpha(titleAlphaProvider()))
             }
         },
-        modifier = modifier,
-        backgroundColor = MaterialTheme.colorScheme
-            .surfaceColorAtElevation(3.dp)
-            .copy(alpha = if (isActionMode) 1f else backgroundAlphaProvider()),
+        modifier = modifier.then(if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) Modifier.mugiBookTopBarLine() else Modifier),
+        // Modern (owner-approved Dec 18): the island's navy, always (the cover backdrop shows below it)
+        backgroundColor = if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) {
+            eu.kanade.presentation.manga.MugiBook.IslandNavy
+        } else {
+            MaterialTheme.colorScheme
+                .surfaceColorAtElevation(3.dp)
+                .copy(alpha = if (isActionMode) 1f else backgroundAlphaProvider())
+        },
         navigateUp = navigateUp,
         actions = {
             var downloadExpanded by remember { mutableStateOf(false) }

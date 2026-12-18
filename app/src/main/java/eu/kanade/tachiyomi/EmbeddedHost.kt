@@ -68,6 +68,15 @@ object EmbeddedHost {
     /** Opens Cinema's Release Radar (Calendar). */
     var openRadar: ((Activity) -> Unit)? = null
 
+    /** MugiVerse Friends (private beta builds only): null / false = no Friends button on the book page. */
+    var friendsAvailable: (() -> Boolean)? = null
+
+    /**
+     * The book page's Friends sheet: [action] "share" (send it to a chat), "read" (start Reading Together) or
+     * "extensions" (Send my extensions). Only the title, author and kind of book leave the Library.
+     */
+    var friendsBook: ((Activity, action: String, title: String, author: String?, format: String) -> Unit)? = null
+
     /** Verified playback: Cinema's playback progress has a position for one of these exact ids (this profile). */
     var verifiedPlayback: ((Map<String, String>) -> Boolean)? = null
 

@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -395,7 +396,8 @@ private fun MangaScreenSmallImpl(
 
     val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
-        containerColor = if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
+        modifier = Modifier.mugiBookGlow(),
+        containerColor = if (MugiBook.modern) Color.Transparent else if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
             val selectedChapterCount = remember(chapters) {
                 chapters.count { it.selected }
@@ -560,7 +562,7 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.ACTION_ROW,
                         contentType = MangaScreenItem.ACTION_ROW,
                     ) {
-                        if (MugiBook.on) MugiBookActionRow(nextUpdate, state.manga.fetchInterval < 0, state.trackingCount, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) else MangaActionRow(
+                        if (MugiBook.on) MugiBookActionRow(nextUpdate, state.manga.fetchInterval < 0, state.trackingCount, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked, manga = state.manga) else MangaActionRow(
                             favorite = state.manga.favorite,
                             trackingCount = state.trackingCount,
                             nextUpdate = nextUpdate,
@@ -883,7 +885,8 @@ fun MangaScreenLargeImpl(
 
     val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
-        containerColor = if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
+        modifier = Modifier.mugiBookGlow(),
+        containerColor = if (MugiBook.modern) Color.Transparent else if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
             val selectedChapterCount = remember(chapters) {
                 chapters.count { it.selected }
@@ -1014,7 +1017,7 @@ fun MangaScreenLargeImpl(
                             isNovel = state.isNovel,
                         )
                         if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) { androidx.compose.foundation.layout.Column { MugiBookSources(state.manga, state.source.name); MugiOtherVersions(state.manga) } }
-                        if (MugiBook.on) MugiBookActionRow(nextUpdate, state.manga.fetchInterval < 0, state.trackingCount, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) else MangaActionRow(
+                        if (MugiBook.on) MugiBookActionRow(nextUpdate, state.manga.fetchInterval < 0, state.trackingCount, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked, manga = state.manga) else MangaActionRow(
                             favorite = state.manga.favorite,
                             trackingCount = state.trackingCount,
                             nextUpdate = nextUpdate,

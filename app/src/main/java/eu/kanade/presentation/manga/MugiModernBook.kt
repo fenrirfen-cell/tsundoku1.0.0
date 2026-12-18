@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -28,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +52,12 @@ internal object MugiBook {
     /** The open book is in the Secret Library: its glass accents (Resume row, source pick) turn red like that island. */
     val secret = androidx.compose.runtime.mutableStateOf(false)
     val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val Bg: Color get() = if (voyage) Color(0xFF071521) else Color(0xFF121316)
+    // Modern (owner-approved Dec 18, "background matched to the island"): the island's night navy under a teal-to-purple glow
+    val Bg: Color get() = if (voyage) Color(0xFF071521) else Color(0xFF0B1324)
+    /** The Cinema/Library island's body colour: the book page's top bar in Modern. */
+    val IslandNavy = Color(0xFF101828)
+    val GlowTeal = Color(0xFF19F4FF)
+    val GlowViolet = Color(0xFFA293FF)
     val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
     val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
@@ -96,7 +106,12 @@ internal fun MugiBookActionRow(
     onWebView: (() -> Unit)?,
     onWebViewLong: (() -> Unit)?,
     onSearchChapters: (() -> Unit)?,
+    /** MugiVerse Friends (private beta builds; owner-approved Dec 18): the book this row belongs to. */
+    manga: tachiyomi.domain.manga.model.Manga? = null,
 ) {
+    var friendsSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // never for Secret Library books, and only when this build has Friends
+    val friendsOn = manga != null && !MugiBook.secret.value && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
     val days = androidx.compose.runtime.remember(nextUpdate) {
         nextUpdate?.let {
             kotlin.time.Clock.System.now().daysUntil(it, kotlinx.datetime.TimeZone.currentSystemDefault()).coerceAtLeast(0)
@@ -136,6 +151,77 @@ internal fun MugiBookActionRow(
             CellDivider()
             ActionCell(Icons.Outlined.Search, null, "Search", MugiBook.Text, onSearchChapters, null)
         }
+        if (friendsOn) {
+            CellDivider()
+            ActionCell(Icons.Outlined.Groups, null, "Friends", MugiBook.Amber, { friendsSheet = true }, null)
+        }
+    }
+    if (friendsSheet && manga != null) MugiBookFriendsSheet(manga) { friendsSheet = false }
+}
+
+/** Friends format for a book (the kinds the Friends server knows). */
+private fun friendsFormat(manga: tachiyomi.domain.manga.model.Manga): String {
+    val K = eu.kanade.tachiyomi.data.library.MugiMetadata.Kind
+    return when (eu.kanade.presentation.library.components.MugiCollections.kindOf(manga)) {
+        K.MANHWA -> "manhwa"
+        K.MANHUA -> "manhua"
+        K.WEBTOON -> "webtoon"
+        K.LIGHT_NOVEL -> "light_novel"
+        K.WEB_NOVEL -> "web_novel"
+        K.COMICS -> "other"
+        else -> if (manga.isNovel) "web_novel" else "manga"
+    }
+}
+
+/** Book page Friends sheet (owner-approved mockup, Dec 18): Share with friends · Read together · Send my extensions. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@androidx.compose.runtime.Composable
+private fun MugiBookFriendsSheet(manga: tachiyomi.domain.manga.model.Manga, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun go(action: String) {
+        onDismiss()
+        val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull() ?: return
+        eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(activity, action, manga.title, manga.author?.takeIf { it.isNotBlank() }, friendsFormat(manga))
+    }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MugiBook.IslandNavy,
+    ) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            androidx.compose.material3.Text(
+                "${manga.title} with friends", color = MugiBook.Text, fontSize = 22.sp,
+                fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            androidx.compose.material3.Text("Only the title and kind of book are shared. Never your source or progress.", color = MugiBook.Muted, fontSize = 13.sp)
+            FriendsSheetRow(Icons.AutoMirrored.Outlined.Send, "Share with friends", "Send it to a chat with Save and Find buttons") { go("share") }
+            FriendsSheetRow(Icons.AutoMirrored.Outlined.MenuBook, "Read together", "A chat for this book with a spoiler shield") { go("read") }
+            FriendsSheetRow(Icons.Outlined.Extension, "Send my extensions", "A link with your reading and watching repositories") { go("extensions") }
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun FriendsSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, Color(0x4096C8FF), RoundedCornerShape(16.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = MugiBook.GlowTeal, modifier = androidx.compose.ui.Modifier.size(24.dp))
+        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(14.dp))
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+            androidx.compose.material3.Text(title, color = MugiBook.Text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            androidx.compose.material3.Text(subtitle, color = MugiBook.Muted, fontSize = 13.sp)
+        }
+        androidx.compose.material3.Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiBook.Muted)
     }
 }
 
@@ -250,3 +336,36 @@ internal fun MugiBookDescription(
         }
     }
 }
+
+/**
+ * Modern book page background (owner-approved Dec 18): the island's navy with a soft teal glow at the top that fades to
+ * purple toward the bottom. Cover, text and cards keep their own colours.
+ */
+internal fun androidx.compose.ui.Modifier.mugiBookGlow(): androidx.compose.ui.Modifier =
+    if (!MugiBook.modern) this else drawBehind {
+        drawRect(MugiBook.Bg)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(MugiBook.GlowTeal.copy(alpha = 0.16f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f),
+                radius = size.width * 0.95f,
+            ),
+        )
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.Transparent, 0.55f to Color.Transparent, 1f to MugiBook.GlowViolet.copy(alpha = 0.16f),
+            ),
+        )
+    }
+
+/** Modern book page top bar: the island's navy with a thin teal-to-purple line under it. */
+internal fun androidx.compose.ui.Modifier.mugiBookTopBarLine(): androidx.compose.ui.Modifier =
+    if (!MugiBook.modern) this else drawWithContent {
+        drawContent()
+        val h = 1.dp.toPx()
+        drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MugiBook.GlowTeal.copy(alpha = 0.85f), MugiBook.GlowViolet.copy(alpha = 0.85f))),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
+            size = androidx.compose.ui.geometry.Size(size.width, h),
+        )
+    }

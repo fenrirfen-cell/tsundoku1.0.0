@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -133,6 +134,33 @@ fun MugiHingedCover(
     modifier: Modifier = Modifier,
     onCoverClick: (() -> Unit)? = null,
     contentDescription: String? = null,
+    /**
+     * Book page (owner-approved option A, Dec 18): the badge is the library button. Saved: solid cyan with a check and
+     * "✓ In library" under the cover; tap asks "Remove from library?". Not saved: "+ Add to library"; tap saves.
+     * Holding the badge still opens the collections (My Library / Secret Library / folder).
+     */
+    libraryButton: Boolean = false,
+) {
+    if (libraryButton && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        androidx.compose.foundation.layout.Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            MugiHingedCoverBody(mangaId, coverData, open, onOpenChange, Modifier.fillMaxWidth(), onCoverClick, contentDescription, libraryButton = true)
+        }
+    } else {
+        MugiHingedCoverBody(mangaId, coverData, open, onOpenChange, modifier, onCoverClick, contentDescription, libraryButton = false)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MugiHingedCoverBody(
+    mangaId: Long,
+    coverData: Any?,
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    modifier: Modifier,
+    onCoverClick: (() -> Unit)?,
+    contentDescription: String?,
+    libraryButton: Boolean,
 ) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val context = LocalContext.current
@@ -211,12 +239,25 @@ fun MugiHingedCover(
             }
         }
         // the bookmark: compact glyph, 48 dp touch target; hidden while the cover is open in place
+        val saved = shelf.favorite == true
         if (!(open && inPlace) && angle > -1f) {
             Box(Modifier.align(Alignment.BottomEnd)) {
                 Box(
                     Modifier
                         .size(48.dp)
-                        .clickable(role = Role.Button, onClickLabel = "Choose collection") { onOpenChange(!open) }
+                        .then(
+                            if (libraryButton) {
+                                Modifier.combinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (saved) "Remove from library" else "Add to library",
+                                    onLongClickLabel = "Choose collection",
+                                    onLongClick = { onOpenChange(!open) },
+                                    onClick = { shelf.libraryTap() },
+                                )
+                            } else {
+                                Modifier.clickable(role = Role.Button, onClickLabel = "Choose collection") { onOpenChange(!open) }
+                            },
+                        )
                         .semantics {
                             this.contentDescription = "Collections"
                             stateDescription = when (shelf.shown) {
@@ -227,15 +268,29 @@ fun MugiHingedCover(
                         },
                     contentAlignment = Alignment.BottomEnd,
                 ) {
-                    Box(
-                        Modifier.padding(end = 5.dp, bottom = 5.dp).size(width = 26.dp, height = 30.dp).clip(RoundedCornerShape(7.dp))
-                            .background(if (modern) Color(0xE6121820) else Color(0xE62A1A0E)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.BookmarkBorder, contentDescription = null,
-                            tint = if (modern) MugiShelfColors.Cyan else MugiLibraryAccent.VoyageGold, modifier = Modifier.size(18.dp),
-                        )
+                    if (libraryButton && saved) {
+                        // saved: solid cyan (red on a Secret Library book) with a dark bookmark and a check
+                        Box(
+                            Modifier.padding(end = 5.dp, bottom = 5.dp).size(width = 26.dp, height = 30.dp).clip(RoundedCornerShape(7.dp))
+                                .background(eu.kanade.presentation.manga.MugiBook.glassAccent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Filled.BookmarkAdded, contentDescription = null,
+                                tint = Color(0xFF06222E), modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            Modifier.padding(end = 5.dp, bottom = 5.dp).size(width = 26.dp, height = 30.dp).clip(RoundedCornerShape(7.dp))
+                                .background(if (modern) Color(0xE6121820) else Color(0xE62A1A0E)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.BookmarkBorder, contentDescription = null,
+                                tint = if (modern) MugiShelfColors.Cyan else MugiLibraryAccent.VoyageGold, modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
                 // small covers: the same choices anchored to the bookmark (no enlarged duplicate cover)
@@ -250,6 +305,18 @@ fun MugiHingedCover(
             }
         }
         shelf.Dialogs()
+    }
+    if (libraryButton) {
+        // the small tag under the cover; the same action as the badge
+        val saved = shelf.favorite == true
+        androidx.compose.material3.Text(
+            if (saved) "✓ In library" else "+ Add to library",
+            color = eu.kanade.presentation.manga.MugiBook.glassAccent,
+            fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button) { shelf.libraryTap() }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+        )
     }
 }
 
@@ -295,6 +362,8 @@ private class ShelfState(
     var moveFolder by mutableStateOf(false) // folder picker: change folder
     var confirmMove by mutableStateOf<Boolean?>(null)
     var confirmRemove by mutableStateOf(false)
+    /** The book page's library button asked: "Remove from library?" with a red Remove. */
+    var simpleRemove by mutableStateOf(false)
     var privateNow by mutableStateOf(false)
     var unlocked by mutableStateOf(false)
 
@@ -392,6 +461,15 @@ private class ShelfState(
         }
     }
 
+    /** Book page library button: saved → ask to remove; not saved → save (Secret Library when that book page is secret). */
+    fun libraryTap() {
+        when {
+            favorite == null || busy -> Unit
+            favorite == true -> { simpleRemove = true; confirmRemove = true }
+            else -> choose(toSecret = eu.kanade.presentation.manga.MugiBook.secret.value)
+        }
+    }
+
     fun remove() {
         busy = true
         scope.launch {
@@ -444,7 +522,19 @@ private class ShelfState(
                 dismissButton = { TextButton(onClick = { confirmMove = null }) { Text("Cancel") } },
             )
         }
-        if (confirmRemove) {
+        if (confirmRemove && simpleRemove) {
+            AlertDialog(
+                onDismissRequest = { confirmRemove = false; simpleRemove = false },
+                title = { Text("Remove from library?") },
+                text = { Text("Your reading progress and downloads stay saved. You can add it again any time.") },
+                confirmButton = {
+                    TextButton(onClick = { confirmRemove = false; simpleRemove = false; remove() }) {
+                        Text("Remove", color = Color(0xFFFF5C5C))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirmRemove = false; simpleRemove = false }) { Text("Cancel") } },
+            )
+        } else if (confirmRemove) {
             AlertDialog(
                 onDismissRequest = { confirmRemove = false },
                 title = { Text(if (privateNow) "Remove from Secret Library?" else "Remove from My Library?") },
