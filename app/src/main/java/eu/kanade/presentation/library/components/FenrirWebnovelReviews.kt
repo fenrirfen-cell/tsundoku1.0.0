@@ -95,18 +95,35 @@ object FenrirWebnovelReviews {
         client.cookieJar.loadForRequest(u).firstOrNull { it.name == "_csrfToken" }?.value
     }.getOrNull()
 
+    /**
+     * Webnovel only answers its reviews request when the request token matches its "_csrfToken" cookie. When the
+     * book page didn't give us one, we make one and put it in the cookie jar (a hand-written Cookie header was
+     * replaced by the jar's other Webnovel cookies, so the token never arrived and the list came back empty).
+     */
+    private fun ensureToken(bookUrl: String): String? {
+        csrf(bookUrl)?.let { return it }
+        val u = bookUrl.toHttpUrlOrNull() ?: return null
+        val made = java.util.UUID.randomUUID().toString().replace("-", "")
+        runCatching {
+            client.cookieJar.saveFromResponse(
+                u,
+                listOf(okhttp3.Cookie.Builder().domain("webnovel.com").path("/").name("_csrfToken").value(made).build()),
+            )
+        }
+        return csrf(bookUrl) ?: made
+    }
+
     /** One page of reviews (30 at a time). Returns null when Webnovel can't be reached or changed. */
     suspend fun load(bookUrl: String, page: Int): Page? = withContext(Dispatchers.IO) {
-        runCatching {
+        val viaApi = runCatching {
             val id = bookId(bookUrl) ?: return@runCatching null
             // Opening the book page once gives us Webnovel's request token (a cookie).
-            var token = csrf(bookUrl)
-            if (token == null) {
+            if (csrf(bookUrl) == null) {
                 withTimeoutOrNull(12_000) {
                     runCatching { client.newCall(Request.Builder().url(bookUrl).header("User-Agent", UA).build()).await().close() }
                 }
-                token = csrf(bookUrl) ?: java.util.UUID.randomUUID().toString()
             }
+            val token = ensureToken(bookUrl) ?: return@runCatching null
             val url = "https://www.webnovel.com/go/pcm/bookReview/get-reviews?_csrfToken=$token&bookId=$id" +
                 "&pageIndex=$page&pageSize=30&orderBy=1&novelType=0&needSummary=1&_=${System.currentTimeMillis()}"
             val text = withTimeoutOrNull(15_000) {
@@ -116,7 +133,6 @@ object FenrirWebnovelReviews {
                         .header("Referer", bookUrl)
                         .header("Accept", "application/json, text/javascript, */*; q=0.01")
                         .header("X-Requested-With", "XMLHttpRequest")
-                        .header("Cookie", "_csrfToken=$token")
                         .build(),
                 ).await().use { if (it.isSuccessful) it.body?.string() else null }
             } ?: return@runCatching null
@@ -150,7 +166,38 @@ object FenrirWebnovelReviews {
                 parts = parts,
             )
         }.getOrNull()
+        // Backup: the reviews Webnovel prints on the book page itself (first page only), so the tab never stays empty
+        if ((viaApi == null || viaApi.reviews.isEmpty()) && page == 1) fromBookPage(bookUrl) ?: viaApi else viaApi
     }
+
+    /** The reviews shown on the book's own page (about 20, most liked first). Null when there are none. */
+    private suspend fun fromBookPage(bookUrl: String): Page? = runCatching {
+        val html = withTimeoutOrNull(12_000) {
+            client.newCall(Request.Builder().url(bookUrl).header("User-Agent", UA).header("Referer", "https://www.webnovel.com").build())
+                .await().use { if (it.isSuccessful) it.body?.string() else null }
+        } ?: return@runCatching null
+        val doc = org.jsoup.Jsoup.parse(html, bookUrl)
+        val list = doc.select(".j_pageReviewList").mapNotNull { el ->
+            val spoilerBox = el.selectFirst(".m-comment-spoiler")
+            val text = (spoilerBox?.selectFirst(".j_book_review_content") ?: el.selectFirst(".j_book_review_content"))
+                ?.text()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val star = el.selectFirst(".g_star")
+            val stars = (star?.select("svg._on")?.size ?: 0) + 0.5 * (star?.select("svg._half")?.size ?: 0)
+            val userEl = el.selectFirst(".m-comment-hd-mn a.c_l")
+            Review(
+                user = userEl?.attr("title")?.ifBlank { null } ?: userEl?.text()?.trim()?.ifBlank { null } ?: "a reader",
+                stars = stars.takeIf { it > 0 },
+                text = text,
+                date = null,
+                likes = el.selectFirst(".j_like_num")?.text()?.trim()?.toIntOrNull() ?: 0,
+                replies = 0,
+                spoiler = spoilerBox != null,
+            )
+        }.takeIf { it.isNotEmpty() } ?: return@runCatching null
+        val average = doc.selectFirst(".g_star_num small")?.text()?.trim()?.toDoubleOrNull()?.takeIf { it in 0.1..5.0 }
+        val total = Regex("""([\d,]+)\s*Reviews""", RegexOption.IGNORE_CASE).find(doc.text())?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()
+        Page(reviews = list, total = total, average = average, parts = emptyList())
+    }.getOrNull()
 
     private fun label(key: String): String = when (key.lowercase()) {
         "writingscore", "writingqualityscore" -> "Writing quality"
