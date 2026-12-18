@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Link
@@ -333,55 +334,8 @@ fun LibraryContent(
                 getLoadMoreKey = getLoadMoreKey,
                 isCategoryLoading = isCategoryLoading,
             )
-        }
-
-        // MugiVerse: the one-time "Sort your library by type?" card (only without type folders)
-        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiSetupInGrid.intValue == 0) {
-            MugiSetupFoldersCard(
-                Modifier
-                    .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
-            )
-        }
-
-        // MugiVerse: after books were sorted into your folders, a small bar with Undo (until closed)
-        val lastSort by eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.collectAsState()
-        lastSort?.let { ls ->
-            val modernBar = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-            androidx.compose.foundation.layout.Row(
-                Modifier
-                    .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp))
-                    .fillMaxWidth()
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                    .background(if (modernBar) androidx.compose.ui.graphics.Color(0xF21D2028) else androidx.compose.ui.graphics.Color(0xF22A1A0E))
-                    .padding(start = 14.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                androidx.compose.material3.Text(
-                    "Sorted ${ls.moved} book" + (if (ls.moved == 1) "" else "s") + " into your folders",
-                    color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
-                )
-                androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF19F4FF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
-                    modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
-                )
-                androidx.compose.material3.Text(
-                    "✕", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 16.sp,
-                    modifier = Modifier.heightIn(min = 48.dp).clickable { eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.value = null }.padding(horizontal = 14.dp, vertical = 14.dp),
-                )
-            }
-        }
-
-        // Secret Reading: "2 books hidden · Undo · View" (never titles)
-        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && selection.isEmpty()) {
-            MugiPrivacyUndoBar(
-                Modifier
-                    .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
-            )
-        }
-
+        // owner Dec 18: the top part (rails, Continue Reading, shelves) sits inside the pull area too, so pulling
+        // down anywhere on the Library checks for new chapters
         // Fenrir: the glass case + category rail, moving exactly with the books of this category.
         // dragging up / down anywhere on the top part (shortcuts, Continue Reading, category) scrolls
         // the books too, so the page scrolls from everywhere, not only from the covers
@@ -472,6 +426,8 @@ fun LibraryContent(
                 // turning Continue Reading slot, so it's always visible in the regular Library)
                 // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
                 if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
+                // owner Dec 18: what a pull-down check is doing and what it found
+                MugiCheckBanner(secretMode)
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
@@ -698,6 +654,56 @@ fun LibraryContent(
                 )
             }
         }
+        }
+
+        // MugiVerse: the one-time "Sort your library by type?" card (only without type folders)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && MugiSetupInGrid.intValue == 0) {
+            MugiSetupFoldersCard(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
+            )
+        }
+
+        // MugiVerse: after books were sorted into your folders, a small bar with Undo (until closed)
+        val lastSort by eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.collectAsState()
+        lastSort?.let { ls ->
+            val modernBar = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp))
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    .background(if (modernBar) androidx.compose.ui.graphics.Color(0xF21D2028) else androidx.compose.ui.graphics.Color(0xF22A1A0E))
+                    .padding(start = 14.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Text(
+                    "Sorted ${ls.moved} book" + (if (ls.moved == 1) "" else "s") + " into your folders",
+                    color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.Text(
+                    "Undo", color = androidx.compose.ui.graphics.Color(0xFF19F4FF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+                androidx.compose.material3.Text(
+                    "✕", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 16.sp,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { eu.kanade.tachiyomi.data.library.MugiMetadata.lastSort.value = null }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
+        }
+
+        // Secret Reading: "2 books hidden · Undo · View" (never titles)
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && selection.isEmpty()) {
+            MugiPrivacyUndoBar(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = eu.kanade.presentation.components.mugiIslandBottomInset(gap = 26.dp)),
+            )
+        }
+
+
       }
       }
       }
@@ -977,3 +983,84 @@ private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gest
 internal data class MugiContinueShown(val categoryId: Long?, val secret: Boolean, val entries: List<ContinueEntry>?)
 
 
+
+
+/** Owner Dec 18: "Checking 29 books for new chapters… 12 of 29", then "3 new chapters in 2 books · See them". */
+@Composable
+private fun MugiCheckBanner(secret: Boolean) {
+    val st by eu.kanade.tachiyomi.mugi.MugiLibraryCheck.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val accent = if (secret) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF)
+    val ink = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val muted = androidx.compose.ui.graphics.Color(0xFF9FB0C8)
+    val s = st
+    if (s is eu.kanade.tachiyomi.mugi.MugiLibraryCheck.State.Done) {
+        // the result stays a few seconds, then goes away by itself
+        LaunchedEffect(s.at) { delay(8.seconds); eu.kanade.tachiyomi.mugi.MugiLibraryCheck.dismiss() }
+    }
+    androidx.compose.animation.AnimatedVisibility(visible = s !is eu.kanade.tachiyomi.mugi.MugiLibraryCheck.State.Idle) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                .mugiIslandBubble(shape, secret, glow = false).clip(shape)
+                .heightIn(min = 56.dp).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            when (s) {
+                is eu.kanade.tachiyomi.mugi.MugiLibraryCheck.State.Checking -> {
+                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        androidx.compose.material3.Text(
+                            if (s.total > 0) "Checking ${s.total} books for new chapters… ${s.done} of ${s.total}" else "Checking your books for new chapters…",
+                            color = ink, fontSize = 13.sp, maxLines = 2,
+                        )
+                        if (s.total > 0) {
+                            val f = (s.done.toFloat() / s.total).coerceIn(0f, 1f)
+                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0x24FFFFFF))) {
+                                Box(Modifier.fillMaxWidth(f).height(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent))
+                            }
+                        }
+                    }
+                    androidx.compose.material3.Text(
+                        "Stop", color = muted, fontSize = 13.sp,
+                        modifier = Modifier.heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .clickable { eu.kanade.tachiyomi.data.library.LibraryUpdateJob.stop(context); eu.kanade.tachiyomi.mugi.MugiLibraryCheck.dismiss() }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    )
+                }
+                is eu.kanade.tachiyomi.mugi.MugiLibraryCheck.State.Done -> {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.CheckCircle, contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color(0xFF3DDC84), modifier = Modifier.size(20.dp),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        androidx.compose.material3.Text(
+                            if (s.newChapters > 0) "${s.newChapters} new chapter${if (s.newChapters == 1) "" else "s"} in ${s.books} book${if (s.books == 1) "" else "s"}" else "You're up to date",
+                            color = ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        )
+                        androidx.compose.material3.Text(
+                            "Checked just now" + if (s.failed > 0) " · ${s.failed} couldn't be checked" else "",
+                            color = muted, fontSize = 11.sp,
+                        )
+                    }
+                    if (s.newChapters > 0) androidx.compose.material3.Text(
+                        "See them", color = accent, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = Modifier.heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .clickable {
+                                eu.kanade.tachiyomi.mugi.MugiLibraryCheck.dismiss()
+                                scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    ) else androidx.compose.material3.Text(
+                        "✕", color = muted, fontSize = 15.sp,
+                        modifier = Modifier.heightIn(min = 48.dp).clickable { eu.kanade.tachiyomi.mugi.MugiLibraryCheck.dismiss() }.padding(horizontal = 14.dp, vertical = 14.dp),
+                    )
+                }
+                else -> Unit
+            }
+        }
+    }
+}

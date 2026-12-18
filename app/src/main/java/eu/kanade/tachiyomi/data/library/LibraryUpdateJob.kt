@@ -157,6 +157,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 }
             } finally {
                 notifier.cancelProgressNotification()
+                // stopped or failed before a result: the Library's banner goes away instead of waiting forever
+                if (eu.kanade.tachiyomi.mugi.MugiLibraryCheck.requested) eu.kanade.tachiyomi.mugi.MugiLibraryCheck.dismiss()
             }
         }
     }
@@ -336,6 +338,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
         val globalUpdateThrottlingMs = libraryPreferences.autoUpdateThrottle.get().toLong()
         val updateStagger = novelDownloadPreferences.enableUpdateStaggering().get()
+        eu.kanade.tachiyomi.mugi.MugiLibraryCheck.started(mangaToUpdate.size)
 
         coroutineScope {
             mangaToUpdate.groupBy { it.manga.source }.values
@@ -454,6 +457,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             getLibraryManga.applyBatchChapterUpdates(batchUpdates)
         }
 
+        // owner Dec 18: the Library's pull-to-refresh shows what this check found
+        eu.kanade.tachiyomi.mugi.MugiLibraryCheck.finished(newUpdates.sumOf { it.second.size }, newUpdates.size, failedUpdates.size)
+
         if (newUpdates.isNotEmpty()) {
             notifier.showUpdateNotifications(newUpdates)
             if (hasDownloads.load()) {
@@ -540,6 +546,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         updatingManga.remove(manga)
         completed.incrementAndFetch()
+        eu.kanade.tachiyomi.mugi.MugiLibraryCheck.progress(completed.load(), mangaToUpdate.size)
         notifier.showProgressNotification(
             updatingManga,
             completed.load(),

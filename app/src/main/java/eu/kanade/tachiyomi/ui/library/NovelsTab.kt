@@ -163,8 +163,11 @@ data object NovelsTab : Tab {
 
         // Global update - fetches from sources
         val onGlobalUpdate: (Category?) -> Boolean = { category ->
+            // owner Dec 18: a pull checks for new chapters and the Library shows the progress and result itself
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.tachiyomi.mugi.MugiLibraryCheck.pulled()
             val started = LibraryUpdateJob.startNow(context, category)
-            scope.launch {
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !started) eu.kanade.tachiyomi.mugi.MugiLibraryCheck.alreadyRunning()
+            if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) scope.launch {
                 val msgRes = when {
                     !started -> MR.strings.update_already_running
                     category != null -> MR.strings.updating_category
