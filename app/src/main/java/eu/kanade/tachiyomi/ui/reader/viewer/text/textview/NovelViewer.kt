@@ -691,6 +691,23 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
                 return super.dispatchTouchEvent(ev)
             }
 
+            // Dec 17 crash (owner's log, Fold): a second finger lifting (POINTER_UP) whose pointer NestedScrollView
+            // never saw, because the page turner / gesture handling above took part of the touch, made getY(-1) throw
+            // "invalid pointerIndex -1" and closed the app. Such a touch is dropped instead.
+            override fun onTouchEvent(ev: MotionEvent): Boolean =
+                try {
+                    super.onTouchEvent(ev)
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
+
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+                try {
+                    super.onInterceptTouchEvent(ev)
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
+
             override fun draw(canvas: Canvas) {
                 try {
                     super.draw(canvas)
