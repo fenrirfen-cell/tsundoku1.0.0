@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.GridView
@@ -1000,6 +1001,12 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             }
             headIcon(Icons.Outlined.CardGiftcard, "Surprise") {
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
+            }
+            // Friends (experimental, owner Dec 18: on the home screen of both sides); never in the Secret Library
+            if (guard == null && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true) {
+                headIcon(Icons.Outlined.Groups, "Friends") {
+                    ctx.findActivity()?.let { a -> eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(a, "home", "", null, "") }
+                }
             }
             Box {
                 headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null) { bell = true }
