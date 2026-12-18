@@ -283,7 +283,7 @@ private fun MugiBookProgress(manga: Manga, source: Source, total: Int, read: Int
                     Modifier.weight(1f).height(4.dp).clip(CircleShape).background(MugiBook.Text.copy(alpha = 0.14f))
                         .semantics { contentDescription = "$read of $total chapters read" },
                 ) {
-                    if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(MugiBook.Amber))
+                    if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(if (MugiBook.modern) MugiBook.glassAccent else MugiBook.Amber))
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(

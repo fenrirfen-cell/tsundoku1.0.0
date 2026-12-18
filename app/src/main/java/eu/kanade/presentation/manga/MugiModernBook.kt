@@ -58,6 +58,10 @@ internal object MugiBook {
     val IslandNavy = Color(0xFF101828)
     val GlowTeal = Color(0xFF19F4FF)
     val GlowViolet = Color(0xFFA293FF)
+    /** Secret Library: the same page in the red of its island (owner, Dec 18: "make it look like the first picture"). */
+    val GlowRed = Color(0xFFFF797D)
+    /** Top glow and line start: teal, or red on a Secret Library book (read while drawing, so it follows the book). */
+    val glowTop: Color get() = if (secret.value) GlowRed else GlowTeal
     val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
     val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
@@ -345,7 +349,7 @@ internal fun androidx.compose.ui.Modifier.mugiBookGlow(): androidx.compose.ui.Mo
         drawRect(MugiBook.Bg)
         drawRect(
             androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(MugiBook.GlowTeal.copy(alpha = 0.16f), Color.Transparent),
+                listOf(MugiBook.glowTop.copy(alpha = 0.16f), Color.Transparent),
                 center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f),
                 radius = size.width * 0.95f,
             ),
@@ -363,7 +367,7 @@ internal fun androidx.compose.ui.Modifier.mugiBookTopBarLine(): androidx.compose
         drawContent()
         val h = 1.dp.toPx()
         drawRect(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MugiBook.GlowTeal.copy(alpha = 0.85f), MugiBook.GlowViolet.copy(alpha = 0.85f))),
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MugiBook.glowTop.copy(alpha = 0.85f), MugiBook.GlowViolet.copy(alpha = 0.85f))),
             topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
             size = androidx.compose.ui.geometry.Size(size.width, h),
         )
