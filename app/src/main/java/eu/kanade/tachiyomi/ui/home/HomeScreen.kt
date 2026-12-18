@@ -297,7 +297,11 @@ object HomeScreen : Screen() {
                                             Modifier.fillMaxSize().background(
                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                                     // Modern: the same graphite as the pages, so no band shows behind the island
-                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(androidx.compose.ui.graphics.Color(0xFF0D0F12), androidx.compose.ui.graphics.Color(0xFF0D0F12))
+                                                    // (the Library itself: the island's navy, or the red island's plum in the Private Library — owner Dec 18)
+                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                                                        val c = if (it == LibraryTab || it == NovelsTab) eu.kanade.presentation.library.components.mugiLibraryBg() else androidx.compose.ui.graphics.Color(0xFF0D0F12)
+                                                        listOf(c, c)
+                                                    }
                                                     else listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
                                                 ),
                                             ),

@@ -154,7 +154,11 @@ private object RediscoverPrefs {
  * the Secret Library). Opens the shelf; hidden when there's nothing to suggest or you turned it off.
  */
 @Composable
-fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier, secret: Boolean = false) {
+fun MugiRediscoverLink(
+    color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier, secret: Boolean = false,
+    // the Continue Reading card's tab row uses a larger, softer label
+    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, textColor: Color = Color(0xFFF5F7FA),
+) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
@@ -206,7 +210,7 @@ fun MugiRediscoverLink(color: Color, row: Boolean = false, chip: Boolean = false
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open Rediscover") { open = true }
                 .semantics { contentDescription = "Rediscover, ${items.size} stories" },
             contentAlignment = Alignment.Center,
-        ) { Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 13.sp, maxLines = 1) }
+        ) { Text("Rediscover", color = textColor, fontSize = fontSize, maxLines = 1, softWrap = false) }
     } else if (row) {
         // approved Modern row: compass, title + subtitle, count badge, chevron; the whole row opens the shelf
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {

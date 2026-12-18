@@ -1,5 +1,8 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -189,7 +192,7 @@ internal fun MugiGlassRail(modifier: Modifier = Modifier, secret: Boolean = fals
     val fill = if (secret) listOf(Color(0x595A1622), Color(0x771A0207)) else listOf(Color(0x5916405A), Color(0x7702101A))
     val rim = if (secret) Color(0x40FF9AA4) else Color(0x33B4DFFF)
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 44.dp).height(44.dp)
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 48.dp).height(48.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.linearGradient(fill))
             .border(1.dp, rim, shape),
@@ -264,12 +267,26 @@ internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier, secret: Boolean
     }
     // prototype: one glass rail — Browse | Updates n | History (red in Private Library mode, where
     // Updates and History list private books only)
+    // four parts on a narrow screen (Fold cover): labels only, so "Updates 7" and "Friends" never squeeze
+    val friendsShown = !secret && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
+    val narrow = friendsShown && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+    fun ic(v: androidx.compose.ui.graphics.vector.ImageVector) = if (narrow) null else v
     MugiGlassRail(modifier, secret) {
-        RailPart("Browse", false, accent, Modifier.weight(1f), icon = androidx.compose.material.icons.Icons.Outlined.GridView) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
+        RailPart("Browse", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.GridView)) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
         RailDivider()
-        RailPart("Updates", false, accent, Modifier.weight(1.2f), icon = androidx.compose.material.icons.Icons.Outlined.NotificationsNone, count = updates.takeIf { it > 0 }) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
+        RailPart("Updates", false, accent, Modifier.weight(1.2f), icon = ic(androidx.compose.material.icons.Icons.Outlined.NotificationsNone), count = updates.takeIf { it > 0 }) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
         RailDivider()
-        RailPart("History", false, accent, Modifier.weight(1f), icon = androidx.compose.material.icons.Icons.Outlined.History) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
+        RailPart("History", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.History)) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
+        // owner Dec 18: Friends joins the rail (experimental; never in the Private Library)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        if (friendsShown) {
+            RailDivider()
+            RailPart("Friends", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.Groups)) {
+                generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                    .filterIsInstance<android.app.Activity>().firstOrNull()
+                    ?.let { a -> eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(a, "home", "", null, "") }
+            }
+        }
     }
 }
 
@@ -290,6 +307,109 @@ private fun ShortcutChip(label: String, icon: androidx.compose.ui.graphics.vecto
         if (count != null) Text(
             " $count", color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 7.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/**
+ * Library backgrounds (owner Dec 18: "each background in Library matches the island"): the regular Library is the
+ * island's navy (the book page's background), the Private Library the red island's dark plum.
+ */
+object MugiLibraryBg {
+    val Normal = Color(0xFF0B1324)
+    val Secret = Color(0xFF1A0A11)
+    fun of(secret: Boolean) = if (secret) Secret else Normal
+}
+
+/** The Library background for what's showing right now (Private Library when it's open and showing private books). */
+@Composable
+fun mugiLibraryBg(): Color {
+    val secret by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+    val open by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    return MugiLibraryBg.of(secret && open)
+}
+
+/**
+ * Tabs at the top of the Continue Reading card (owner design 39350, Dec 18): Continue · Rediscover · New · For You · ⋯.
+ * They do what the old shelf rail under the card did: Continue shows all books (no shelf), Rediscover opens its shelf,
+ * New narrows the books to new chapters, For You opens suggestions, and ⋯ holds Offline, Expected soon, Almost
+ * finished and the quick Sources sheet. Each tab is 48 dp tall.
+ */
+@Composable
+internal fun MugiShelfTabs(books: List<LibraryManga>, accent: Color, secret: Boolean, onQuickSources: (() -> Unit)?) {
+    val key = remember(books) { books.sumOf { (it.manga.id * 31 + it.readCount * 7 + it.totalChapters + it.lastRead / 1000).hashCode().toLong() } }
+    LaunchedEffect(key) { MugiShelves.members.value = MugiShelves.compute(books) }
+    val members by MugiShelves.members
+    val picked by MugiShelves.picked
+    LaunchedEffect(members, picked) { if (picked != null && members[picked].isNullOrEmpty()) MugiShelves.picked.value = null }
+    var more by remember { mutableStateOf(false) }
+    val line = Color(0x26FFFFFF)
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CardTab("Continue", picked == null, accent, Modifier.weight(1.15f)) { MugiShelves.picked.value = null }
+        Box(Modifier.weight(1.3f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            MugiRediscoverLink(accent, chip = true, modifier = Modifier.fillMaxWidth(), secret = secret, fontSize = 15.sp, textColor = Color(0x9EE8EEF7))
+        }
+        CardTab("New", picked == MugiShelf.NEW_CHAPTERS, accent, Modifier.weight(0.8f)) {
+            MugiShelves.picked.value = if (picked == MugiShelf.NEW_CHAPTERS) null else MugiShelf.NEW_CHAPTERS
+        }
+        CardTab("For You", false, accent, Modifier.weight(1.1f)) { FenrirReadForYou.show(secret) }
+        Box(Modifier.width(48.dp).fillMaxHeight()) {
+            val extraOn = picked == MugiShelf.READY_OFFLINE || picked == MugiShelf.EXPECTED_SOON || picked == MugiShelf.ALMOST_FINISHED
+            Box(
+                Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "More shelves and Sources") { more = true }
+                    .semantics { contentDescription = "More: Offline, Expected soon, Almost finished, Sources" },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Rounded.MoreHoriz, contentDescription = null,
+                    tint = if (extraOn) accent else Color(0xFFE8EEF7), modifier = Modifier.size(24.dp),
+                )
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = more, onDismissRequest = { more = false },
+                containerColor = eu.kanade.presentation.components.MugiReadGlass.Panel,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                listOf(MugiShelf.READY_OFFLINE, MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->
+                    val n = members[s]?.size ?: 0
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F7FA)) },
+                        enabled = n > 0,
+                        onClick = { more = false; MugiShelves.picked.value = if (picked == s) null else s },
+                    )
+                }
+                if (onQuickSources != null) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Sources", color = Color(0xFFF5F7FA)) },
+                    onClick = { more = false; onQuickSources() },
+                )
+                if (picked != null) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Show all books", color = accent) },
+                    onClick = { more = false; MugiShelves.picked.value = null },
+                )
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+}
+
+@Composable
+private fun CardTab(label: String, selected: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxHeight()
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected; contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, color = if (selected) Color(0xFFF7FBFF) else Color(0x9EE8EEF7), fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false,
+        )
+        if (selected) Box(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 28.dp, height = 3.dp)
+                .clip(RoundedCornerShape(2.dp)).background(accent),
         )
     }
 }

@@ -128,7 +128,7 @@ fun LibraryPager(
         val look = FenrirLibraryLook.effective()
         val pageBack = when (look) {
             FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(LocalLuxGeom.current)
-            FenrirLibraryLook.Look.Regular -> Modifier.background(androidx.compose.ui.graphics.Color(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0xFF0D0F12 else 0xFF0B0B0F))
+            FenrirLibraryLook.Look.Regular -> Modifier.background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) mugiLibraryBg() else androidx.compose.ui.graphics.Color(0xFF0B0B0F))
             else -> Modifier.fenrirBookcaseBack()
         }
         // MugiVerse: the Infinity Shelf moves the books themselves (flat at rest); other looks keep the turning bookcase

@@ -435,7 +435,7 @@ fun LibraryContent(
                     when (look) {
                         FenrirLibraryLook.Look.Luxury -> Modifier.luxPageBack(geom, withCase = false)
                         FenrirLibraryLook.Look.Regular -> if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                            Modifier.background(androidx.compose.ui.graphics.Color(0xFF0D0F12))
+                            Modifier.background(mugiLibraryBg())
                         } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),
@@ -472,8 +472,6 @@ fun LibraryContent(
                 // turning Continue Reading slot, so it's always visible in the regular Library)
                 // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
                 if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
-                // owner Dec 18: Surprise moved down from the header (Friends took its place), styled like the island
-                if (!secretMode && eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) MugiSurpriseCard(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
@@ -559,7 +557,8 @@ fun LibraryContent(
                 val shown = MugiContinueShown(currentCat?.id, secretMode, mugiContinue)
                 val mugiContinue = shown.entries
                 androidx.compose.runtime.key(shown.categoryId, shown.secret) {
-                    if (mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
+                    // Modern: the framed card says it inside (owner design 39350); kept for nothing else
+                    if (false && mugiContinue?.isEmpty() == true && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !systemCat && !view.unlocked) {
                         androidx.compose.material3.Text(
                             "Nothing to continue in this category",
                             color = androidx.compose.ui.graphics.Color(0xFFB9BEC9),
@@ -570,6 +569,17 @@ fun LibraryContent(
                     if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
                         showHeading = !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
                         onQuickSources = { quickSources = true },
+                        // owner design 39350 (Dec 18): the shelf tabs sit at the top of the Continue Reading card
+                        tabs = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
+                            {
+                                MugiShelfTabs(
+                                    books = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty(),
+                                    accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFF19F4FF),
+                                    secret = secretMode,
+                                    onQuickSources = { quickSources = true },
+                                )
+                            }
+                        } else null,
                         categoryKey = shown.categoryId,
                         loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
@@ -612,7 +622,9 @@ fun LibraryContent(
                 // Rediscover (approved row: compass, title, subtitle, count, chevron) directly under
                 // Continue Reading, outside its slot: shown whenever eligible stories exist, even when
                 // Continue Reading is empty; regular Library only (never in the Secret Library)
-                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
+                // owner design 39350: the shelf row moved into the Continue Reading card's tabs (only while that card
+                // isn't drawn, e.g. still loading, would the old row be needed; the card's slot keeps its height then)
+                if (false && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
                     // design handoff p.12: one shelf row (Rediscover is its first chip); in Private Library
                     // mode the same row in red, built from private books only
                     val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
@@ -965,31 +977,3 @@ private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gest
 internal data class MugiContinueShown(val categoryId: Long?, val secret: Boolean, val entries: List<ContinueEntry>?)
 
 
-/** "Surprise me" under the Library tabs, in the island's navy glass (owner Dec 18: matches the island). */
-@Composable
-private fun MugiSurpriseCard(modifier: Modifier = Modifier) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    val ice = androidx.compose.ui.graphics.Color(0xFF19F4FF)
-    androidx.compose.foundation.layout.Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(shape)
-            .background(eu.kanade.presentation.manga.MugiBook.IslandNavy.copy(alpha = 0.92f), shape)
-            .border(1.dp, androidx.compose.ui.graphics.Color(0x33FFFFFF), shape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Surprise me") {
-                eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE")
-            }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-    ) {
-        androidx.compose.material3.Icon(Icons.Outlined.CardGiftcard, contentDescription = null, tint = ice, modifier = Modifier.size(26.dp))
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            androidx.compose.material3.Text("Surprise me", color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            androidx.compose.material3.Text("Pick something from your library", color = androidx.compose.ui.graphics.Color(0xFF9AA3B2), fontSize = 12.sp)
-        }
-        androidx.compose.material3.Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF9AA3B2))
-    }
-}
