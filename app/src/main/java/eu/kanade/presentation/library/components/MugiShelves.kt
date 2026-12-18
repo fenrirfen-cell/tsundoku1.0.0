@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.drawMugiLibraryGlow
 import androidx.compose.ui.graphics.drawOutline
 import eu.kanade.presentation.components.mugiDockGlow
 import androidx.compose.ui.draw.drawBehind
@@ -421,19 +422,7 @@ private fun CardTab(label: String, selected: Boolean, accent: Color, modifier: M
  * violet light on the right (the red island's plum with red and rose lights in the Private Library). Drawn once behind
  * the whole Library so the glass rails and card show it through.
  */
-fun Modifier.mugiLibraryGlow(secret: Boolean): Modifier = drawBehind {
-    drawRect(MugiLibraryBg.of(secret))
-    val teal = if (secret) Color(0xFFFF9AA4) else Color(0xFF19F4FF)
-    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
-    fun glow(x: Float, y: Float, r: Float, c: Color, a: Float) {
-        val p = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y)
-        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), p, size.width * r), size.width * r, p)
-    }
-    glow(-0.05f, 0.30f, 0.85f, teal, 0.16f)
-    glow(1.05f, 0.55f, 0.95f, violet, 0.20f)
-    glow(0.30f, 0.98f, 0.80f, teal, 0.10f)
-    glow(0.90f, 0.12f, 0.55f, violet, 0.08f)
-}
+fun Modifier.mugiLibraryGlow(secret: Boolean): Modifier = drawBehind { drawMugiLibraryGlow(secret) }
 
 /**
  * A glass bubble in the island's colours (owner design 39362): see-through body so the page's lights show, a bright

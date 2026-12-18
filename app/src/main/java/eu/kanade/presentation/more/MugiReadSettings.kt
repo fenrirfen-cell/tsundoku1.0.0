@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.components.mugiIslandPage
 import androidx.compose.ui.semantics.heading
 import eu.kanade.presentation.components.mugiReadGlassPanel
 import androidx.compose.foundation.layout.statusBars
@@ -110,10 +111,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal object MugiReadSettingsColors {
     // Voyage: walnut glass and gold; Modern: graphite cards with Read's amber
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Background get() = if (m) Color(0xFF0D0F12) else Color(0xFF140E09)
-    val Glass get() = if (m) Color(0xFF191D23) else Color(0xFF302116)
-    val LightGlass get() = if (m) Color(0xFF191D23) else Color(0xFF48321D)
-    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFC79B50)
+    val Background get() = if (m) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+    val Glass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF302116)
+    val LightGlass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.SurfaceHigh else Color(0xFF48321D)
+    val Gold get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Rim else Color(0xFFC79B50)
     val Text get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
     val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
     val SwitchOn get() = if (m) Color(0xFF19F4FF) else Color(0xFFD9A441)
@@ -171,7 +172,7 @@ fun MugiReadSettingsHome(
     val navigator = LocalNavigator.currentOrThrow
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(
-        Modifier.fillMaxSize().background(C.Background).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier else Modifier.mugiMapBackground()),
+        Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.background(C.Background).mugiMapBackground()),
         contentPadding = contentPadding,
     ) {
         item(key = "title") {
@@ -369,7 +370,7 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
             )
         }
         androidx.compose.material3.Scaffold(containerColor = C.Background) { padding ->
-            LazyColumn(Modifier.fillMaxSize().mugiMapBackground(), contentPadding = padding) {
+            LazyColumn(Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.mugiMapBackground()), contentPadding = padding) {
                 item(key = "title") { MugiReadSettingsTitle(title = group.title, onBack = { navigator.pop() }, onSearch = null) }
                 item(key = "rows") {
                     GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {

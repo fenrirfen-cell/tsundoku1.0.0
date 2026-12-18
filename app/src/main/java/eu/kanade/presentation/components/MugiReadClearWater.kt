@@ -133,10 +133,11 @@ private fun aetherCinema(): MugiReadMode =
 
 /** Modern (clean) style colours, shared with the rest of the app. */
 internal object MugiModernRead {
-    val Background = Color(0xFF0D0F12)
-    val Surface = Color(0xFF191D23)
-    val SurfaceHigh = Color(0xFF262A34)
-    val Border = Color(0xFF2E323D)
+    // owner Dec 18: the Library home's island look (navy / private plum, see-through glass, island rim)
+    val Background get() = MugiIslandLook.base()
+    val Surface get() = MugiIslandLook.Surface
+    val SurfaceHigh get() = MugiIslandLook.SurfaceHigh
+    val Border get() = MugiIslandLook.Rim
     val Text = Color(0xFFF5F7FA)
     val Muted = Color(0xFFB9BEC9)
 }

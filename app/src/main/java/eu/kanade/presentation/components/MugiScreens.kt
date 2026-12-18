@@ -57,20 +57,20 @@ import androidx.compose.ui.unit.sp
 object MugiScreenColors {
     // Voyage: gold, ivory and warm wood. Modern: graphite surfaces with Read's amber.
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
+    val Gold get() = if (m) MugiIslandLook.Rim else Color(0xFFD4AF65)
     /** Private Library mode (Modern): the Read pages' accent turns the private red (owner Dec 17). */
-    private val private get() = m && runCatching { eu.kanade.tachiyomi.vault.Vault.unlocked.value }.getOrDefault(false)
+    private val private get() = m && MugiIslandLook.secretNow()
     val Accent get() = if (private) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val OnAccent get() = if (private) Color(0xFF2A0508) else Color(0xFF06222E)
     val BrightGold get() = if (m) Accent else Color(0xFFFFD478)
-    val DarkGold get() = if (m) Color(0xFF2E323D) else Color(0xFFA87832)
+    val DarkGold get() = if (m) MugiIslandLook.Rim else Color(0xFFA87832)
     val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
     val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFBDAE98)
-    val ReadBackground get() = if (m) Color(0xFF0D0F12) else Color(0xFF160D08)
-    val ReadSurface get() = if (m) Color(0xFF191D23) else Color(0xFF28190F)
+    val ReadBackground get() = if (m) MugiIslandLook.base() else Color(0xFF160D08)
+    val ReadSurface get() = if (m) MugiIslandLook.Surface else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
-    val DarkBrown get() = if (m) Color(0xFF191D23) else Color(0xFF2B1A0C)
+    val DarkBrown get() = if (m) MugiIslandLook.Surface else Color(0xFF2B1A0C)
     val GoldGradient get() = if (m) Brush.verticalGradient(listOf(Accent, Accent)) else Brush.verticalGradient(listOf(Color(0xFFF6D88E), Color(0xFFD4AF65), Color(0xFFA87832)))
 }
 
@@ -326,7 +326,7 @@ fun MugiReadingStatsPanel(chapters: Int, titles: Int, readingTime: String, modif
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF33200F), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
+            .background(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiIslandLook.Card else Brush.verticalGradient(listOf(Color(0xFF33200F), MugiScreenColors.ReadSurface, Color(0xFF1C110A))))
             .border(1.dp, MugiScreenColors.DarkGold, shape)
             .drawBehind {
                 // brass corner studs

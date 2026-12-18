@@ -1,5 +1,6 @@
 package mihon.feature.upcoming
 
+import eu.kanade.presentation.components.mugiIslandPage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +41,7 @@ internal object MugiUpcoming {
     val Gold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFD4AF65)
     val BrightGold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFF2D592)
     val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Walnut: Color get() = if (modern) Color(0xFF101216) else Color(0xFF1A100A)
+    val Walnut: Color get() = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF1A100A)
     val Muted: Color get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFBFA77F)
     val Ink: Color get() = if (modern) Color(0xFF06222E) else Color(0xFF3A2410)
     /** Text / icons on a filled accent: dark ink on ice blue, dark brown on gold. */
@@ -59,16 +60,17 @@ internal fun MugiUpcomingTheme(content: @Composable () -> Unit) {
         primary = c.Gold,
         onPrimary = c.OnGold,
         secondary = c.Gold,
-        background = c.Walnut,
+        background = if (EmbeddedHost.isMugiModern) Color.Transparent else c.Walnut,
         onBackground = c.Ivory,
         surface = c.Walnut,
         onSurface = c.Ivory,
-        surfaceVariant = if (EmbeddedHost.isMugiModern) Color(0xFF1B1E25) else Color(0xFF24160D),
+        surfaceVariant = if (EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF24160D),
         onSurfaceVariant = c.Muted,
-        surfaceContainer = if (EmbeddedHost.isMugiModern) Color(0xFF1B1E25) else Color(0xFF24160D),
+        surfaceContainer = if (EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF24160D),
     )
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
-        Box(Modifier.fillMaxSize().background(c.Walnut)) {
+        // Modern (owner Dec 18): the Library home's island-lit page
+        Box(Modifier.fillMaxSize().then(if (EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.background(c.Walnut))) {
             // the plank wall is Voyage's; Modern stays matte near-black
             if (!EmbeddedHost.isMugiModern && EmbeddedHost.showDecorations?.invoke() != false) {
                 Image(
