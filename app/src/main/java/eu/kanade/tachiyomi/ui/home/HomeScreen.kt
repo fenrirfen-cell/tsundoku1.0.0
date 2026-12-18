@@ -166,7 +166,15 @@ object HomeScreen : Screen() {
                         }
                     }
                 }
+                // owner Dec 18: on the Library the header (Library title row) shows the same island-lit page as the rest,
+                // navy or the Private Library's plum, instead of the plain graphite behind the top bar
+                val libTop = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern &&
+                    (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab)
+                val topSecret by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
+                val topOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
                 Scaffold(
+                    modifier = if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
+                    containerColor = if (libTop) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
                     // Watch / Read switch; only drawn when embedded in Nuvio.
                     topBar = {
                         androidx.compose.foundation.layout.Column {
@@ -298,7 +306,9 @@ object HomeScreen : Screen() {
                                         // owner design 39362: the Library page lit like the island (red in the Private Library)
                                         val sv by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
                                         val un by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
-                                        Box(Modifier.fillMaxSize().mugiLibraryGlow(sv && un))
+                                        // drawn once behind the whole screen (header included) by the Scaffold above, so the
+                                        // header and the page are one surface with no seam
+                                        if (false) Box(Modifier.fillMaxSize().mugiLibraryGlow(sv && un))
                                     } else if (mugi) {
                                         Box(
                                             Modifier.fillMaxSize().background(
