@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.atlas2
 
+import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +95,10 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
     }
     val openName: (String) -> Unit = { n -> selectedName = n; page = CPage.NAME }
     // catalog verification (weekly, books identified on AniList only): names you met that the catalog lists → "catalog"
+    var bookAniList by remember(book.mangaId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(book.mangaId) {
+        bookAniList = withContext(Dispatchers.IO) { runCatching { eu.kanade.presentation.more.MugiBookIdentity.matches(context).firstOrNull { it.mangaId == book.mangaId && it.usable }?.aniListId }.getOrNull() }
+    }
     LaunchedEffect(book.mangaId, data?.enabled) {
         if (data?.enabled != true) return@LaunchedEffect
         val al = withContext(Dispatchers.IO) { runCatching { eu.kanade.presentation.more.MugiBookIdentity.matches(context).firstOrNull { it.mangaId == book.mangaId && it.usable }?.aniListId }.getOrNull() }
@@ -204,6 +209,13 @@ internal fun CompanionTab(model: Atlas2Model, width: Atlas2Rules.Width) {
                 item("h") { A2Section(page.title, "From the chapters you read · tap one to confirm, fix or add notes") }
                 if (list.isEmpty()) item("z") { A2Empty("Nothing recorded yet", "Keep reading with Companion on.") }
                 items(list, key = { "n-${it.name}" }) { n -> NameRow(n) { openName(n.name) } }
+                // owner request Dec 18: see the whole cast early (asks first, may spoil)
+                if (page == CPage.PEOPLE) item("all-cast") {
+                    eu.kanade.presentation.more.MugiAllCharacters(
+                        book.mangaId, bookAniList, A2.Text, A2.Muted, A2.Accent,
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(A2.Card).padding(14.dp),
+                    )
+                }
             }
             CPage.NAME -> item("name") { NameDetail(dd, selectedName, edit, openName) }
             CPage.GLOSSARY -> item("g") { GlossaryPage(dd, edit) }

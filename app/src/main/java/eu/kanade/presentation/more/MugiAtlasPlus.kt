@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import eu.kanade.presentation.components.mugiReadGlassCover
 import androidx.compose.ui.draw.drawWithCache
@@ -500,6 +501,8 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
     }
     PlusPageFrame("Story Memory", title, onBack) {
         val r = m
+        // scrolls on its own (bounded by weight) now that the full cast can be shown here
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().padding(12.dp).plusGlass(radius = 18.dp).padding(14.dp)) {
             Text("Your story so far", color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(r?.lastRead?.let { "Last chapter read: $it" } ?: "No chapters read yet", color = P.Text, fontSize = 15.sp)
@@ -542,7 +545,12 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
             if (r != null && r.hiddenAfter > 0) "Volume summaries appear once you've read every chapter of a volume (${r.hiddenAfter} hidden for now)."
             else "Recap unavailable: no connected source gives a summary for this book yet, and Atlas never writes or guesses one.",
         )
-        PlusNote("Characters aren't listed: nothing limits them to what you've read, so they stay hidden rather than risk spoilers.")
+        // owner request Dec 18: an option to see the characters early (asks first, may spoil)
+        MugiAllCharacters(
+            mangaId, aniListId.takeIf { it > 0 }, P.Text, P.Muted, P.Accent,
+            Modifier.padding(12.dp).plusGlass(radius = 18.dp).padding(14.dp),
+        )
+        }
         Row(Modifier.fillMaxWidth().padding(16.dp)) {
             PlusButton("▶  Resume reading", true, Modifier.fillMaxWidth().height(56.dp)) { onBack(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(mangaId)) }
         }
