@@ -999,8 +999,10 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             headIcon(Icons.Outlined.Search, "Search your library") {
                 val go = { FenrirReadMenu.current.value?.search?.invoke() ?: Unit }; if (guard != null) guard(go) else go()
             }
-            headIcon(Icons.Outlined.CardGiftcard, "Surprise") {
-                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
+            // owner Dec 18: Surprise moved down to a card under the tabs (in the island's look); it stays here only in
+            // the locked Secret Library header, which has no card
+            if (guard != null) headIcon(Icons.Outlined.CardGiftcard, "Surprise") {
+                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; guard(go)
             }
             // Friends (experimental, owner Dec 18: on the home screen of both sides); never in the Secret Library
             if (guard == null && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true) {

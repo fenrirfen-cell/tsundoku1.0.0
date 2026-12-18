@@ -5,6 +5,9 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.stopScroll
@@ -469,6 +472,8 @@ fun LibraryContent(
                 // turning Continue Reading slot, so it's always visible in the regular Library)
                 // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
                 if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
+                // owner Dec 18: Surprise moved down from the header (Friends took its place), styled like the island
+                if (!secretMode && eu.kanade.tachiyomi.EmbeddedHost.openVoyage != null) MugiSurpriseCard(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
@@ -958,3 +963,33 @@ private fun Modifier.androidx_scrollable(state: androidx.compose.foundation.gest
 
 /** What the Continue Reading slot shows for one category (kept by the outgoing side of a cross-fade). */
 internal data class MugiContinueShown(val categoryId: Long?, val secret: Boolean, val entries: List<ContinueEntry>?)
+
+
+/** "Surprise me" under the Library tabs, in the island's navy glass (owner Dec 18: matches the island). */
+@Composable
+private fun MugiSurpriseCard(modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    val ice = androidx.compose.ui.graphics.Color(0xFF19F4FF)
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(eu.kanade.presentation.manga.MugiBook.IslandNavy.copy(alpha = 0.92f), shape)
+            .border(1.dp, androidx.compose.ui.graphics.Color(0x33FFFFFF), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Surprise me") {
+                eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE")
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+    ) {
+        androidx.compose.material3.Icon(Icons.Outlined.CardGiftcard, contentDescription = null, tint = ice, modifier = Modifier.size(26.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            androidx.compose.material3.Text("Surprise me", color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            androidx.compose.material3.Text("Pick something from your library", color = androidx.compose.ui.graphics.Color(0xFF9AA3B2), fontSize = 12.sp)
+        }
+        androidx.compose.material3.Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF9AA3B2))
+    }
+}
