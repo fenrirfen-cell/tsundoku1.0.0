@@ -186,19 +186,24 @@ internal fun MugiContinueReadingPager(
         // owner Dec 17: several books again (swipe the card; the next one peeks in, dots under it).
         // r720 had one card only; the pager below now serves Modern and Voyage alike.
         androidx.compose.runtime.CompositionLocalProvider(LocalContinueSecret provides secret) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                // Dec 17 (owner chose mockup A, landscape / unfolded): the card keeps its normal size in the middle and the
+                // previous / next books peek in, dimmed, at both sides, across the full width like the rails
+                val cardMax = 620.dp
+                val wide = modern && count > 1 && maxWidth >= 760.dp
+                val side = if (wide) ((maxWidth - 24.dp - cardMax) / 2).coerceAtLeast(0.dp) else 0.dp
                 HorizontalPager(
                     state = pager,
                     // wide screens: the card stops growing (no stretched panel)
-                    modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
+                    modifier = if (wide) Modifier.fillMaxWidth().padding(horizontal = 12.dp) else Modifier.widthIn(max = cardMax).fillMaxWidth(),
                     // Modern: the card keeps nearly its full width (a thin peek of the next book on the right only),
                     // so the title and "Ch. 363 / 660" aren't squeezed (owner Dec 17)
-                    contentPadding = if (modern) {
-                        PaddingValues(start = 12.dp, end = if (count > 1) 24.dp else 12.dp, top = 6.dp, bottom = 6.dp)
-                    } else {
-                        PaddingValues(horizontal = if (count > 1) 22.dp else 12.dp, vertical = 6.dp)
+                    contentPadding = when {
+                        wide -> PaddingValues(start = side, end = side, top = 6.dp, bottom = 6.dp)
+                        modern -> PaddingValues(start = 12.dp, end = if (count > 1) 24.dp else 12.dp, top = 6.dp, bottom = 6.dp)
+                        else -> PaddingValues(horizontal = if (count > 1) 22.dp else 12.dp, vertical = 6.dp)
                     },
-                    pageSpacing = if (modern) 8.dp else 10.dp,
+                    pageSpacing = if (wide) 16.dp else if (modern) 8.dp else 10.dp,
                     // the carousel holds still while the cover or a picker is open
                     userScrollEnabled = shelfOpenFor == null && chaptersFor == null && sourcesFor == null,
                     key = { entries[it].mangaId },
@@ -218,7 +223,17 @@ internal fun MugiContinueReadingPager(
                         onChapters = { chaptersFor = e },
                         onSources = { sourcesFor = e },
                         onQuickSources = onQuickSources ?: { sourcesFor = e },
-                        modifier = Modifier.readingCardMotion(pager, page, reduce),
+                        modifier = Modifier.readingCardMotion(pager, page, reduce).then(
+                            if (wide) {
+                                Modifier.graphicsLayer {
+                                    // the side books stay dimmed until they slide into the middle
+                                    val d = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                                    alpha = 1f - d * 0.45f
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     ) else ReadingCard(
                         e = e,
                         modern = modern,
