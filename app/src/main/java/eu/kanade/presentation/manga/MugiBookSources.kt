@@ -233,10 +233,21 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     }
 
     if (adding) {
-        var results by remember { mutableStateOf<List<MugiAltSources.Candidate>?>(null) }
+        // results show up as each source answers (owner Dec 19: waiting for every source felt slow)
+        var found by remember { mutableStateOf<List<MugiAltSources.Candidate>>(emptyList()) }
+        var done by remember { mutableStateOf(false) }
         LaunchedEffect(manga.id) {
-            results = withContext(Dispatchers.IO) { runCatching { MugiAltSources.findInOtherSources(manga) }.getOrDefault(emptyList()) }
+            val all = withContext(Dispatchers.IO) {
+                runCatching {
+                    MugiAltSources.findInOtherSources(manga) { c ->
+                        scope.launch(Dispatchers.Main) { if (found.none { it.source.id == c.source.id }) found = found + c }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            found = all.ifEmpty { found }
+            done = true
         }
+        val results: List<MugiAltSources.Candidate>? = if (!done && found.isEmpty()) null else found
         AlertDialog(
             onDismissRequest = { adding = false },
             title = { Text("Add a backup source") },
@@ -249,6 +260,12 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                     }
                     r.isEmpty() -> Text("Couldn't find this book in your other installed sources.", fontSize = 14.sp)
                     else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!done) item(key = "still") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text("  Still looking in more sources…", fontSize = 13.sp)
+                            }
+                        }
                         items(r, key = { it.source.id }) { c ->
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF))

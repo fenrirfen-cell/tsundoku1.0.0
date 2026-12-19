@@ -578,10 +578,36 @@ object MugiAltSources {
         return listOf(plain, title.trim(), beforeColon).filter { it.length >= 2 }.distinctBy { it.lowercase() }
     }
 
-    suspend fun findInOtherSources(manga: Manga, limit: Int = 40, exactOnly: Boolean = false): List<Candidate> {
+    /** Results of a full backup search, kept for 30 min so opening "Add backup" again is instant. */
+    private val recent = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, List<Candidate>>>()
+
+    /**
+     * [onFound] is called as each source answers, so the list can show results straight away (owner Dec 19: "it's
+     * slow"). Faster: 10 sources at a time, ~9 s budget per source, sources known to be down or needing a login are
+     * skipped, and the result is remembered for 30 minutes.
+     */
+    suspend fun findInOtherSources(
+        manga: Manga,
+        limit: Int = 40,
+        exactOnly: Boolean = false,
+        onFound: ((Candidate) -> Unit)? = null,
+    ): List<Candidate> {
+        if (!exactOnly) recent[manga.id]?.let { (at, list) ->
+            if (System.currentTimeMillis() - at < 30 * 60_000L) { list.forEach { onFound?.invoke(it) }; return list }
+        }
         val sm = Injekt.get<SourceManager>()
+        val have = backups(manga.id).map { b -> b.sourceId }.toSet()
         val sources = sm.getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>()
-            .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in backups(manga.id).map { b -> b.sourceId } }
+            .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in have }
+            // skip sources the health check says are down, paused or waiting for a login
+            .filter { src ->
+                val kind = runCatching {
+                    eu.kanade.presentation.browse.MugiSourceStatusUi.of(eu.kanade.presentation.library.components.MugiSourceHealth.info(src.id)).kind
+                }.getOrNull()
+                kind != eu.kanade.presentation.browse.MugiSourceStatusUi.Kind.OFFLINE &&
+                    kind != eu.kanade.presentation.browse.MugiSourceStatusUi.Kind.AUTO_DISABLED &&
+                    kind != eu.kanade.presentation.browse.MugiSourceStatusUi.Kind.LOGIN
+            }
             // your own source order (Discover / Library Sources) first
             .let { list -> eu.kanade.presentation.library.components.MugiSourceOrder.sorted(list) { it.id } }
             .take(limit)
@@ -590,18 +616,25 @@ object MugiAltSources {
         val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
         kotlinx.coroutines.coroutineScope {
             val cs = this
-            val lanes = kotlinx.coroutines.sync.Semaphore(6)
+            val lanes = kotlinx.coroutines.sync.Semaphore(10)
             sources.map { src ->
                 cs.async {
                     lanes.acquire()
                     try {
-                        // plain name first; the full saved title only if that found nothing
-                        for (name in names) {
-                            val best = withTimeoutOrNull(12_000) { src.getSearchManga(1, name, src.getFilterList()) }?.mangas
+                        // plain name first; the full saved title only if that found nothing (one ~9 s budget per source)
+                        withTimeoutOrNull(9_000) {
+                        for (name in names.take(2)) {
+                            val best = runCatching { src.getSearchManga(1, name, src.getFilterList()) }.getOrNull()?.mangas
                                 ?.map { m -> m to keys.maxOf { k -> similarity(k, MugiMetadata.titleKey(m.title)) } }
                                 ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
                                 ?.maxByOrNull { it.second }
-                            if (best != null) { out += Candidate(src, best.first) to best.second; break }
+                            if (best != null) {
+                                val c = Candidate(src, best.first)
+                                out += c to best.second
+                                runCatching { onFound?.invoke(c) }
+                                break
+                            }
+                        }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -612,7 +645,9 @@ object MugiAltSources {
                 }
             }.forEach { it.await() }
         }
-        return out.sortedByDescending { it.second }.map { it.first }
+        val result = out.sortedByDescending { it.second }.map { it.first }
+        if (!exactOnly) recent[manga.id] = System.currentTimeMillis() to result
+        return result
     }
 
     private fun similarity(a: String, b: String): Double {
