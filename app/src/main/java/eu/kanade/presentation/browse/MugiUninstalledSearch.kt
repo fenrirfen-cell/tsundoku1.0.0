@@ -93,7 +93,7 @@ object MugiUninstalledSearch {
     private const val SEARCH_MS = 8_000L
     private const val DOWNLOAD_MS = 20_000L
 
-    private fun prefs(context: Context) = context.getSharedPreferences("mugi_uninstalled_search", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_uninstalled_search"), Context.MODE_PRIVATE)
     fun enabled(context: Context) = prefs(context).getBoolean("on", false)
     fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("on", on).apply()
 
