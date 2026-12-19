@@ -66,9 +66,12 @@ fun GlobalSearchToolbar(
         label = "ArrowRotation",
     )
 
-    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+    // Modern (owner Dec 19): sits on the Library's island page, so no grey/black slab behind it
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    Column(modifier = if (modern) Modifier else Modifier.background(MaterialTheme.colorScheme.surface)) {
         Box {
             SearchToolbar(
+                backgroundColor = if (modern) androidx.compose.ui.graphics.Color.Transparent else null,
                 searchQuery = searchQuery,
                 onChangeSearchQuery = onChangeSearchQuery,
                 onSearch = onSearch,

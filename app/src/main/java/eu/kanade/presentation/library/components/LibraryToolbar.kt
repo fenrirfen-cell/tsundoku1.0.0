@@ -140,6 +140,8 @@ private fun LibraryRegularToolbar(
         onChangeSearchQuery = onSearchQueryChange,
         onSearch = onSearch,
         onClickCloseSearch = onSearchClear,
+        // Modern (owner Dec 19): the island's own colour, not a black strip (plum in the Private Library)
+        backgroundColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.base() else null,
         actions = {
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current

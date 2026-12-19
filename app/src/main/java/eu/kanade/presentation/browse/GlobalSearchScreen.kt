@@ -1,5 +1,7 @@
 package eu.kanade.presentation.browse
 
+import eu.kanade.presentation.components.mugiIslandPage
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +58,13 @@ fun GlobalSearchScreen(
     /** MugiVerse: turn paused (broken) sources back on and search again. */
     onRetryPaused: (() -> Unit)? = null,
 ) {
+    // Modern (owner Dec 19): the Library's island background (navy, or plum in the Private Library)
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    androidx.compose.foundation.layout.Box(
+        if (modern) Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base()).mugiIslandPage() else Modifier.fillMaxSize(),
+    ) {
     Scaffold(
+        containerColor = if (modern) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = { scrollBehavior ->
             GlobalSearchToolbar(
                 searchQuery = state.searchQuery,
@@ -95,6 +103,7 @@ fun GlobalSearchScreen(
                 }
             },
         )
+    }
     }
 }
 

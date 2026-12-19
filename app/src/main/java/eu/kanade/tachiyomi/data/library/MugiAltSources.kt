@@ -567,27 +567,42 @@ object MugiAltSources {
     data class Candidate(val source: eu.kanade.tachiyomi.source.CatalogueSource, val manga: SManga)
 
     /** The same title in your other installed sources (same kind: manga or novels), best matches first. */
-    suspend fun findInOtherSources(manga: Manga, limit: Int = 12, exactOnly: Boolean = false): List<Candidate> {
+    /**
+     * The names to search for: the title as saved, then without "(Seong-Hye)" / "[Official]" style additions — sources
+     * often list the plain name (owner Dec 19: "God of Wine (Seong-Hye)" found nothing, while MangaFire and Comix
+     * have "God of Wine").
+     */
+    fun searchNames(title: String): List<String> {
+        val plain = title.replace(Regex("\\s*[\\(\\[\\{][^)\\]}]*[\\)\\]\\}]"), " ").replace(Regex("\\s+"), " ").trim()
+        val beforeColon = plain.substringBefore(" - ").trim()
+        return listOf(plain, title.trim(), beforeColon).filter { it.length >= 2 }.distinctBy { it.lowercase() }
+    }
+
+    suspend fun findInOtherSources(manga: Manga, limit: Int = 40, exactOnly: Boolean = false): List<Candidate> {
         val sm = Injekt.get<SourceManager>()
         val sources = sm.getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>()
             .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in backups(manga.id).map { b -> b.sourceId } }
             // your own source order (Discover / Library Sources) first
             .let { list -> eu.kanade.presentation.library.components.MugiSourceOrder.sorted(list) { it.id } }
             .take(limit)
-        val key = MugiMetadata.titleKey(manga.title)
+        val names = searchNames(manga.title)
+        val keys = names.map { MugiMetadata.titleKey(it) }.filter { it.isNotEmpty() }.distinct()
         val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
         kotlinx.coroutines.coroutineScope {
             val cs = this
-            val lanes = kotlinx.coroutines.sync.Semaphore(4)
+            val lanes = kotlinx.coroutines.sync.Semaphore(6)
             sources.map { src ->
                 cs.async {
                     lanes.acquire()
                     try {
-                        withTimeoutOrNull(15_000) { src.getSearchManga(1, manga.title, src.getFilterList()) }?.mangas
-                            ?.map { it to similarity(key, MugiMetadata.titleKey(it.title)) }
-                            ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
-                            ?.maxByOrNull { it.second }
-                            ?.let { (m, s) -> out += Candidate(src, m) to s }
+                        // plain name first; the full saved title only if that found nothing
+                        for (name in names) {
+                            val best = withTimeoutOrNull(12_000) { src.getSearchManga(1, name, src.getFilterList()) }?.mangas
+                                ?.map { m -> m to keys.maxOf { k -> similarity(k, MugiMetadata.titleKey(m.title)) } }
+                                ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
+                                ?.maxByOrNull { it.second }
+                            if (best != null) { out += Candidate(src, best.first) to best.second; break }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
