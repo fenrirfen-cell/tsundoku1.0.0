@@ -153,7 +153,9 @@ internal fun MugiQuickSources(
         ) {
             // about 70% of the space actually available (keyboard and bars taken out), so the list
             // always gets room for at least three sources; on short screens it takes almost all of it
-            val limit = if (maxHeight < 560.dp) maxHeight * 0.96f else maxHeight * 0.82f
+            // (owner Dec 19: taller, so more sources show)
+            val limit = if (maxHeight < 560.dp) maxHeight * 0.97f else maxHeight * 0.93f
+            var showHealth by remember { mutableStateOf(false) }
             Column(
                 Modifier
                     .widthIn(max = 460.dp)
@@ -171,8 +173,21 @@ internal fun MugiQuickSources(
                     Text(
                         "Sources", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1,
                         fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
-                        modifier = Modifier.weight(1f),
                     )
+                    // owner Dec 19 (mockup): health as a small tag here instead of a full card; tap for the details
+                    if (modern) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            eu.kanade.presentation.browse.mugiSourceHealthShort(all.map { it.id }) + "  ↻",
+                            color = muted, fontSize = 12.sp, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 32.dp).clip(RoundedCornerShape(50))
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                .clickable(role = Role.Button, onClickLabel = "Source health details") { showHealth = !showHealth }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Close", onClick = onDismiss),
                         contentAlignment = Alignment.Center,
@@ -214,20 +229,16 @@ internal fun MugiQuickSources(
                 if (bookSource != null && onSwitchBook != null) {
                     // owner Dec 18 (option 1): this book's source first; tap to switch it to another source
                     Row(
-                        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp)
+                        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)
                             .then(if (modern) Modifier.mugiReadGlassPanel(RoundedCornerShape(14.dp)) else Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)))
                             .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button, onClickLabel = "Switch this book's source") { onSwitchBook() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Layers, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("This book: $bookSource", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text("Tap to switch to another source", color = muted, fontSize = 12.sp, maxLines = 1)
-                        }
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = muted)
+                        // one slim line (owner Dec 19 mockup)
+                        Text("This book: $bookSource", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("Switch ›", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
                 }
                 // only this part scrolls
@@ -239,7 +250,7 @@ internal fun MugiQuickSources(
                 LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 140.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Modern: the compact health summary on top (counts, last check, refresh) instead of the link + footer
                     var firstHeader = !modern
-                    if (modern) item(key = "health") { eu.kanade.presentation.browse.MugiSourceHealthSummary(all.map { it.id }, "Sources health") }
+                    if (modern && showHealth) item(key = "health") { eu.kanade.presentation.browse.MugiSourceHealthSummary(all.map { it.id }, "Sources health") }
                     fun section(title: String) {
                         val withCheck = firstHeader
                         firstHeader = false
@@ -311,7 +322,41 @@ internal fun MugiQuickSources(
                         pending > 0 -> "Update extensions · $pending"
                         else -> "Check for extension updates"
                     }
-                    QuickAction(label, if (pending > 0 || updating) accent else muted, Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    val shortLabel = when {
+                        updating -> "Updating…"
+                        checkingExt -> "Checking…"
+                        pending > 0 -> "Update · $pending"
+                        else -> "Updates"
+                    }
+                    // Modern (owner Dec 19 mockup): Updates · All sources · Extensions on one row
+                    if (modern) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QuickAction(shortLabel, if (pending > 0 || updating) accent else muted, Modifier.weight(1f)) {
+                            when {
+                                updating || checkingExt -> Unit
+                                pending > 0 -> MugiExtensionUpdates.updateAll(installedExt.filter { it.hasUpdate }, jsUpdates)
+                                else -> {
+                                    checkingExt = true
+                                    scope.launch {
+                                        runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().findAvailableExtensions() }
+                                        runCatching { jsManager.refreshAvailablePlugins(forceRefresh = true) }
+                                        checkingExt = false
+                                    }
+                                }
+                            }
+                        }
+                        QuickAction("All sources", text, Modifier.weight(1f)) {
+                            onDismiss()
+                            scope.launch {
+                                eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse())
+                                eu.kanade.tachiyomi.ui.browse.BrowseTab.showSources()
+                            }
+                        }
+                        QuickAction("Extensions", accent, Modifier.weight(1f)) {
+                            onDismiss()
+                            scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse(toExtensions = true)) }
+                        }
+                    }
+                    if (!modern) QuickAction(label, if (pending > 0 || updating) accent else muted, Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         when {
                             updating || checkingExt -> Unit
                             pending > 0 -> MugiExtensionUpdates.updateAll(installedExt.filter { it.hasUpdate }, jsUpdates)
@@ -326,8 +371,8 @@ internal fun MugiQuickSources(
                         }
                     }
                 }
-                // compact actions side by side
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // compact actions side by side (Voyage; Modern has them in the row above)
+                if (!modern) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickAction(if (modern) "All sources" else "All sources →", if (modern) text else accent, Modifier.weight(1f)) {
                         onDismiss()
                         scope.launch {

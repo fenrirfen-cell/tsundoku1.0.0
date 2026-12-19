@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -184,6 +185,63 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
                 if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF19F4FF))
                 else Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(22.dp))
             }
+        }
+    }
+}
+
+/** One short phrase for the health of [ids]: "4 stale", "2 offline · 1 need access", "Refreshing…", "All online". */
+@Composable
+fun mugiSourceHealthShort(ids: List<Long>): String {
+    val status = rememberMugiSourceStatus()
+    val progress by MugiSourceHealth.progress
+    androidx.compose.runtime.LaunchedEffect(ids) { if (ids.isNotEmpty()) MugiSourceHealth.refreshStaleIfDue(ids) }
+    val list = ids.distinct().map(status)
+    val offline = list.count { it.kind == MugiSourceStatusUi.Kind.OFFLINE || it.kind == MugiSourceStatusUi.Kind.AUTO_DISABLED }
+    val stale = list.count { it.kind == MugiSourceStatusUi.Kind.STALE }
+    val login = list.count { it.kind == MugiSourceStatusUi.Kind.LOGIN }
+    val never = list.count { it.kind == MugiSourceStatusUi.Kind.NEVER }
+    val parts = buildList {
+        if (offline > 0) add("$offline offline")
+        if (stale > 0) add("$stale stale")
+        if (login > 0) add("$login need access")
+        if (isEmpty() && never > 0) add("$never not checked")
+    }
+    return when {
+        progress.running -> (parts.firstOrNull()?.let { "$it · " } ?: "") + "refreshing"
+        parts.isEmpty() -> if (list.isEmpty()) "No sources" else "All online"
+        else -> parts.joinToString(" · ")
+    }
+}
+
+/**
+ * Slim one-line health row (Browse › Sources, owner-approved mockup Dec 19): title, a short status tag and refresh.
+ * [onClick] opens All sources when given.
+ */
+@Composable
+fun MugiSourceHealthLine(ids: List<Long>, title: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val checking by MugiSourceHealth.checking
+    val short = mugiSourceHealthShort(ids)
+    Row(
+        modifier.widthIn(max = 640.dp).fillMaxWidth().mugiReadGlassPanel(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "All sources", onClick = onClick) else Modifier)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            short, color = Color(0xFFD5D9E0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(50))
+                .border(1.dp, Color(0x5519F4FF), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = !checking && ids.isNotEmpty(), onClickLabel = "Check sources now") { MugiSourceHealth.checkAll(ids) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF19F4FF))
+            else Icon(Icons.Outlined.Refresh, contentDescription = "Check sources now", tint = Color(0xFFF5F7FA), modifier = Modifier.size(22.dp))
         }
     }
 }

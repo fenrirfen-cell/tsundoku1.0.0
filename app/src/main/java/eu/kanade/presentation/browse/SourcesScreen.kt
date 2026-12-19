@@ -131,7 +131,7 @@ fun SourcesScreen(
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         // Modern: compact health summary (counts, last check, refresh) from the existing checks
                         LaunchedEffect(Unit) { FenrirReadHealth.checkIfDue() }
-                        MugiSourceHealthSummary(allSources.map { it.id }, "Sources health", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                        MugiSourceHealthLine(allSources.map { it.id }, "Sources health", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                     } else {
                         FenrirCheckSourcesCard(allSources)
                     }
