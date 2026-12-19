@@ -229,6 +229,19 @@ internal object ExtensionLoader {
     }
 
     /**
+     * Experimental "search sources you haven't installed" (owner Dec 19): loads an extension APK from a private cache
+     * file just long enough to search it. Same checks as a real install (signed, trusted repo, lib version, NSFW
+     * setting); nothing is registered, so it never appears among the installed sources.
+     */
+    suspend fun loadTemporary(context: Context, apk: File): LoadResult {
+        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, PACKAGE_FLAGS)
+            ?.takeIf { isPackageAnExtension(it) }
+            ?: return LoadResult.Error
+        info.applicationInfo!!.fixBasePaths(apk.absolutePath)
+        return loadExtension(context, ExtensionInfo(packageInfo = info, isShared = false))
+    }
+
+    /**
      * Loads an extension
      *
      * @param context The application context.

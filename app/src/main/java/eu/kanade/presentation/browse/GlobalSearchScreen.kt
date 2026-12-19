@@ -85,6 +85,14 @@ fun GlobalSearchScreen(
             header = {
                 searchKind?.let { kind -> FenrirSearchKindRow(kind, onSearchKind) }
                 if (onRetryPaused != null) MugiPausedSourcesRow(onRetryPaused)
+                // Experimental (owner Dec 19): also look through extensions you haven't installed
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                    MugiUninstalledSearchSection(
+                        query = state.searchQuery.orEmpty(),
+                        novels = when (searchKind) { FenrirSearchKind.Novels -> true; FenrirSearchKind.Manga -> false; else -> null },
+                        searchDone = state.total > 0 && state.progress >= state.total,
+                    )
+                }
             },
         )
     }
