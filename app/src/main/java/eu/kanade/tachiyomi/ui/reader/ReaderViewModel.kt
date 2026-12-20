@@ -1734,7 +1734,7 @@ class ReaderViewModel @JvmOverloads constructor(
         val initError: Throwable? = null,
         val viewerChapters: ViewerChapters? = null,
         /** MugiVerse: a fuller version of the open chapter (this one looks like a half upload). */
-        val fullerVersion: Chapter? = null,
+        val fullerVersion: tachiyomi.domain.chapter.model.Chapter? = null,
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,
         val currentPage: Int = -1,

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.util.chapter
 
 import tachiyomi.domain.chapter.model.Chapter
+import uy.kohesive.injekt.api.get
 
 /**
  * One source listing the same chapter two or three times (different groups / sites). MugiVerse shows one row per

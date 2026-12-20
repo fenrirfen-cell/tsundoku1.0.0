@@ -1452,7 +1452,7 @@ private fun LazyListScope.sharedChapterItems(
                                         )
                                         androidx.compose.material3.Text(
                                             listOfNotNull(v.name.takeIf { it.isNotBlank() }, relativeDateText(v.dateUpload)).joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                         )
                                     }
                                 }
