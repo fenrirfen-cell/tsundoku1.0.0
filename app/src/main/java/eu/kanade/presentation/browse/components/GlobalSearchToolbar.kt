@@ -68,10 +68,12 @@ fun GlobalSearchToolbar(
 
     // Modern (owner Dec 19): sits on the Library's island page, so no grey/black slab behind it
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    Column(modifier = if (modern) Modifier else Modifier.background(MaterialTheme.colorScheme.surface)) {
+    // solid island colour (owner video 39557: see-through, the covers scrolled behind the search box and chips)
+    val bar = eu.kanade.presentation.components.MugiIslandLook.base()
+    Column(modifier = Modifier.background(if (modern) bar else MaterialTheme.colorScheme.surface)) {
         Box {
             SearchToolbar(
-                backgroundColor = if (modern) androidx.compose.ui.graphics.Color.Transparent else null,
+                backgroundColor = if (modern) bar else null,
                 searchQuery = searchQuery,
                 onChangeSearchQuery = onChangeSearchQuery,
                 onSearch = onSearch,

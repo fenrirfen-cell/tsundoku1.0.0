@@ -597,8 +597,18 @@ object MugiAltSources {
         }
         val sm = Injekt.get<SourceManager>()
         val have = backups(manga.id).map { b -> b.sourceId }.toSet()
+        // only sources in your languages (or the book's own), and one per site: MangaDex alone has a source per
+        // language, which filled the list with "MangaDex" again and again and used up the limit before Comix or
+        // MangaKatana were searched (owner video 39557)
+        val langs = runCatching { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().enabledLanguages.get() }.getOrDefault(emptySet())
+        val bookLang = sm.get(manga.source)?.lang
+        val mainName = sm.get(manga.source)?.name
         val sources = sm.getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>()
             .filter { it.id != manga.source && it.isNovelSource == manga.isNovel && it.id !in have }
+            .filter { langs.isEmpty() || it.lang in langs || it.lang == "all" || it.lang == bookLang }
+            .sortedByDescending { it.lang == bookLang }
+            .distinctBy { it.name.lowercase() }
+            .filter { it.name != mainName }
             // skip sources the health check says are down, paused or waiting for a login
             .filter { src ->
                 val kind = runCatching {
