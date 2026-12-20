@@ -833,7 +833,8 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                     }
                 }
                 Box {
-                    MugiReadHeaderTile("Alerts", narrow, compact = compact, onClick = { bell = true }, badge = appUpdate != null) {
+                    val extUpdates by androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().extensionUpdatesCount.changes() }.collectAsState(0)
+                    MugiReadHeaderTile("Alerts", narrow, compact = compact, onClick = { bell = true }, badge = appUpdate != null || extUpdates > 0) {
                         Icon(Icons.Outlined.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(30.dp))
                     }
                     androidx.compose.material3.DropdownMenu(
@@ -845,9 +846,9 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                         border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFC9954D)),
                     ) {
                         val u = appUpdate
-                        if (u != null) {
-                            FenrirUpdateMenuItem(u) { bell = false }
-                        } else {
+                        if (u != null) FenrirUpdateMenuItem(u) { bell = false }
+                        if (extUpdates > 0) MugiExtUpdatesMenuItem(extUpdates, androidx.compose.ui.graphics.Color(0xFFE9BE5A)) { bell = false }
+                        if (u == null && extUpdates <= 0) {
                             Text(
                                 "You're all caught up",
                                 color = androidx.compose.ui.graphics.Color(0xFFB9B3A8),
@@ -1005,7 +1006,8 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
             }
             Box {
-                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null) { bell = true }
+                val extUpdates by androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().extensionUpdatesCount.changes() }.collectAsState(0)
+                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null || extUpdates > 0) { bell = true }
                 androidx.compose.material3.DropdownMenu(
                     expanded = bell,
                     onDismissRequest = { bell = false },
@@ -1016,7 +1018,9 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                 ) {
                     val u = appUpdate
                     if (u != null) FenrirUpdateMenuItem(u) { bell = false }
-                    else Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                    // owner Dec 20: extension updates in Alerts too
+                    if (extUpdates > 0) MugiExtUpdatesMenuItem(extUpdates, amber) { bell = false }
+                    if (u == null && extUpdates <= 0) Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
             }
             Box(Modifier.size(48.dp)) {
@@ -1168,4 +1172,32 @@ internal val MugiReadAssistantIcon: androidx.compose.ui.graphics.vector.ImageVec
         ),
         fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color(0xFFF5F5F7)),
     ).build()
+}
+
+
+/** Alerts row: "N extension updates" — opens Browse › Extensions, where Update all is (owner Dec 20). */
+@Composable
+internal fun MugiExtUpdatesMenuItem(count: Int, accent: androidx.compose.ui.graphics.Color, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    androidx.compose.foundation.layout.Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+                onDone()
+                runCatching { eu.kanade.tachiyomi.data.notification.NotificationReceiver.openExtensionsPendingActivity(ctx).send() }
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(
+                if (count == 1) "1 extension update" else "$count extension updates",
+                color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
+            )
+            Text("Tap to open Extensions", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 11.sp, maxLines = 1)
+        }
+    }
 }
