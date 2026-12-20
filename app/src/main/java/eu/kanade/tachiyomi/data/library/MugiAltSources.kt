@@ -611,7 +611,13 @@ object MugiAltSources {
             // your own source order (Discover / Library Sources) first
             .let { list -> eu.kanade.presentation.library.components.MugiSourceOrder.sorted(list) { it.id } }
             .take(limit)
-        val names = searchNames(manga.title)
+        // the saved title, its plain form, and the other names it goes by (romanized / English / synonyms from
+        // AniList): many sources list a title only as e.g. "Mayonaka Heart Tune" (owner Dec 19: 3 sources had
+        // "Tune In to the Midnight Heart" but weren't found)
+        val alt = if (manga.isNovel) emptyList() else runCatching {
+            withTimeoutOrNull(4_000) { eu.kanade.presentation.browse.MugiUninstalledSearch.altTitles(searchNames(manga.title).firstOrNull() ?: manga.title) }
+        }.getOrNull().orEmpty()
+        val names = (searchNames(manga.title) + alt).distinctBy { MugiMetadata.titleKey(it) }.take(4)
         val keys = names.map { MugiMetadata.titleKey(it) }.filter { it.isNotEmpty() }.distinct()
         val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
         kotlinx.coroutines.coroutineScope {
@@ -621,11 +627,14 @@ object MugiAltSources {
                 cs.async {
                     lanes.acquire()
                     try {
-                        // plain name first; the full saved title only if that found nothing (one ~9 s budget per source)
-                        withTimeoutOrNull(9_000) {
-                        for (name in names.take(2)) {
+                        // plain name first, then the other names, until one finds it (one ~12 s budget per source)
+                        withTimeoutOrNull(12_000) {
+                        for (name in names) {
                             val best = runCatching { src.getSearchManga(1, name, src.getFilterList()) }.getOrNull()?.mangas
-                                ?.map { m -> m to keys.maxOf { k -> similarity(k, MugiMetadata.titleKey(m.title)) } }
+                                ?.map { m ->
+                                    val found = listOf(MugiMetadata.titleKey(m.title), MugiMetadata.titleKey(searchNames(m.title).firstOrNull() ?: m.title))
+                                    m to keys.maxOf { k -> found.maxOf { f -> similarity(k, f) } }
+                                }
                                 ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
                                 ?.maxByOrNull { it.second }
                             if (best != null) {
@@ -654,6 +663,9 @@ object MugiAltSources {
         if (a.isEmpty() || b.isEmpty()) return 0.0
         if (a == b) return 1.0
         val ta = a.split(' ').toSet(); val tb = b.split(' ').toSet()
-        return ta.intersect(tb).size.toDouble() / ta.union(tb).size
+        val jaccard = ta.intersect(tb).size.toDouble() / ta.union(tb).size
+        // a result that is the whole name plus one extra word ("... Official", "... Remake") still counts
+        val contained = if (ta.size >= 3 && tb.containsAll(ta) && tb.size - ta.size <= 2) 0.9 else 0.0
+        return maxOf(jaccard, contained)
     }
 }

@@ -178,7 +178,7 @@ object MugiUninstalledSearch {
     }
 
     /** The other names a title goes by (AniList English / romanized / native), so a source listing it differently still matches. */
-    private suspend fun altTitles(query: String): List<String> = withContext(Dispatchers.IO) {
+    suspend fun altTitles(query: String): List<String> = withContext(Dispatchers.IO) {
         runCatching {
             val q = "query(\$s:String){Page(perPage:1){media(search:\$s,type:MANGA){title{romaji english native} synonyms}}}"
             val root = eu.kanade.presentation.more.MugiDiscovery.post(q, buildJsonObject { put("s", JsonPrimitive(query)) }) ?: return@runCatching emptyList()
@@ -188,7 +188,8 @@ object MugiUninstalledSearch {
             listOfNotNull(
                 (title?.get("english") as? JsonPrimitive)?.takeIf { it.isString }?.content,
                 (title?.get("romaji") as? JsonPrimitive)?.takeIf { it.isString }?.content,
-            )
+            ) + ((media["synonyms"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                .filter { it.all { c -> c.code < 0x2E80 } }.take(2))
         }.getOrDefault(emptyList())
     }
 

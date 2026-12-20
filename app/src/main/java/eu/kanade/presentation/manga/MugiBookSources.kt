@@ -609,10 +609,13 @@ private fun MugiManageSourcesSheet(
 @Composable
 private fun ManageRow(name: String, tag: String, health: Pair<String, Color>?, onMakeMain: (() -> Unit)?, onRemove: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, color = MugiBook.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-            Text("  $tag", color = MugiBook.Muted, fontSize = 13.sp)
-            Row(Modifier.weight(1f)) {}
+        // name + tag take the left, the status always lines up at the right edge (owner Dec 19: the backup's
+        // "Online" sat in the middle because two weighted pieces split the spare width)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = MugiBook.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text("  $tag", color = MugiBook.Muted, fontSize = 13.sp, maxLines = 1)
+            }
             health?.let { (label, color) ->
                 Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
                 Text("  $label", color = color, fontSize = 13.sp)
