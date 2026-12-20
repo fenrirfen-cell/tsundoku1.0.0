@@ -838,7 +838,14 @@ class MangaViewModel(
         manga: Manga,
         translatedChapterIds: Set<Long> = emptySet(),
     ): List<ChapterList.Item> {
-        return map { chapter ->
+        // MugiVerse (owner Dec 20): one row per chapter when a source lists the same chapter more than once
+        val groups = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+            eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.collapse(this, eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.pinned(manga.id))
+        } else {
+            null
+        }
+        val others = groups?.associate { it.shown.id to it.others }.orEmpty()
+        return (groups?.map { it.shown } ?: this).map { chapter ->
             val isMangaLocal = manga.isLocal()
             val activeDownload = if (isMangaLocal) {
                 null
@@ -868,6 +875,7 @@ class MangaViewModel(
                 downloadProgress = activeDownload?.progress ?: 0,
                 selected = chapter.id in selectedChapterIds,
                 hasTranslation = chapter.id in translatedChapterIds,
+                versions = others[chapter.id].orEmpty(),
             )
         }
     }
@@ -1031,9 +1039,12 @@ class MangaViewModel(
      * @param chapters the list of selected chapters.
      * @param read whether to mark chapters as read or unread.
      */
-    fun markChaptersRead(chapters: List<Chapter>, read: Boolean) {
+    fun markChaptersRead(chapters0: List<Chapter>, read: Boolean) {
         toggleAllSelection(false)
-        if (chapters.isEmpty()) return
+        if (chapters0.isEmpty()) return
+        // every version of a chapter goes with it (owner Dec 20: read once, done everywhere)
+        val versionsOf = successState?.chapters.orEmpty().associate { it.chapter.id to it.versions }
+        val chapters = (chapters0 + chapters0.flatMap { versionsOf[it.id].orEmpty() }).distinctBy { it.id }
         viewModelScope.launchIO {
             setReadStatus.await(
                 read = read,
@@ -2027,6 +2038,8 @@ sealed class ChapterList {
         val downloadProgress: Int,
         val selected: Boolean = false,
         val hasTranslation: Boolean = false,
+        /** MugiVerse: other versions of this chapter in the same source (different groups / sites). */
+        val versions: List<Chapter> = emptyList(),
     ) : ChapterList() {
         val id = chapter.id
         val isDownloaded = downloadState == Download.State.DOWNLOADED

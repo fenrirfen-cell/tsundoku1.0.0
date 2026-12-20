@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import androidx.compose.foundation.layout.padding
 import android.annotation.SuppressLint
 import android.app.assist.AssistContent
 import android.content.BroadcastReceiver
@@ -1565,6 +1566,32 @@ class ReaderActivity : BaseActivity() {
                 },
                 onClickSettings = viewModel::openSettingsDialog,
             )
+            // MugiVerse (owner Dec 20): this chapter looks like a half upload; the same source has a fuller version
+            state.fullerVersion?.let { full ->
+                androidx.compose.ui.window.Popup(
+                    alignment = androidx.compose.ui.Alignment.TopCenter,
+                    offset = androidx.compose.ui.unit.IntOffset(0, 260),
+                    onDismissRequest = viewModel::dismissFullerVersion,
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        androidx.compose.ui.Modifier.padding(horizontal = 16.dp)
+                            .background(androidx.compose.ui.graphics.Color(0xF0141922), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Text("This version looks incomplete", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
+                        androidx.compose.material3.TextButton(onClick = {
+                            eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.pin(full.mangaId, full.scanlator)
+                            viewModel.dismissFullerVersion()
+                            startActivity(newIntent(this@ReaderActivity, full.mangaId, full.id))
+                            finish()
+                        }) { androidx.compose.material3.Text("Open the full one", color = androidx.compose.ui.graphics.Color(0xFF19F4FF)) }
+                        androidx.compose.material3.TextButton(onClick = viewModel::dismissFullerVersion) {
+                            androidx.compose.material3.Text("✕", color = androidx.compose.ui.graphics.Color(0xFFB0B8C4))
+                        }
+                    }
+                }
+            }
         }
     }
 

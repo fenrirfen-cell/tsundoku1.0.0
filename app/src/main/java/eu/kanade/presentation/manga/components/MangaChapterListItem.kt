@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,9 @@ fun MangaChapterListItem(
     backupSource: String? = null,
     /** MugiVerse Modern: the saved chapter Continue opens (cyan glass row with "Resume"). */
     resume: Boolean = false,
+    /** MugiVerse: how many other versions this chapter has in the same source; tap to pick one. */
+    versions: Int = 0,
+    onVersionsClick: (() -> Unit)? = null,
 ) {
     val start = getSwipeAction(
         action = chapterSwipeStartAction,
@@ -245,6 +249,19 @@ fun MangaChapterListItem(
                                 text = scanlator,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (versions > 0) {
+                            DotSeparatorText()
+                            Text(
+                                text = "${versions + 1} versions",
+                                maxLines = 1,
+                                color = eu.kanade.presentation.manga.MugiBook.Amber,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                    .then(if (onVersionsClick != null) Modifier.clickable(onClickLabel = "Other versions", onClick = onVersionsClick) else Modifier)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
                     }

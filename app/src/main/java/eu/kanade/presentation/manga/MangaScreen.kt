@@ -1,5 +1,8 @@
 package eu.kanade.presentation.manga
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
@@ -1349,6 +1352,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
+                var versionsOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
                 MangaChapterListItem(
                     title = when (manga.displayMode) {
                         Manga.CHAPTER_DISPLAY_NUMBER -> stringResource(
@@ -1421,7 +1425,42 @@ private fun LazyListScope.sharedChapterItems(
                         onChapterSwipe(item, it)
                     },
                     resume = resumeChapterId != null && item.id == resumeChapterId,
+                    versions = item.versions.size,
+                    onVersionsClick = if (item.versions.isEmpty()) null else ({ versionsOpen = true }),
                 )
+                // MugiVerse (owner Dec 20): pick another version of this chapter; the group sticks for this book
+                if (versionsOpen) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { versionsOpen = false },
+                        title = { androidx.compose.material3.Text("Versions of this chapter") },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                (listOf(item.chapter) + item.versions).forEach { v ->
+                                    androidx.compose.foundation.layout.Column(
+                                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                versionsOpen = false
+                                                eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.pin(manga.id, v.scanlator)
+                                                onChapterClicked(v)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    ) {
+                                        androidx.compose.material3.Text(
+                                            (v.scanlator?.takeIf { it.isNotBlank() } ?: "Unknown group") + if (v.id == item.chapter.id) "  · shown" else "",
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        )
+                                        androidx.compose.material3.Text(
+                                            listOfNotNull(v.name.takeIf { it.isNotBlank() }, relativeDateText(v.dateUpload)).joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = { versionsOpen = false }) { androidx.compose.material3.Text("Close") } },
+                    )
+                }
             }
         }
     }

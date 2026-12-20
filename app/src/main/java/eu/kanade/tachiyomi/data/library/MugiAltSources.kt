@@ -253,12 +253,17 @@ object MugiAltSources {
         val heldNums = keep.filter { it.url in inProgress }.map { number(manga, it) }.toHashSet()
         val mainList = if (heldNums.isEmpty()) fullMain else fullMain.filterNot { number(manga, it) in heldNums }
         val mainNums = mainList.map { number(manga, it) }.filter { it >= 0 }.toHashSet()
-        // ask the backups when the main source failed, or in the background every few hours (all backups, owner Dec 16)
-        val ask = main == null || (background && System.currentTimeMillis() - checkedAt(manga.id) > BACKUP_FRESH_MS)
+        // ask the backups when the main source failed, when you refresh the book yourself (owner Dec 20), or in the
+        // background every few hours (all backups, owner Dec 16)
+        val ask = main == null || !background || System.currentTimeMillis() - checkedAt(manga.id) > BACKUP_FRESH_MS
         val fresh = if (ask) allWorking(manga).also { markChecked(manga.id) } else null
         if (main == null && fresh == null && keep.isEmpty()) return null // nothing works: report the main error
         val have = (mainNums + keep.map { number(manga, it) }).toHashSet()
-        val add = fresh.orEmpty().filter { number(manga, it).let { n -> n >= 0 && n !in have } }
+        // whole chapters (owner Dec 20): if the main source has any part of chapter 12 (12, 12.1, 12.5…), no backup
+        // piece of 12 is added — no reading the same chapter twice in pieces
+        val haveWhole = have.map { kotlin.math.floor(it) }.toHashSet()
+        val add = fresh.orEmpty().filter { number(manga, it).let { n -> n >= 0 && n !in have && kotlin.math.floor(n) !in haveWhole } }
+            .distinctBy { number(manga, it) }
         if (keep.isEmpty() && add.isEmpty()) return if (mainList.size == fullMain.size) fullMain else mainList
         // newest first, like a source's own list
         return (mainList + keep + add).sortedByDescending { number(manga, it) }
@@ -565,6 +570,47 @@ object MugiAltSources {
     // ---- finding the same book in your other sources (+ Add backup) ----------------------------
 
     data class Candidate(val source: eu.kanade.tachiyomi.source.CatalogueSource, val manga: SManga)
+
+    /** Latest chapter number and newest upload time of a source's copy of a book (kept a day). */
+    data class Latest(val chapter: Double, val uploadedAt: Long)
+    private val latestCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Latest?>>()
+
+    /**
+     * "up to Ch. 45 · updated 2 days ago" for a backup candidate or an added backup (owner Dec 20). One chapter-list
+     * request, made only when the row is on screen, remembered for a day.
+     */
+    suspend fun latest(book: Manga, sourceId: Long, url: String, title: String): Latest? {
+        val key = "$sourceId|$url"
+        latestCache[key]?.let { (at, v) -> if (System.currentTimeMillis() - at < 24 * 3600_000L) return v }
+        val src = runCatching { Injekt.get<SourceManager>().get(sourceId) }.getOrNull() ?: return null
+        val sm = SManga.create().also { it.url = url; it.title = title }
+        val list = withTimeoutOrNull(12_000) { runCatching { src.getChapterList(sm) }.getOrNull() } ?: return null
+        val nums = list.map { number(book, it) }.filter { it >= 0 }
+        val v = if (nums.isEmpty()) null else Latest(nums.max(), list.maxOfOrNull { it.date_upload } ?: 0L)
+        latestCache[key] = System.currentTimeMillis() to v
+        return v
+    }
+
+    private fun behindPrefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(
+            eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_backup_behind"), android.content.Context.MODE_PRIVATE,
+        )
+    }.getOrNull()
+
+    /** Notes when a backup is first seen behind the main source; true once it has stayed behind for 7 days. */
+    fun behindSince(mangaId: Long, sourceId: Long, behind: Boolean): Boolean {
+        val p = behindPrefs() ?: return false
+        val key = "b_${mangaId}_$sourceId"
+        if (!behind) { if (p.contains(key)) p.edit().remove(key).apply(); return false }
+        val since = p.getLong(key, 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong(key, it).apply() }
+        return System.currentTimeMillis() - since > 7L * 86_400_000L
+    }
+
+    /** The main source's latest chapter, from what's saved (no request). */
+    suspend fun mainLatest(book: Manga): Double? = runCatching {
+        Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(book.id)
+            .filterNot { isAlt(it.url) }.map { it.chapterNumber }.filter { it >= 0 }.maxOrNull()
+    }.getOrNull()
 
     /** The same title in your other installed sources (same kind: manga or novels), best matches first. */
     /**

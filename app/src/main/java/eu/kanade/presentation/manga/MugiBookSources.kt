@@ -130,6 +130,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
             version = version,
             onManage = { managing = true },
             onAdd = { adding = true },
+            onAdded = { version++ },
         )
         if (managing) {
             MugiManageSourcesSheet(
@@ -233,6 +234,10 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     }
 
     if (adding) {
+        var latest by remember { mutableStateOf<Map<Long, MugiAltSources.Latest?>>(emptyMap()) }
+        var showBehind by remember { mutableStateOf(false) }
+        var mainLatest by remember { mutableStateOf<Double?>(null) }
+        LaunchedEffect(manga.id) { mainLatest = withContext(Dispatchers.IO) { MugiAltSources.mainLatest(manga) } }
         // results show up as each source answers (owner Dec 19: waiting for every source felt slow)
         var found by remember { mutableStateOf<List<MugiAltSources.Candidate>>(emptyList()) }
         var done by remember { mutableStateOf(false) }
@@ -266,7 +271,17 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                                 Text("  Still looking in more sources…", fontSize = 13.sp)
                             }
                         }
-                        items(r, key = { it.source.id }) { c ->
+                        // owner Dec 20: latest chapter per result; ones behind your main fold away
+                        val ahead = r.filter { c -> latest[c.source.id]?.let { l -> mainLatest == null || l.chapter >= mainLatest!! } ?: true }
+                        val behind = r - ahead.toSet()
+                        val shownList = if (showBehind) ahead + behind else ahead
+                        items(shownList, key = { it.source.id }) { c ->
+                            LaunchedEffect(c.source.id) {
+                                if (c.source.id !in latest) {
+                                    val l = withContext(Dispatchers.IO) { MugiAltSources.latest(manga, c.source.id, c.manga.url, c.manga.title) }
+                                    latest = latest + (c.source.id to l)
+                                }
+                            }
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF))
                                     .clickable {
@@ -279,7 +294,19 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                             ) {
                                 Text(c.source.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(c.manga.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val l = latest[c.source.id]
+                                Text(
+                                    when {
+                                        c.source.id !in latest -> "Checking chapters…"
+                                        l == null -> "Chapters unknown"
+                                        else -> latestLine(l, mainLatest)
+                                    },
+                                    fontSize = 12.sp, color = if (l != null && mainLatest != null && l.chapter < mainLatest!!) Color(0xFFFFB547) else Color(0xFF8FE3B0),
+                                )
                             }
+                        }
+                        if (behind.isNotEmpty() && !showBehind) item(key = "behind") {
+                            TextButton(onClick = { showBehind = true }) { Text("Show ${behind.size} with fewer chapters") }
                         }
                     }
                 }
@@ -408,6 +435,7 @@ private fun MugiReadingSourceCard(
     version: Int,
     onManage: () -> Unit,
     onAdd: () -> Unit,
+    onAdded: () -> Unit = {},
 ) {
     var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
     val served = if (backups.isEmpty()) null else MugiAltSources.servedFrom(manga.id)
@@ -482,6 +510,33 @@ private fun MugiReadingSourceCard(
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF19F4FF)))
                 Text("  $a", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            }
+        }
+        // owner Dec 20: a backup found ahead of time (Wi-Fi look-ahead) — one tap, no search
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val suggestion = remember(manga.id, version) {
+            if (backups.isEmpty()) eu.kanade.tachiyomi.data.library.MugiBackupLookahead.suggestion(ctx, manga.id) else null
+        }
+        val sugScope = androidx.compose.runtime.rememberCoroutineScope()
+        if (suggestion != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(onClickLabel = "Add this backup") {
+                        sugScope.launch {
+                            withContext(Dispatchers.IO) {
+                                MugiAltSources.add(manga.id, suggestion.sourceId, suggestion.url, suggestion.title)
+                                eu.kanade.tachiyomi.data.library.MugiBackupLookahead.clear(ctx, manga.id)
+                            }
+                            onAdded()
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Suggested backup: ${suggestion.sourceName}" + (suggestion.latest?.let { " · up to Ch. ${if (it % 1.0 == 0.0) it.toLong() else it}" } ?: ""),
+                    color = MugiBook.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text("Add", color = MugiBook.Amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp))
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
@@ -590,9 +645,27 @@ private fun MugiManageSourcesSheet(
                 color = MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
             )
             ManageRow(mainSourceName, "Preferred", sourceHealth(manga.source), null, null)
+            var mainLatest by remember { mutableStateOf<Double?>(null) }
+            LaunchedEffect(manga.id) { mainLatest = withContext(Dispatchers.IO) { MugiAltSources.mainLatest(manga) } }
             backups.forEach { (b, name) ->
                 Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
-                ManageRow(name, "Backup", sourceHealth(b.sourceId), { onMakeMain(b) }, { onRemove(b) })
+                // owner Dec 20: how far behind a backup is, and a nudge when it has stayed behind for a week
+                var l by remember(b.sourceId) { mutableStateOf<MugiAltSources.Latest?>(null) }
+                LaunchedEffect(b.sourceId) { l = withContext(Dispatchers.IO) { MugiAltSources.latest(manga, b.sourceId, b.url, b.title) } }
+                val behindBy = l?.chapter?.let { c -> mainLatest?.let { m -> m - c } }?.takeIf { it > 0 }
+                val weekBehind = remember(b.sourceId, behindBy) { MugiAltSources.behindSince(manga.id, b.sourceId, behindBy != null) }
+                ManageRow(
+                    name,
+                    if (behindBy != null) "Backup · ${if (behindBy % 1.0 == 0.0) behindBy.toLong() else behindBy} behind" else "Backup",
+                    sourceHealth(b.sourceId), { onMakeMain(b) }, { onRemove(b) },
+                )
+                if (weekBehind) {
+                    Text(
+                        "Behind for a week · Find a better one",
+                        color = MugiBook.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onAdd).padding(vertical = 12.dp),
+                    )
+                }
             }
             Row(
                 Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
@@ -638,4 +711,22 @@ private fun ManageRow(name: String, tag: String, health: Pair<String, Color>?, o
             }
         }
     }
+}
+
+
+/** "up to Ch. 45 · 2 more · updated 2 days ago" (owner Dec 20). */
+internal fun latestLine(l: MugiAltSources.Latest, mainLatest: Double?): String {
+    fun n(d: Double) = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString()
+    val diff = if (mainLatest == null) null else l.chapter - mainLatest
+    val cmp = when {
+        diff == null -> null
+        diff > 0.0 -> "${n(diff)} more"
+        diff < 0.0 -> "${n(-diff)} behind"
+        else -> "same as main"
+    }
+    val ago = if (l.uploadedAt > 0) {
+        val days = ((System.currentTimeMillis() - l.uploadedAt) / 86_400_000L).coerceAtLeast(0)
+        if (days == 0L) "updated today" else if (days == 1L) "updated yesterday" else "updated $days days ago"
+    } else null
+    return listOfNotNull("up to Ch. ${n(l.chapter)}", cmp, ago).joinToString(" · ")
 }

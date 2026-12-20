@@ -427,6 +427,8 @@ fun LibraryContent(
                 // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
                 if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
                 // owner Dec 18: what a pull-down check is doing and what it found
+                // owner Dec 20: find backups ahead of time for the books you're reading (Wi-Fi only, once per session)
+                run { val lookCtx = androidx.compose.ui.platform.LocalContext.current; androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.data.library.MugiBackupLookahead.runOnce(lookCtx) } }
                 MugiCheckBanner(secretMode)
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(

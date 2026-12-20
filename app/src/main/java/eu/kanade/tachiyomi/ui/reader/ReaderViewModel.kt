@@ -2,6 +2,7 @@
 
 package eu.kanade.tachiyomi.ui.reader
 
+import eu.kanade.domain.chapter.model.toSChapter
 import android.app.Application
 import android.net.Uri
 import androidx.annotation.IntRange
@@ -274,7 +275,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
         sortedChapters
             .run {
-                if (readerPreferences.skipDupe.get()) {
+                if (readerPreferences.skipDupe.get() || eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                     removeDuplicates(selectedChapter)
                 } else {
                     this
@@ -465,6 +466,7 @@ class ReaderViewModel @JvmOverloads constructor(
         }
 
         if (loadError != null) throw loadError
+        checkFullerVersion(chapter)
 
         // Prioritize this chapter for translation if it's a novel and translation is enabled
         enqueueTranslationIfNeeded(chapter)
@@ -476,6 +478,40 @@ class ReaderViewModel @JvmOverloads constructor(
      * Called when the user changed to the given [chapter] when changing pages from the viewer.
      * It's used only to set this chapter as active.
      */
+    /**
+     * MugiVerse (owner Dec 20): when the same source has other versions of this chapter, quietly compare page counts;
+     * if this one has clearly fewer (a half upload), offer the full one. One small request per other version, only
+     * for chapters that have versions.
+     */
+    private fun checkFullerVersion(chapter: ReaderChapter) {
+        mutableState.update { it.copy(fullerVersion = null) }
+        val m = manga ?: return
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || m.isNovel) return
+        val current = chapter.chapter.toDomainChapter() ?: return
+        viewModelScope.launchIO {
+            val mine = chapter.pages?.size ?: return@launchIO
+            val others = runCatching {
+                eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.siblings(unfilteredChapterList, current)
+                    .filter { it.id != current.id && !eu.kanade.tachiyomi.data.library.MugiAltSources.isAlt(it.url) }
+                    .take(2)
+            }.getOrDefault(emptyList())
+            if (others.isEmpty()) return@launchIO
+            val source = sourceManager.get(m.source) as? eu.kanade.tachiyomi.source.online.HttpSource ?: return@launchIO
+            val counts = others.mapNotNull { o ->
+                kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                    runCatching { o to source.getPageList(o.toSChapter()).size }.getOrNull()
+                }
+            }
+            if (!eu.kanade.tachiyomi.util.chapter.MugiChapterVersions.looksIncomplete(mine, counts.map { it.second })) return@launchIO
+            val best = counts.maxByOrNull { it.second }?.first ?: return@launchIO
+            if (state.value.viewerChapters?.currChapter?.chapter?.id == current.id) {
+                mutableState.update { it.copy(fullerVersion = best) }
+            }
+        }
+    }
+
+    fun dismissFullerVersion() = mutableState.update { it.copy(fullerVersion = null) }
+
     private fun loadNewChapter(chapter: ReaderChapter) {
         val loader = loader ?: return
 
@@ -964,7 +1000,7 @@ class ReaderViewModel @JvmOverloads constructor(
             if (!isNextChapterDownloaded) return@launchIO
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id!!).run {
-                if (readerPreferences.skipDupe.get()) {
+                if (readerPreferences.skipDupe.get() || eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
                     removeDuplicates(nextChapter.toDomainChapter()!!)
                 } else {
                     this
@@ -1085,7 +1121,7 @@ class ReaderViewModel @JvmOverloads constructor(
             )
         }
 
-        val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
+        val markDuplicateAsRead = eu.kanade.tachiyomi.EmbeddedHost.isMugi || libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
         if (!markDuplicateAsRead) return
 
@@ -1697,6 +1733,8 @@ class ReaderViewModel @JvmOverloads constructor(
         val manga: Manga? = null,
         val initError: Throwable? = null,
         val viewerChapters: ViewerChapters? = null,
+        /** MugiVerse: a fuller version of the open chapter (this one looks like a half upload). */
+        val fullerVersion: Chapter? = null,
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,
         val currentPage: Int = -1,
