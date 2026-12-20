@@ -274,11 +274,26 @@ fun MugiChapterEnd(
         } else {
             emptyList()
         }
+        // a fixed page too short even for the text (landscape + very large font, vertical pager has no scroll):
+        // shrink the text block to fit (not below 60%) instead of clipping it; taps scale with it
+        val avail = availableHeight?.roundToPx()
+        val scale = if (avail != null && avail > 0 && bodyH > avail) (avail.toFloat() / bodyH).coerceAtLeast(0.6f) else 1f
         val w = if (constraints.hasBoundedWidth) constraints.maxWidth else (artP + bodyP).maxOfOrNull { it.width } ?: 0
-        val h = constraints.constrainHeight(artP.sumOf { it.height } + bodyH)
+        val h = constraints.constrainHeight(artP.sumOf { it.height } + (bodyH * scale).toInt())
         layout(w, h) {
             var y = 0
-            (artP + bodyP).forEach { p -> p.placeRelative((w - p.width) / 2, y); y += p.height }
+            artP.forEach { p -> p.placeRelative((w - p.width) / 2, y); y += p.height }
+            bodyP.forEach { p ->
+                if (scale < 1f) {
+                    p.placeRelativeWithLayer((w - p.width) / 2, y) {
+                        scaleX = scale; scaleY = scale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    }
+                } else {
+                    p.placeRelative((w - p.width) / 2, y)
+                }
+                y += (p.height * scale).toInt()
+            }
         }
     }
 }
