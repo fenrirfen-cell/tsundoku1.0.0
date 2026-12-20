@@ -70,7 +70,7 @@ class ChapterLoader(
                 if (!downloaded && sourceChoice != null && encodedBackup?.id != sourceChoice) {
                     // owner Dec 20: a chapter your picked source doesn't have opens from another of the book's
                     // sources (the main source, or the backup that listed it) instead of stopping with an error
-                    val pickedName = runCatching { Injekt.get<eu.kanade.tachiyomi.source.SourceManager>().get(sourceChoice)?.name }.getOrNull() ?: "Your picked source"
+                    val pickedName = runCatching { Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(sourceChoice)?.name }.getOrNull() ?: "Your picked source"
                     if (sourceChoice != manga.source) {
                         val selected = fromBackup(chapter, sourceChoice)
                         if (selected != null) {
