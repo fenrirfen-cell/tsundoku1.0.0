@@ -195,7 +195,10 @@ object MugiAltSources {
 
     /** The first backup that answers, with its chapters. */
     private suspend fun firstWorking(manga: Manga): List<SChapter>? {
-        for (alt in backups(manga.id)) backupChapters(manga, alt)?.takeIf { it.isNotEmpty() }?.let { return it }
+        for (alt in backups(manga.id)) {
+            if (isBroken(manga.id, alt.sourceId)) continue
+            backupChapters(manga, alt)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
         return null
     }
 
@@ -499,13 +502,80 @@ object MugiAltSources {
         var found = 0
         for (m in books) {
             if (!autoFind.value) break
-            val exact = runCatching { findInOtherSources(m, limit = 6, exactOnly = true) }.getOrDefault(emptyList()).firstOrNull()
+            val exact = runCatching { firstVerified(m, findInOtherSources(m, limit = 6, exactOnly = true)) }.getOrNull()
             if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
             tried += m.id.toString()
             kotlinx.coroutines.delay(3_000)
         }
+        // backups added before verification existed: re-check a few books each run
+        Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
+            .filter { backups(it.id).isNotEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+            .shuffled().take(5)
+            .forEach { if (autoFind.value) { runCatching { recheckBackups(it) }; kotlinx.coroutines.delay(3_000) } }
         p.edit().putStringSet("auto_tried", tried).putInt("auto_found", (autoFound.value + found)).apply()
         autoFound.value = autoFound.value + found
+    }
+
+    // ---- backups that are verified to work (owner, Dec 20: a backup with no working chapters was added) ------
+
+    /**
+     * The first [candidates] that really works for [manga]: it lists chapters, covers the chapters the book is at
+     * (its newest number reaches at least 80% of the book's newest), and one of its chapters opens (has pages).
+     * The automatic finders only add a backup that passes.
+     */
+    suspend fun firstVerified(manga: Manga, candidates: List<Candidate>): Candidate? {
+        val mine = runCatching {
+            Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)
+                .maxOfOrNull { it.chapterNumber } ?: -1.0
+        }.getOrDefault(-1.0)
+        for (c in candidates) {
+            val ok = runCatching {
+                withTimeoutOrNull(45_000) {
+                    val sm = SManga.create().also { it.url = c.manga.url; it.title = c.manga.title }
+                    val chapters = c.source.getChapterList(sm)
+                    if (chapters.isEmpty()) return@withTimeoutOrNull false
+                    val newest = chapters.maxOf { number(manga, it) }
+                    if (mine > 0 && newest >= 0 && newest < mine * 0.8) return@withTimeoutOrNull false
+                    val probe = chapters.maxByOrNull { number(manga, it) } ?: chapters.first()
+                    c.source.getPageList(probe).isNotEmpty()
+                } == true
+            }.getOrDefault(false)
+            if (ok) return c
+        }
+        return null
+    }
+
+    private fun brokenKey(mangaId: Long, sourceId: Long) = "$mangaId:$sourceId"
+    private val broken: MutableSet<String> by lazy {
+        java.util.concurrent.ConcurrentHashMap.newKeySet<String>().also { set ->
+            metaPrefs()?.getStringSet("broken_backups", emptySet())?.let(set::addAll)
+        }
+    }
+
+    /** A backup marked "Not working for this book" (kept, but Auto skips it; the owner decides). */
+    fun isBroken(mangaId: Long, sourceId: Long): Boolean = brokenKey(mangaId, sourceId) in broken
+
+    fun setBroken(mangaId: Long, sourceId: Long, value: Boolean) {
+        val k = brokenKey(mangaId, sourceId)
+        if (value) broken += k else broken -= k
+        metaPrefs()?.edit()?.putStringSet("broken_backups", broken.toSet())?.apply()
+    }
+
+    /**
+     * Re-checks [manga]'s backups (at most once a day per book, in the background) and marks the ones whose
+     * chapters don't open as "Not working for this book"; a backup that works again is unmarked.
+     */
+    suspend fun recheckBackups(manga: Manga) {
+        val p = metaPrefs() ?: return
+        val at = "recheck_${manga.id}"
+        if (System.currentTimeMillis() - p.getLong(at, 0L) < 24 * 3600_000L) return
+        p.edit().putLong(at, System.currentTimeMillis()).apply()
+        val sm = Injekt.get<SourceManager>()
+        for (alt in backups(manga.id)) {
+            val src = runCatching { sm.get(alt.sourceId) as? eu.kanade.tachiyomi.source.CatalogueSource }.getOrNull() ?: continue
+            val works = firstVerified(manga, listOf(Candidate(src, SManga.create().also { it.url = alt.url; it.title = alt.title }))) != null
+            setBroken(manga.id, alt.sourceId, !works)
+        }
     }
 
     // ---- books whose only source just failed (the "Add a backup?" banner) ---------------------
@@ -552,7 +622,7 @@ object MugiAltSources {
                 bulkProgress.value = Triple(sourceId, 0, books.size)
                 var found = 0
                 books.forEachIndexed { i, m ->
-                    val exact = runCatching { findInOtherSources(m, limit = 8, exactOnly = true) }.getOrDefault(emptyList()).firstOrNull()
+                    val exact = runCatching { firstVerified(m, findInOtherSources(m, limit = 8, exactOnly = true)) }.getOrNull()
                     if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
                     bulkProgress.value = Triple(sourceId, i + 1, books.size)
                     kotlinx.coroutines.delay(2_500)

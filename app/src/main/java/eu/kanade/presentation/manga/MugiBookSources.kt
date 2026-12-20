@@ -183,10 +183,19 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 )
             }
             SourceLine(mainSourceName, "Main", true, text, chip, accent, muted, MugiAltSources.status(manga.source), null, null)
+            // re-check this book's backups in the background (at most once a day)
+            androidx.compose.runtime.LaunchedEffect(manga.id, backups.size) {
+                if (backups.isNotEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { MugiAltSources.recheckBackups(manga) } }
+                    version++
+                }
+            }
             backups.forEach { b ->
                 val name = remember(b.sourceId) { sm.get(b.sourceId)?.name ?: "Source not installed" }
                 SourceLine(
-                    name, "Backup", false, text, chip, accent, muted, MugiAltSources.status(b.sourceId),
+                    name, "Backup", false, text, chip, accent, muted,
+                    // a backup whose chapters don't open is kept but flagged; Auto skips it (owner decides)
+                    if (MugiAltSources.isBroken(manga.id, b.sourceId)) "Not working for this book" else MugiAltSources.status(b.sourceId),
                     onMakeMain = { promote = b },
                     onRemove = { MugiAltSources.remove(manga.id, b.sourceId); version++ },
                 )
