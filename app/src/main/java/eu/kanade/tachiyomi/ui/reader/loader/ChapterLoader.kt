@@ -68,14 +68,18 @@ class ChapterLoader(
             val canRace = hasAutoBackup && !downloaded
             try {
                 if (!downloaded && sourceChoice != null && encodedBackup?.id != sourceChoice) {
+                    // owner Dec 20: a chapter your picked source doesn't have opens from another of the book's
+                    // sources (the main source, or the backup that listed it) instead of stopping with an error
+                    val pickedName = runCatching { Injekt.get<eu.kanade.tachiyomi.source.SourceManager>().get(sourceChoice)?.name }.getOrNull() ?: "Your picked source"
                     if (sourceChoice != manga.source) {
                         val selected = fromBackup(chapter, sourceChoice)
-                            ?: error("The selected source does not have ${chapter.chapter.name}.")
-                        setLoaded(chapter, selected)
-                        return@withIOContext
-                    }
-                    if (alts.isAlt(chapter.chapter.url)) {
-                        error("The selected source does not have ${chapter.chapter.name}.")
+                        if (selected != null) {
+                            setLoaded(chapter, selected)
+                            return@withIOContext
+                        }
+                        alts.noteFallback(context, pickedName, chapter.chapter.name)
+                    } else if (alts.isAlt(chapter.chapter.url)) {
+                        alts.noteFallback(context, pickedName, chapter.chapter.name)
                     }
                 }
 

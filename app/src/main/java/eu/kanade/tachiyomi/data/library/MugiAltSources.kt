@@ -291,7 +291,11 @@ object MugiAltSources {
         } else {
             sessionLists[manga.id] ?: firstWorking(manga)?.also { sessionLists[manga.id] = it } ?: return null
         }
-        return list.firstOrNull { number(manga, it) == n }
+        // owner Dec 20: several versions of the number → the same scanlation group as the chapter you're on, so the
+        // translation doesn't change style between chapters
+        val same = list.filter { number(manga, it) == n }
+        val group = chapter.scanlator?.trim()?.lowercase().orEmpty()
+        return same.firstOrNull { group.isNotEmpty() && it.scanlator?.trim()?.lowercase() == group } ?: same.firstOrNull()
     }
     private val pickedLists = java.util.concurrent.ConcurrentHashMap<String, List<SChapter>>()
 
@@ -335,6 +339,13 @@ object MugiAltSources {
             picked == mainId -> SourceLabel("Reading from · $main only", null)
             served != null && served != mainId -> SourceLabel("Preferred · $main", "Last read from · ${nameOf(served) ?: "a backup"} (backup)")
             else -> SourceLabel("Preferred · $main", null)
+        }
+    }
+
+    /** Your picked source doesn't have [chapterName]: it opens from another of the book's sources. */
+    fun noteFallback(context: android.content.Context, pickedName: String, chapterName: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { android.widget.Toast.makeText(context, "$pickedName doesn't have $chapterName, reading it from another source", android.widget.Toast.LENGTH_SHORT).show() }
         }
     }
 
