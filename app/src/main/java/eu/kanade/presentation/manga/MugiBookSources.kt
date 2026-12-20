@@ -307,10 +307,14 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                                 Text(
                                     when {
                                         c.source.id !in latest -> "Checking chapters…"
-                                        l == null -> "Chapters unknown"
+                                        l == null -> "Couldn't check chapters"
                                         else -> latestLine(l, mainLatest)
                                     },
-                                    fontSize = 12.sp, color = if (l != null && mainLatest != null && l.chapter < mainLatest!!) Color(0xFFFFB547) else Color(0xFF8FE3B0),
+                                    fontSize = 12.sp, color = when {
+                                        l == null -> Color(0xFF9AA0AE)
+                                        mainLatest != null && l.chapter < mainLatest!! -> Color(0xFFFFB547)
+                                        else -> Color(0xFF8FE3B0)
+                                    },
                                 )
                             }
                         }
@@ -481,17 +485,78 @@ private fun MugiReadingSourceCard(
             Text("  $label", color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
         if (backups.isNotEmpty()) {
-            val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) + backups
-            MugiSegments(
-                labels = choices.map { it.second },
-                selected = choices.indexOfFirst { it.first == picked }.coerceAtLeast(0),
-                onSelect = { i ->
-                    val id = choices[i].first
-                    MugiAltSources.setReadFrom(manga.id, id)
-                    picked = id
-                },
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            // owner Dec 20: backups that don't work for this book (missing chapters, nothing opens) are left out of
+            // the picks; they stay in Manage sources, flagged, to remove or keep
+            val usable = backups.filterNot { MugiAltSources.isBroken(manga.id, it.first) }
+            val flagged = backups.size - usable.size
+            val choices = listOf<Pair<Long?, String>>(null to "Auto", manga.source to mainSourceName) + usable
+            val selectedIndex = choices.indexOfFirst { it.first == picked }.coerceAtLeast(0)
+            val pick: (Int) -> Unit = { i ->
+                val id = choices[i].first
+                MugiAltSources.setReadFrom(manga.id, id)
+                picked = id
+            }
+            if (choices.size <= 3) {
+                MugiSegments(
+                    labels = choices.map { it.second },
+                    selected = selectedIndex,
+                    onSelect = pick,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            } else {
+                // more than two sources: one tidy "Read from ▾" button with the full list, instead of a cut-off row
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.padding(top = 10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.7f) else MugiBook.Border, RoundedCornerShape(10.dp))
+                            .clickable(onClickLabel = "Choose the reading source") { menu = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Read from", color = MugiBook.Muted, fontSize = 14.sp)
+                        Text(
+                            "  " + choices[selectedIndex].second, color = MugiBook.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        Text("${choices.size - 1} sources", color = MugiBook.Muted, fontSize = 12.sp)
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Filled.ArrowDropDown,
+                            contentDescription = null, tint = MugiBook.Muted, modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        choices.forEachIndexed { i, (id, name) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(name, fontWeight = if (i == selectedIndex) FontWeight.SemiBold else FontWeight.Normal)
+                                        Text(
+                                            when (id) {
+                                                null -> "Fastest working source"
+                                                manga.source -> "Main source"
+                                                else -> "Backup"
+                                            },
+                                            fontSize = 12.sp, color = MugiBook.Muted,
+                                        )
+                                    }
+                                },
+                                trailingIcon = if (i == selectedIndex) {
+                                    { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, contentDescription = "Selected") }
+                                } else null,
+                                onClick = { menu = false; pick(i) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (flagged > 0) {
+                Text(
+                    if (flagged == 1) "1 backup isn't working for this book · see Manage sources"
+                    else "$flagged backups aren't working for this book · see Manage sources",
+                    color = MugiBook.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 44.dp),
@@ -666,7 +731,8 @@ private fun MugiManageSourcesSheet(
                 ManageRow(
                     name,
                     if (behindBy != null) "Backup · ${if (behindBy % 1.0 == 0.0) behindBy.toLong() else behindBy} behind" else "Backup",
-                    sourceHealth(b.sourceId), { onMakeMain(b) }, { onRemove(b) },
+                    if (MugiAltSources.isBroken(manga.id, b.sourceId)) "Not working for this book" to Color(0xFFFF7A6B) else sourceHealth(b.sourceId),
+                    { onMakeMain(b) }, { onRemove(b) },
                 )
                 if (weekBehind) {
                     Text(

@@ -78,6 +78,10 @@ class ChapterLoader(
                             return@withIOContext
                         }
                         alts.noteFallback(context, pickedName, chapter.chapter.name)
+                        // owner Dec 20: a backup missing the chapter you're reading is taken out of the picks (flagged,
+                        // Auto skips it, back to Auto); the daily re-check brings it back if it gets the chapter
+                        alts.setBroken(manga.id, sourceChoice, true)
+                        alts.setReadFrom(manga.id, null)
                     } else if (alts.isAlt(chapter.chapter.url)) {
                         alts.noteFallback(context, pickedName, chapter.chapter.name)
                     }

@@ -535,10 +535,12 @@ object MugiAltSources {
      * The automatic finders only add a backup that passes.
      */
     suspend fun firstVerified(manga: Manga, candidates: List<Candidate>): Candidate? {
-        val mine = runCatching {
-            Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id)
-                .maxOfOrNull { it.chapterNumber } ?: -1.0
-        }.getOrDefault(-1.0)
+        val saved = runCatching {
+            Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id).filterNot { isAlt(it.url) }
+        }.getOrDefault(emptyList())
+        val mine = saved.maxOfOrNull { it.chapterNumber } ?: -1.0
+        // the chapter you'd read next (owner Dec 20: MangaDex lacked Ch. 42 and still stayed as a backup)
+        val nextUp = saved.filter { !it.read && it.chapterNumber >= 0 }.minOfOrNull { it.chapterNumber }
         for (c in candidates) {
             val ok = runCatching {
                 withTimeoutOrNull(45_000) {
@@ -547,6 +549,7 @@ object MugiAltSources {
                     if (chapters.isEmpty()) return@withTimeoutOrNull false
                     val newest = chapters.maxOf { number(manga, it) }
                     if (mine > 0 && newest >= 0 && newest < mine * 0.8) return@withTimeoutOrNull false
+                    if (nextUp != null && newest >= 0 && chapters.none { number(manga, it) == nextUp }) return@withTimeoutOrNull false
                     val probe = chapters.maxByOrNull { number(manga, it) } ?: chapters.first()
                     c.source.getPageList(probe).isNotEmpty()
                 } == true
@@ -665,7 +668,8 @@ object MugiAltSources {
         latestCache[key]?.let { (at, v) -> if (System.currentTimeMillis() - at < 24 * 3600_000L) return v }
         val src = runCatching { Injekt.get<SourceManager>().get(sourceId) }.getOrNull() ?: return null
         val sm = SManga.create().also { it.url = url; it.title = title }
-        val list = withTimeoutOrNull(12_000) { runCatching { src.getChapterList(sm) }.getOrNull() } ?: return null
+        // a failed or slow check isn't remembered (it showed "Chapters unknown" for a whole day)
+        val list = withTimeoutOrNull(20_000) { runCatching { src.getChapterList(sm) }.getOrNull() } ?: return null
         val nums = list.map { number(book, it) }.filter { it >= 0 }
         val v = if (nums.isEmpty()) null else Latest(nums.max(), list.maxOfOrNull { it.date_upload } ?: 0L)
         latestCache[key] = System.currentTimeMillis() to v
