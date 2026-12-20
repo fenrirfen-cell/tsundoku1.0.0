@@ -35,7 +35,13 @@ class ExtensionUpdateNotifier(
                     names.size,
                 ),
             )
-            if (!securityPreferences.hideNotificationContent.get()) {
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+                // MugiVerse (owner, Dec 20): reading extensions are never named in a notification (privacy); tapping
+                // opens the Library's extension list (behind the Library lock when it's locked)
+                setContentTitle(if (names.size == 1) "1 reading extension update" else "${names.size} reading extension updates")
+                setContentText("Tap to see them in the Library")
+                addAction(0, "Update all", NotificationReceiver.updateAllExtensionsPendingBroadcast(context))
+            } else if (!securityPreferences.hideNotificationContent.get()) {
                 val extNames = names.joinToString(", ")
                 setContentText(extNames)
                 setStyle(NotificationCompat.BigTextStyle().bigText(extNames))

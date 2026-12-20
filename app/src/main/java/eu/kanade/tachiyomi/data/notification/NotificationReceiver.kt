@@ -83,6 +83,8 @@ class NotificationReceiver : BroadcastReceiver() {
             ACTION_CANCEL_LIBRARY_EXPORT -> cancelLibraryExport(context)
             // Cancel bulk source migration
             ACTION_CANCEL_MIGRATION -> cancelMigration(context)
+            // MugiVerse: "Update all" on the extension-update notification
+            ACTION_UPDATE_ALL_EXTENSIONS -> updateAllExtensions(context)
             // Cancel quick migrate
             ACTION_CANCEL_QUICK_MIGRATE -> cancelQuickMigrate(context)
             // Start downloading app update
@@ -289,6 +291,20 @@ class NotificationReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * MugiVerse: updates the reading extensions that have an update, one after another. With the Private installer
+     * this needs no prompts; with the system installer Android asks once per extension.
+     */
+    private fun updateAllExtensions(context: Context) {
+        context.cancelNotification(Notifications.ID_UPDATES_TO_EXTS)
+        val manager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+        launchIO {
+            manager.installedExtensionsFlow.value.filter { it.hasUpdate }.forEach { ext ->
+                runCatching { manager.updateExtension(ext).collect { } }
+            }
+        }
+    }
+
     companion object {
         private const val NAME = "NotificationReceiver"
 
@@ -304,6 +320,7 @@ class NotificationReceiver : BroadcastReceiver() {
 
         private const val ACTION_CANCEL_LIBRARY_EXPORT = "$ID.$NAME.CANCEL_LIBRARY_EXPORT"
         private const val ACTION_CANCEL_MIGRATION = "$ID.$NAME.CANCEL_MIGRATION"
+        private const val ACTION_UPDATE_ALL_EXTENSIONS = "$ID.$NAME.UPDATE_ALL_EXTENSIONS"
         private const val ACTION_CANCEL_QUICK_MIGRATE = "$ID.$NAME.CANCEL_QUICK_MIGRATE"
 
         private const val ACTION_START_APP_UPDATE = "$ID.$NAME.ACTION_START_APP_UPDATE"
@@ -650,6 +667,19 @@ class NotificationReceiver : BroadcastReceiver() {
         }
 
         /** Returns a [PendingIntent] that stops the bulk migration job. */
+        /** MugiVerse: updates every reading extension that has an update (one at a time). */
+        internal fun updateAllExtensionsPendingBroadcast(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationReceiver::class.java).apply {
+                action = ACTION_UPDATE_ALL_EXTENSIONS
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
         internal fun cancelMigrationPendingBroadcast(context: Context): PendingIntent {
             val intent = Intent(context, NotificationReceiver::class.java).apply {
                 action = ACTION_CANCEL_MIGRATION
