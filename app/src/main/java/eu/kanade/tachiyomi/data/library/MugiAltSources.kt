@@ -496,35 +496,90 @@ object MugiAltSources {
     val autoFound = kotlinx.coroutines.flow.MutableStateFlow(metaPrefs()?.getInt("auto_found", 0) ?: 0)
 
     /**
-     * Looks for backups for library books that have none: at most 15 books a run, every 6 hours,
-     * one book at a time with pauses, only in your installed sources, and only adds a backup when
-     * the title is exactly the same. Books whose source is down right now go first.
+     * Looks for backups for library books that have none (owner, Dec 21: "some books never get a backup"):
+     *  - at most 15 books a run, every 6 hours, one book at a time with pauses;
+     *  - only on Wi-Fi, and it waits while you read or a video plays (it never slows reading down);
+     *  - a book with no backup found is tried again after 3 days, and right away when you install a new source;
+     *  - it searches up to 15 of your installed sources (your own order first) and accepts near-exact titles,
+     *    but only adds a backup that lists the book's chapters and opens one (firstVerified).
+     * Books whose source is down right now go first; Secret Library books are never searched.
      */
     suspend fun autoFindBackups() {
         if (!autoFind.value) return
         val p = metaPrefs() ?: return
+        val app = Injekt.get<android.app.Application>()
+        if (!onWifi(app)) return // not marked as run: it tries again next time the Library opens on Wi-Fi
         if (System.currentTimeMillis() - p.getLong("auto_backups_at", 0L) < 6 * 3600_000L) return
         p.edit().putLong("auto_backups_at", System.currentTimeMillis()).apply()
-        val tried = p.getStringSet("auto_tried", emptySet()).orEmpty().toMutableSet()
+
+        // A new source installed (or one removed): every book without a backup is worth another look.
+        val sourceSet = runCatching {
+            Injekt.get<SourceManager>().getAll().filterIsInstance<eu.kanade.tachiyomi.source.CatalogueSource>().map { it.id }.sorted().hashCode().toString()
+        }.getOrDefault("")
+        val tried = triedAt(p).toMutableMap()
+        if (sourceSet.isNotEmpty() && p.getString("auto_sources", null) != sourceSet) {
+            tried.clear()
+            p.edit().putString("auto_sources", sourceSet).apply()
+        }
+        val now = System.currentTimeMillis()
         val books = Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
-            .filter { backups(it.id).isEmpty() && it.id.toString() !in tried && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
-            .sortedByDescending { isDown(it.source) }
+            .filter { backups(it.id).isEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+            .filter { now - (tried[it.id] ?: 0L) > RETRY_MS }
+            .sortedWith(compareByDescending<Manga> { isDown(it.source) }.thenBy { tried[it.id] ?: 0L })
             .take(15)
         var found = 0
         for (m in books) {
-            if (!autoFind.value) break
-            val exact = runCatching { firstVerified(m, findInOtherSources(m, limit = 6, exactOnly = true)) }.getOrNull()
-            if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
-            tried += m.id.toString()
+            if (!autoFind.value || !waitUntilFree(app)) break
+            val pick = runCatching { firstVerified(m, findInOtherSources(m, limit = 15, exactOnly = true, minScore = 0.9)) }.getOrNull()
+            if (pick != null) { add(m.id, pick.source.id, pick.manga.url, pick.manga.title); found++ }
+            tried[m.id] = System.currentTimeMillis()
+            saveTried(p, tried)
             kotlinx.coroutines.delay(3_000)
         }
         // backups added before verification existed: re-check a few books each run
         Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
             .filter { backups(it.id).isNotEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
             .shuffled().take(5)
-            .forEach { if (autoFind.value) { runCatching { recheckBackups(it) }; kotlinx.coroutines.delay(3_000) } }
-        p.edit().putStringSet("auto_tried", tried).putInt("auto_found", (autoFound.value + found)).apply()
+            .forEach { if (autoFind.value && waitUntilFree(app)) { runCatching { recheckBackups(it) }; kotlinx.coroutines.delay(3_000) } }
+        p.edit().putInt("auto_found", (autoFound.value + found)).apply()
         autoFound.value = autoFound.value + found
+    }
+
+    private const val RETRY_MS = 3 * 24 * 3600_000L
+
+    /** When the automatic finder last looked for a backup for this book (null = not yet). For the Sources card. */
+    fun lastTried(mangaId: Long): Long? = metaPrefs()?.let { triedAt(it)[mangaId] }
+
+    private fun triedAt(p: android.content.SharedPreferences): Map<Long, Long> {
+        val stamped = p.getStringSet("auto_tried_at", emptySet()).orEmpty().mapNotNull { e ->
+            val (id, at) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            (id.toLongOrNull() ?: return@mapNotNull null) to (at.toLongOrNull() ?: 0L)
+        }.toMap()
+        // older saves kept only the ids (tried once, never again): treat those as tried long ago, so they're retried
+        val legacy = p.getStringSet("auto_tried", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.associateWith { 0L }
+        return legacy + stamped
+    }
+
+    private fun saveTried(p: android.content.SharedPreferences, tried: Map<Long, Long>) {
+        p.edit().putStringSet("auto_tried_at", tried.map { "${it.key}:${it.value}" }.toSet()).remove("auto_tried").apply()
+    }
+
+    private fun onWifi(app: android.app.Application): Boolean =
+        runCatching {
+            val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+        }.getOrDefault(false)
+
+    /** Waits while you read or a video plays (up to 20 minutes), and stops if Wi-Fi drops. False = stop this run. */
+    private suspend fun waitUntilFree(app: android.app.Application): Boolean {
+        var waited = 0
+        while (eu.kanade.presentation.library.components.MugiSourceHealth.busy()) {
+            if (waited >= 20 * 60) return false
+            kotlinx.coroutines.delay(30_000); waited += 30
+        }
+        return onWifi(app)
     }
 
     // ---- backups that are verified to work (owner, Dec 20: a backup with no working chapters was added) ------
@@ -636,7 +691,7 @@ object MugiAltSources {
                 bulkProgress.value = Triple(sourceId, 0, books.size)
                 var found = 0
                 books.forEachIndexed { i, m ->
-                    val exact = runCatching { firstVerified(m, findInOtherSources(m, limit = 8, exactOnly = true)) }.getOrNull()
+                    val exact = runCatching { firstVerified(m, findInOtherSources(m, limit = 15, exactOnly = true, minScore = 0.9)) }.getOrNull()
                     if (exact != null) { add(m.id, exact.source.id, exact.manga.url, exact.manga.title); found++ }
                     bulkProgress.value = Triple(sourceId, i + 1, books.size)
                     kotlinx.coroutines.delay(2_500)
@@ -721,6 +776,8 @@ object MugiAltSources {
         manga: Manga,
         limit: Int = 40,
         exactOnly: Boolean = false,
+        /** Lowest title match accepted (1.0 = exact); defaults to exact for [exactOnly], else 0.8. */
+        minScore: Double? = null,
         onFound: ((Candidate) -> Unit)? = null,
     ): List<Candidate> {
         if (!exactOnly) recent[manga.id]?.let { (at, list) ->
@@ -776,7 +833,7 @@ object MugiAltSources {
                                     val found = listOf(MugiMetadata.titleKey(m.title), MugiMetadata.titleKey(searchNames(m.title).firstOrNull() ?: m.title))
                                     m to keys.maxOf { k -> found.maxOf { f -> similarity(k, f) } }
                                 }
-                                ?.filter { it.second >= (if (exactOnly) 1.0 else 0.8) }
+                                ?.filter { it.second >= (minScore ?: if (exactOnly) 1.0 else 0.8) }
                                 ?.maxByOrNull { it.second }
                             if (best != null) {
                                 val c = Candidate(src, best.first)
