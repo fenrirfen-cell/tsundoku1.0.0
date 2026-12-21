@@ -835,10 +835,14 @@ object MugiAltSources {
         // the saved title, its plain form, and the other names it goes by (romanized / English / synonyms from
         // AniList): many sources list a title only as e.g. "Mayonaka Heart Tune" (owner Dec 19: 3 sources had
         // "Tune In to the Midnight Heart" but weren't found)
-        val alt = if (manga.isNovel) emptyList() else runCatching {
+        // Novels too (owner, Dec 21: novels missed out most): AniList covers light novels, and web-novel descriptions
+        // usually list their other names ("Associated names: …"), read from the book's own description.
+        val alt = runCatching {
             withTimeoutOrNull(4_000) { eu.kanade.presentation.browse.MugiUninstalledSearch.altTitles(searchNames(manga.title).firstOrNull() ?: manga.title) }
         }.getOrNull().orEmpty()
-        val names = (searchNames(manga.title) + alt).distinctBy { MugiMetadata.titleKey(it) }.take(4)
+        val described = runCatching { MugiMetadata.altTitles(manga) }.getOrDefault(emptyList())
+            .filter { n -> n.all { it.code < 0x2E80 } } // names in scripts sources search by (not CJK originals)
+        val names = (searchNames(manga.title) + alt + described).distinctBy { MugiMetadata.titleKey(it) }.take(if (manga.isNovel) 5 else 4)
         val keys = names.map { MugiMetadata.titleKey(it) }.filter { it.isNotEmpty() }.distinct()
         val out = java.util.Collections.synchronizedList(ArrayList<Pair<Candidate, Double>>())
         kotlinx.coroutines.coroutineScope {
