@@ -531,7 +531,7 @@ object MugiAltSources {
         for (m in books) {
             if (!autoFind.value || !waitUntilFree(app)) break
             val pick = runCatching { firstVerified(m, findInOtherSources(m, limit = 15, exactOnly = true, minScore = 0.9)) }.getOrNull()
-            if (pick != null) { add(m.id, pick.source.id, pick.manga.url, pick.manga.title); found++ }
+            if (pick != null) { add(m.id, pick.source.id, pick.manga.url, pick.manga.title); noteAutoAdded(m.id, pick.source.id); found++ }
             tried[m.id] = System.currentTimeMillis()
             saveTried(p, tried)
             kotlinx.coroutines.delay(3_000)
@@ -549,6 +549,29 @@ object MugiAltSources {
 
     /** When the automatic finder last looked for a backup for this book (null = not yet). For the Sources card. */
     fun lastTried(mangaId: Long): Long? = metaPrefs()?.let { triedAt(it)[mangaId] }
+
+    /** When the automatic retry will look again (3 days after the last try). */
+    fun nextTry(mangaId: Long): Long? = lastTried(mangaId)?.let { it + RETRY_MS }
+
+    /** "Search now" on the Sources card: the same verified search, right away (any network). */
+    suspend fun searchNow(manga: Manga): Candidate? {
+        val pick = runCatching { firstVerified(manga, findInOtherSources(manga, limit = 15, exactOnly = true, minScore = 0.9)) }.getOrNull()
+        if (pick != null) { add(manga.id, pick.source.id, pick.manga.url, pick.manga.title); noteAutoAdded(manga.id, pick.source.id) }
+        metaPrefs()?.let { p -> saveTried(p, triedAt(p) + (manga.id to System.currentTimeMillis())) }
+        return pick
+    }
+
+    /** Backups the app found by itself (book:source → when), for "Backup found for you" on the Sources card. */
+    private fun noteAutoAdded(mangaId: Long, sourceId: Long) {
+        val p = metaPrefs() ?: return
+        val set = p.getStringSet("auto_added", emptySet()).orEmpty().filterNot { it.startsWith("$mangaId:$sourceId:") }.toMutableSet()
+        set += "$mangaId:$sourceId:${System.currentTimeMillis()}"
+        p.edit().putStringSet("auto_added", set).apply()
+    }
+
+    fun autoAddedAt(mangaId: Long, sourceId: Long): Long? =
+        metaPrefs()?.getStringSet("auto_added", emptySet())?.firstOrNull { it.startsWith("$mangaId:$sourceId:") }
+            ?.substringAfterLast(':')?.toLongOrNull()
 
     private fun triedAt(p: android.content.SharedPreferences): Map<Long, Long> {
         val stamped = p.getStringSet("auto_tried_at", emptySet()).orEmpty().mapNotNull { e ->

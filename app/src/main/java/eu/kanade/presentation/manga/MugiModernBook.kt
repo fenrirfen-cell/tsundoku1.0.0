@@ -238,23 +238,29 @@ private fun androidx.compose.foundation.layout.RowScope.ActionCell(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
-    androidx.compose.foundation.layout.Row(
-        androidx.compose.ui.Modifier.weight(1f).heightIn(min = 52.dp)
+    // Owner, Dec 21: the icon beside the words left no room ("Tracki…", "WebVi…"). The icon now sits above a short
+    // label, every cell the same width, so four actions fit without cutting words.
+    androidx.compose.foundation.layout.Column(
+        androidx.compose.ui.Modifier.weight(1f).heightIn(min = 58.dp)
             .clip(RoundedCornerShape(10.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         // Voyage: gold icons
         val t = if (MugiBook.voyage && tint == MugiBook.Text) MugiBook.Amber else tint
         val m = MugiBook.modern
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = t, modifier = androidx.compose.ui.Modifier.size(if (m) 18.dp else 20.dp))
-        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
-        androidx.compose.foundation.layout.Column {
-            if (label != null) androidx.compose.material3.Text(label, color = MugiBook.Muted, fontSize = if (m) 11.sp else 12.sp, maxLines = 1)
-            androidx.compose.material3.Text(value, color = MugiBook.Text, fontSize = if (m) 13.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        androidx.compose.material3.Icon(icon, contentDescription = label ?: value, tint = t, modifier = androidx.compose.ui.Modifier.size(if (m) 20.dp else 22.dp))
+        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(4.dp))
+        androidx.compose.material3.Text(
+            value, color = MugiBook.Text, fontSize = if (m) 13.sp else 14.sp, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (label != null) androidx.compose.material3.Text(
+            label, color = MugiBook.Muted, fontSize = 11.sp, maxLines = 1, softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 

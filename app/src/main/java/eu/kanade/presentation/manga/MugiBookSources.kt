@@ -616,14 +616,66 @@ private fun MugiReadingSourceCard(
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
-        Text(
-            when {
-                backups.isEmpty() -> "Add a backup so this book keeps working when $mainSourceName is down."
-                picked == null -> "Auto opens the first working source. Progress and downloads stay saved."
-                else -> "Progress and downloads stay saved."
-            },
-            color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
-        )
+        // Owner-approved mockup, Dec 21: whether the app already looked for a backup, when it tries again, and
+        // "Search now"; once it finds one, "Backup found for you".
+        val day = remember { java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()) }
+        val autoFound = remember(manga.id, version, backups) {
+            backups.firstNotNullOfOrNull { (id, name) -> MugiAltSources.autoAddedAt(manga.id, id)?.let { name to it } }
+        }
+        if (backups.isEmpty() && suggestion == null) {
+            var searching by remember(manga.id) { mutableStateOf(false) }
+            var result by remember(manga.id) { mutableStateOf<String?>(null) }
+            val tried = remember(manga.id, version, searching) { MugiAltSources.lastTried(manga.id) }
+            val next = remember(manga.id, version, searching) { MugiAltSources.nextTry(manga.id) }
+            Text(
+                when {
+                    searching -> "Searching your sources…"
+                    result != null -> result!!
+                    tried == null -> "No backup yet. The app looks for one by itself on Wi-Fi."
+                    else -> "No backup found yet · searched ${day.format(java.util.Date(tried))}" +
+                        (next?.let { " · next try ${day.format(java.util.Date(it))}" } ?: "")
+                },
+                color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+            if (!searching) {
+                Row(
+                    Modifier.padding(top = 8.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(MugiBook.Amber)
+                        .clickable(onClickLabel = "Search your sources for a backup now") {
+                            searching = true
+                            result = null
+                            sugScope.launch {
+                                val found = withContext(Dispatchers.IO) { MugiAltSources.searchNow(manga) }
+                                searching = false
+                                result = if (found != null) null else "Not found in your sources yet. It tries again in 3 days, or right after you add a source."
+                                if (found != null) onAdded()
+                            }
+                        }
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Search now", color = Color(0xFF2A1A05), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        } else if (autoFound != null) {
+            Text(
+                "Backup found for you: ${autoFound.first} · ${day.format(java.util.Date(autoFound.second))}",
+                color = MugiBook.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                if (picked == null) "Auto reads $mainSourceName; ${autoFound.first} only if it fails." else "Progress and downloads stay saved.",
+                color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        } else {
+            Text(
+                when {
+                    backups.isEmpty() -> "Add a backup so this book keeps working when $mainSourceName is down."
+                    picked == null -> "Auto opens the first working source. Progress and downloads stay saved."
+                    else -> "Progress and downloads stay saved."
+                },
+                color = if (voyage) MugiBook.Text.copy(alpha = 0.85f) else MugiBook.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
     }
     // Voyage: the rope edge round the card (the app's own rope frame)
     if (voyage) {
