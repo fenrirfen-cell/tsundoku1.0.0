@@ -282,6 +282,93 @@ class MugiSmartSorterScreen : Screen() {
                             }
                         }
                     }
+                    item(key = "no-backup") {
+                        // owner Dec 21: see every book that still has no backup, search one or all of them
+                        val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+                        val progress by alts.bulkProgress.collectAsState()
+                        var list by remember { mutableStateOf<List<eu.kanade.tachiyomi.data.library.MugiAltSources.NoBackup>?>(null) }
+                        var open by remember { mutableStateOf(false) }
+                        var novels by remember { mutableStateOf(false) }
+                        val found = remember { androidx.compose.runtime.mutableStateMapOf<Long, String?>() }
+                        LaunchedEffect(progress == null) {
+                            list = withContext(Dispatchers.IO) { runCatching { alts.booksWithoutBackup() }.getOrDefault(emptyList()) }
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Books without a backup", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    val l = list
+                                    Text(
+                                        when {
+                                            l == null -> "Counting…"
+                                            progress?.first == -1L -> "Searching ${progress!!.second} of ${progress!!.third}…"
+                                            l.isEmpty() -> "Every book has a backup."
+                                            else -> "${l.size} books · searched automatically on Wi-Fi"
+                                        },
+                                        color = muted, fontSize = 12.sp,
+                                    )
+                                }
+                                if (!list.isNullOrEmpty()) Text(if (open) "Hide" else "Show", color = accent, fontSize = 14.sp)
+                            }
+                            val l = list.orEmpty()
+                            if (open && l.isNotEmpty()) {
+                                if (progress == null) {
+                                    Pill("Search all now (one at a time)", accent, Modifier.fillMaxWidth().padding(top = 8.dp)) { alts.searchAllWithoutBackup() }
+                                }
+                                val mangaN = l.count { !it.novel }
+                                val novelN = l.size - mangaN
+                                if (mangaN > 0 && novelN > 0) {
+                                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(false to "Manga $mangaN", true to "Novels $novelN").forEach { (nv, label) ->
+                                            Text(
+                                                label, color = if (novels == nv) accent else text, fontSize = 12.sp,
+                                                modifier = Modifier.clip(CircleShape).background(if (novels == nv) accent.copy(alpha = 0.18f) else track)
+                                                    .clickable { novels = nv }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                val shown = if (mangaN > 0 && novelN > 0) l.filter { it.novel == novels } else l
+                                val fmt = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+                                shown.take(200).forEach { b ->
+                                    var searching by remember(b.manga.id) { mutableStateOf(false) }
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp))
+                                            .clickable { navigator.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(b.manga.id)) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(b.manga.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            val got = found[b.manga.id]
+                                            Text(
+                                                when {
+                                                    b.manga.id in found && got != null -> "✓ Found: $got"
+                                                    b.manga.id in found -> "${b.sourceName} · nothing found just now"
+                                                    b.lastTried != null -> "${b.sourceName} · searched ${fmt.format(java.util.Date(b.lastTried))}"
+                                                    else -> "${b.sourceName} · not searched yet"
+                                                },
+                                                color = if (found[b.manga.id] != null) good else muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (found[b.manga.id] == null) Text(
+                                            if (searching) "Searching…" else "Search", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+                                                .clickable(enabled = !searching && progress == null) {
+                                                    searching = true
+                                                    scope.launch {
+                                                        val pick = withContext(Dispatchers.IO) { runCatching { alts.searchNow(b.manga) }.getOrNull() }
+                                                        found[b.manga.id] = pick?.source?.name
+                                                        searching = false
+                                                    }
+                                                }.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+                                Text("Tap a book to open its page.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    }
                     item(key = "resort") {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
                             Text("Sort everything again", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

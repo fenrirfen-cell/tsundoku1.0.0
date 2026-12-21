@@ -726,6 +726,56 @@ object MugiAltSources {
         }
     }
 
+    // ---- Books without a backup (Library tools) and the new-source offer ----------------------
+
+    data class NoBackup(val manga: Manga, val sourceName: String, val lastTried: Long?, val novel: Boolean)
+
+    /** Every library book with no backup yet (Secret Library books left out), least recently searched first. */
+    suspend fun booksWithoutBackup(): List<NoBackup> {
+        val sm = Injekt.get<SourceManager>()
+        val tried = metaPrefs()?.let { triedAt(it) }.orEmpty()
+        return Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await().map { it.manga }.distinctBy { it.id }
+            .filter { it.source != 0L && backups(it.id).isEmpty() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }
+            .map { m ->
+                val src = sm.get(m.source)
+                NoBackup(m, src?.name ?: "Source not installed", tried[m.id]?.takeIf { it > 0L }, m.isNovel)
+            }
+            .sortedBy { it.lastTried ?: 0L }
+    }
+
+    /** "Search all now": every book without a backup, one at a time with pauses (progress uses source id -1). */
+    fun searchAllWithoutBackup() {
+        if (bulkProgress.value != null) return
+        bulkScope.launch {
+            try {
+                val books = booksWithoutBackup().map { it.manga }
+                bulkProgress.value = Triple(-1L, 0, books.size)
+                books.forEachIndexed { i, m ->
+                    if (backups(m.id).isEmpty()) runCatching { searchNow(m) }
+                    bulkProgress.value = Triple(-1L, i + 1, books.size)
+                    kotlinx.coroutines.delay(2_500)
+                }
+            } finally {
+                bulkProgress.value = null
+            }
+        }
+    }
+
+    /** The name of a source that was just installed, offered in the Library until you answer (null = no offer). */
+    val newSourceOffer = kotlinx.coroutines.flow.MutableStateFlow(metaPrefs()?.getString("new_source_offer", null))
+
+    /** Called when an extension is newly installed (not updated). */
+    fun noteNewSource(name: String) {
+        if (!autoFind.value) return
+        newSourceOffer.value = name
+        metaPrefs()?.edit()?.putString("new_source_offer", name)?.apply()
+    }
+
+    fun dismissNewSourceOffer() {
+        newSourceOffer.value = null
+        metaPrefs()?.edit()?.remove("new_source_offer")?.apply()
+    }
+
     /** How many backups the last whole-source search found, per source (this session). */
     val bulkFound = kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Int>>(emptyMap())
 

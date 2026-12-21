@@ -430,6 +430,7 @@ fun LibraryContent(
                 // owner Dec 20: find backups ahead of time for the books you're reading (Wi-Fi only, once per session)
                 run { val lookCtx = androidx.compose.ui.platform.LocalContext.current; androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.data.library.MugiBackupLookahead.runOnce(lookCtx) } }
                 MugiCheckBanner(secretMode)
+                if (!secretMode) MugiNewSourceBanner()
             } else if (mugiAny && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 MugiLibraryShortcuts(
                     voyageStrip = mugiRead && look == FenrirLibraryLook.Look.Bookshelf,
@@ -986,6 +987,49 @@ internal data class MugiContinueShown(val categoryId: Long?, val secret: Boolean
 
 
 
+
+/** Owner Dec 21: after installing a new source, offer to look for backups in it right away. */
+@Composable
+private fun MugiNewSourceBanner() {
+    val alts = eu.kanade.tachiyomi.data.library.MugiAltSources
+    val name by alts.newSourceOffer.collectAsState()
+    val n = name ?: return
+    var count by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(n) {
+        count = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { alts.booksWithoutBackup().size }.getOrDefault(0) }
+        if (count == 0) alts.dismissNewSourceOffer()
+    }
+    val c = count ?: return
+    if (c == 0) return
+    val accent = androidx.compose.ui.graphics.Color(0xFFF2B544)
+    val ink = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val muted = androidx.compose.ui.graphics.Color(0xFF9FB0C8)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            .mugiIslandBubble(shape, false, glow = false).clip(shape).padding(14.dp),
+    ) {
+        androidx.compose.material3.Text("New source: $n", color = ink, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        androidx.compose.material3.Text(
+            "$c of your books have no backup. Look for them in $n? It runs in the background, one book at a time.",
+            color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+        )
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Text(
+                "Look now", color = androidx.compose.ui.graphics.Color(0xFF2A1A05), fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent)
+                    .clickable { alts.dismissNewSourceOffer(); alts.searchAllWithoutBackup() }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+            androidx.compose.material3.Text(
+                "Not now", color = ink, fontSize = 13.sp,
+                modifier = Modifier.heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable { alts.dismissNewSourceOffer() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
 
 /** Owner Dec 18: "Checking 29 books for new chapters… 12 of 29", then "3 new chapters in 2 books · See them". */
 @Composable

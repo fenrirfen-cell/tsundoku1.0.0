@@ -346,6 +346,8 @@ class ExtensionManager(
 
         override fun onExtensionInstalled(extension: Extension.Installed) {
             registerNewExtension(extension.withUpdateCheck())
+            // owner Dec 21: offer to look for backups in a newly installed source
+            runCatching { eu.kanade.tachiyomi.data.library.MugiAltSources.noteNewSource(extension.name.removePrefix("Tachiyomi: ").removePrefix("Mihon: ")) }
             updatePendingUpdatesCount()
         }
 
