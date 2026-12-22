@@ -1,6 +1,7 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
@@ -1263,6 +1264,8 @@ private fun ReadFoldDock(
     val secret = lockedUnlock == null && secretOpen
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val books = W.books.value
+    // the round button opens the worlds as cards (owner, Dec 22)
+    val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
     val focused = W.focused()
     val context = LocalContext.current
     val tray = RoundedCornerShape(50)
@@ -1295,18 +1298,18 @@ private fun ReadFoldDock(
                     enabled = switchEnabled,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = androidx.compose.material3.ripple(),
-                    role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (home) "Go to Library home" else "Switch to Watch",
+                    role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (home) "Go to Library home" else if (worlds) "Open worlds" else "Switch to Watch",
                     onClick = onSwitch,
                 )
-                .semantics { contentDescription = if (home) "Home" else "Switch to Watch" },
+                .semantics { contentDescription = if (home) "Home" else if (worlds) "Worlds" else "Switch to Watch" },
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(if (home) Icons.Outlined.Home else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Text(if (home) "Home" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(if (home) "Home" else if (worlds) "Worlds" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
         if (lockedUnlock != null) {

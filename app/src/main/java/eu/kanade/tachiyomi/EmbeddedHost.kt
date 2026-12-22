@@ -27,6 +27,13 @@ object EmbeddedHost {
     var openAniDrama: ((Activity) -> Unit)? = null
 
     /**
+     * MugiVerse worlds: the host shows Watch, Read and Shorts as cards. When set, the round button beside the Modern
+     * dock says "Worlds" and opens them (instead of "Watch", which went straight to Cinema).
+     */
+    @Volatile
+    var openWorlds: ((Activity) -> Unit)? = null
+
+    /**
      * MugiVerse voyage screens (drawn by the host): "CONTINUE", "LOG", "BOUNTIES", "OFFLINE" or
      * "SURPRISE". Closing one comes back here.
      */
@@ -181,6 +188,14 @@ object EmbeddedHost {
 
     /** MugiVerse in its Modern style. */
     val isMugiModern: Boolean get() = isMugi && mugiModern?.invoke() == true
+
+    /** The round dock button opens the worlds (Modern only; Voyage keeps its compass). */
+    val worldsOn: Boolean get() = openWorlds != null && isMugiModern
+
+    /** Leaves the Library: to the worlds' cards when they're on, otherwise straight to Cinema. */
+    fun leaveToHost(activity: Activity) {
+        if (worldsOn) openWorlds?.invoke(activity) else openWatch?.invoke(activity)
+    }
 
     /** MugiVerse in its Voyage (pirate artwork) style. */
     val isMugiVoyage: Boolean get() = isMugi && mugiModern?.invoke() != true

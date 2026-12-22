@@ -483,7 +483,7 @@ object HomeScreen : Screen() {
             onSwitch = { m ->
                 when (m) {
                     eu.kanade.presentation.components.MugiReadMode.WATCH ->
-                        activity?.let { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(it) }
+                        activity?.let { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.leaveToHost(it) }
                     eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA ->
                         activity?.let { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(it) }
                     eu.kanade.presentation.components.MugiReadMode.READ -> Unit

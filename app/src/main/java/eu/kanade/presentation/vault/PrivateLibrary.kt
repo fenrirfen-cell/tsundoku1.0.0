@@ -1477,7 +1477,7 @@ fun CaptainsQuartersGate() {
             onSwitch = { m ->
                 val activity = context.findFragmentActivity() ?: return@ClearWaterReadBar
                 when (m) {
-                    eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openWatch?.invoke(activity) }
+                    eu.kanade.presentation.components.MugiReadMode.WATCH -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.leaveToHost(activity) }
                     eu.kanade.presentation.components.MugiReadMode.ANI_DRAMA -> { eu.kanade.tachiyomi.vault.Vault.leaveRead(); eu.kanade.tachiyomi.EmbeddedHost.openAniDrama?.invoke(activity) }
                     eu.kanade.presentation.components.MugiReadMode.READ -> Unit
                 }
