@@ -1777,8 +1777,10 @@ internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
 
-    // Voice Selection Dropdown
-    if (availableVoices.isNotEmpty()) {
+    val naturalOn = NaturalVoiceSettings(viewModel.preferences)
+
+    // Voice Selection Dropdown (the phone's own voices)
+    if (availableVoices.isNotEmpty() && !naturalOn) {
         var expanded by remember { mutableStateOf(false) }
         val selectedVoiceDisplay = availableVoices.find { it.first == ttsVoice }?.second
             ?: "Default (System)"

@@ -62,6 +62,8 @@ internal class NovelTextViewPreferenceObserver(
                 preferences.novelTtsVoice.changes(),
                 preferences.novelTtsSpeed.changes(),
                 preferences.novelTtsPitch.changes(),
+                preferences.novelTtsNatural.changes(),
+                preferences.novelTtsNaturalVoice.changes(),
             )
                 .drop(TTS_PREF_COUNT)
                 .collectLatest { onTtsSettingsChanged() }
@@ -87,6 +89,6 @@ internal class NovelTextViewPreferenceObserver(
         private const val STYLE_PREF_COUNT = 11
         private const val CONTENT_PREF_COUNT = 7
         private const val LOWERCASE_AND_TITLE_PREF_COUNT = 2
-        private const val TTS_PREF_COUNT = 3
+        private const val TTS_PREF_COUNT = 5
     }
 }

@@ -5,6 +5,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.tts.NaturalSpeaker
+import eu.kanade.tachiyomi.ui.reader.tts.NaturalText
+import eu.kanade.tachiyomi.ui.reader.tts.NaturalVoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,6 +59,46 @@ class TtsController(
     var hasViewportStartOverride: Boolean = false
     var pendingStartRequest: StartRequest? = null
 
+    /** Reads instead of [tts] while [naturalKey] isn't null. */
+    private val natural: NaturalSpeaker by lazy {
+        NaturalSpeaker(
+            context,
+            object : NaturalSpeaker.Callbacks {
+                override fun onStart(chunk: Int) = onChunkStarted(chunk)
+                override fun onDone(chunk: Int) = onChunkDone(chunk)
+                override fun onFailed(chunk: Int) = callbacks.runOnUiThread {
+                    // stopped or started again in the meantime
+                    if (naturalKey == null || natural.isSpeaking) return@runOnUiThread
+                    naturalFailed = true
+                    naturalKey = null
+                    if (!ttsPaused && chunk < ttsChunks.size) speakChunksFrom(chunk)
+                }
+                override fun onInterrupted() = callbacks.runOnUiThread { pause() }
+            },
+        )
+    }
+
+    /** The natural voice that's reading, or null for the phone's own voice. */
+    @Volatile private var naturalKey: Int? = null
+
+    /** They didn't work: the phone's own voice reads until the reader picks a natural voice again. */
+    private var naturalFailed = false
+    private var naturalLanguage = NaturalText.ANY
+
+    /** What the settings ask for right now, for the text that's loaded. */
+    private fun wantedNatural(): Int? {
+        if (naturalFailed || !preferences.novelTtsNatural.get() || !NaturalVoices.ready(context)) return null
+        naturalLanguage = NaturalText.language(ttsChunks.take(40).joinToString("\n")) ?: return null
+        return preferences.novelTtsNaturalVoice.get()
+    }
+
+    /** The voice settings changed, maybe in the middle of a chapter: the same paragraph starts again in the new voice. */
+    fun onSettingsChanged() {
+        naturalFailed = false
+        applySettings()
+        if (ttsChunks.isNotEmpty() && isSpeaking() && wantedNatural() != naturalKey) startFromChunk(ttsCurrentChunkIndex)
+    }
+
     fun ensureInitialized() {
         if (tts == null) {
             try {
@@ -77,6 +120,12 @@ class TtsController(
             callbacks.runOnUiThread {
                 callbacks.onInitialized(pending)
             }
+        } else if (preferences.novelTtsNatural.get() && NaturalVoices.ready(context)) {
+            // no speech engine on this phone, but the natural voices don't need one
+            ttsInitialized = true
+            val pending = pendingStartRequest
+            pendingStartRequest = null
+            callbacks.runOnUiThread { callbacks.onInitialized(pending) }
         } else {
             ttsInitialized = false
             logcat(LogPriority.ERROR) { "TTS initialization failed with status: $status" }
@@ -86,36 +135,11 @@ class TtsController(
     private fun setupListener() {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                utteranceId?.removePrefix("tts_utterance_")?.toIntOrNull()?.let { chunkIndex ->
-                    ttsCurrentChunkIndex = chunkIndex
-                    if (preferences.novelTtsEnableHighlight.get()) {
-                        val chunk = ttsChunks.getOrNull(chunkIndex) ?: return
-                        val startOffset = ttsChunkStartOffsets.getOrElse(chunkIndex) { 0 }
-                        val paragraphIndex = ttsChunkParagraphIndexes.getOrElse(chunkIndex) { chunkIndex }
-                        callbacks.runOnUiThread {
-                            callbacks.onHighlightChunk(chunkIndex, chunk, startOffset, paragraphIndex)
-                        }
-                    }
-                }
+                utteranceId?.removePrefix("tts_utterance_")?.toIntOrNull()?.let(::onChunkStarted)
             }
 
             override fun onDone(utteranceId: String?) {
-                val finishedIndex = utteranceId?.removePrefix("tts_utterance_")?.toIntOrNull() ?: -1
-                val isLastChunk = finishedIndex >= ttsChunks.size - 1
-                if (isLastChunk && isTtsAutoPlay && preferences.novelTtsAutoNextChapter.get()) {
-                    callbacks.runOnUiThread {
-                        scope.launch {
-                            delay(LAST_CHUNK_DONE_DELAY_MS)
-                            if (!isSpeaking()) {
-                                callbacks.onLastChunkDone()
-                            }
-                        }
-                    }
-                } else if (isLastChunk) {
-                    callbacks.runOnUiThread {
-                        callbacks.onClearHighlights()
-                    }
-                }
+                onChunkDone(utteranceId?.removePrefix("tts_utterance_")?.toIntOrNull() ?: -1)
             }
 
             @Deprecated("Deprecated in Java")
@@ -123,6 +147,36 @@ class TtsController(
                 logcat(LogPriority.ERROR) { "TTS error on utterance: $utteranceId" }
             }
         })
+    }
+
+    private fun onChunkStarted(chunkIndex: Int) {
+        ttsCurrentChunkIndex = chunkIndex
+        if (preferences.novelTtsEnableHighlight.get()) {
+            val chunk = ttsChunks.getOrNull(chunkIndex) ?: return
+            val startOffset = ttsChunkStartOffsets.getOrElse(chunkIndex) { 0 }
+            val paragraphIndex = ttsChunkParagraphIndexes.getOrElse(chunkIndex) { chunkIndex }
+            callbacks.runOnUiThread {
+                callbacks.onHighlightChunk(chunkIndex, chunk, startOffset, paragraphIndex)
+            }
+        }
+    }
+
+    private fun onChunkDone(finishedIndex: Int) {
+        val isLastChunk = finishedIndex >= ttsChunks.size - 1
+        if (isLastChunk && isTtsAutoPlay && preferences.novelTtsAutoNextChapter.get()) {
+            callbacks.runOnUiThread {
+                scope.launch {
+                    delay(LAST_CHUNK_DONE_DELAY_MS)
+                    if (!isSpeaking()) {
+                        callbacks.onLastChunkDone()
+                    }
+                }
+            }
+        } else if (isLastChunk) {
+            callbacks.runOnUiThread {
+                callbacks.onClearHighlights()
+            }
+        }
     }
 
     /**
@@ -197,6 +251,13 @@ class TtsController(
 
     fun speakChunksFrom(startIndex: Int) {
         if (ttsChunks.isEmpty() || startIndex >= ttsChunks.size) return
+        silence()
+        naturalKey = wantedNatural()
+        naturalKey?.let { voice ->
+            natural.setRate(preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
+            natural.play(ttsChunks, startIndex, voice, naturalLanguage)
+            return
+        }
         ttsChunks.drop(startIndex).forEachIndexed { i, chunk ->
             val actualIndex = startIndex + i
             val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
@@ -205,10 +266,10 @@ class TtsController(
     }
 
     fun pause() {
-        if (ttsInitialized && tts?.isSpeaking == true) {
+        if (isSpeaking()) {
             ttsPaused = true
             ttsResumeChunkIndex = ttsCurrentChunkIndex
-            tts?.stop()
+            silence()
         }
     }
 
@@ -229,7 +290,7 @@ class TtsController(
         ttsCurrentChunkIndex = 0
         ttsResumeChunkIndex = 0
         hasViewportStartOverride = false
-        if (ttsInitialized) tts?.stop()
+        silence()
         ttsPlaybackChapterIndex = 0
         ttsPlaybackChapterId = null
         callbacks.runOnUiThread { callbacks.onClearHighlights() }
@@ -269,11 +330,20 @@ class TtsController(
         ttsResumeChunkIndex = target
         ttsCurrentChunkIndex = target
         ttsPaused = false
-        tts?.stop()
+        silence()
         speakChunksFrom(target)
     }
 
-    fun isSpeaking(): Boolean = ttsInitialized && tts?.isSpeaking == true
+    /** Whichever voice is reading stops. */
+    private fun silence() {
+        if (naturalKey != null) natural.stop()
+        naturalKey = null
+        if (ttsInitialized) tts?.stop()
+    }
+
+    fun isSpeaking(): Boolean =
+        ttsInitialized && if (naturalKey != null) natural.isSpeaking else tts?.isSpeaking == true
+
     fun isPaused(): Boolean = ttsPaused
     fun isStarting(): Boolean =
         pendingStartRequest != null || (!ttsInitialized && tts != null) || (ttsChunks.isEmpty() && isTtsAutoPlay)
@@ -294,6 +364,7 @@ class TtsController(
     }
 
     fun applySettings() {
+        if (naturalKey != null) natural.setRate(preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
         tts?.let { engine ->
             val voicePref = preferences.novelTtsVoice.get()
             if (voicePref.isNotEmpty()) {
@@ -324,7 +395,7 @@ class TtsController(
         tts?.voice?.name ?: preferences.novelTtsVoice.get()
 
     fun destroy() {
-        tts?.stop()
+        silence()
         callbacks.runOnUiThread { callbacks.onClearHighlights() }
         tts?.shutdown()
         tts = null

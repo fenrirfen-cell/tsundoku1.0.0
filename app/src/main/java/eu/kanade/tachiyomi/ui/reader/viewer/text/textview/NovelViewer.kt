@@ -1179,7 +1179,7 @@ class NovelViewer(val activity: ReaderActivity) : Viewer {
             onStylePrefChanged = ::refreshAllChapterStyles,
             onContentReloadRequested = ::reloadContent,
             onTtsSettingsChanged = {
-                if (ttsController.ttsInitialized) ttsController.applySettings()
+                if (ttsController.ttsInitialized) ttsController.onSettingsChanged()
             },
         ).observe()
     }

@@ -1,0 +1,5 @@
+Natural voices for read-aloud: Supertonic 3 by Supertone Inc.
+https://huggingface.co/Supertone/supertonic-3  (model: OpenRAIL-M, sample code: MIT)
+The int8 build that MugiVerse downloads was made by the sherpa-onnx project (Apache-2.0):
+https://github.com/k2-fsa/sherpa-onnx
+The short samples in natural_voices/ were made with these voices. The speech is computer-made.

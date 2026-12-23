@@ -88,6 +88,8 @@ internal class NovelWebViewPreferenceObserver(
                 preferences.novelTtsVoice.changes(),
                 preferences.novelTtsSpeed.changes(),
                 preferences.novelTtsPitch.changes(),
+                preferences.novelTtsNatural.changes(),
+                preferences.novelTtsNaturalVoice.changes(),
             )
                 .drop(TTS_PREF_COUNT)
                 .collect { onTtsSettingsChanged() }
@@ -95,7 +97,7 @@ internal class NovelWebViewPreferenceObserver(
     }
 
     companion object {
-        private const val TTS_PREF_COUNT = 3
+        private const val TTS_PREF_COUNT = 5
         private const val STYLE_DEBOUNCE_MS = 120L
     }
 }

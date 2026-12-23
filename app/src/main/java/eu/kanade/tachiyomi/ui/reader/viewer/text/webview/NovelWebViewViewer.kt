@@ -901,7 +901,7 @@ class NovelWebViewViewer(val activity: ReaderActivity) : Viewer {
                 webView.reload()
             },
             onTtsSettingsChanged = {
-                if (ttsController.ttsInitialized) ttsController.applySettings()
+                if (ttsController.ttsInitialized) ttsController.onSettingsChanged()
             },
             onPagedDragCommitPercentChanged = { percent ->
                 val fraction = percent / 100.0

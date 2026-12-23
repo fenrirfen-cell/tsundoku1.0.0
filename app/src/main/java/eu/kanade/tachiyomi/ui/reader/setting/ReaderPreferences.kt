@@ -424,6 +424,10 @@ class ReaderPreferences(
     val novelTtsSpeed: Preference<Float> = preferenceStore.getFloat("pref_novel_tts_speed", 1.0f)
     val novelTtsPitch: Preference<Float> = preferenceStore.getFloat("pref_novel_tts_pitch", 1.0f)
     val novelTtsVoice: Preference<String> = preferenceStore.getString("pref_novel_tts_voice", "")
+
+    /** Read with the natural voices (downloaded, see NaturalVoices) instead of the phone's own. */
+    val novelTtsNatural: Preference<Boolean> = preferenceStore.getBoolean("pref_novel_tts_natural", false)
+    val novelTtsNaturalVoice: Preference<Int> = preferenceStore.getInt("pref_novel_tts_natural_voice", 0)
     val novelTtsAutoNextChapter: Preference<Boolean> = preferenceStore.getBoolean("pref_novel_tts_auto_next", true)
     val novelTtsHighlightStyle: Preference<String> = preferenceStore.getString(
         "pref_novel_tts_highlight_style",
