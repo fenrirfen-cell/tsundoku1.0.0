@@ -618,6 +618,8 @@ class ReaderActivity : BaseActivity() {
                 onBottomBarHeight = onBottomBarHeight,
             )
 
+            eu.kanade.tachiyomi.EmbeddedHost.readerTimer?.invoke(state.menuVisible)
+
             if (isNovelMode && !state.menuVisible && novelStatusBarEnabled) {
                 val chapter = state.novelVisibleChapter ?: state.currentChapter?.chapter
                 val showChapterSegment = novelStatusBarShowChapterNumber || novelStatusBarShowChapterTitle
