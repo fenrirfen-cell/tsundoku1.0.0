@@ -834,13 +834,13 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                     }
                 }
                 Box {
-                    val extUpdates by androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().extensionUpdatesCount.changes() }.collectAsState(0)
-                    MugiReadHeaderTile("Alerts", narrow, compact = compact, onClick = { bell = true }, badge = appUpdate != null || extUpdates > 0) {
+                    val extUpdates = rememberMugiExtUpdates()
+                    MugiReadHeaderTile("Alerts", narrow, compact = compact, onClick = { bell = true }, badge = appUpdate != null || extUpdates.count > 0) {
                         Icon(Icons.Outlined.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFE9BE5A), modifier = Modifier.size(30.dp))
                     }
                     androidx.compose.material3.DropdownMenu(
                         expanded = bell,
-                        onDismissRequest = { bell = false },
+                        onDismissRequest = { bell = false; mugiForgetFinishedUpdates() },
                         modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
                         shape = RoundedCornerShape(18.dp),
                         containerColor = androidx.compose.ui.graphics.Color(0xFF1E140C),
@@ -848,8 +848,8 @@ private fun MugiReadHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)? = 
                     ) {
                         val u = appUpdate
                         if (u != null) FenrirUpdateMenuItem(u) { bell = false }
-                        if (extUpdates > 0) MugiExtUpdatesMenuItem(extUpdates, androidx.compose.ui.graphics.Color(0xFFE9BE5A)) { bell = false }
-                        if (u == null && extUpdates <= 0) {
+                        if (extUpdates.show) MugiExtUpdatesMenuItem(extUpdates, androidx.compose.ui.graphics.Color(0xFFE9BE5A)) { bell = false }
+                        if (u == null && !extUpdates.show) {
                             Text(
                                 "You're all caught up",
                                 color = androidx.compose.ui.graphics.Color(0xFFB9B3A8),
@@ -1007,11 +1007,11 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                 val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
             }
             Box {
-                val extUpdates by androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().extensionUpdatesCount.changes() }.collectAsState(0)
-                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null || extUpdates > 0) { bell = true }
+                val extUpdates = rememberMugiExtUpdates()
+                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null || extUpdates.count > 0) { bell = true }
                 androidx.compose.material3.DropdownMenu(
                     expanded = bell,
-                    onDismissRequest = { bell = false },
+                    onDismissRequest = { bell = false; mugiForgetFinishedUpdates() },
                     modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
                     shape = RoundedCornerShape(18.dp),
                     containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
@@ -1020,8 +1020,8 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
                     val u = appUpdate
                     if (u != null) FenrirUpdateMenuItem(u) { bell = false }
                     // owner Dec 20: extension updates in Alerts too
-                    if (extUpdates > 0) MugiExtUpdatesMenuItem(extUpdates, amber) { bell = false }
-                    if (u == null && extUpdates <= 0) Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                    if (extUpdates.show) MugiExtUpdatesMenuItem(extUpdates, amber) { bell = false }
+                    if (u == null && !extUpdates.show) Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
             }
             Box(Modifier.size(48.dp)) {
@@ -1176,29 +1176,106 @@ internal val MugiReadAssistantIcon: androidx.compose.ui.graphics.vector.ImageVec
 }
 
 
-/** Alerts row: "N extension updates" — opens Browse › Extensions, where Update all is (owner Dec 20). */
+/** What the Alerts bell knows about extension updates: apk extensions, novel plugins, and the shared update queue. */
+internal class MugiExtUpdates(
+    val apk: List<eu.kanade.tachiyomi.extension.model.Extension.Installed>,
+    val js: List<eu.kanade.tachiyomi.jsplugin.model.InstalledJsPlugin>,
+    val queue: List<eu.kanade.presentation.browse.FenrirUpdateQueue.Item>,
+    val running: Boolean,
+) {
+    val count: Int get() = apk.size + js.size
+    /** There's something to show in Alerts (also while updating, and what became of it). */
+    val show: Boolean get() = count > 0 || queue.isNotEmpty()
+}
+
 @Composable
-internal fun MugiExtUpdatesMenuItem(count: Int, accent: androidx.compose.ui.graphics.Color, onDone: () -> Unit) {
+internal fun rememberMugiExtUpdates(): MugiExtUpdates {
+    val manager = androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>() }
+    val plugins = androidx.compose.runtime.remember { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.jsplugin.JsPluginManager>() }
+    val installed by manager.installedExtensionsFlow.collectAsState()
+    val js by plugins.installedPlugins.collectAsState()
+    val available by plugins.availablePlugins.collectAsState()
+    val queue by eu.kanade.presentation.browse.FenrirUpdateQueue.items.collectAsState()
+    val running by eu.kanade.presentation.browse.FenrirUpdateQueue.running.collectAsState()
+    return androidx.compose.runtime.remember(installed, js, available, queue, running) {
+        MugiExtUpdates(installed.filter { it.hasUpdate }, js.filter { i -> available.any { it.id == i.plugin.id && it.version != i.plugin.version } }, queue, running)
+    }
+}
+
+/**
+ * Alerts row: "N extension updates" with Update all right here, its progress, and Try again for any that failed
+ * (owner Dec 23: no trip to another page). Tapping the words still opens Browse › Extensions.
+ */
+@Composable
+internal fun MugiExtUpdatesMenuItem(updates: MugiExtUpdates, accent: androidx.compose.ui.graphics.Color, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    androidx.compose.foundation.layout.Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable {
-                onDone()
-                runCatching { eu.kanade.tachiyomi.data.notification.NotificationReceiver.openExtensionsPendingActivity(ctx).send() }
+    val white = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val soft = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
+    val states = eu.kanade.presentation.browse.FenrirUpdateQueue.State.entries.associateWith { st -> updates.queue.filter { it.state == st } }
+    val done = states.getValue(eu.kanade.presentation.browse.FenrirUpdateQueue.State.Done).size
+    val failed = states.getValue(eu.kanade.presentation.browse.FenrirUpdateQueue.State.Failed)
+    val total = updates.queue.size
+    val title = when {
+        updates.running -> "Updating ${(done + failed.size + 1).coerceAtMost(total)} of $total"
+        failed.isNotEmpty() -> if (failed.size == 1) "1 didn't update" else "${failed.size} didn't update"
+        updates.count == 1 -> "1 extension update"
+        updates.count > 1 -> "${updates.count} extension updates"
+        else -> "Extensions updated"
+    }
+    val under = when {
+        updates.running -> states.getValue(eu.kanade.presentation.browse.FenrirUpdateQueue.State.Working).firstOrNull()?.name ?: "Starting"
+        failed.isNotEmpty() -> failed.joinToString { it.name }
+        updates.count > 0 -> "See the list"
+        else -> "You're all caught up"
+    }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "Open Extensions") {
+                    onDone()
+                    runCatching { eu.kanade.tachiyomi.data.notification.NotificationReceiver.openExtensionsPendingActivity(ctx).send() }
+                }
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(title, color = white, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                Text(under, color = soft, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-        androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Text(
-                if (count == 1) "1 extension update" else "$count extension updates",
-                color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
-            )
-            Text("Tap to open Extensions", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 11.sp, maxLines = 1)
+        }
+        if (updates.running) {
+            Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(androidx.compose.ui.graphics.Color(0x33FFFFFF))) {
+                Box(Modifier.fillMaxWidth(((done + failed.size + 0.5f) / total.coerceAtLeast(1)).coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(3.dp)).background(accent))
+            }
+        }
+        val action = when {
+            updates.running -> "Stop"
+            failed.isNotEmpty() -> "Try again"
+            updates.count > 1 -> "Update all"
+            updates.count == 1 -> "Update"
+            else -> null
+        }
+        if (action != null) Box(
+            Modifier.padding(top = 4.dp, bottom = 4.dp).fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp))
+                .background(if (updates.running) androidx.compose.ui.graphics.Color(0x24FFFFFF) else accent)
+                .clickable(role = Role.Button, onClickLabel = action) {
+                    when {
+                        updates.running -> eu.kanade.presentation.browse.FenrirUpdateQueue.stop()
+                        failed.isNotEmpty() -> failed.forEach { eu.kanade.presentation.browse.FenrirUpdateQueue.retry(it.key) }
+                        else -> eu.kanade.presentation.library.components.MugiExtensionUpdates.updateAll(updates.apk, updates.js)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(action, color = if (updates.running) white else androidx.compose.ui.graphics.Color(0xFF07131A), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
         }
     }
+}
+
+/** "Extensions updated" is said once; anything that failed stays until it's tried again. */
+internal fun mugiForgetFinishedUpdates() {
+    val q = eu.kanade.presentation.browse.FenrirUpdateQueue
+    if (!q.running.value && q.items.value.all { it.state == eu.kanade.presentation.browse.FenrirUpdateQueue.State.Done }) q.dismiss()
 }
