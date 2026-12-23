@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -371,8 +372,8 @@ fun ClearWaterReadBar(
     sideSwitch: Boolean = true,
     /** Library locked (Modern): the island keeps its normal size and shows "Unlock Library" (handoff Dec 15). */
     lockedUnlock: (() -> Unit)? = null,
-    /** What the locked island says; the Library's cover has its own words and no padlock. */
-    lockedText: String = "Unlock Library",
+    /** The Library's cover: the island itself is the blue "Open Library" button, beside the round button. */
+    cover: Boolean = false,
     /** Pages other than the Library: the round button goes Home (to the Library) instead of to Watch. */
     homeButton: (() -> Unit)? = null,
 ) {
@@ -448,7 +449,7 @@ fun ClearWaterReadBar(
             .drawBehind {
                 // design handoff (prototype `.dock:before`): covers and titles fade out behind the Fold dock instead
                 // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
-                if (modern && sideSwitch) {
+                if (modern && sideSwitch && !cover) {
                     val bg = MugiModernRead.Background
                     val top = -40.dp.toPx()
                     drawRect(
@@ -461,7 +462,7 @@ fun ClearWaterReadBar(
                     )
                 }
                 val nav = navBottomPx
-                if (nav > 0f) {
+                if (nav > 0f && !cover) {
                     val bg = if (modern) MugiModernRead.Background else Color(0xFF140C07)
                     val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
                     drawRect(
@@ -483,7 +484,7 @@ fun ClearWaterReadBar(
     if (modern && sideSwitch) {
         val watchTarget = aetherCinema().takeIf { canEnter(it) }
         ReadFoldDock(
-            lockedUnlock = lockedUnlock, lockedText = lockedText,
+            lockedUnlock = lockedUnlock, cover = cover,
             switchEnabled = if (homeButton != null) !popoverOpen else watchTarget != null && !busy && !popoverOpen,
             onSwitch = { if (homeButton != null) homeButton() else if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
             home = homeButton != null,
@@ -1260,8 +1261,8 @@ private fun ReadFoldDock(
     holdReveal: Boolean,
     onHold: () -> Unit,
     lockedUnlock: (() -> Unit)? = null,
-    /** What the locked island says; the Library's cover has its own words and no padlock. */
-    lockedText: String = "Unlock Library",
+    /** The Library's cover: the island itself is the blue "Open Library" button, beside the round button. */
+    cover: Boolean = false,
 ) {
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
@@ -1288,8 +1289,15 @@ private fun ReadFoldDock(
         Modifier.widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(ReadFoldDockHeight)
-            .mugiDockGlow(tray, secret)
-            .mugiFrostedGlass(tray, secret, blur = backdropReady)
+            .then(
+                if (cover) {
+                    Modifier.clip(tray)
+                        .background(Brush.verticalGradient(listOf(Color(0xDB3F6FC4), Color(0xEB183E8C))))
+                        .border(1.dp, Color(0xFF8FC8FF), tray)
+                } else {
+                    Modifier.mugiDockGlow(tray, secret).mugiFrostedGlass(tray, secret, blur = backdropReady)
+                },
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1319,14 +1327,20 @@ private fun ReadFoldDock(
         if (lockedUnlock != null) {
             Row(
                 Modifier.weight(1f).fillMaxHeight()
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = lockedText, onClick = lockedUnlock),
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (cover) "Open Library" else "Unlock Library", onClick = lockedUnlock)
+                    // the round button's width again on the right, so the words sit in the middle of the screen
+                    .padding(end = if (cover) 60.dp else 0.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (lockedText == "Unlock Library") {
+                if (cover) {
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                } else {
                     Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
+                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                 }
-                Text(lockedText, color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
             }
         } else {
             FoldSignCell("−", "Previous book", books.size > 1) { W.step(-1) }

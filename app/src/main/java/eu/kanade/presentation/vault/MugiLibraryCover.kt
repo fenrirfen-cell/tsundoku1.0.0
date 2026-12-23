@@ -8,7 +8,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,19 +15,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -55,7 +49,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +64,9 @@ import eu.kanade.tachiyomi.vault.Vault
 import kotlin.math.hypot
 
 private const val BOOK_RATIO = 660f / 605f
+
+/** In the picture the book itself sits this far right of the middle (its ring reaches further left). */
+private const val BOOK_SHIFT = 0.06f
 
 private fun Context.activity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
@@ -152,8 +148,8 @@ fun MugiLibraryCover() {
                 val art: @Composable (Dp) -> Unit = { wide ->
                     Image(
                         painterResource(R.drawable.mugi_library_cover_book), null, contentScale = ContentScale.Fit,
-                        modifier = Modifier.width(wide).aspectRatio(BOOK_RATIO)
-                            .onGloballyPositioned { book = it.boundsInRoot().center }
+                        modifier = Modifier.offset(x = -wide * BOOK_SHIFT).width(wide).aspectRatio(BOOK_RATIO)
+                            .onGloballyPositioned { val b = it.boundsInRoot(); book = b.center + Offset(b.width * BOOK_SHIFT, 0f) }
                             .graphicsLayer { val k = 1f + 0.18f * light.value; scaleX = k; scaleY = k }
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Open Library") { open {} },
                     )
@@ -161,18 +157,18 @@ fun MugiLibraryCover() {
                 if (tall < 350.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         art(minOf(tall * BOOK_RATIO, wideRoom * 0.42f))
-                        Words(Modifier.weight(1f, fill = false)) { open {} }
+                        Words(Modifier.weight(1f, fill = false))
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        art(minOf(wideRoom, (tall - 184.dp) * BOOK_RATIO, 460.dp))
-                        Words(Modifier.fillMaxWidth()) { open {} }
+                        art(minOf(wideRoom, (tall - 112.dp) * BOOK_RATIO, 460.dp))
+                        Words(Modifier.fillMaxWidth())
                     }
                 }
             }
             ClearWaterReadBar(
                 lockedUnlock = { open {} },
-                lockedText = "Tap the book to open",
+                cover = true,
                 popoverOpen = false,
                 onPopoverChange = { },
                 onSwitch = { m ->
@@ -199,24 +195,14 @@ fun MugiLibraryCover() {
 }
 
 @Composable
-private fun Words(modifier: Modifier, onOpen: () -> Unit) {
+private fun Words(modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Library", color = Color(0xFFF1F7FF), fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-        Row(Modifier.padding(top = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(72.dp).height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF8FC4FF)))))
             Icon(Icons.Filled.LockOpen, null, tint = Color(0xFFA9CBFF), modifier = Modifier.padding(start = 12.dp).size(18.dp))
             Text("Library closed", color = Color(0xFFD3E4FF), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = 12.dp))
             Box(Modifier.width(72.dp).height(1.dp).background(Brush.horizontalGradient(listOf(Color(0xFF8FC4FF), Color.Transparent))))
-        }
-        Row(
-            Modifier.widthIn(max = 300.dp).fillMaxWidth().heightIn(min = 54.dp).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xB33F6FC4), Color(0xB31C489C)))).border(1.dp, Color(0xFF8FC8FF), CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Open Library", onClick = onOpen),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

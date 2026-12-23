@@ -988,7 +988,8 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
             Modifier.fillMaxWidth().height(70.dp).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Library", color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+            // the cover has its own big title under the book
+            Text(if (clear) "" else "Library", color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             @Composable fun headIcon(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
                 Box(
                     Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
