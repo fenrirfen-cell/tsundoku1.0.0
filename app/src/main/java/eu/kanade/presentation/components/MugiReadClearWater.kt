@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1291,9 +1292,7 @@ private fun ReadFoldDock(
             .height(ReadFoldDockHeight)
             .then(
                 if (cover) {
-                    Modifier.clip(tray)
-                        .background(Brush.verticalGradient(listOf(Color(0xDB3F6FC4), Color(0xEB183E8C))))
-                        .border(1.dp, Color(0xFF8FC8FF), tray)
+                    Modifier.coverBubbleGlass(tray, round = false)
                 } else {
                     Modifier.mugiDockGlow(tray, secret).mugiFrostedGlass(tray, secret, blur = backdropReady)
                 },
@@ -1307,10 +1306,8 @@ private fun ReadFoldDock(
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
                 .then(
                     if (cover) {
-                        // same blue as the "Open Library" bar it sits in
-                        Modifier.clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF5C93E6), Color(0xFF2A5DBB))))
-                            .border(1.dp, Color(0xFF8FC8FF), CircleShape)
+                        // a bubble of the same glass as the "Open Library" bar it sits in
+                        Modifier.coverBubbleGlass(CircleShape, round = true)
                     } else {
                         Modifier.readDockControlGlass()
                     },
@@ -1329,8 +1326,8 @@ private fun ReadFoldDock(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = if (cover) Color(0xFF9BE6FF) else Color.White, modifier = Modifier.size(22.dp))
-                Text(if (home) "Home" else if (worlds) "Worlds" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(if (home) "Home" else if (worlds) "Worlds" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.let { if (cover) it.merge(CoverGlassText) else it })
             }
         }
         if (lockedUnlock != null) {
@@ -1344,7 +1341,7 @@ private fun ReadFoldDock(
                 if (cover) {
                     Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                    Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.merge(CoverGlassText))
                 } else {
                     Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1594,6 +1591,54 @@ private fun FoldSignCell(
         }
     }
 }
+
+/** Words on the cover's see-through glass keep a soft navy shadow, so they read over bright clouds. */
+private val CoverGlassText = androidx.compose.ui.text.TextStyle(
+    shadow = androidx.compose.ui.graphics.Shadow(Color(0xC4001E5A), Offset(0f, 2f), 8f),
+)
+
+/**
+ * The Library cover's bubble glass (owner, Dec 23): the sky shows through, a shine along the top, light pooling at the
+ * bottom and a bright rim. [round] = the Worlds bubble; otherwise the long bar around it.
+ */
+private fun Modifier.coverBubbleGlass(shape: androidx.compose.ui.graphics.Shape, round: Boolean): Modifier = clip(shape)
+    .drawBehind {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color(0x61BEE4FF), 0.42f to Color(0x574A8CE2), 0.72f to Color(0x7514429C), 1f to Color(0x8060BAFF),
+            ),
+        )
+        // light pooling at the bottom
+        val pool = if (round) h * 0.26f else h * 0.36f
+        val poolWide = if (round) w * 0.30f else w * 0.34f
+        val foot = Offset(w / 2f, if (round) h * 0.88f else h)
+        withTransform({ scale(poolWide / pool, 1f, foot) }) {
+            drawCircle(Brush.radialGradient(listOf(Color(0x8C96E2FF), Color.Transparent), center = foot, radius = pool), pool, foot)
+        }
+        // the shine
+        if (round) {
+            drawOval(
+                Brush.verticalGradient(listOf(Color(0xB8FFFFFF), Color(0x08FFFFFF)), startY = h * 0.05f, endY = h * 0.41f),
+                topLeft = Offset(w * 0.18f, h * 0.05f), size = androidx.compose.ui.geometry.Size(w * 0.64f, h * 0.36f),
+            )
+        } else {
+            val top = 3.dp.toPx()
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color(0x73EAF6FF), Color(0x05EAF6FF)), startY = top, endY = top + h * 0.40f),
+                topLeft = Offset(h * 0.22f, top), size = androidx.compose.ui.geometry.Size(w - h * 0.44f, h * 0.40f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.20f),
+            )
+        }
+    }
+    .border(
+        1.dp,
+        Brush.verticalGradient(
+            0f to Color(0xF2FFFFFF), 0.45f to Color(0x738FC8FF), 0.70f to Color(0x8C78CDFF), 1f to Color(0xF2D6F4FF),
+        ),
+        shape,
+    )
 
 private fun Modifier.readDockControlGlass(): Modifier = clip(CircleShape)
     .background(Brush.verticalGradient(listOf(Color(0x4DDDEBFF), Color(0x14171A38), Color(0x369686FF))))
