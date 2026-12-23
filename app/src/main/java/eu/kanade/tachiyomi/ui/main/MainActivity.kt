@@ -221,8 +221,10 @@ class MainActivity : BaseActivity() {
                         // MugiVerse Captain's Quarters: while Read is locked none of it is composed
                         remember { eu.kanade.tachiyomi.vault.Vault.ensureLoaded() }
                         val readLocked by eu.kanade.tachiyomi.vault.Vault.readLockedFlow.collectAsState()
+                        // the Library's cover: one tap opens it; nothing underneath is drawn until then
+                        val covered by eu.kanade.tachiyomi.vault.Vault.coveredFlow.collectAsState()
                         // Shows current screen
-                        if (!readLocked) {
+                        if (!readLocked && !covered) {
                             DefaultNavigatorScreenTransition(
                                 navigator = navigator,
                                 modifier = Modifier
@@ -244,13 +246,15 @@ class MainActivity : BaseActivity() {
                         }
                         // Fenrir: a book flying off the shelf and opening, over everything (the
                         // library's top crown and the bottom island used to show on top of it).
-                        if (!readLocked) {
+                        if (!readLocked && !covered) {
                             eu.kanade.presentation.library.components.FenrirBookFlightOverlay()
                         } else {
                             LaunchedEffect(Unit) {
                                 eu.kanade.presentation.library.components.FenrirBookFlight.clear()
                             }
                         }
+                        // under the opening animation and the profile picker, unlike the lock
+                        eu.kanade.presentation.vault.MugiLibraryCover()
                         // Fenrir Vault: the opening animation when the app starts on Read.
                         eu.kanade.tachiyomi.EmbeddedHost.splash?.invoke()
                         // the arched cabin door over everything while Read is locked

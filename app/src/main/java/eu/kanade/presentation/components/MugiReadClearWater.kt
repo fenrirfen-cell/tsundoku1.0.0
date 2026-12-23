@@ -371,6 +371,8 @@ fun ClearWaterReadBar(
     sideSwitch: Boolean = true,
     /** Library locked (Modern): the island keeps its normal size and shows "Unlock Library" (handoff Dec 15). */
     lockedUnlock: (() -> Unit)? = null,
+    /** What the locked island says; the Library's cover has its own words and no padlock. */
+    lockedText: String = "Unlock Library",
     /** Pages other than the Library: the round button goes Home (to the Library) instead of to Watch. */
     homeButton: (() -> Unit)? = null,
 ) {
@@ -481,7 +483,7 @@ fun ClearWaterReadBar(
     if (modern && sideSwitch) {
         val watchTarget = aetherCinema().takeIf { canEnter(it) }
         ReadFoldDock(
-            lockedUnlock = lockedUnlock,
+            lockedUnlock = lockedUnlock, lockedText = lockedText,
             switchEnabled = if (homeButton != null) !popoverOpen else watchTarget != null && !busy && !popoverOpen,
             onSwitch = { if (homeButton != null) homeButton() else if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
             home = homeButton != null,
@@ -1258,6 +1260,8 @@ private fun ReadFoldDock(
     holdReveal: Boolean,
     onHold: () -> Unit,
     lockedUnlock: (() -> Unit)? = null,
+    /** What the locked island says; the Library's cover has its own words and no padlock. */
+    lockedText: String = "Unlock Library",
 ) {
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
@@ -1315,12 +1319,14 @@ private fun ReadFoldDock(
         if (lockedUnlock != null) {
             Row(
                 Modifier.weight(1f).fillMaxHeight()
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Unlock Library", onClick = lockedUnlock),
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = lockedText, onClick = lockedUnlock),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                if (lockedText == "Unlock Library") {
+                    Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(lockedText, color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
             }
         } else {
             FoldSignCell("−", "Previous book", books.size > 1) { W.step(-1) }

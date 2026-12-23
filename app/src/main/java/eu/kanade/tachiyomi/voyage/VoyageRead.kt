@@ -58,7 +58,7 @@ object VoyageRead {
         // MugiVerse Private Library: locked private books never leave the Read side
         val hidden = eu.kanade.tachiyomi.vault.Vault.hiddenIds()
         // Captain's Quarters: while Read is locked nothing from it reaches the Watch side
-        val readLocked = eu.kanade.tachiyomi.vault.Vault.readLocked()
+        val readLocked = eu.kanade.tachiyomi.vault.Vault.readHidden()
         val history = if (readLocked) emptyList() else Injekt.get<GetHistory>().subscribe("", Long.MAX_VALUE).first().filter { it.mangaId !in hidden }
         val library = if (readLocked) emptyList() else runCatching { Injekt.get<GetLibraryManga>().await() }.getOrDefault(emptyList()).filter { it.manga.id !in hidden }
         val sources = Injekt.get<SourceManager>()
@@ -132,7 +132,7 @@ object VoyageRead {
         return manager.queueState.map { list ->
             val running = manager.isRunning
             val hidden = eu.kanade.tachiyomi.vault.Vault.hiddenIds()
-            val readLocked = eu.kanade.tachiyomi.vault.Vault.readLocked()
+            val readLocked = eu.kanade.tachiyomi.vault.Vault.readHidden()
             list.filter { !readLocked && it.mangaId !in hidden }.map { d ->
                 val state = when (d.status) {
                     Download.State.DOWNLOADING -> DlState.DOWNLOADING

@@ -816,7 +816,36 @@ class ReadPrivacySettingsScreen : Screen() {
                 }
                 MPSection("Access protection")
                 MPCard {
-                    MPSwitch("Lock Read", "Require authentication when opening Read", lockAll) { on -> guarded(!on) { Vault.setLockEntireRead(on) } }
+                    // owner Dec 23: nothing, a picture one tap opens, or the lock
+                    val coverOn by Vault.libraryCover.collectAsState()
+                    val door = if (lockAll) Vault.LibraryDoor.LOCK else if (coverOn) Vault.LibraryDoor.COVER else Vault.LibraryDoor.OFF
+                    var doorMenu by remember { mutableStateOf(false) }
+                    Box {
+                        MPValue(
+                            "In front of the Library",
+                            when (door) {
+                                Vault.LibraryDoor.OFF -> "The Library opens straight away"
+                                Vault.LibraryDoor.COVER -> "A picture that opens with one tap. It isn't a lock."
+                                Vault.LibraryDoor.LOCK -> "Asks for your fingerprint or PIN"
+                            },
+                            door.label, chevron = true,
+                        ) { doorMenu = true }
+                        Box(Modifier.align(Alignment.BottomEnd)) {
+                            DropdownMenu(expanded = doorMenu, onDismissRequest = { doorMenu = false }, containerColor = Color(0xFF191D23)) {
+                                Vault.LibraryDoor.entries.forEach { d ->
+                                    DropdownMenuItem(
+                                        text = { Text((if (d == door) "✓ " else "") + when (d) { Vault.LibraryDoor.OFF -> "Off"; Vault.LibraryDoor.COVER -> "Cover: one tap"; Vault.LibraryDoor.LOCK -> "Lock: fingerprint or PIN" }, color = if (d == door) MP.Accent else MP.Text) },
+                                        // taking the lock away asks for it first
+                                        onClick = { doorMenu = false; if (d != door) guarded(door == Vault.LibraryDoor.LOCK) { Vault.setLibraryDoor(d) } },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (coverOn && !lockAll) {
+                        MPDivider()
+                        MPValue("Close the Library now", "Puts the cover back. It also closes by itself after a minute away from MugiVerse.", "", chevron = true) { Vault.closeCover() }
+                    }
                     MPDivider()
                     MPSwitch("Lock private books", "Verify separately before revealing private books", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
                     MPDivider()

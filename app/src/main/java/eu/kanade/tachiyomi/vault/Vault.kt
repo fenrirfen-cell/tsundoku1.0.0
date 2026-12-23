@@ -210,6 +210,47 @@ object Vault {
     /** Level 1: protect the entire Read mode (Captain's Quarters). */
     val lockEntireRead = MutableStateFlow(false)
 
+    /* ── Library cover (owner, Dec 23): a picture over the Library that one tap opens. It keeps the Library from being
+     * seen by accident; it isn't a lock. Never on together with the lock. ── */
+
+    /** What stands in front of the Library. */
+    enum class LibraryDoor(val label: String) { OFF("Off"), COVER("Cover"), LOCK("Lock") }
+
+    val libraryCover = MutableStateFlow(false)
+    @Volatile private var coverOpened = false
+    @Volatile private var coverAwayAt = 0L
+    private val _covered = MutableStateFlow(false)
+    /** The cover is closed right now: nothing of the Library may be on screen. */
+    val coveredFlow: StateFlow<Boolean> = _covered.asStateFlow()
+
+    fun libraryDoor(): LibraryDoor = if (lockEntireRead.value) LibraryDoor.LOCK else if (libraryCover.value) LibraryDoor.COVER else LibraryDoor.OFF
+
+    fun setLibraryDoor(d: LibraryDoor) {
+        libraryCover.value = d == LibraryDoor.COVER
+        prefs.edit().putBoolean("library_cover", libraryCover.value).apply()
+        // chosen from inside the Library: this visit stays open
+        coverOpened = true
+        setLockEntireRead(d == LibraryDoor.LOCK)
+    }
+
+    fun openCover() { coverOpened = true; refresh() }
+    fun closeCover() { coverOpened = false; refresh() }
+
+    /** Reading stays out of Cinema and Worlds: the Library is locked or its cover is closed. */
+    fun readHidden(): Boolean {
+        ensureLoaded()
+        return _readLocked.value || _covered.value
+    }
+
+    /** Leaving MugiVerse itself (another app, screen off); going to Cinema or Shorts doesn't count. */
+    private fun coverAway() { if (coverAwayAt == 0L) coverAwayAt = now() }
+
+    private fun coverReturn() {
+        val at = coverAwayAt
+        coverAwayAt = 0L
+        if (LibraryCoverRule.closes(at, now(), readerActive)) closeCover()
+    }
+
     /** Level 2: ask before opening the Private Library (Captain's Vault). */
     val protectPrivateLibrary = MutableStateFlow(false)
     val lockOnBackground = MutableStateFlow(true)
@@ -252,6 +293,7 @@ object Vault {
         runCatching {
             _privateIds.value = prefs.getStringSet("private_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
             lockEntireRead.value = prefs.getBoolean("lock_entire_read", false)
+            libraryCover.value = prefs.getBoolean("library_cover", false)
             lockOnBackground.value = prefs.getBoolean("lock_on_background", true)
             hideNotifications.value = prefs.getBoolean("hide_notifications", true)
             // older installs only had "lock when leaving app" on / off
@@ -282,9 +324,12 @@ object Vault {
 
     private fun refresh() {
         val quartersLocked = lockEntireRead.value && !_quartersGrant.value
-        val changed = _readLocked.value != quartersLocked
+        val covered = libraryCover.value && !lockEntireRead.value && !coverOpened
+        val before = _readLocked.value || _covered.value
         _readLocked.value = quartersLocked
-        if (changed) runCatching { onReadLockChanged?.invoke(quartersLocked) }
+        _covered.value = covered
+        val hidden = quartersLocked || covered
+        if (before != hidden) runCatching { onReadLockChanged?.invoke(hidden) }
         // Silent Reveal: private books show only during a reveal session (public-only by default),
         // and never while the whole of Read is locked
         val open = !quartersLocked && _vaultGrant.value
@@ -516,11 +561,13 @@ object Vault {
         ensureLoaded()
         // in Cinema the Library is already "away" since the switch; keep that time
         markAway()
+        coverAway()
     }
 
     /** MugiVerse is back: only the Library side applies the timers now (Cinema does on entering). */
     fun onAppForeground() {
         ensureLoaded()
+        coverReturn()
         if (inRead) checkReturn()
     }
 
@@ -623,4 +670,12 @@ object Vault {
         }
         return error
     }
+}
+
+/** When the Library's cover closes again. */
+object LibraryCoverRule {
+    const val AWAY_MS = 60_000L
+
+    /** After more than a minute away from MugiVerse; never in the middle of a chapter. */
+    fun closes(leftAt: Long, now: Long, reading: Boolean): Boolean = leftAt != 0L && now - leftAt > AWAY_MS && !reading
 }

@@ -677,8 +677,8 @@ private fun FenrirMenuRow(
  * moves when the door opens), but no library menu or More, and Log / Surprise ask to unlock first.
  */
 @Composable
-fun MugiReadLockedHeader(guard: (() -> Unit) -> Unit, modifier: Modifier = Modifier) {
-    MugiReadHeader(modifier, guard)
+fun MugiReadLockedHeader(guard: (() -> Unit) -> Unit, modifier: Modifier = Modifier, clear: Boolean = false) {
+    if (clear) MugiReadModernHeader(modifier, guard, clear = true) else MugiReadHeader(modifier, guard)
 }
 
 @Composable
@@ -956,7 +956,7 @@ private fun MugiReadHeaderTile(
  * Log · Surprise · Alerts · More as plain icons with labels. Stays put while the page scrolls.
  */
 @Composable
-private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?) {
+private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?, clear: Boolean = false) {
     val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
     val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
     val amber = androidx.compose.ui.graphics.Color(0xFF19F4FF) // Modern Read: ice blue throughout, READ pill included (Silent Reveal brief)
@@ -967,7 +967,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
         modifier
             .fillMaxWidth()
             // owner Dec 18: the Library matches the island (navy; the red island's plum in the Private Library)
-            .background(if (guard != null) androidx.compose.ui.graphics.Color(0xFF0D0F12) else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (guard != null && !clear) androidx.compose.ui.graphics.Color(0xFF0D0F12) else androidx.compose.ui.graphics.Color.Transparent)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
     ) {
