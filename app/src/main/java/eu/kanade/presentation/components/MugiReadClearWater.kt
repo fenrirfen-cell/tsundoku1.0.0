@@ -1305,7 +1305,16 @@ private fun ReadFoldDock(
         Box(
             Modifier.size(54.dp)
                 .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                .readDockControlGlass()
+                .then(
+                    if (cover) {
+                        // same blue as the "Open Library" bar it sits in
+                        Modifier.clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF5C93E6), Color(0xFF2A5DBB))))
+                            .border(1.dp, Color(0xFF8FC8FF), CircleShape)
+                    } else {
+                        Modifier.readDockControlGlass()
+                    },
+                )
                 .clickable(
                     enabled = switchEnabled,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1320,7 +1329,7 @@ private fun ReadFoldDock(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = if (cover) Color(0xFF9BE6FF) else Color.White, modifier = Modifier.size(22.dp))
                 Text(if (home) "Home" else if (worlds) "Worlds" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
