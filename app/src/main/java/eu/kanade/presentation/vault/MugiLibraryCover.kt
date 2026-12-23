@@ -147,6 +147,8 @@ fun MugiLibraryCover() {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             MugiReadLockedHeader(guard = open, clear = true)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                val tall = maxHeight
+                val wideRoom = maxWidth
                 val art: @Composable (Dp) -> Unit = { wide ->
                     Image(
                         painterResource(R.drawable.mugi_library_cover_book), null, contentScale = ContentScale.Fit,
@@ -156,14 +158,14 @@ fun MugiLibraryCover() {
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Open Library") { open {} },
                     )
                 }
-                if (maxHeight < 350.dp) {
+                if (tall < 350.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        art(minOf(maxHeight * BOOK_RATIO, maxWidth * 0.42f))
+                        art(minOf(tall * BOOK_RATIO, wideRoom * 0.42f))
                         Words(Modifier.weight(1f, fill = false)) { open {} }
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        art(minOf(maxWidth, (maxHeight - 184.dp) * BOOK_RATIO, 460.dp))
+                        art(minOf(wideRoom, (tall - 184.dp) * BOOK_RATIO, 460.dp))
                         Words(Modifier.fillMaxWidth()) { open {} }
                     }
                 }
