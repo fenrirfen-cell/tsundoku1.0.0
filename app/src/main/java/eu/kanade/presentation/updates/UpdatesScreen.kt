@@ -39,6 +39,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
@@ -176,7 +178,10 @@ fun UpdateScreen(
                         }
                     }
 
+                    // MugiVerse: the title bar is see-through, so the list may not show under it (owner, Dec 24)
+                    val under = with(androidx.compose.ui.platform.LocalDensity.current) { contentPadding.calculateTopPadding().toPx() }
                     FastScrollLazyColumn(
+                        modifier = if (mugi) Modifier.drawWithContent { clipRect(top = under) { this@drawWithContent.drawContent() } } else Modifier,
                         // MugiVerse: the page runs behind the island, so leave room to scroll past it
                         contentPadding = if (mugi) {
                             val dir = androidx.compose.ui.platform.LocalLayoutDirection.current

@@ -1269,7 +1269,7 @@ class MugiReadPages(
     val browse: Boolean,
     val open: (Page) -> Unit,
 ) {
-    enum class Page(val label: String) { LIBRARY("Library"), BROWSE("Browse"), UPDATES("Updates"), HISTORY("History") }
+    enum class Page(val label: String) { LIBRARY("Library"), UPDATES("Updates"), HISTORY("History"), BROWSE("Browse") }
 }
 
 /** Whether the wheel shows above the buttons. Your choice is kept on this phone. */
@@ -1304,7 +1304,7 @@ private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
 )
 
 /**
- * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Browse, Updates and History, with Worlds
+ * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Updates, History and Browse (the order he knows from Mihon), with Worlds
  * at the end like in the other worlds. Tapping Library while you're there, or the wheel's star, puts the wheel away.
  */
 @Composable
