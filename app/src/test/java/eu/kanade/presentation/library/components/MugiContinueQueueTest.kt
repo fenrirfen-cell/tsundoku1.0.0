@@ -117,10 +117,19 @@ class MugiContinueDaysTest {
 
     @Test
     fun `the number on Updates goes away once you looked, and comes back with newer chapters`() {
-        val new = setOf(1L, 2L, 3L)
-        val found = mapOf(1L to 100L, 2L to 200L, 9L to 900L)
-        assertEquals(2, MugiShelves.unseen(new, found, 0))
-        assertEquals(0, MugiShelves.unseen(new, found, 200))
-        assertEquals(1, MugiShelves.unseen(new, found + (3L to 300L), 200))
+        val found = mapOf(1L to 100L, 2L to 200L)
+        assertEquals(2, MugiShelves.unseen(found, 0))
+        assertEquals(0, MugiShelves.unseen(found, 200))
+        assertEquals(1, MugiShelves.unseen(found + (3L to 300L), 200))
+    }
+
+    @Test
+    fun `shelf names are never cut off, and the number of books goes before the words get small`() {
+        // 335 px at full size with the number, 285 without
+        fun size(room: Int) = mugiShelfSize { s, counted -> (if (counted) 335 else 285) * s <= room }
+        assertEquals(1f to true, size(400))
+        assertEquals(true, size(316).let { it.second && it.first * 335 <= 316 })
+        assertEquals(false, size(270).second)
+        assertTrue(size(200).let { !it.second && it.first * 285 <= 200 })
     }
 }

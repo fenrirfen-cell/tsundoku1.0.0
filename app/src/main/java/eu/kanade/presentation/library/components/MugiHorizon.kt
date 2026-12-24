@@ -466,23 +466,24 @@ internal fun MugiFoldCategoryTabs(
                 Modifier.weight(1f).height(50.dp).padding(end = 6.dp).mugiIslandBubble(pill, secret).clip(pill).padding(horizontal = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val room = constraints.maxWidth / shown - with(LocalDensity.current) { 6.dp.roundToPx() }
-                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                val base = androidx.compose.material3.LocalTextStyle.current
                 val density = LocalDensity.current
+                val room = constraints.maxWidth / shown - with(density) { 6.dp.roundToPx() }
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                // no extra space between letters: that part wouldn't get smaller with the words
+                val base = androidx.compose.material3.LocalTextStyle.current.copy(letterSpacing = 0.sp)
                 val fresh = categories.map(newFor)
-                // one size for every tab: as big as fits, also with large text sizes
                 val names = categories.map { it.visualName }
+                // one size for every tab: the biggest at which every word really fits, never cut off (owner, Dec 24)
                 val (scale, withCount) = remember(names, fresh, current, count, room, density, base) {
                     fun width(text: String, size: Float, weight: FontWeight) = measurer.measure(text, base.copy(fontSize = size.sp, fontWeight = weight), maxLines = 1, softWrap = false).size.width
-                    val gap = with(density) { 4.dp.toPx() }
-                    val inPill = with(density) { 10.dp.toPx() }
-                    val plain = names.mapIndexed { i, n -> width(n, SHELF_NAME, FontWeight.SemiBold) + if (fresh[i] > 0) width("${fresh[i]} new", SHELF_NEW, FontWeight.Bold) + gap + inPill else 0f }
-                    val counted = (plain.getOrNull(current) ?: 0f) + width("$count", SHELF_COUNT, FontWeight.Medium) + gap
-                    val most = plain.maxOrNull() ?: 0f
-                    val best = room / maxOf(most, counted, 1f)
-                    // when it gets too small the number of books goes first: it's also next to Sort
-                    if (best >= 0.84f) minOf(best, 1f) to true else (room / maxOf(most, 1f)).coerceIn(0.76f, 1f) to false
+                    val gap = with(density) { 4.dp.roundToPx() }
+                    val inPill = with(density) { 10.dp.roundToPx() }
+                    fun fits(s: Float, counted: Boolean) = names.indices.all { i ->
+                        width(names[i], SHELF_NAME * s, FontWeight.SemiBold) +
+                            (if (fresh[i] > 0) gap + inPill + width("${fresh[i]} new", SHELF_NEW * s, FontWeight.Bold) else 0) +
+                            (if (counted && i == current) gap + width("$count", SHELF_COUNT * s, FontWeight.Medium) else 0) + 2 <= room
+                    }
+                    mugiShelfSize(::fits)
                 }
                 androidx.compose.foundation.lazy.LazyRow(
                     Modifier.fillMaxWidth(), state = row,
@@ -514,12 +515,12 @@ internal fun MugiFoldCategoryTabs(
                         ) {
                             Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    name, color = if (on) Color.White else muted, fontSize = (SHELF_NAME * scale).sp, fontWeight = FontWeight.SemiBold,
+                                    name, color = if (on) Color.White else muted, fontSize = (SHELF_NAME * scale).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (on && withCount) Text("$n", color = accent, fontSize = (SHELF_COUNT * scale).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                                if (on && withCount) Text("$n", color = accent, fontSize = (SHELF_COUNT * scale).sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
                                 if (new > 0) Text(
-                                    "$new new", color = if (secret) Color(0xFF2A0508) else Color(0xFF04202A), fontSize = (SHELF_NEW * scale).sp, lineHeight = (SHELF_NEW * scale + 3f).sp, fontWeight = FontWeight.Bold,
+                                    "$new new", color = if (secret) Color(0xFF2A0508) else Color(0xFF04202A), fontSize = (SHELF_NEW * scale).sp, lineHeight = (SHELF_NEW * scale + 3f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
                                     maxLines = 1, softWrap = false, modifier = Modifier.clip(pill).background(accent).padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
@@ -549,6 +550,16 @@ internal fun MugiFoldCategoryTabs(
         if (first) row.scrollToItem(to) else row.animateScrollToItem(to)
         first = false
     }
+}
+
+/**
+ * How big the words on the shelf tabs are, and whether the number of books stands there too. That number goes first when
+ * the words would get small: it's also next to Sort.
+ */
+internal fun mugiShelfSize(fits: (Float, Boolean) -> Boolean): Pair<Float, Boolean> {
+    val steps = (0..20).map { 1f - it * 0.02f }
+    steps.takeWhile { it >= 0.85f }.firstOrNull { fits(it, true) }?.let { return it to true }
+    return (steps.firstOrNull { fits(it, false) } ?: steps.last()) to false
 }
 
 /** This many shelf tabs at a time. */

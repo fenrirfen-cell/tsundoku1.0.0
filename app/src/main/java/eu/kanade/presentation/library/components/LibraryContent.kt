@@ -143,6 +143,11 @@ fun LibraryContent(
     }
     val secretMode = view.secret
     MugiLibraryModeEffects(secretMode)
+    // the number on Updates counts every shelf (never private books)
+    if (!secretMode) LaunchedEffect(viewItemsFor, categories) {
+        val books = categories.flatMap(viewItemsFor).map { it.libraryManga }
+        MugiShelves.foundAt.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MugiShelves.newBooks(books) }
+    }
     val baseItemsFor = viewItemsFor
     val getItemsForCategory: (Category) -> List<LibraryItem> = remember(viewItemsFor, collectionKey) {
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) viewItemsFor

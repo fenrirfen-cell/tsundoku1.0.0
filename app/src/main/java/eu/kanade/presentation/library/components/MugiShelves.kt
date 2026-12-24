@@ -132,14 +132,17 @@ object MugiShelves {
     /** Books on each shelf, for the books the current view shows (filled in the background). */
     val members = mutableStateOf<Map<MugiShelf, Set<Long>>>(emptyMap())
 
-    /** When the newest chapter of each book on the New shelf was found. */
+    /** The books with new chapters on every shelf, not only the one you're on, and when their newest chapter was found. */
     val foundAt = mutableStateOf<Map<Long, Long>>(emptyMap())
 
     /** The number on Updates: books with new chapters found since you last looked there (owner, Dec 24). */
-    val unseen: Int get() = unseen(members.value[MugiShelf.NEW_CHAPTERS].orEmpty(), foundAt.value, MugiUpdatesSeen.at.value)
+    val unseen: Int get() = unseen(foundAt.value, MugiUpdatesSeen.at.value)
+
+    fun newBooks(books: List<LibraryManga>, now: Long = System.currentTimeMillis()): Map<Long, Long> =
+        books.filter { MugiShelf.NEW_CHAPTERS in shelvesOf(factsOf(it, 0), now) }.associate { it.manga.id to it.chapterFetchedAt }
 
     /** The books stay on the New shelf and in Updates until you read them; only the number goes away. */
-    fun unseen(new: Set<Long>, found: Map<Long, Long>, seen: Long): Int = new.count { (found[it] ?: 0L) > seen }
+    fun unseen(found: Map<Long, Long>, seen: Long): Int = found.values.count { it > seen }
 
     fun matches(id: Long): Boolean {
         val s = picked.value ?: return true
@@ -154,7 +157,6 @@ object MugiShelves {
             }.getOrDefault(emptyMap())
             val out = HashMap<MugiShelf, MutableSet<Long>>()
             val dl: Map<Long, Int> = counts
-            foundAt.value = books.associate { it.manga.id to it.chapterFetchedAt }
             books.forEach { b ->
                 shelvesOf(factsOf(b, dl[b.manga.id] ?: 0), now).forEach { out.getOrPut(it) { HashSet() } += b.manga.id }
             }
