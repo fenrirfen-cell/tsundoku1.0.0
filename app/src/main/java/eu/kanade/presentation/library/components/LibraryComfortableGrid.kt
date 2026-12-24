@@ -39,6 +39,7 @@ internal fun LibraryComfortableGrid(
         contentPadding = contentPadding,
         shelfFill = if (true && onLoadMore == null && searchQuery.isNullOrEmpty()) items.size else -1,
         titleMaxLines = titleMaxLines,
+        loadsMore = onLoadMore != null,
     ) {
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 

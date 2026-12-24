@@ -33,6 +33,7 @@ internal fun LibraryCompactGrid(
         contentPadding = contentPadding,
         shelfFill = if (showTitle && onLoadMore == null && searchQuery.isNullOrEmpty()) items.size else -1,
         titleMaxLines = 2,
+        loadsMore = onLoadMore != null,
     ) {
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 

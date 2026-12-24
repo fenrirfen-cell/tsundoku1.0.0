@@ -27,6 +27,8 @@ internal fun LazyLibraryGrid(
     contentPadding: PaddingValues,
     shelfFill: Int = -1,
     titleMaxLines: Int = 2,
+    /** The books end with [loadMoreSentinel]. */
+    loadsMore: Boolean = false,
     content: LazyGridScope.() -> Unit,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
@@ -121,6 +123,12 @@ internal fun LazyLibraryGrid(
         FastScrollLazyVerticalGrid(
             columns = if (lux) GridCells.Fixed(luxCols) else if (columns == 0) GridCells.Adaptive(if (look == FenrirLibraryLook.Look.Regular) 104.dp else if (mugiShelves) 116.dp else 128.dp) else GridCells.Fixed(columns),
             state = gridState,
+            // the scroll handle stays below where the title was, instead of jumping up with the grid
+            topShift = { if (header != null) FenrirFollowBar.away.floatValue else 0f },
+            atEnd = listOfNotNull(
+                if (loadsMore) 0 else null,
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && header != null && !lux && mugiMinFill > 0.dp) with(density) { mugiMinFill.roundToPx() } else null,
+            ),
             modifier = Modifier.fillMaxSize(),
             contentPadding = if (lux) {
                 contentPadding + PaddingValues(start = geom.side, end = geom.side, top = 0.dp, bottom = 8.dp) + PaddingValues(bottom = islandPad + 24.dp)

@@ -524,11 +524,14 @@ class FenrirFollowBar {
             offsetState.floatValue = v
             // the slim "Category · count | Sort" bar shows only once the full header is completely away
             tucked.value = hideablePx > 0 && v <= -hideablePx + 1f
+            away.floatValue = -v
         }
 
     /** Pixels at the top that never tuck away (the status-bar strip, so the page never shows under the clock). */
     var keepPx by androidx.compose.runtime.mutableIntStateOf(0)
     private val hideablePx get() = (heightPx - keepPx).coerceAtLeast(0)
+
+    init { away.floatValue = 0f }
 
     fun show() { offsetPx = 0f }
 
@@ -543,6 +546,9 @@ class FenrirFollowBar {
 
         /** True while the full header is completely tucked away (never while it is partly visible). */
         val tucked = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** How many pixels of the header are away right now; the page below has moved up by as much. */
+        val away = androidx.compose.runtime.mutableFloatStateOf(0f)
     }
 
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {

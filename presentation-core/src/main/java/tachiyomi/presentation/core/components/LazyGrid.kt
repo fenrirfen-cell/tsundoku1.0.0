@@ -30,6 +30,8 @@ fun FastScrollLazyVerticalGrid(
         if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     userScrollEnabled: Boolean = true,
+    topShift: () -> Float = { 0f },
+    atEnd: List<Int> = emptyList(),
     content: LazyGridScope.() -> Unit,
 ) {
     VerticalGridFastScroller(
@@ -43,6 +45,8 @@ fun FastScrollLazyVerticalGrid(
         topContentPadding = topContentPadding,
         bottomContentPadding = bottomContentPadding,
         endContentPadding = endContentPadding,
+        topShift = topShift,
+        atEnd = atEnd,
     ) {
         LazyVerticalGrid(
             columns = columns,
