@@ -116,10 +116,11 @@ class MugiContinueDaysTest {
     }
 
     @Test
-    fun `category tabs that fit share the spare room, never when everything fits`() {
-        assertEquals(20, mugiTabGap(400, listOf(100, 80, 100, 40, 120)))
-        assertEquals(0, mugiTabGap(400, listOf(100, 100, 100)))
-        assertEquals(0, mugiTabGap(400, listOf(300, 300)))
-        assertEquals(0, mugiTabGap(0, listOf(100, 100)))
+    fun `the number on Updates goes away once you looked, and comes back with newer chapters`() {
+        val new = setOf(1L, 2L, 3L)
+        val found = mapOf(1L to 100L, 2L to 200L, 9L to 900L)
+        assertEquals(2, MugiShelves.unseen(new, found, 0))
+        assertEquals(0, MugiShelves.unseen(new, found, 200))
+        assertEquals(1, MugiShelves.unseen(new, found + (3L to 300L), 200))
     }
 }

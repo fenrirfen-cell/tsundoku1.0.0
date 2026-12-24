@@ -70,6 +70,9 @@ data object UpdatesTab : Tab {
             viewModel.syncFilterWithHideManga(hideMangaUi)
         }
 
+        // you've looked: the number on Updates goes away, also for what comes in while you're here
+        LaunchedEffect(state.items) { eu.kanade.presentation.library.components.MugiUpdatesSeen.now() }
+
         UpdateScreen(
             state = state,
             snackbarHostState = viewModel.snackbarHostState,

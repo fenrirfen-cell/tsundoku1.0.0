@@ -513,7 +513,6 @@ object HomeScreen : Screen() {
             // (a compass tap no longer opens Reading Atlas: Atlas is hidden; the hold above is unchanged)
             // owner Dec 24: the Library's pages are buttons in the bar now, Library itself included
             pages = if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) null else {
-                val members by eu.kanade.presentation.library.components.MugiShelves.members
                 eu.kanade.presentation.components.MugiReadPages(
                     current = when (tabNavigator.current) {
                         LibraryTab, NovelsTab -> eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY
@@ -522,7 +521,7 @@ object HomeScreen : Screen() {
                         UpdatesTab, HistoryTab, CalendarTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
                         else -> null
                     },
-                    updates = members[eu.kanade.presentation.library.components.MugiShelf.NEW_CHAPTERS]?.size ?: 0,
+                    updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
                     browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
                     friends = !revealedNow && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true,
                     open = { p ->

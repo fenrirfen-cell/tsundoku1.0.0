@@ -12,8 +12,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,7 +53,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -427,32 +426,14 @@ internal fun MugiLibraryCategorySection(
     MugiCountSortRow(category, books = items.size, unread = items.count { it.unreadCount > 0 }, secret = secret)
 }
 
-/**
- * The gap between category tabs: the tabs that fully fit from the start of the row ([widths] without
- * gaps, at least 2) spread the leftover room evenly between and after them; 0 until measured.
- */
-internal fun mugiTabGap(viewport: Int, widths: List<Int>): Int {
-    if (viewport <= 0 || widths.isEmpty() || widths.any { it <= 0 }) return 0
-    var used = 0
-    var fit = 0
-    for (w in widths) {
-        if (used + w > viewport) break
-        used += w; fit++
-    }
-    if (fit == widths.size) return 0 // everything fits: no stretching
-    if (fit < 2) return 0
-    return ((viewport - used) / fit).coerceAtMost(viewport / 8)
-}
-
 /** Books on a shelf with chapters that came after you last read them (the New rule, no downloads needed). */
 internal fun mugiNewCount(books: List<tachiyomi.domain.library.model.LibraryManga>, now: Long = System.currentTimeMillis()): Int =
     books.count { MugiShelf.NEW_CHAPTERS in MugiShelves.shelvesOf(MugiShelves.factsOf(it, 0), now) }
 
 /**
- * Category tabs (owner Dec 17, approved mockup): the selected shelf is a glass pill (cyan; red in Private
- * Library mode), every tab shows its count, a dot marks shelves with new chapters, and the star button at
- * the end (badge = number of shelves) opens every shelf at once. On a narrow screen (Fold outer) the
- * first four tabs always fit: the counts of the other tabs step aside there.
+ * Shelf tabs (owner-approved mockup, Dec 24): three at a time, all the same width, never a cut-off one; a swipe stops
+ * neatly on three again. "4 new" says how many books on a shelf have new chapters. The star button at the end (badge =
+ * number of shelves) opens every shelf at once.
  */
 @Composable
 internal fun MugiFoldCategoryTabs(
@@ -471,140 +452,81 @@ internal fun MugiFoldCategoryTabs(
     if (categories.isEmpty()) return
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val muted = Color(0xFFB5C5D4)
-    val dim = Color(0xFF6B7385)
-    val scroll = androidx.compose.foundation.rememberScrollState()
     var shelvesOpen by remember { mutableStateOf(false) }
-    val pillFill = if (secret) {
-        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x995A1622), Color(0xCC1A0207)))
-    } else {
-        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x8C16405A), Color(0xBF02101A)))
-    }
-    val pillRim = if (secret) Color(0x4DFF9AA4) else Color(0x47B4DFFF)
     val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Fold outer and phones: compact tabs (counts only on the selected one) so the first four fit
-        val narrow = maxWidth < 440.dp
-        val tabPad = if (narrow) 8.dp else 12.dp
-        val nameSize = if (narrow) 13.5.sp else 15.sp
+    val shown = minOf(SHELVES_SHOWN, categories.size)
+    val row = androidx.compose.foundation.lazy.rememberLazyListState((current - 1).coerceIn(0, categories.size - shown))
+    Box(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp).heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val viewport = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-            // owner Dec 17: the tabs that fully fit share the row's spare room as even gaps, so there's no
-            // empty stretch before the star where a hidden tab waits (widths are the tabs' own, without gaps)
-            val tabWidths = remember(categories.size) { androidx.compose.runtime.mutableStateListOf(*Array(categories.size) { 0 }) }
-            val padPx = with(LocalDensity.current) { 4.dp.roundToPx() }
-            val gapPx by remember(categories.size, padPx) {
-                androidx.compose.runtime.derivedStateOf {
-                    mugiTabGap(viewport.intValue - padPx, tabWidths.toList())
-                }
-            }
             // owner design 39362: the shelf tabs sit in the island's glass rail, the current one underlined
-            Box(
-                Modifier.weight(1f).height(50.dp).padding(end = 6.dp)
-                    .mugiIslandBubble(pill, secret).clip(pill),
+            BoxWithConstraints(
+                Modifier.weight(1f).height(50.dp).padding(end = 6.dp).mugiIslandBubble(pill, secret).clip(pill).padding(horizontal = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-            Row(
-                Modifier.fillMaxWidth()
-                    // the row's visible width, so a tab that doesn't fully fit stays hidden until you slide to it
-                    .onSizeChanged { viewport.intValue = it.width }
-                    .horizontalScroll(scroll)
-                    .padding(start = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                categories.forEachIndexed { i, c ->
-                    if (i > 0 && gapPx > 0) Spacer(Modifier.size(width = with(LocalDensity.current) { gapPx.toDp() }, height = 1.dp))
-                    val on = i == current
-                    val name = c.visualName
-                    val n = if (on) count else countFor(c)
-                    val fresh = newFor(c)
-                    val tabX = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                    val tabW = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-                    // a hidden (partly fitting) tab can't be tapped by accident; slide to it first
-                    val tappable by remember {
-                        androidx.compose.runtime.derivedStateOf {
-                            val vw = viewport.intValue
-                            val left = tabX.floatValue - scroll.value
-                            vw == 0 || tabW.intValue == 0 || (left >= -tabW.intValue * 0.25f && left + tabW.intValue * 0.75f <= vw)
-                        }
-                    }
-                    Box(
-                        Modifier
-                            .onPlaced {
-                                tabX.floatValue = it.positionInParent().x; tabW.intValue = it.size.width
-                                if (i < tabWidths.size && tabWidths[i] != it.size.width) tabWidths[i] = it.size.width
-                            }
-                            // owner Dec 17: never a half-cut tab (the "C" of Comics): a tab that only partly
-                            // fits stays hidden and fades in as you slide the row to it (either edge)
-                            .graphicsLayer {
-                                val vw = viewport.intValue.toFloat()
-                                if (vw > 0f && size.width > 0f) {
-                                    val left = tabX.floatValue - scroll.value
-                                    val right = left + size.width
-                                    val shown = (minOf(right, vw) - maxOf(left, 0f)) / size.width
-                                    alpha = ((shown - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                val room = constraints.maxWidth / shown - with(LocalDensity.current) { 6.dp.roundToPx() }
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val base = androidx.compose.material3.LocalTextStyle.current
+                val density = LocalDensity.current
+                val fresh = categories.map(newFor)
+                // one size for every tab: as big as fits, also with large text sizes
+                val names = categories.map { it.visualName }
+                val (scale, withCount) = remember(names, fresh, current, count, room, density, base) {
+                    fun width(text: String, size: Float, weight: FontWeight) = measurer.measure(text, base.copy(fontSize = size.sp, fontWeight = weight), maxLines = 1, softWrap = false).size.width
+                    val gap = with(density) { 4.dp.toPx() }
+                    val inPill = with(density) { 10.dp.toPx() }
+                    val plain = names.mapIndexed { i, n -> width(n, SHELF_NAME, FontWeight.SemiBold) + if (fresh[i] > 0) width("${fresh[i]} new", SHELF_NEW, FontWeight.Bold) + gap + inPill else 0f }
+                    val counted = (plain.getOrNull(current) ?: 0f) + width("$count", SHELF_COUNT, FontWeight.Medium) + gap
+                    val most = plain.maxOrNull() ?: 0f
+                    val best = room / maxOf(most, counted, 1f)
+                    // when it gets too small the number of books goes first: it's also next to Sort
+                    if (best >= 0.84f) minOf(best, 1f) to true else (room / maxOf(most, 1f)).coerceIn(0.76f, 1f) to false
+                }
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.fillMaxWidth(), state = row,
+                    flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(row, androidx.compose.foundation.gestures.snapping.SnapPosition.Start),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(categories.size) { i ->
+                        val on = i == current
+                        val name = names[i]
+                        val n = if (on) count else countFor(categories[i])
+                        val new = fresh[i]
+                        Box(
+                            Modifier.fillParentMaxWidth(1f / shown).height(50.dp)
+                                .pointerInput(enabled, i, on) {
+                                    detectTapGestures(
+                                        onTap = { if (enabled) onPick(i) },
+                                        onLongPress = { if (enabled && on) onOpenPicker() },
+                                    )
                                 }
-                            }
-                            .heightIn(min = 44.dp)
-                            .pointerInput(enabled, i, on, tappable) {
-                                detectTapGestures(
-                                    onTap = { if (enabled && tappable) onPick(i) },
-                                    onLongPress = { if (enabled && on && tappable) onOpenPicker() },
-                                )
-                            }
-                            .semantics {
-                                this.contentDescription = buildString {
-                                    append("$name, $n books")
-                                    if (fresh > 0) append(", $fresh with new chapters")
-                                    if (on) append(", selected")
-                                }
-                                this.role = Role.Tab
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            Modifier
-                                .then(
-                                    if (on) {
-                                        // owner design 39362: an accent underline under the current tab (no pill)
-                                        Modifier.drawWithContent {
-                                            drawContent()
-                                            val w = 26.dp.toPx(); val h = 3.dp.toPx()
-                                            drawRoundRect(
-                                                accent, topLeft = Offset((size.width - w) / 2f, size.height - h),
-                                                size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h),
-                                            )
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(horizontal = tabPad, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .semantics {
+                                    this.contentDescription = buildString {
+                                        append("$name, $n books")
+                                        if (new > 0) append(", $new with new chapters")
+                                        if (on) append(", selected")
+                                    }
+                                    this.role = Role.Tab
+                                },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                name,
-                                color = if (on) Color.White else muted,
-                                fontSize = nameSize, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1, softWrap = false,
-                            )
-                            if (on || !narrow) Text(
-                                " $n",
-                                color = if (on) accent else dim,
-                                fontSize = if (narrow) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Medium,
-                                maxLines = 1, softWrap = false,
-                            )
+                            Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    name, color = if (on) Color.White else muted, fontSize = (SHELF_NAME * scale).sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (on && withCount) Text("$n", color = accent, fontSize = (SHELF_COUNT * scale).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                                if (new > 0) Text(
+                                    "$new new", color = if (secret) Color(0xFF2A0508) else Color(0xFF04202A), fontSize = (SHELF_NEW * scale).sp, lineHeight = (SHELF_NEW * scale + 3f).sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, softWrap = false, modifier = Modifier.clip(pill).background(accent).padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                            if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(26.dp, 3.dp).clip(pill).background(accent))
                         }
-                        if (fresh > 0) Box(
-                            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 2.dp).size(6.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape).background(accent),
-                        )
                     }
                 }
-                Spacer(Modifier.size(width = 6.dp, height = 1.dp))
-            }
             }
             MugiShelvesStar(total = categories.size, secret = secret, onClick = { if (enabled) shelvesOpen = true }, onLongClick = { if (enabled) onSort() })
         }
@@ -620,15 +542,20 @@ internal fun MugiFoldCategoryTabs(
         onEdit = { shelvesOpen = false; onManage() },
         onDismiss = { shelvesOpen = false },
     )
-    // keep the active tab in view when the category changes by swipe
-    val density = LocalDensity.current
-    LaunchedEffect(current) {
-        if (scroll.maxValue > 0) {
-            val approx = with(density) { ((current - 1).coerceAtLeast(0) * 90).dp.toPx() }.toInt()
-            scroll.animateScrollTo(approx.coerceIn(0, scroll.maxValue))
-        }
+    // the shelf you're on stays in view, in the middle when it can
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(current, categories.size) {
+        val to = (current - 1).coerceIn(0, categories.size - shown)
+        if (first) row.scrollToItem(to) else row.animateScrollToItem(to)
+        first = false
     }
 }
+
+/** This many shelf tabs at a time. */
+private const val SHELVES_SHOWN = 3
+private const val SHELF_NAME = 14f
+private const val SHELF_COUNT = 13f
+private const val SHELF_NEW = 11f
 
 /** The star button (owner pick D): the wheel dock's star in a glowing glass circle; badge = number of shelves. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

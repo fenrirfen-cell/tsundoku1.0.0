@@ -1264,7 +1264,7 @@ private val ReadWheelHeight = 56.dp
 /** The Library's pages in its bar. */
 class MugiReadPages(
     val current: Page?,
-    /** Books with new chapters. */
+    /** Books with new chapters you haven't looked at yet. */
     val updates: Int,
     /** Kids profiles have no Browse. */
     val browse: Boolean,
@@ -1452,10 +1452,9 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: Mugi
 @Composable
 fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier) {
     val accent = Color(0xFF19F4FF)
-    val shelves by eu.kanade.presentation.library.components.MugiShelves.members
     val pages = MugiReadPages(
         current = MugiReadPages.Page.FRIENDS,
-        updates = shelves[eu.kanade.presentation.library.components.MugiShelf.NEW_CHAPTERS]?.size ?: 0,
+        updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
         browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids, friends = true,
         open = { if (it != MugiReadPages.Page.FRIENDS) onPage(it) },
     )
