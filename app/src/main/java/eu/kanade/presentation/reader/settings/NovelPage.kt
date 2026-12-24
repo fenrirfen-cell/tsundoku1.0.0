@@ -1702,7 +1702,6 @@ private fun RegexEditDialog(
 @Composable
 internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
     val ttsSpeed by viewModel.preferences.novelTtsSpeed.collectAsState()
-    val ttsPitch by viewModel.preferences.novelTtsPitch.collectAsState()
     val ttsEnableHighlight by viewModel.preferences.novelTtsEnableHighlight.collectAsState()
     val ttsHighlightStyle by viewModel.preferences.novelTtsHighlightStyle.collectAsState()
     val ttsHighlightColor by viewModel.preferences.novelTtsHighlightColor.collectAsState()
@@ -1754,15 +1753,6 @@ internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
         valueRange = 5..60,
         onChange = { viewModel.preferences.novelTtsSpeed.set(it / 10f) },
         valueString = String.format("%.1fx", ttsSpeed),
-    )
-
-    // Speech Pitch Slider (0.5x to 6.0x)
-    SliderItem(
-        label = stringResource(TDMR.strings.pref_novel_tts_pitch),
-        value = (ttsPitch * 10).toInt(),
-        valueRange = 5..60,
-        onChange = { viewModel.preferences.novelTtsPitch.set(it / 10f) },
-        valueString = String.format("%.1fx", ttsPitch),
     )
 
     // Auto-play next chapter

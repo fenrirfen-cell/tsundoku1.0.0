@@ -16,6 +16,7 @@ import logcat.LogPriority
 import logcat.logcat
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -43,8 +44,6 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
 
     @Volatile private var speed = 1f
 
-    @Volatile private var pitch = 1f
-
     val isSpeaking: Boolean get() = current?.over == false
 
     private val sound = AudioAttributes.Builder()
@@ -64,10 +63,12 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
         )
         .build()
 
-    /** Works at once, also in the middle of a sentence. */
-    fun setRate(speed: Float, pitch: Float) {
+    /**
+     * Works at once, also in the middle of a sentence. There's no pitch on purpose: it made these voices sound like
+     * chipmunks (owner, Dec 23).
+     */
+    fun setSpeed(speed: Float) {
         this.speed = speed.coerceIn(0.5f, 6f)
-        this.pitch = pitch.coerceIn(0.5f, 6f)
     }
 
     fun play(chunks: List<String>, from: Int, voice: Int, language: String) {
@@ -83,8 +84,8 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
         audio.abandonAudioFocusRequest(focus)
     }
 
-    /** One stretch of sound. [first] = the chunk starts here, [last] = it ends here. */
-    private class Piece(val chunk: Int, val sound: ShortArray, val first: Boolean, val last: Boolean)
+    /** One stretch of sound, spoken at [pace]. [first] = the chunk starts here, [last] = it ends here. */
+    private class Piece(val chunk: Int, val sound: ShortArray, val pace: Float, val first: Boolean, val last: Boolean)
 
     private inner class Reading(val chunks: List<String>, val from: Int, val voice: Int, val language: String) {
         @Volatile var over = false
@@ -116,16 +117,18 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
                     while (at < chunks.size && !stopped) {
                         val pieces = NaturalText.pieces(chunks[at], language)
                         // "* * *" is a pause in the story
-                        if (pieces.isEmpty()) put(Piece(at, ShortArray(PAUSE * 2), first = true, last = true))
+                        if (pieces.isEmpty()) put(Piece(at, ShortArray(PAUSE * 2), speed.coerceIn(NaturalEngine.PACES), first = true, last = true))
                         pieces.forEachIndexed { i, text ->
                             if (stopped) return@use
                             awake.acquire(3 * 60_000L)
                             val began = SystemClock.elapsedRealtime()
                             val steps = Shared.steps
-                            val sound = engine.say(text, language, voice, steps) { !stopped } ?: return@use
-                            Shared.learn(steps, SystemClock.elapsedRealtime() - began, sound.size, speed)
+                            // the voice itself speaks quicker or slower; only what's beyond that is stretched
+                            val pace = speed.coerceIn(NaturalEngine.PACES)
+                            val sound = engine.say(text, language, voice, steps, pace) { !stopped } ?: return@use
+                            Shared.learn(steps, SystemClock.elapsedRealtime() - began, sound.size, speed / pace)
                             val last = i == pieces.lastIndex
-                            put(Piece(at, sound.copyOf(sound.size + if (last) PAUSE else PAUSE / 2), first = i == 0, last = last))
+                            put(Piece(at, sound.copyOf(sound.size + if (last) PAUSE else PAUSE / 2), pace, first = i == 0, last = last))
                         }
                         at++
                     }
@@ -151,7 +154,7 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
                 val t = track()
                 track = t
                 var written = 0
-                var set = 0f to 0f
+                var set = 1f
                 t.play()
                 while (!stopped) {
                     val piece = ahead.poll(100, TimeUnit.MILLISECONDS)
@@ -162,9 +165,9 @@ class NaturalSpeaker(context: Context, private val callbacks: Callbacks) {
                     if (piece.first) callbacks.onStart(piece.chunk)
                     var at = 0
                     while (at < piece.sound.size && !stopped) {
-                        val want = speed to pitch
-                        if (want != set) {
-                            runCatching { t.playbackParams = PlaybackParams().allowDefaults().setSpeed(want.first).setPitch(want.second) }
+                        val want = speed / piece.pace
+                        if (abs(want - set) > 0.01f) {
+                            runCatching { t.playbackParams = PlaybackParams().allowDefaults().setSpeed(want).setPitch(1f) }
                             set = want
                         }
                         val n = t.write(piece.sound, at, minOf(BLOCK, piece.sound.size - at))

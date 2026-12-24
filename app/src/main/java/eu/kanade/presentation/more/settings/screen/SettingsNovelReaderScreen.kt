@@ -487,8 +487,8 @@ object SettingsNovelReaderScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.SliderPreference(
                     value = (ttsPitch * 10).toInt(),
-                    valueRange = 1..30,
-                    title = "TTS pitch",
+                    valueRange = 5..20,
+                    title = "Pitch of your phone's voice",
                     valueString = "${ttsPitch}x",
                     onValueChanged = { readerPreferences.novelTtsPitch.set(it / 10f) },
                 ),

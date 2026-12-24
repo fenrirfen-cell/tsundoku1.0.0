@@ -270,7 +270,7 @@ class TtsController(
         NaturalVoices.onSample = sampleListener
         naturalKey = wantedNatural()
         naturalKey?.let { voice ->
-            natural.setRate(preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
+            natural.setSpeed(preferences.novelTtsSpeed.get())
             natural.play(ttsChunks, startIndex, voice, naturalLanguage)
             return
         }
@@ -381,7 +381,7 @@ class TtsController(
     }
 
     fun applySettings() {
-        if (naturalKey != null) natural.setRate(preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
+        if (naturalKey != null) natural.setSpeed(preferences.novelTtsSpeed.get())
         tts?.let { engine ->
             val voicePref = preferences.novelTtsVoice.get()
             if (voicePref.isNotEmpty()) {
@@ -399,7 +399,7 @@ class TtsController(
                 engine.language = Locale.getDefault()
             }
             engine.setSpeechRate(preferences.novelTtsSpeed.get())
-            engine.setPitch(preferences.novelTtsPitch.get())
+            engine.setPitch(preferences.novelTtsPitch.get().coerceIn(0.5f, 2f))
         }
     }
 

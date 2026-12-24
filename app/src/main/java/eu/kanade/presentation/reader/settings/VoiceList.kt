@@ -113,6 +113,7 @@ internal fun VoiceList(preferences: ReaderPreferences) {
     val natural by preferences.novelTtsNatural.collectAsState()
     val picked by preferences.novelTtsNaturalVoice.collectAsState()
     val phoneVoice by preferences.novelTtsVoice.collectAsState()
+    val pitch by preferences.novelTtsPitch.collectAsState()
     var choosing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
@@ -158,6 +159,15 @@ internal fun VoiceList(preferences: ReaderPreferences) {
                 modifier = Modifier.weight(1f),
             ) { preferences.novelTtsNatural.set(false) }
             if (phoneVoices.size > 1) TextButton(onClick = { choosing = true }) { Text("Change", color = FenrirAccent) }
+        }
+        // the natural voices always keep their own pitch
+        if (!naturalReads) Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tenths = (pitch * 10).roundToInt()
+            Text("Pitch", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (tenths != 10) TextButton(onClick = { preferences.novelTtsPitch.set(1f) }) { Text("Reset", color = FenrirAccent) }
+            IconButton(onClick = { preferences.novelTtsPitch.set((tenths - 1) / 10f) }, enabled = tenths > 5) { Icon(Icons.Outlined.Remove, "Lower") }
+            Text(if (tenths == 10) "Normal" else String.format("%.1fx", pitch), Modifier.width(64.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+            IconButton(onClick = { preferences.novelTtsPitch.set((tenths + 1) / 10f) }, enabled = tenths < 20) { Icon(Icons.Outlined.Add, "Higher") }
         }
 
         // phones with very little memory can't run the natural ones

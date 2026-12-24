@@ -66,11 +66,13 @@ internal class NaturalEngine(dir: File) : Closeable {
 
     /**
      * [text] (one piece from [NaturalText.pieces]) in voice [voice], as [SAMPLE_RATE] mono sound with the silence at
-     * both ends cut short. More [steps] sound better and take longer. Null when [go] said to stop.
+     * both ends cut short. [pace]: 1.2 = a fifth quicker, spoken that way, so it keeps its own pitch (see [PACES]).
+     * More [steps] sound better and take longer. Null when [go] said to stop.
      */
-    fun say(text: String, language: String, voice: Int, steps: Int, go: () -> Boolean): ShortArray? {
+    fun say(text: String, language: String, voice: Int, steps: Int, pace: Float = 1f, go: () -> Boolean): ShortArray? {
         val ids = NaturalText.ids(NaturalText.prepare(text, language), index)
         if (ids.isEmpty()) return ShortArray(0)
+        val tempo = pace.coerceIn(PACES)
         val held = ArrayList<OnnxTensor>()
         fun floats(data: FloatArray, vararg shape: Long) =
             OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape).also { held.add(it) }
@@ -78,10 +80,10 @@ internal class NaturalEngine(dir: File) : Closeable {
             val textIds = OnnxTensor.createTensor(env, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())).also { held.add(it) }
             val textMask = floats(FloatArray(ids.size) { 1f }, 1, 1, ids.size.toLong())
             val style = floats(slice(styles, styleShape, voice), *styleShape)
-            val pace = floats(slice(paces, paceShape, voice), *paceShape)
+            val rhythm = floats(slice(paces, paceShape, voice), *paceShape)
 
-            val seconds = duration.run(mapOf("text_ids" to textIds, "style_dp" to pace, "text_mask" to textMask))
-                .use { (it.get(0) as OnnxTensor).floatBuffer.get(0) } / PACE
+            val seconds = duration.run(mapOf("text_ids" to textIds, "style_dp" to rhythm, "text_mask" to textMask))
+                .use { (it.get(0) as OnnxTensor).floatBuffer.get(0) } / (PACE * tempo)
             if (!seconds.isFinite() || seconds <= 0f || seconds > MAX_SECONDS) error("Unlikely length: $seconds s")
             val samples = max((seconds * SAMPLE_RATE).toInt(), 1)
             val length = (samples + FRAME - 1) / FRAME
@@ -145,6 +147,9 @@ internal class NaturalEngine(dir: File) : Closeable {
 
         /** The pace the voices were tuned for. */
         private const val PACE = 1.05f
+
+        /** What the voices can speak clearly by themselves; quicker than this, words go missing. */
+        val PACES = 0.75f..1.3f
         private const val MAX_SECONDS = 90f
         private const val FRAME = 3072
         private const val LATENT = 144

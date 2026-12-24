@@ -422,7 +422,12 @@ class ReaderPreferences(
 
     // TTS (Text-to-Speech) preferences
     val novelTtsSpeed: Preference<Float> = preferenceStore.getFloat("pref_novel_tts_speed", 1.0f)
-    val novelTtsPitch: Preference<Float> = preferenceStore.getFloat("pref_novel_tts_pitch", 1.0f)
+
+    /**
+     * Only for the phone's own voice. A new name (Dec 23), so that it starts at normal once: the old one went up to 6x
+     * and made every voice squeak.
+     */
+    val novelTtsPitch: Preference<Float> = preferenceStore.getFloat("pref_novel_tts_phone_pitch", 1.0f)
     val novelTtsVoice: Preference<String> = preferenceStore.getString("pref_novel_tts_voice", "")
 
     /** Read with the natural voices (downloaded, see NaturalVoices) instead of the phone's own. */
