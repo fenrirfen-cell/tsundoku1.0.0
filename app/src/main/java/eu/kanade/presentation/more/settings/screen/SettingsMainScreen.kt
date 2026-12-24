@@ -87,7 +87,7 @@ object SettingsMainScreen : Screen() {
         val backPress = LocalBackPress.currentOrThrow
         val basePreferences = remember { Injekt.get<BasePreferences>() }
         val hideMangaUi by basePreferences.hideMangaUi.collectAsState()
-        val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.surface
+        val containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color.Transparent else if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.surface
         val topBarState = rememberTopAppBarState()
         val visibleItems = remember(hideMangaUi) {
             items.filterNot { (hideMangaUi && it.isMangaOnly) || (it.screen == SettingsBrowseScreen && !eu.kanade.tachiyomi.mugi.MugiSafety.pluginsAllowed) }

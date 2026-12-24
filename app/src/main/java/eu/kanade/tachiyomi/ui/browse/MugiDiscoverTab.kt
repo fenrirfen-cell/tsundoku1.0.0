@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,14 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import sh.calvin.reorderable.ReorderableItem
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.ui.graphics.graphicsLayer
-import eu.kanade.presentation.components.mugiReadFrostPanel
-import eu.kanade.presentation.components.mugiReadGlassPanel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +60,7 @@ import eu.kanade.presentation.library.components.MugiRecentSources
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchScreen
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.model.Pin
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
@@ -95,8 +91,18 @@ object MugiRecentSearches {
  */
 @Composable
 fun Screen.mugiDiscoverTab(onAllSources: () -> Unit): TabContent {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    val ids = if (modern) mugiInstalledSources(MugiRecentSources.novels.value)?.map { it.id } else null
     return TabContent(
         titleRes = MR.strings.browse,
+        line = ids?.let { eu.kanade.presentation.browse.mugiSourceCounts(it) },
+        actions = if (!modern) emptyList() else listOf(
+            eu.kanade.presentation.components.AppBar.Action("Check again", Icons.Outlined.Refresh, onClick = {
+                eu.kanade.presentation.library.components.MugiSourceHealth.checkAll(ids.orEmpty())
+                // and the books on the page
+                MugiDiscoverBooks.again()
+            }),
+        ),
         content = { contentPadding, _ ->
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiDiscoverModern(contentPadding, onAllSources) else MugiDiscover(contentPadding, onAllSources)
         },
@@ -269,10 +275,8 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
 }
 
 /**
- * Modern Discover (owner's approved Browse mockup): a frosted discovery panel with the compass, search
- * and Manga / Novels; Pinned / Popular / Latest shortcuts; recent searches; the sources health summary
- * (opens All sources); your installed sources with their own icons, status and when they were checked.
- * Same data and actions as the Voyage Discover above.
+ * Modern Discover (owner-approved mockups, Dec 24): search first, Manga / Novels, then Sources / Popular / Latest. Sources
+ * = your recent searches and your sources; Popular and Latest show the books themselves, from your pinned sources.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -280,24 +284,20 @@ private fun MugiDiscoverModern(contentPadding: PaddingValues, onAllSources: () -
     val nav = LocalNavigator.current
     val novels by MugiRecentSources.novels
     var query by remember { mutableStateOf("") }
-    val manga by remember { Injekt.get<GetEnabledSources>().subscribe() }.collectAsState(initial = emptyList())
-    val novel by remember { Injekt.get<GetEnabledNovelSources>().subscribe() }.collectAsState(initial = emptyList())
-    val sources = (if (novels) novel else manga).filterNot { it.isUsedLast }.distinctBy { it.id }
+    val installed = mugiInstalledSources(novels)
+    val sources = installed.orEmpty()
     @Suppress("UNUSED_VARIABLE") val sourceOrder by eu.kanade.presentation.library.components.MugiSourceOrder.order
     var editOrder by remember { mutableStateOf(false) }
-    // shortcuts: Pinned narrows the list; Popular / Latest pick which list a source opens on
-    var pinnedOnly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var openLatest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    val shortlistAll = run {
+    /** 0 = your sources, 1 = popular books, 2 = the newest books. */
+    var view by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shortlist = run {
         val order = eu.kanade.presentation.library.components.MugiSourceOrder
         val byName = sources.sortedBy { it.name.lowercase() }
         order.sorted(byName.filter { Pin.Actual in it.pin }) { it.id } + order.sorted(byName.filterNot { Pin.Actual in it.pin }) { it.id }
     }
-    val shortlist = if (pinnedOnly) shortlistAll.filter { Pin.Actual in it.pin } else shortlistAll
     val text = Color(0xFFF5F7FA)
-    val muted = Color(0xFFB9BEC9)
-    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val onIce = eu.kanade.presentation.components.MugiBrowse.OnIce
+    val muted = Color(0xFFC3D0DE)
+    val accent = eu.kanade.presentation.components.MugiScreenColors.Accent
     val statusOf = eu.kanade.presentation.browse.rememberMugiSourceStatus()
     val search: (String) -> Unit = { q ->
         val t = q.trim()
@@ -306,8 +306,19 @@ private fun MugiDiscoverModern(contentPadding: PaddingValues, onAllSources: () -
             nav?.push(if (novels) NovelGlobalSearchScreen(t) else GlobalSearchScreen(t))
         }
     }
+    val open: (Long, Boolean) -> Unit = { id, latest ->
+        MugiRecentSources.opened(id)
+        nav?.push(BrowseSourceScreen(id, if (latest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_POPULAR))
+    }
+    // whose books to show: the pinned sources, or the first few when nothing is pinned
+    val pinned = shortlist.filter { Pin.Actual in it.pin }
+    val latest = view == 2
+    val asked = pinned.ifEmpty { shortlist.take(4) }.filter { !latest || it.supportsLatest }.take(MugiDiscoverBooks.SOURCES)
+    val askedIds = asked.map { it.id }
+    if (view != 0) androidx.compose.runtime.LaunchedEffect(askedIds, latest, MugiDiscoverBooks.round.intValue) { MugiDiscoverBooks.load(askedIds, latest) }
+
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val pinnedIds = shortlist.filter { Pin.Actual in it.pin }.map { it.id }.toSet()
+    val pinnedIds = pinned.map { it.id }.toSet()
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val f = (from.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
         val t = (to.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
@@ -317,93 +328,59 @@ private fun MugiDiscoverModern(contentPadding: PaddingValues, onAllSources: () -
     LazyColumn(
         Modifier.fillMaxWidth(),
         state = listState,
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = PaddingValues(top = 8.dp, bottom = contentPadding.calculateBottomPadding()),
     ) {
-        // frosted discovery panel: title, subtle compass, search, Manga / Novels
-        item(key = "panel") {
-            val shape = RoundedCornerShape(22.dp)
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().mugiReadFrostPanel(shape)) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.mugi_compass), contentDescription = null,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(96.dp)
-                        .graphicsLayer { alpha = 0.32f; rotationZ = -12f },
-                )
-                Column(Modifier.padding(12.dp)) {
-                    Text(
-                        "Find your next story", color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
-                        maxLines = 2, modifier = Modifier.padding(start = 8.dp, top = 4.dp, end = 96.dp, bottom = 12.dp),
+        item(key = "search") {
+            val shape = RoundedCornerShape(20.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 50.dp).clip(shape).background(Color(0x12FFFFFF)).border(1.dp, Color(0x47A0DCF0), shape).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Search manga or novels…", color = muted, fontSize = 17.sp, maxLines = 1)
+                    BasicTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        textStyle = TextStyle(color = text, fontSize = 17.sp), cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { search(query) }),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).mugiReadGlassPanel(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = null, tint = text, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text("Search manga or novels…", color = muted, fontSize = 16.sp, maxLines = 1)
-                            BasicTextField(
-                                value = query, onValueChange = { query = it }, singleLine = true,
-                                textStyle = TextStyle(color = text, fontSize = 16.sp), cursorBrush = SolidColor(accent),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { search(query) }),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).mugiReadGlassPanel(RoundedCornerShape(16.dp)).padding(2.dp)) {
-                        listOf(false to "Manga", true to "Novels").forEach { (isNovel, label) ->
-                            val on = novels == isNovel
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) accent else Color.Transparent)
-                                    .clickable(role = Role.Tab, onClickLabel = label) { MugiRecentSources.setNovels(isNovel) },
-                                contentAlignment = Alignment.Center,
-                            ) { Text(label, color = if (on) onIce else text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, fontSize = 16.sp) }
-                        }
-                    }
+                }
+                if (query.isNotEmpty()) Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Clear") { query = "" }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = muted, modifier = Modifier.size(18.dp))
                 }
             }
         }
-        // shortcuts
-        item(key = "shortcuts") {
-            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                @Composable
-                fun androidx.compose.foundation.layout.RowScope.Shortcut(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, desc: String, click: () -> Unit) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp))
-                            .then(if (on) Modifier.background(accent) else Modifier.mugiReadGlassPanel(RoundedCornerShape(14.dp)))
-                            .clickable(role = Role.Switch, onClickLabel = desc, onClick = click).padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(icon, contentDescription = null, tint = if (on) onIce else text, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(label, color = if (on) onIce else text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Shortcut("Pinned", Icons.Outlined.PushPin, pinnedOnly, if (pinnedOnly) "Show all sources" else "Show pinned sources only") { pinnedOnly = !pinnedOnly }
-                Shortcut("Popular", Icons.Outlined.LocalFireDepartment, !openLatest, "Open sources on Popular") { openLatest = false }
-                Shortcut("Latest", Icons.Outlined.Schedule, openLatest, "Open sources on Latest (where the source has it)") { openLatest = true }
+        item(key = "kind") {
+            eu.kanade.presentation.components.MugiPills(listOf("Manga", "Novels"), { (it == 1) == novels }, { MugiRecentSources.setNovels(it == 1) }, Modifier.padding(top = 10.dp))
+        }
+        item(key = "view") {
+            eu.kanade.presentation.components.MugiPills(listOf("Sources", "Popular", "Latest"), { it == view }, { view = it; editOrder = false }, Modifier.padding(top = 8.dp, bottom = 4.dp))
+        }
+        if (installed != null && sources.isEmpty()) {
+            item(key = "none") { MugiDiscoverNote("No ${if (novels) "novel" else "manga"} sources yet. Add some in Extensions.") }
+        }
+        if (view != 0) {
+            if (sources.isNotEmpty() && asked.isEmpty()) item(key = "no-latest") { MugiDiscoverNote("Your pinned sources don't have a Latest list. Try Popular.") }
+            else if (pinned.isEmpty() && asked.isNotEmpty()) item(key = "pin-tip") { MugiDiscoverNote("Pin the sources you like in Sources, and their books show here.") }
+            items(asked, key = { "b-${it.id}" }) { s ->
+                MugiDiscoverBookRow(s, MugiDiscoverBooks.rows[MugiDiscoverBooks.key(s.id, latest)], onAll = { open(s.id, latest) }) { nav?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(it, true)) }
             }
+            return@LazyColumn
         }
         val recent = MugiRecentSearches.list.value
         if (recent.isNotEmpty()) {
             item(key = "recent") {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recent searches", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                        Text("Clear all", color = accent, fontSize = 15.sp, modifier = Modifier.heightIn(min = 44.dp).clickable { MugiRecentSearches.clear() }.padding(10.dp))
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column {
+                    eu.kanade.presentation.components.MugiPart("Recent searches") { eu.kanade.presentation.components.MugiWordButton("Clear all") { MugiRecentSearches.clear() } }
+                    FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         recent.forEach { q ->
                             Row(
-                                Modifier.heightIn(min = 44.dp).mugiReadGlassPanel(RoundedCornerShape(14.dp))
-                                    .clickable { query = q; search(q) }.padding(start = 12.dp),
+                                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(Color(0x17FFFFFF)).clickable { query = q; search(q) }.padding(start = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Outlined.Search, contentDescription = null, tint = text, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
                                 Text(q, color = text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
                                 Box(
                                     Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Remove $q") { MugiRecentSearches.remove(q) },
@@ -415,58 +392,80 @@ private fun MugiDiscoverModern(contentPadding: PaddingValues, onAllSources: () -
                 }
             }
         }
-        item(key = "sources-title") {
-            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (pinnedOnly) "Pinned sources" else "Installed sources", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                Text(
-                    if (editOrder) "Done" else "Edit order", color = accent, fontSize = 15.sp,
-                    modifier = Modifier.heightIn(min = 44.dp).clickable(onClickLabel = if (editOrder) "Done" else "Edit order") { editOrder = !editOrder }.padding(10.dp),
-                )
+        if (sources.isNotEmpty()) item(key = "sources-title") {
+            eu.kanade.presentation.components.MugiPart("Your sources") {
+                eu.kanade.presentation.components.MugiWordButton(if (editOrder) "Done" else "Edit order") { editOrder = !editOrder }
             }
         }
-        // All sources: the health summary card (tap = All sources; ↻ = check now)
-        item(key = "all-sources") {
-            eu.kanade.presentation.browse.MugiSourceHealthSummary(sources.map { it.id }, "All sources", onClick = onAllSources)
-        }
         if (editOrder && sources.isNotEmpty()) {
-            item(key = "drag-tip") { Text("Drag ≡ (or hold a card) to move it. Pinned stay on top.", color = muted, fontSize = 12.sp) }
-        }
-        if (sources.isEmpty()) {
-            item(key = "none") { Text("No ${if (novels) "novel" else "manga"} sources installed yet. Add some in Extensions.", color = muted, fontSize = 14.sp) }
-        } else if (shortlist.isEmpty()) {
-            item(key = "no-pins") { Text("No pinned sources yet. Pin one in Sources.", color = muted, fontSize = 14.sp) }
+            item(key = "drag-tip") { MugiDiscoverNote("Drag ≡ (or hold a card) to move it. Pinned stay on top.") }
         }
         items(shortlist, key = { "s-${it.id}" }) { s ->
             ReorderableItem(reorder, key = "s-${s.id}", enabled = editOrder) { dragging ->
-                Row(
-                    Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 64.dp)
-                        .mugiReadGlassPanel(RoundedCornerShape(16.dp))
-                        .then(if (dragging) Modifier.border(1.5.dp, accent, RoundedCornerShape(16.dp)) else Modifier)
-                        .then(if (editOrder) Modifier.longPressDraggableHandle() else Modifier)
-                        .clickable(enabled = !editOrder, onClickLabel = "Open ${s.name}") {
-                            MugiRecentSources.opened(s.id)
-                            val latest = openLatest && s.supportsLatest
-                            nav?.push(BrowseSourceScreen(s.id, if (latest) tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_LATEST else tachiyomi.domain.source.interactor.GetRemoteManga.QUERY_POPULAR))
-                        }
-                        .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    eu.kanade.presentation.components.MugiSourceIconGlass({ eu.kanade.presentation.browse.components.SourceIcon(source = s) })
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(s.lang.uppercase(), if (Pin.Actual in s.pin) "Pinned" else null).joinToString(" · "),
-                            color = muted, fontSize = 13.sp, maxLines = 1,
-                        )
-                    }
-                    if (editOrder) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).draggableHandle(), contentAlignment = Alignment.Center) {
+                val handle = Modifier.draggableHandle()
+                eu.kanade.presentation.browse.MugiSourceGlow(
+                    s, statusOf(s.id), onClick = { open(s.id, s.supportsLatest) }, onLongClick = null, clickable = !editOrder,
+                    modifier = if (editOrder) Modifier.longPressDraggableHandle() else Modifier,
+                    end = if (editOrder) ({
+                        Box(Modifier.size(48.dp).clip(CircleShape).then(handle), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move ${s.name}", tint = if (dragging) accent else muted)
                         }
-                    } else {
-                        eu.kanade.presentation.browse.MugiSourceStatusText(statusOf(s.id))
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = muted, modifier = Modifier.size(24.dp))
+                    }) else null,
+                )
+            }
+        }
+        if (sources.isNotEmpty() && !editOrder) item(key = "all-sources") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                eu.kanade.presentation.components.MugiWordButton("All sources", onAllSources)
+            }
+        }
+    }
+}
+
+/** Your sources of one kind; null while they're still being read. */
+@Composable
+private fun mugiInstalledSources(novels: Boolean): List<tachiyomi.domain.source.model.Source>? {
+    val manga by remember { Injekt.get<GetEnabledSources>().subscribe() }.collectAsState(initial = null)
+    val novel by remember { Injekt.get<GetEnabledNovelSources>().subscribe() }.collectAsState(initial = null)
+    return (if (novels) novel else manga)?.filterNot { it.isUsedLast }?.distinctBy { it.id }
+}
+
+@Composable
+private fun MugiDiscoverNote(text: String) = Text(text, color = Color(0xFFC3D0DE), fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp))
+
+/** One source's books: three fit, the rest slide in from the side. */
+@Composable
+private fun MugiDiscoverBookRow(source: tachiyomi.domain.source.model.Source, row: MugiDiscoverBooks.Row?, onAll: () -> Unit, onBook: (Long) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 17.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            eu.kanade.presentation.components.MugiCardIcon(28.dp) { eu.kanade.presentation.browse.components.SourceIcon(source = source) }
+            Spacer(Modifier.width(9.dp))
+            Text(source.name, color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            eu.kanade.presentation.components.MugiWordButton("See all", onAll)
+        }
+        if (row is MugiDiscoverBooks.Row.Nothing) {
+            MugiDiscoverNote(row.why)
+            return@Column
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // about 125 dp each, and always whole covers in view
+            val fit = ((maxWidth.value - 16f) / 133f).toInt().coerceIn(3, 8)
+            val wide = (maxWidth - 24.dp - 8.dp * (fit - 1)) / fit
+            val books = (row as? MugiDiscoverBooks.Row.Books)?.books
+            val shape = RoundedCornerShape(14.dp)
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), userScrollEnabled = books != null) {
+                if (books == null) items(fit) {
+                    Column(Modifier.width(wide)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(shape).background(Color(0x14FFFFFF)))
+                        Text(if (it == 0) "Loading…" else "", color = Color(0xFFC3D0DE), fontSize = 15.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                } else items(books, key = { it.id }) { book ->
+                    Column(Modifier.width(wide).clip(shape).clickable(onClickLabel = "Open ${book.title}") { onBook(book.id) }) {
+                        coil3.compose.AsyncImage(
+                            model = book.asMangaCover(), contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(shape).background(Color(0x14FFFFFF)),
+                        )
+                        Text(book.title, color = Color(0xFFF5F7FA), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, minLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 2.dp))
                     }
                 }
             }

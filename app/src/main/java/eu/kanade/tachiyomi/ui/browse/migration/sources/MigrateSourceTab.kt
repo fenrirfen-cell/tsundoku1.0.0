@@ -26,6 +26,7 @@ fun Screen.migrateSourceTab(): TabContent {
 
     return TabContent(
         titleRes = MR.strings.label_migration,
+        line = "Move books to another source",
         actions = listOf(
             AppBar.Action(
                 title = stringResource(MR.strings.migration_help_guide),

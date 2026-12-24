@@ -165,8 +165,12 @@ fun MugiBrowseTabs(
     badges: List<Int?> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(24.dp)
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    if (modern) {
+        MugiTabs(labels, selected, onSelect, modifier, badges)
+        return
+    }
+    val shape = RoundedCornerShape(24.dp)
     Row(
         modifier
             .fillMaxWidth()
@@ -238,30 +242,10 @@ fun MugiKindFilter(
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: one smoked-glass segmented control, Manga before Novels (as in the owner's mockup)
         val order = labels.indices.sortedBy { if (labels[it].startsWith("Manga")) 0 else 1 }
-        val shape = RoundedCornerShape(16.dp)
-        Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(44.dp).mugiReadGlassPanel(shape).padding(2.dp)) {
-            order.forEach { i ->
-                val on = i == selected
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) MugiBrowse.Gold else Color.Transparent)
-                        .clickable(onClickLabel = labels[i]) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (labels[i] == "Novel") "Novels" else labels[i],
-                            color = if (on) MugiBrowse.OnIce else MugiBrowse.Ivory, fontSize = 16.sp,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-                        )
-                        val n = badges.getOrNull(i)
-                        if (n != null && n > 0) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) MugiBrowse.OnIce else MugiBrowse.Gold))
-                        }
-                    }
-                }
-            }
-        }
+        MugiPills(
+            order.map { if (labels[it] == "Novel") "Novels" else labels[it] }, { order[it] == selected }, { onSelect(order[it]) },
+            modifier.padding(top = 8.dp, bottom = 2.dp), order.map { (badges.getOrNull(it) ?: 0) > 0 },
+        )
         return
     }
     Row(
@@ -305,6 +289,10 @@ fun MugiKindFilter(
 /** Gold icon, ivory serif heading, thin gold line. */
 @Composable
 fun MugiBrowseHeading(title: String, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiPart(title, modifier)
+        return
+    }
     Row(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -430,32 +418,8 @@ fun MugiSourceRow(
     onLongClick: () -> Unit,
     onLatest: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    /** Modern: language line and the source's checked status (right side). */
-    subtitle: String? = null,
-    status: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
-    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        // Modern: one smoked-glass row; the original icon in clear glass; status and when it was checked.
-        // Latest stays one tap away inside the source (its Popular / Latest switch), so the row stays uncluttered.
-        val shape = RoundedCornerShape(16.dp)
-        Row(
-            modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 64.dp).mugiReadGlassPanel(shape)
-                .combinedClickableCompat(onClick, onLongClick).padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MugiSourceIconGlass(logo)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, color = MugiBrowse.Ivory, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, color = Color(0xFFB9BEC9), fontSize = 13.sp, maxLines = 1)
-            }
-            actions()
-            if (status != null) Box(Modifier.padding(start = 4.dp)) { status() }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiBrowse.Ivory.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
-        }
-        return
-    }
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier

@@ -70,6 +70,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.library.NovelsTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.updates.CalendarTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.channels.Channel
 import androidx.compose.material.icons.outlined.Person
@@ -284,7 +285,7 @@ object HomeScreen : Screen() {
                                 // smoothly as it slides away (same show state and timing as the island)
                                 // Library, History and Updates leave room for the island themselves, so they
                                 // run right behind it (no dark band); other pages still end above it
-                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab)
+                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab || it == CalendarTab || (it == BrowseTab && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern))
                                 val islandInset = if (behindIsland) {
                                     // with the wheel on, the Library's bar is taller
                                     val wheelRoom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadWheelRow.room(it == LibraryTab || it == NovelsTab) else 0.dp
@@ -398,7 +399,7 @@ object HomeScreen : Screen() {
                 launch {
                     openTabEvent.receiveAsFlow().collectLatest {
                         tabNavigator.current = when (it) {
-                            is Tab.Library -> if (isJoined || hideMangaUi) NovelsTab else LibraryTab
+                            is Tab.Library -> if (it.mangaIdToOpen == null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) mugiLastLibraryTab else if (isJoined || hideMangaUi) NovelsTab else LibraryTab
                             Tab.Updates -> UpdatesTab
                             Tab.History -> HistoryTab
                             is Tab.Browse -> if (eu.kanade.tachiyomi.mugi.MugiSafety.isKids) {
@@ -517,18 +518,19 @@ object HomeScreen : Screen() {
                     current = when (tabNavigator.current) {
                         LibraryTab, NovelsTab -> eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY
                         BrowseTab -> eu.kanade.presentation.components.MugiReadPages.Page.BROWSE
-                        UpdatesTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
-                        HistoryTab -> eu.kanade.presentation.components.MugiReadPages.Page.HISTORY
+                        // New, History and Calendar are tabs on one page
+                        UpdatesTab, HistoryTab, CalendarTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
                         else -> null
                     },
                     updates = members[eu.kanade.presentation.library.components.MugiShelf.NEW_CHAPTERS]?.size ?: 0,
                     browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
+                    friends = !revealedNow && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true,
                     open = { p ->
-                        tabNavigator.current = when (p) {
-                            eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY -> mugiLastLibraryTab
-                            eu.kanade.presentation.components.MugiReadPages.Page.BROWSE -> BrowseTab
-                            eu.kanade.presentation.components.MugiReadPages.Page.UPDATES -> UpdatesTab
-                            eu.kanade.presentation.components.MugiReadPages.Page.HISTORY -> HistoryTab
+                        when (p) {
+                            eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY -> tabNavigator.current = mugiLastLibraryTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.BROWSE -> tabNavigator.current = BrowseTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.UPDATES -> tabNavigator.current = UpdatesTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.FRIENDS -> activity?.let { eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(it, "home", "", null, "") }
                         }
                     },
                 )

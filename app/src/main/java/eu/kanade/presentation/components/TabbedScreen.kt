@@ -68,7 +68,7 @@ fun TabbedScreen(
             val searchEnabled = tab.searchEnabled
 
             SearchToolbar(
-                titleContent = { if (mugi) MugiBrowseTitle(stringResource(titleRes)) else AppBarTitle(stringResource(titleRes)) },
+                titleContent = { if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && mugi) MugiPageTitle(stringResource(titleRes), tab.line) else if (mugi) MugiBrowseTitle(stringResource(titleRes)) else AppBarTitle(stringResource(titleRes)) },
                 backgroundColor = if (mugi) androidx.compose.ui.graphics.Color.Transparent else null,
                 searchEnabled = searchEnabled,
                 searchQuery = if (searchEnabled) searchQuery else null,
@@ -124,6 +124,8 @@ data class TabContent(
     val badgeNumber: Int? = null,
     val searchEnabled: Boolean = false,
     val actions: List<AppBar.AppBarAction> = listOf(),
+    /** The line under "Browse" (Modern). */
+    val line: String? = null,
     val content: @Composable (contentPadding: PaddingValues, snackbarHostState: SnackbarHostState) -> Unit,
 )
 

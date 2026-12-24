@@ -91,6 +91,7 @@ data object HistoryTab : Tab {
             onLoadNextPage = viewModel::loadNextPage,
             showAllFilter = !hideMangaUi,
             showMangaFilter = !hideMangaUi,
+            tabs = { eu.kanade.tachiyomi.ui.updates.MugiUpdatesTabs(HistoryTab) },
         )
 
         val onDismissRequest = { viewModel.setDialog(null) }

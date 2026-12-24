@@ -36,6 +36,7 @@ fun Screen.sourcesTab(): TabContent {
     var fenrirShowAdd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     return TabContent(
         titleRes = TDMR.strings.label_manga_sources,
+        line = "Where your books come from",
         actions = listOf(
             AppBar.Action(
                 title = "Add sources",

@@ -189,6 +189,24 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
     }
 }
 
+/** The line under "Browse": "17 online, 1 needs a new check". */
+@Composable
+fun mugiSourceCounts(ids: List<Long>): String {
+    val status = rememberMugiSourceStatus()
+    val progress by MugiSourceHealth.progress
+    val list = ids.distinct().map(status)
+    if (list.isEmpty()) return "No sources yet"
+    if (progress.running && !progress.background) return "Checking ${progress.done} of ${progress.total}"
+    val online = list.count { it.kind == MugiSourceStatusUi.Kind.ONLINE }
+    val old = list.count { it.kind == MugiSourceStatusUi.Kind.STALE || it.kind == MugiSourceStatusUi.Kind.NEVER }
+    val off = list.size - online - old - list.count { it.kind == MugiSourceStatusUi.Kind.CHECKING }
+    return listOfNotNull(
+        "$online online",
+        if (off > 0) "$off not working" else null,
+        if (old == 1) "1 needs a new check" else if (old > 1) "$old need a new check" else null,
+    ).joinToString(", ")
+}
+
 /** One short phrase for the health of [ids]: "4 stale", "2 offline · 1 need access", "Refreshing…", "All online". */
 @Composable
 fun mugiSourceHealthShort(ids: List<Long>): String {
@@ -222,19 +240,15 @@ fun MugiSourceHealthLine(ids: List<Long>, title: String, modifier: Modifier = Mo
     val checking by MugiSourceHealth.checking
     val short = mugiSourceHealthShort(ids)
     Row(
-        modifier.widthIn(max = 640.dp).fillMaxWidth().mugiReadGlassPanel(RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)).border(1.dp, Color(0x3DA0DCF0), RoundedCornerShape(20.dp))
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "All sources", onClick = onClick) else Modifier)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val fine = short == "All online"
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (fine) Color(0xFF4CC27A) else Color(0xFFFFBE32)))
         Spacer(Modifier.width(10.dp))
-        Text(
-            short, color = Color(0xFFD5D9E0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(50))
-                .border(1.dp, Color(0x5519F4FF), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-        Spacer(Modifier.weight(1f))
+        Text(if (fine) "All sources online" else "$title: $short", color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(
             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = !checking && ids.isNotEmpty(), onClickLabel = "Check sources now") { MugiSourceHealth.checkAll(ids) },

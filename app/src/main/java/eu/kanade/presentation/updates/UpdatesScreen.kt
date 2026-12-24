@@ -90,7 +90,17 @@ fun UpdateScreen(
     onToggleGroupByNovel: () -> Unit = {},
     onClickNovelGroup: (Long) -> Unit = {},
     onLoadMore: () -> Unit = {},
+    /** New, History and Calendar (Modern). */
+    tabs: @Composable () -> Unit = {},
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiUpdateScreen(
+            state, snackbarHostState, showFilterChips, lastUpdated, onClickCover, onSelectAll, onInvertSelection, onUpdateLibrary, onDownloadChapter,
+            onMultiBookmarkClicked, onMultiMarkAsReadClicked, onMultiDeleteClicked, onUpdateSelected, onOpenChapter, onFilterSelected, onFilterClicked,
+            hasActiveFilters, onToggleGroupByNovel, onLoadMore, tabs,
+        )
+        return
+    }
     BackHandler(enabled = state.selectionMode) {
         onSelectAll(false)
     }
@@ -413,7 +423,7 @@ private fun UpdatesAppBar(
 }
 
 @Composable
-private fun UpdatesBottomBar(
+internal fun UpdatesBottomBar(
     selected: List<UpdatesItem>,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,

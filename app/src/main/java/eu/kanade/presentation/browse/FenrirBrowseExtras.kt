@@ -132,6 +132,10 @@ private val MutedText = Color(0xFF8E8E99)
 
 @Composable
 fun FenrirContinueBrowsingCard(source: Source, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiSourceGlow(source, null, onClick = onOpen, onLongClick = null, modifier = modifier, line = "Where you were last") { eu.kanade.presentation.components.MugiWordPill("Open", onOpen) }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()

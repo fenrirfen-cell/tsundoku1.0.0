@@ -97,6 +97,7 @@ data object UpdatesTab : Tab {
             onToggleGroupByNovel = viewModel::toggleGroupByNovel,
             onClickNovelGroup = { mangaId -> navigator.push(MangaScreen(mangaId)) },
             onLoadMore = viewModel::loadMore,
+            tabs = { MugiUpdatesTabs(UpdatesTab) },
         )
 
         val onDismissDialog = { viewModel.setDialog(null) }

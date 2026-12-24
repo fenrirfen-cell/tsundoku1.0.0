@@ -40,6 +40,7 @@ fun extensionsTab(
     var fenrirShowAdd by remember { mutableStateOf(false) }
     return TabContent(
         titleRes = TDMR.strings.label_manga_extensions,
+        line = "Works with Tsundoku extensions",
         badgeNumber = state.updates.takeIf { it > 0 },
         searchEnabled = true,
         actions = listOf(

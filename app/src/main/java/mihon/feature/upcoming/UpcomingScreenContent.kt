@@ -26,7 +26,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.updates.mugiIslandPadding
+import eu.kanade.presentation.updates.mugiUnderTop
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.util.isTabletUi
@@ -56,7 +59,9 @@ fun UpcomingScreenContent(
     onSelectDate: (LocalDate) -> Unit = {},
     onWeekView: (Boolean) -> Unit = {},
     onStartedOnly: (Boolean) -> Unit = {},
+    tabs: (@Composable () -> Unit)? = null,
 ) = MugiUpcomingTheme {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
@@ -72,6 +77,12 @@ fun UpcomingScreenContent(
     val tablet = isTabletUi()
     val calendarHeader: @Composable () -> Unit = {
         androidx.compose.foundation.layout.Column {
+            if (modern) eu.kanade.presentation.components.MugiPills(
+                listOf("Month", "Week", "Started"),
+                on = { if (it == 2) state.startedOnly else state.weekView == (it == 1) },
+                onSelect = { if (it == 2) onStartedOnly(!state.startedOnly) else onWeekView(it == 1) },
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+            )
             Calendar(
                 selectedYearMonth = state.selectedYearMonth,
                 events = state.events,
@@ -81,7 +92,7 @@ fun UpcomingScreenContent(
                 weekView = state.weekView,
                 mugi = mugi,
             )
-            UpcomingViewSwitches(
+            if (!modern) UpcomingViewSwitches(
                 weekView = state.weekView,
                 startedOnly = state.startedOnly,
                 onWeekView = onWeekView,
@@ -92,10 +103,14 @@ fun UpcomingScreenContent(
     }
     Scaffold(
         topBar = {
-            UpcomingToolbar(
-                hasFilters = hasActiveFilters,
-                onClickFilter = onClickFilter,
-            )
+            androidx.compose.foundation.layout.Column {
+                UpcomingToolbar(
+                    hasFilters = hasActiveFilters,
+                    onClickFilter = onClickFilter,
+                    page = tabs == null,
+                )
+                tabs?.invoke()
+            }
         },
         modifier = modifier,
         containerColor = if (mugi) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
@@ -124,6 +139,8 @@ fun UpcomingScreenContent(
 private fun UpcomingToolbar(
     hasFilters: Boolean,
     onClickFilter: () -> Unit,
+    /** A page of its own, with a way back. */
+    page: Boolean = true,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val uriHandler = LocalUriHandler.current
@@ -135,8 +152,12 @@ private fun UpcomingToolbar(
     val gold = mihon.feature.upcoming.MugiUpcoming.Gold
     val title = stringResource(MR.strings.label_upcoming)
     AppBar(
-        titleContent = { if (mugi) MugiUpcomingTitle(title) else eu.kanade.presentation.components.AppBarTitle(title) },
-        navigateUp = navigator::pop,
+        titleContent = {
+            if (!page) eu.kanade.presentation.components.MugiPageTitle("Updates", "When new chapters should come")
+            else if (mugi) MugiUpcomingTitle(title) else eu.kanade.presentation.components.AppBarTitle(title)
+        },
+        backgroundColor = if (page) null else androidx.compose.ui.graphics.Color.Transparent,
+        navigateUp = if (page) ({ navigator.pop(); Unit }) else null,
         actions = {
             AppBarActions(
                 listOf(
@@ -152,7 +173,7 @@ private fun UpcomingToolbar(
                         iconTint = if (hasFilters) MaterialTheme.colorScheme.active else if (mugi) gold else LocalContentColor.current,
                         onClick = onClickFilter,
                     ),
-                    AppBar.Action(
+                    if (!page) AppBar.OverflowAction(title = stringResource(MR.strings.upcoming_guide), onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) }) else AppBar.Action(
                         title = stringResource(MR.strings.upcoming_guide),
                         icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         iconTint = if (mugi) gold else null,
@@ -169,6 +190,10 @@ private fun DateHeading(
     date: LocalDate,
     mangaCount: Int,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        eu.kanade.presentation.components.MugiPart(relativeDateText(date), count = mangaCount)
+        return
+    }
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
         MugiDateBanner(relativeDateText(date), mangaCount)
         return
@@ -203,8 +228,10 @@ private fun UpcomingScreenSmallImpl(
     calendar: @Composable () -> Unit,
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     FastScrollLazyColumn(
-        contentPadding = paddingValues,
+        modifier = if (modern) Modifier.mugiUnderTop(paddingValues) else Modifier,
+        contentPadding = if (modern) mugiIslandPadding(paddingValues) else paddingValues,
         state = listState,
     ) {
         item(key = "upcoming-calendar") { calendar() }

@@ -131,14 +131,28 @@ fun SourcesScreen(
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         // Modern: compact health summary (counts, last check, refresh) from the existing checks
                         LaunchedEffect(Unit) { FenrirReadHealth.checkIfDue() }
-                        MugiSourceHealthLine(allSources.map { it.id }, "Sources health", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                        MugiSourceHealthLine(allSources.map { it.id }, "Sources health", Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     } else {
                         FenrirCheckSourcesCard(allSources)
                     }
                 }
                 item(key = "fenrir-pinned", contentType = "pinned") {
                     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
-                    if (mugi && pinned.isNotEmpty()) {
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && pinned.isNotEmpty()) {
+                        // one wide card each, so every name fits (owner-approved mockup, Dec 24)
+                        Column(Modifier.fillMaxWidth()) {
+                            eu.kanade.presentation.components.MugiPart("Pinned") {
+                                eu.kanade.presentation.components.MugiWordButton("Edit order") { editOrder = true }
+                                eu.kanade.presentation.components.MugiWordButton("+ Pin") { addPin = true }
+                            }
+                            pinned.forEach { source ->
+                                MugiSourceGlow(
+                                    source, statusOf(source.id), onClick = { open(source, Listing.Popular) }, onLongClick = { onLongClickItem(source) },
+                                    end = if (source.supportsLatest) ({ eu.kanade.presentation.components.MugiWordPill("Latest") { open(source, Listing.Latest) } }) else null,
+                                )
+                            }
+                        }
+                    } else if (mugi && pinned.isNotEmpty()) {
                         // MugiVerse: two-column walnut cards with the real logo, Latest and a chevron
                         Column(Modifier.fillMaxWidth()) {
                             Row(
@@ -172,11 +186,6 @@ fun SourcesScreen(
                                     },
                                     statusDot = fenrirReadHealthColor(source.id),
                                     modifier = m,
-                                    status = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                                        { MugiSourceStatusText(statusOf(source.id)) }
-                                    } else {
-                                        null
-                                    },
                                 )
                             }
                         }
@@ -289,6 +298,16 @@ private fun MugiSourceItem(
     onRemoveFromGroup: (Source, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Latest stays one tap away inside the source (its Popular / Latest switch), so these rows stay calm
+        MugiSourceGlow(source, status, onClick = { onClickItem(source, Listing.Popular) }, onLongClick = { onLongClickItem(source) }, modifier = modifier) {
+            if (hasDefaultPreset) eu.kanade.presentation.components.MugiRoundButton(Icons.Outlined.FilterList, stringResource(MR.strings.action_filter)) {
+                onClickItem(source, Listing.Search(query = null, filters = FilterList()))
+            }
+            SourcePinButton(source, groupSection, onClickPin, onLongClickPin, onRemoveFromGroup)
+        }
+        return
+    }
     eu.kanade.presentation.components.MugiSourceRow(
         name = source.visualName,
         logo = { eu.kanade.presentation.browse.components.SourceIcon(source = source) },
@@ -300,8 +319,6 @@ private fun MugiSourceItem(
             null
         },
         modifier = modifier,
-        subtitle = source.lang.uppercase(),
-        status = { MugiSourceStatusText(status) },
     ) {
         if (hasDefaultPreset) {
             IconButton(onClick = { onClickItem(source, Listing.Search(query = null, filters = FilterList())) }) {

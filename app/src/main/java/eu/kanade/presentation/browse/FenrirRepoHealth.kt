@@ -102,7 +102,8 @@ fun FenrirRepoHealthCard() {
     val muted = Color(0xFF8E8E99)
 
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 18.dp)) {
+        // Modern says it under "Browse"
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 18.dp)) {
             Text("✓", color = Color(0xFF4CD787), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
             Text("Works with Tsundoku extensions, plugins and repos.", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))

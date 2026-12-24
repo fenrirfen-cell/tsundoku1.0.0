@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import eu.kanade.presentation.components.MugiCardWords
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -131,6 +133,21 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 fun FenrirMyBooksCard() {
     val navigator = LocalNavigator.current
     val books by produceState(emptyList<LibraryManga>()) { value = myBooks() }
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        eu.kanade.presentation.components.MugiGlowCard(
+            onClick = { navigator?.push(FenrirMyBooksScreen()) }, label = "Open My Books",
+            picture = { Box(Modifier.fillMaxSize().background(Red)) },
+        ) {
+            Box(
+                Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Red, Color(0xFF7A1E26)))),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp)) }
+            MugiCardWords("My Books", lines = 1) { eu.kanade.presentation.components.MugiCardLine("${books.size} imported, works offline") }
+            books.take(3).forEach { b -> MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.width(26.dp), shape = RoundedCornerShape(5.dp)) }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFB9C7D6), modifier = Modifier.padding(end = 6.dp))
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()

@@ -84,7 +84,10 @@ fun HistoryScreen(
     onLoadNextPage: () -> Unit,
     showAllFilter: Boolean = true,
     showMangaFilter: Boolean = true,
+    /** New, History and Calendar (Modern). */
+    tabs: @Composable () -> Unit = {},
 ) {
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     // MugiVerse: the captain's reading log (walnut, gold title and buttons, stats panel, list rows)
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val mugiContext = androidx.compose.ui.platform.LocalContext.current
@@ -103,9 +106,12 @@ fun HistoryScreen(
                 enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
             ) {
+            Column {
             SearchToolbar(
                 titleContent = {
-                    if (mugi) {
+                    if (modern) {
+                        eu.kanade.presentation.components.MugiPageTitle("Updates", remember(state.list) { mugiWeekLine(state.list) })
+                    } else if (mugi) {
                         eu.kanade.presentation.components.MugiScreenTitle(stringResource(MR.strings.history))
                     } else {
                         AppBarTitle(stringResource(MR.strings.history))
@@ -163,16 +169,33 @@ fun HistoryScreen(
                 },
                 scrollBehavior = scrollBehavior,
             )
+            if (modern && state.searchQuery == null) tabs()
+            if (modern && showFilterChips) {
+                val kinds = listOf("All" to HistoryFilter.ALL, "Manga" to HistoryFilter.MANGA, "Novel" to HistoryFilter.NOVELS, "Manhwa" to HistoryFilter.MANHWA, "Manhua" to HistoryFilter.MANHUA)
+                eu.kanade.presentation.components.MugiPills(kinds.map { it.first }, { state.filter == kinds[it].second }, { onFilterSelected(kinds[it].second) }, Modifier.padding(top = 8.dp, bottom = 2.dp))
+            }
+            }
             }
         },
         snackbarHost = { eu.kanade.presentation.components.FenrirIslandSnackbarHost(snackbarHostState) },
     ) { contentPadding ->
         val fenrirBarsShown by eu.kanade.presentation.components.FenrirBars.shown.collectAsState()
+        val list = state.list
+        if (modern && list != null && (list.isNotEmpty() || state.searchQuery.isNullOrEmpty())) {
+            MugiHistoryList(
+                history = list, grid = mugiGrid, padding = contentPadding,
+                onOpen = { onClickCover(it.mangaId) }, onResume = { onClickResume(it.mangaId, it.chapterId) },
+                onDelete = { onDialogChange(HistoryViewModel.Dialog.Delete(it)) }, onLoadNextPage = onLoadNextPage,
+            ) { entry, m ->
+                HistoryCoverCard(entry, onResume = { onClickResume(entry.mangaId, entry.chapterId) }, onOpen = { onClickCover(entry.mangaId) }, onDelete = { onDialogChange(HistoryViewModel.Dialog.Delete(entry)) }, modifier = m)
+            }
+            return@Scaffold
+        }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.padding(contentPadding),
         ) {
-            if (showFilterChips && mugi) {
+            if (showFilterChips && mugi && !modern) {
                 // owner Dec 17 (approved mockup): All, Manga, Novel, Manhwa, Manhua, compact on one row (no
                 // sideways scrolling on the Fold); same colors as before
                 val chips = buildList {
@@ -196,7 +219,7 @@ fun HistoryScreen(
                         ) { onFilterSelected(f) }
                     }
                 }
-            } else if (showFilterChips) {
+            } else if (showFilterChips && !modern) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

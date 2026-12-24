@@ -85,6 +85,28 @@ private fun MigrateSourceList(
     sortingDirection: SetMigrateSorting.Direction,
     onToggleSortingDirection: () -> Unit,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // cards in each source's color, and the number of books in words (owner-approved mockup, Dec 24)
+        ScrollbarLazyColumn(contentPadding = contentPadding) {
+            item(key = "migrate-from") {
+                eu.kanade.presentation.components.MugiPart("Move from") {
+                    val byName = sortingMode == SetMigrateSorting.Mode.ALPHABETICAL
+                    eu.kanade.presentation.components.MugiWordButton(if (byName) "A–Z" else "Books") { onToggleSortingMode() }
+                    IconButton(onClick = onToggleSortingDirection) {
+                        val up = sortingDirection == SetMigrateSorting.Direction.ASCENDING
+                        Icon(if (up) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward, contentDescription = stringResource(if (up) MR.strings.action_asc else MR.strings.action_desc))
+                    }
+                }
+            }
+            items(items = list, key = { (source, _) -> "migrate-${source.id}" }) { (source, count) ->
+                MugiSourceGlow(
+                    source, status = null, onClick = { onClickItem(source) }, onLongClick = { onLongClickItem(source) }, modifier = Modifier.animateItem(),
+                    line = if (source.isStub) stringResource(MR.strings.not_installed) else source.lang.takeIf { it.isNotEmpty() }?.let { eu.kanade.tachiyomi.util.system.LocaleHelper.getSourceDisplayName(it, LocalContext.current) }.orEmpty(),
+                ) { eu.kanade.presentation.components.MugiWordPill(if (count == 1L) "1 book" else "$count books") }
+            }
+        }
+        return
+    }
     ScrollbarLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {

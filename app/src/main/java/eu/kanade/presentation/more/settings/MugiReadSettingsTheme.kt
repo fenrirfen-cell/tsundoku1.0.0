@@ -1,10 +1,14 @@
 package eu.kanade.presentation.more.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import eu.kanade.presentation.components.mugiIslandPage
 
 /** True inside Read settings drawn in the MugiVerse look. */
 val LocalMugiReadSettings = staticCompositionLocalOf { false }
@@ -12,14 +16,16 @@ val LocalMugiReadSettings = staticCompositionLocalOf { false }
 object MugiReadSettingsColors {
     // Voyage: walnut and gold; Modern: graphite with Read's amber
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Gold get() = if (m) Color(0xFF2E323D) else Color(0xFFD4AF65)
+    val Gold get() = if (m) Color(0xFF8FA6BF) else Color(0xFFD4AF65)
     val BrightGold get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF2D592)
     val ReadGold get() = if (m) Color(0xFF19F4FF) else Color(0xFFEAB84D)
     val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Walnut get() = if (m) Color(0xFF0D0F12) else Color(0xFF140C07)
-    val Panel get() = if (m) Color(0xFF191D23) else Color(0xFF21140C)
-    val PanelRaised get() = if (m) Color(0xFF262A34) else Color(0xFF2C1B10)
-    val Muted get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC4B08C)
+    // Modern (owner-approved, Dec 24): the Library home's navy, so inside Settings looks like the rest
+    private val secret get() = eu.kanade.presentation.components.MugiIslandLook.secretNow()
+    val Walnut get() = if (m) (if (secret) Color(0xFF1C0B13) else Color(0xFF0C1729)) else Color(0xFF140C07)
+    val Panel get() = if (m) (if (secret) Color(0xFF2A121D) else Color(0xFF16223A)) else Color(0xFF21140C)
+    val PanelRaised get() = if (m) (if (secret) Color(0xFF3A1A28) else Color(0xFF1E2B47)) else Color(0xFF2C1B10)
+    val Muted get() = if (m) Color(0xFFC3D0DE) else Color(0xFFC4B08C)
 }
 
 /**
@@ -34,6 +40,7 @@ fun MugiReadSettingsTheme(content: @Composable () -> Unit) {
         return
     }
     val c = MugiReadSettingsColors
+    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val scheme = MaterialTheme.colorScheme.copy(
         primary = c.ReadGold,
         onPrimary = Color(0xFF2A1A08),
@@ -44,7 +51,7 @@ fun MugiReadSettingsTheme(content: @Composable () -> Unit) {
         secondaryContainer = c.PanelRaised,
         onSecondaryContainer = c.Ivory,
         tertiary = c.BrightGold,
-        background = c.Walnut,
+        background = if (modern) Color.Transparent else c.Walnut,
         onBackground = c.Ivory,
         surface = c.Walnut,
         onSurface = c.Ivory,
@@ -60,7 +67,8 @@ fun MugiReadSettingsTheme(content: @Composable () -> Unit) {
     )
     CompositionLocalProvider(LocalMugiReadSettings provides true) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
-            content()
+            // the pages are see-through; the lit navy lies behind all of them and doesn't move with them
+            if (modern) Box(Modifier.fillMaxSize().mugiIslandPage()) { content() } else content()
         }
     }
 }

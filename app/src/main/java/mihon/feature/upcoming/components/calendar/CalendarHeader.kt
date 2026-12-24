@@ -42,6 +42,21 @@ fun CalenderHeader(
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // the month in the middle, one arrow at each side
+        Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPreviousClick) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(MR.strings.upcoming_calendar_prev), tint = androidx.compose.ui.graphics.Color.White)
+            }
+            AnimatedContent(targetState = yearMonth, transitionSpec = { getAnimation() }, label = "Change Month") {
+                Text(getTitleText(it), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+            }
+            IconButton(onClick = onNextClick) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(MR.strings.upcoming_calendar_next), tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+        return
+    }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.SpaceBetween,

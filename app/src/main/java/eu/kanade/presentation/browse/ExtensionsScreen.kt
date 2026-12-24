@@ -50,6 +50,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.components.BaseBrowseItem
 import eu.kanade.presentation.browse.components.ExtensionIcon
+import eu.kanade.presentation.components.MugiCardWords
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.manga.components.DotSeparatorNoSpaceText
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
@@ -328,6 +329,15 @@ private fun ExtensionItem(
     modifier: Modifier = Modifier,
 ) {
     val (extension, installStep) = item
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiExtensionCard(extension, installStep, onClickItem, onLongClickItem, modifier) {
+            ExtensionItemActions(
+                extension = extension, installStep = installStep, onClickItemCancel = onClickItemCancel,
+                onClickItemAction = onClickItemAction, onClickItemSecondaryAction = onClickItemSecondaryAction,
+            )
+        }
+        return
+    }
     BaseBrowseItem(
         modifier = modifier
             .combinedClickable(
@@ -395,6 +405,62 @@ private fun ExtensionItem(
             installStep = installStep,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/** An extension as a card in the color of its icon (owner-approved mockup, Dec 24). Its full address is on its own page. */
+@Composable
+private fun MugiExtensionCard(
+    extension: Extension,
+    installStep: InstallStep,
+    onClickItem: (Extension) -> Unit,
+    onLongClickItem: (Extension) -> Unit,
+    modifier: Modifier,
+    actions: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    eu.kanade.presentation.components.MugiGlowCard(
+        modifier = modifier, onClick = { onClickItem(extension) }, onLongClick = { onLongClickItem(extension) }, label = "Open ${extension.name}",
+        picture = { ExtensionIcon(extension = extension, modifier = Modifier.size(40.dp)) },
+    ) {
+        Box {
+            eu.kanade.presentation.components.MugiCardIcon {
+                if (!installStep.isCompleted()) CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 2.dp)
+                ExtensionIcon(extension = extension, modifier = Modifier.size(if (installStep.isCompleted()) 40.dp else 26.dp))
+            }
+            if (extension is Extension.Installed) {
+                val health = eu.kanade.presentation.library.components.MugiSourceHealth
+                val dot = health.combined(extension.sources.map { it.id })?.let { Color(health.color(it)) }
+                if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF0E1628)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+            }
+        }
+        MugiCardWords(extension.name, lines = 1) {
+            val from = when (extension) {
+                is Extension.Installed -> extension.store?.let { it.name.ifBlank { fenrirStoreLabel(it.indexUrl) } } ?: "Unknown store"
+                is Extension.Available -> extension.store.name.ifBlank { fenrirStoreLabel(extension.store.indexUrl).orEmpty() }
+                is Extension.JsPlugin -> fenrirStoreLabel(extension.repoUrl)?.removePrefix("github.com/").orEmpty()
+                else -> ""
+            }
+            val step = when (installStep) {
+                InstallStep.Pending -> stringResource(MR.strings.ext_pending)
+                InstallStep.Downloading -> stringResource(MR.strings.ext_downloading)
+                InstallStep.Installing -> stringResource(MR.strings.ext_installing)
+                else -> null
+            }
+            val lang = (extension as? Extension.Installed)?.lang?.takeIf { it.isNotEmpty() }?.let { LocaleHelper.getSourceDisplayName(it, context) }
+            eu.kanade.presentation.components.MugiCardLine(
+                step ?: listOf(listOfNotNull(lang, extension.versionName).filter { it.isNotBlank() }.joinToString(" "), from).filter { it.isNotBlank() }.joinToString(" · "),
+            )
+            // what you should know before you tap it
+            val warning = when {
+                extension is Extension.Untrusted -> stringResource(MR.strings.ext_untrusted)
+                extension is Extension.Installed && extension.isObsolete -> stringResource(MR.strings.ext_obsolete)
+                else -> null
+            }
+            val words = listOfNotNull(warning, if (extension.isNsfw) stringResource(MR.strings.ext_nsfw_short) else null, if (extension is Extension.Installed && !extension.isShared) stringResource(MR.strings.ext_installer_private) else null, if (extension is Extension.JsPlugin) "JS" else null)
+            if (words.isNotEmpty()) Text(words.joinToString(" · "), color = if (warning != null || extension.isNsfw) Color(0xFFFF8A91) else Color(0xFFAEBCCB), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        actions()
     }
 }
 
@@ -641,6 +707,10 @@ private fun ExtensionHeader(
     modifier: Modifier = Modifier,
     action: @Composable RowScope.() -> Unit = {},
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        eu.kanade.presentation.components.MugiPart(text, modifier, end = action)
+        return
+    }
     Row(
         modifier = modifier.padding(horizontal = MaterialTheme.padding.medium),
         verticalAlignment = Alignment.CenterVertically,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,10 +73,15 @@ fun CalendarDay(
         Text(
             text = date.day.toString(),
             textAlign = TextAlign.Center,
-            fontSize = if (mugi) 15.sp else 16.sp,
+            fontSize = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 17.sp else if (mugi) 15.sp else 16.sp,
             color = if (date < today && !selected) base.copy(alpha = DISABLED_ALPHA) else base,
             fontWeight = FontWeight.SemiBold,
         )
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            // one clear dot: something should come that day
+            if (events > 0 && !selected) Box(Modifier.offset(y = 15.dp).size(5.dp).clip(CircleShape).background(gold))
+            return@Box
+        }
         // release indicators under the date
         Row(Modifier.offset(y = 12.dp)) {
             val size = events.coerceAtMost(MAX_EVENTS)

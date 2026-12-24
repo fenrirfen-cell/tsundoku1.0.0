@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Home
@@ -1267,9 +1268,11 @@ class MugiReadPages(
     val updates: Int,
     /** Kids profiles have no Browse. */
     val browse: Boolean,
+    /** Friends is switched on (never in the Private Library). */
+    val friends: Boolean,
     val open: (Page) -> Unit,
 ) {
-    enum class Page(val label: String) { LIBRARY("Library"), UPDATES("Updates"), HISTORY("History"), BROWSE("Browse") }
+    enum class Page(val label: String) { LIBRARY("Library"), UPDATES("Updates"), BROWSE("Browse"), FRIENDS("Friends") }
 }
 
 /** Whether the wheel shows above the buttons. Your choice is kept on this phone. */
@@ -1304,7 +1307,7 @@ private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
 )
 
 /**
- * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Updates, History and Browse (the order he knows from Mihon), with Worlds
+ * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Updates (New, History and Calendar), Browse and Friends, with Worlds
  * at the end like in the other worlds. Tapping Library while you're there, or the wheel's star, puts the wheel away.
  */
 @Composable
@@ -1385,24 +1388,7 @@ private fun ReadFoldDock(
                         Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                     }
                 }
-                pages != null -> MugiReadPages.Page.entries.filter { pages.browse || it != MugiReadPages.Page.BROWSE }.forEach { p ->
-                    val here = p == pages.current
-                    val library = p == MugiReadPages.Page.LIBRARY
-                    ReadBarButton(
-                        label = p.label,
-                        icon = when (p) {
-                            MugiReadPages.Page.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook
-                            MugiReadPages.Page.BROWSE -> Icons.Filled.GridView
-                            MugiReadPages.Page.UPDATES -> Icons.Filled.Notifications
-                            MugiReadPages.Page.HISTORY -> Icons.Filled.History
-                        },
-                        selected = here, accent = accent, modifier = Modifier.weight(1f),
-                        count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
-                        // the wheel is in here
-                        star = library && here && !wheelOn,
-                        action = if (library && here) (if (wheelOn) "Put the wheel away" else "Show the wheel") else "Open ${p.label}",
-                    ) { if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
-                }
+                pages != null -> ReadBarPages(pages, accent, wheelOn)
                 else -> Spacer(Modifier.weight(4f))
             }
             Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
@@ -1432,6 +1418,61 @@ private fun ReadFoldDock(
             } else {
                 MugiRevealCapsule(modern = true, reduce = revealReduce, showBeam = false)
             }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: MugiReadPages, accent: Color, wheelOn: Boolean) {
+    val context = LocalContext.current
+    MugiReadPages.Page.entries.filter { (pages.browse || it != MugiReadPages.Page.BROWSE) && (pages.friends || it != MugiReadPages.Page.FRIENDS) }.forEach { p ->
+        val here = p == pages.current
+        val library = p == MugiReadPages.Page.LIBRARY
+        ReadBarButton(
+            label = p.label,
+            icon = when (p) {
+                MugiReadPages.Page.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook
+                MugiReadPages.Page.BROWSE -> Icons.Filled.GridView
+                MugiReadPages.Page.UPDATES -> Icons.Filled.Notifications
+                MugiReadPages.Page.FRIENDS -> Icons.Outlined.Groups
+            },
+            selected = here, accent = accent, modifier = Modifier.weight(1f),
+            count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
+            // the wheel is in here
+            star = library && here && !wheelOn,
+            action = if (library && here) (if (wheelOn) "Put the wheel away" else "Show the wheel") else "Open ${p.label}",
+        ) { if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
+    }
+}
+
+/**
+ * The Library's bar on the Friends page, which the Watch side draws: the same buttons, with Friends lit. [onPage] gets
+ * the page to go back to the Library on.
+ */
+@Composable
+fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = Color(0xFF19F4FF)
+    val shelves by eu.kanade.presentation.library.components.MugiShelves.members
+    val pages = MugiReadPages(
+        current = MugiReadPages.Page.FRIENDS,
+        updates = shelves[eu.kanade.presentation.library.components.MugiShelf.NEW_CHAPTERS]?.size ?: 0,
+        browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids, friends = true,
+        open = { if (it != MugiReadPages.Page.FRIENDS) onPage(it) },
+    )
+    val shape = RoundedCornerShape(36.dp)
+    Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            // nothing behind it can be blurred here, so it's solid enough to read over a list
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().height(ReadFoldDockHeight).mugiFrostedGlass(shape, false, blur = false).readBarColor(false).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReadBarPages(pages, accent, wheelOn = true)
+            val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
+            Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
+            ReadBarButton(
+                label = if (worlds) "Worlds" else "Watch", icon = if (worlds) Icons.Filled.ViewCarousel else Icons.Outlined.SmartDisplay,
+                selected = false, accent = accent, modifier = Modifier.weight(1f), action = if (worlds) "Open worlds" else "Switch to Watch", onClick = onWorlds,
+            )
         }
     }
 }

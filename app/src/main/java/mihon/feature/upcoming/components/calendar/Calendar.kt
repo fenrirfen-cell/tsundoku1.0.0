@@ -68,11 +68,11 @@ fun Calendar(
                     // a thin gold border around the calendar on dark walnut
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 20.dp else 14.dp))
                         .then(
                             // Modern: the shared smoked glass panel; Voyage: walnut with a gold edge
                             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                                Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                Modifier.background(androidx.compose.ui.graphics.Color(0x12FFFFFF)).border(1.dp, androidx.compose.ui.graphics.Color(0x3DA0DCF0), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(horizontal = 8.dp)
                             } else {
                                 Modifier.background(MugiCalendarColors.Panel.copy(alpha = 0.85f))
                                     .border(1.dp, MugiCalendarColors.Gold.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
@@ -93,7 +93,7 @@ fun Calendar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = if (mugi) 2.dp else MaterialTheme.padding.small)
-                .padding(start = MaterialTheme.padding.medium),
+                .padding(start = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 0.dp else MaterialTheme.padding.medium),
         )
         CalendarGrid(
             selectedYearMonth = selectedYearMonth,
@@ -153,7 +153,7 @@ private fun CalendarGrid(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = if (mugi) 14.sp else FontSize,
                 fontFamily = if (mugi) eu.kanade.presentation.components.MugiCinzel else null,
-                color = if (mugi) MugiCalendarColors.Ivory else androidx.compose.ui.graphics.Color.Unspecified,
+                color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFB9C7D6) else if (mugi) MugiCalendarColors.Ivory else androidx.compose.ui.graphics.Color.Unspecified,
             )
         }
         days.fastForEach { localDate ->

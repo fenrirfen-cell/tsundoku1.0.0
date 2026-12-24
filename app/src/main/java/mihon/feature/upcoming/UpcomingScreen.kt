@@ -38,7 +38,12 @@ import tachiyomi.presentation.core.util.collectAsState
 class UpcomingScreen : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = UpcomingPage()
+}
+
+/** The calendar as a page of its own, or with [tabs] as the third tab of Updates. */
+@Composable
+fun UpcomingPage(tabs: (@Composable () -> Unit)? = null) {
         val navigator = LocalNavigator.currentOrThrow
 
         val viewModel = viewModel<UpcomingViewModel>()
@@ -63,8 +68,8 @@ class UpcomingScreen : Screen() {
             onSelectDate = viewModel::selectDate,
             onWeekView = viewModel::setWeekView,
             onStartedOnly = viewModel::setStartedOnly,
+            tabs = tabs,
         )
-    }
 }
 
 @Composable
