@@ -111,8 +111,18 @@ class TtsController(
     fun onSettingsChanged() {
         naturalFailed = false
         applySettings()
-        if (ttsChunks.isNotEmpty() && isSpeaking() && wantedNatural() != naturalKey) startFromChunk(ttsCurrentChunkIndex)
+        if (ttsChunks.isEmpty() || !isSpeaking()) return
+        // the phone's voice got the whole chapter at once, with the settings of that moment: without starting the
+        // paragraph again, a new speed, pitch or voice would only be heard in the next chapter
+        val phoneChanged = naturalKey == null && spokenWith != phoneSettings()
+        if (wantedNatural() != naturalKey || phoneChanged) startFromChunk(ttsCurrentChunkIndex)
     }
+
+    /** What the phone's voice was told to sound like when it got the text it's reading now. */
+    private var spokenWith: List<Any>? = null
+
+    private fun phoneSettings(): List<Any> =
+        listOf(preferences.novelTtsVoice.get(), preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
 
     fun ensureInitialized() {
         if (tts == null) {
@@ -274,6 +284,8 @@ class TtsController(
             natural.play(ttsChunks, startIndex, voice, naturalLanguage)
             return
         }
+        applySettings()
+        spokenWith = phoneSettings()
         ttsChunks.drop(startIndex).forEachIndexed { i, chunk ->
             val actualIndex = startIndex + i
             val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
@@ -396,7 +408,9 @@ class TtsController(
                     }
                 }
             } else {
-                engine.language = Locale.getDefault()
+                // the voice you picked in Android's own settings, not just any voice in your language
+                val own = runCatching { engine.defaultVoice }.getOrNull()
+                if (own != null) engine.voice = own else engine.language = Locale.getDefault()
             }
             engine.setSpeechRate(preferences.novelTtsSpeed.get())
             engine.setPitch(preferences.novelTtsPitch.get().coerceIn(0.5f, 2f))
