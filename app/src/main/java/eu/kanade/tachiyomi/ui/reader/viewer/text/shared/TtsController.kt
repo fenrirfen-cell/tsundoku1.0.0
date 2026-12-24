@@ -85,6 +85,21 @@ class TtsController(
     private var naturalFailed = false
     private var naturalLanguage = NaturalText.ANY
 
+    private var waitingForSample = false
+
+    /** A voice's sample plays: two voices at once would be a mess. */
+    private val sampleListener: (Boolean) -> Unit = { playing ->
+        if (playing) {
+            if (isSpeaking()) {
+                waitingForSample = true
+                pause()
+            }
+        } else if (waitingForSample) {
+            waitingForSample = false
+            resume()
+        }
+    }
+
     /** What the settings ask for right now, for the text that's loaded. */
     private fun wantedNatural(): Int? {
         if (naturalFailed || !preferences.novelTtsNatural.get() || !NaturalVoices.ready(context)) return null
@@ -252,6 +267,7 @@ class TtsController(
     fun speakChunksFrom(startIndex: Int) {
         if (ttsChunks.isEmpty() || startIndex >= ttsChunks.size) return
         silence()
+        NaturalVoices.onSample = sampleListener
         naturalKey = wantedNatural()
         naturalKey?.let { voice ->
             natural.setRate(preferences.novelTtsSpeed.get(), preferences.novelTtsPitch.get())
@@ -283,6 +299,7 @@ class TtsController(
     fun stop() {
         isTtsAutoPlay = false
         ttsPaused = false
+        waitingForSample = false
         pendingStartRequest = null
         ttsChunks = emptyList()
         ttsChunkParagraphIndexes = emptyList()
@@ -395,6 +412,7 @@ class TtsController(
         tts?.voice?.name ?: preferences.novelTtsVoice.get()
 
     fun destroy() {
+        if (NaturalVoices.onSample === sampleListener) NaturalVoices.onSample = null
         silence()
         callbacks.runOnUiThread { callbacks.onClearHighlights() }
         tts?.shutdown()

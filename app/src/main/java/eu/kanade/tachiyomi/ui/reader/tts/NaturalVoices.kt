@@ -224,10 +224,13 @@ object NaturalVoices {
     /** The voice whose sample is playing. */
     val sampling: StateFlow<Int?> = _sampling.asStateFlow()
 
+    /** The chapter being read aloud waits while a sample plays: true when one starts, false when it's over. */
+    var onSample: ((Boolean) -> Unit)? = null
+
     fun sample(context: Context, voice: Int) {
-        val again = _sampling.value == voice
-        stopSample()
-        if (again) return
+        if (_sampling.value == voice) return stopSample()
+        letGo()
+        onSample?.invoke(true)
         val p = MediaPlayer()
         try {
             context.assets.openFd("natural_voices/$voice.ogg").use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
@@ -238,11 +241,18 @@ object NaturalVoices {
             _sampling.value = voice
         } catch (e: Exception) {
             p.release()
+            onSample?.invoke(false)
             logcat(LogPriority.ERROR) { "Natural voices: sample $voice: ${e.message}" }
         }
     }
 
     fun stopSample() {
+        if (_sampling.value == null) return
+        letGo()
+        onSample?.invoke(false)
+    }
+
+    private fun letGo() {
         player?.release()
         player = null
         _sampling.value = null

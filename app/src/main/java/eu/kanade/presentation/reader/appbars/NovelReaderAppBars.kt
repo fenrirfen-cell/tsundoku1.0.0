@@ -171,6 +171,8 @@ fun NovelReaderAppBars(
     // set, it replaces the old bottom bar and progress slider; the rarer buttons move to ⋮.
     onClickChapters: (() -> Unit)? = null,
     onClickReadMode: (() -> Unit)? = null,
+    voiceNow: String = "",
+    onClickVoices: () -> Unit = {},
     chapterPositionLabel: String? = null,
 ) {
     val fenrirPanel = onClickChapters != null && onClickReadMode != null
@@ -301,6 +303,8 @@ fun NovelReaderAppBars(
                         isTtsActive = isTtsActive,
                         ttsControlsVisible = ttsControlsVisible,
                         onToggleTts = onToggleTtsControls,
+                        voiceNow = voiceNow,
+                        onVoices = onClickVoices,
                         isAutoScrolling = isAutoScrolling,
                         onToggleAutoScroll = onToggleAutoScroll,
                         hideAutoScroll = hideAutoScroll,

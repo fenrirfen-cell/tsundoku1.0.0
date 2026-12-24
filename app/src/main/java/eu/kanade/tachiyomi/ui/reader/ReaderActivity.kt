@@ -1097,6 +1097,7 @@ class ReaderActivity : BaseActivity() {
             // Fenrir: Chapters picker and How-to-read sheet.
             var showChapterPicker by remember { mutableStateOf(false) }
             var showNovelMode by remember { mutableStateOf(false) }
+            var showVoices by remember { mutableStateOf(false) }
             var chapterItems by remember { mutableStateOf<List<eu.kanade.presentation.reader.FenrirChapterItem>>(emptyList()) }
             val currentChapterId = state.currentChapter?.chapter?.id
             LaunchedEffect(state.manga?.id) {
@@ -1136,6 +1137,9 @@ class ReaderActivity : BaseActivity() {
                     onDismissRequest = { showNovelMode = false },
                 )
             }
+            if (showVoices) {
+                eu.kanade.presentation.reader.settings.VoicesSheet(readerPreferences) { showVoices = false }
+            }
             var showEditSaveDialog by remember { mutableStateOf(false) }
             var isEditing by remember { mutableStateOf(false) }
 
@@ -1143,6 +1147,8 @@ class ReaderActivity : BaseActivity() {
                 visible = state.menuVisible,
                 onClickChapters = { showChapterPicker = true },
                 onClickReadMode = { showNovelMode = true },
+                voiceNow = eu.kanade.presentation.reader.settings.currentVoiceName(readerPreferences),
+                onClickVoices = { showVoices = true },
                 chapterPositionLabel = chapterPositionLabel,
 
                 novelTitle = state.manga?.title,

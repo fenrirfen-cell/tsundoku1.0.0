@@ -1,7 +1,5 @@
 package eu.kanade.presentation.reader.settings
 
-import androidx.compose.material3.ExposedDropdownMenu
-import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,9 +36,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,11 +48,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -76,7 +69,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.novel.TDMR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -1709,10 +1701,8 @@ private fun RegexEditDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
-    val context = LocalContext.current
     val ttsSpeed by viewModel.preferences.novelTtsSpeed.collectAsState()
     val ttsPitch by viewModel.preferences.novelTtsPitch.collectAsState()
-    val ttsVoice by viewModel.preferences.novelTtsVoice.collectAsState()
     val ttsEnableHighlight by viewModel.preferences.novelTtsEnableHighlight.collectAsState()
     val ttsHighlightStyle by viewModel.preferences.novelTtsHighlightStyle.collectAsState()
     val ttsHighlightColor by viewModel.preferences.novelTtsHighlightColor.collectAsState()
@@ -1744,29 +1734,6 @@ internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
         )
     }
 
-    // Load available voices using TTS
-    val availableVoices = remember { mutableStateListOf<Pair<String, String>>() }
-
-    DisposableEffect(Unit) {
-        var tts: TextToSpeech? = null
-        tts = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val voices = tts?.voices ?: emptySet()
-                availableVoices.clear()
-                availableVoices.add("" to context.stringResource(TDMR.strings.novel_tts_default_voice))
-                voices.filter { !it.isNetworkConnectionRequired }
-                    .sortedBy { "${it.locale.displayLanguage} (${it.name})" }
-                    .forEach { voice ->
-                        val displayName = "${voice.locale.displayLanguage} (${voice.name})"
-                        availableVoices.add(voice.name to displayName)
-                    }
-            }
-        }
-        onDispose {
-            tts.shutdown()
-        }
-    }
-
     Spacer(modifier = Modifier.height(8.dp))
 
     // Section Header
@@ -1777,50 +1744,8 @@ internal fun ColumnScope.NovelTtsTab(viewModel: ReaderSettingsViewModel) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
 
-    val naturalOn = NaturalVoiceSettings(viewModel.preferences)
-
-    // Voice Selection Dropdown (the phone's own voices)
-    if (availableVoices.isNotEmpty() && !naturalOn) {
-        var expanded by remember { mutableStateOf(false) }
-        val selectedVoiceDisplay = availableVoices.find { it.first == ttsVoice }?.second
-            ?: "Default (System)"
-
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text(
-                text = stringResource(TDMR.strings.pref_novel_tts_voice),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = !expanded },
-            ) {
-                OutlinedTextField(
-                    value = selectedVoiceDisplay,
-                    onValueChange = { },
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                ) {
-                    availableVoices.forEach { (voiceName, displayName) ->
-                        DropdownMenuItem(
-                            text = { Text(displayName) },
-                            onClick = {
-                                viewModel.preferences.novelTtsVoice.set(voiceName)
-                                expanded = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
+    // The same list as Listen → Voices
+    VoiceList(viewModel.preferences)
 
     // Speech Speed Slider (0.5x to 6.0x)
     SliderItem(

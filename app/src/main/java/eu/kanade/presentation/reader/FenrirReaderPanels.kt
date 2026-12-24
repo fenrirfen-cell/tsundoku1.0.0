@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.TextFields
@@ -146,6 +147,8 @@ fun FenrirNovelBottomPanel(
     isTtsActive: Boolean,
     ttsControlsVisible: Boolean,
     onToggleTts: () -> Unit,
+    voiceNow: String,
+    onVoices: () -> Unit,
     isAutoScrolling: Boolean,
     onToggleAutoScroll: () -> Unit,
     hideAutoScroll: Boolean,
@@ -206,7 +209,7 @@ fun FenrirNovelBottomPanel(
                     Icons.Outlined.Headphones,
                     "Listen",
                     isTtsActive || ttsControlsVisible || isAutoScrolling,
-                    { if (hideAutoScroll) onToggleTts() else menu = true },
+                    { menu = true },
                     Modifier.fillMaxWidth(),
                 )
                 DropdownMenu(
@@ -222,6 +225,16 @@ fun FenrirNovelBottomPanel(
                         onClick = { menu = false; onToggleTts() },
                     )
                     DropdownMenuItem(
+                        text = {
+                            Column(Modifier.padding(vertical = 4.dp)) {
+                                Text("Voices", color = PanelText)
+                                Text("Now: ${voiceNow.replaceFirst("Your", "your")}", color = PanelMuted, fontSize = 12.sp)
+                            }
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null, tint = PanelText) },
+                        onClick = { menu = false; onVoices() },
+                    )
+                    if (!hideAutoScroll) DropdownMenuItem(
                         text = { Text(if (isAutoScrolling) "Stop auto-scroll" else "Auto-scroll", color = PanelText) },
                         leadingIcon = {
                             Icon(
