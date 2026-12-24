@@ -621,6 +621,16 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
                         val ctx = LocalContext.current
                         val menuScope = androidx.compose.runtime.rememberCoroutineScope()
                         androidx.compose.material3.HorizontalDivider(color = white.copy(alpha = 0.08f), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        // owner Dec 24: Friends moved here from the row at the top (never in the Private Library)
+                        if (!eu.kanade.tachiyomi.vault.Vault.unlocked.value && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true) {
+                            FenrirMenuRow("Friends", Icons.Outlined.Groups) {
+                                run {
+                                    generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                                        .filterIsInstance<android.app.Activity>().firstOrNull()
+                                        ?.let { a -> eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(a, "home", "", null, "") }
+                                }
+                            }
+                        }
                         FenrirMenuRow("Captain's Log", Icons.Outlined.MenuBook) { run { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") } }
                         FenrirMenuRow("Reading Assistant", MugiReadAssistantIcon) { run { eu.kanade.presentation.more.MugiReadingAssistant.open(ctx) } }
                         FenrirMenuRow("More & settings", Icons.Outlined.Settings) {

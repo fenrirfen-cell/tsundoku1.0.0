@@ -422,10 +422,7 @@ fun LibraryContent(
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 // design handoff p.2/p.12: "Continue Reading" and the "Sources" tab are inside the card now
                 // (refresh stays on pull-to-refresh); the old heading row is only kept for an empty Secret Library
-                // Browse · Updates · History directly under the Library title (owner r720: fixed here, outside the
-                // turning Continue Reading slot, so it's always visible in the regular Library)
-                // Private Library mode looks like the regular Library (owner Dec 17): the same rail in red
-                if (!secretMode || view.unlocked) MugiLibraryShortcuts(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp), secret = secretMode)
+                // (Browse · Updates · History are in the bar at the bottom now, owner Dec 24: more room for books)
                 // owner Dec 18: what a pull-down check is doing and what it found
                 // owner Dec 20: find backups ahead of time for the books you're reading (Wi-Fi only, once per session)
                 run { val lookCtx = androidx.compose.ui.platform.LocalContext.current; androidx.compose.runtime.LaunchedEffect(Unit) { eu.kanade.tachiyomi.data.library.MugiBackupLookahead.runOnce(lookCtx) } }

@@ -255,44 +255,6 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
     }
 }
 
-/**
- * Browse · Updates · History (design handoff p.12): the Library's shortcuts under its title. Updates shows how many
- * books have new chapters since you last read them (the same count as the New shelf), when there are any.
- */
-@Composable
-internal fun MugiLibraryShortcuts(modifier: Modifier = Modifier, secret: Boolean = false) {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val members by MugiShelves.members
-    val updates = members[MugiShelf.NEW_CHAPTERS]?.size ?: 0
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    fun open(tab: eu.kanade.tachiyomi.ui.home.HomeScreen.Tab) {
-        scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(tab) }
-    }
-    // prototype: one glass rail — Browse | Updates n | History (red in Private Library mode, where
-    // Updates and History list private books only)
-    // four parts on a narrow screen (Fold cover): labels only, so "Updates 7" and "Friends" never squeeze
-    val friendsShown = !secret && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
-    // owner design 39362: labels only (no icons), like the design
-    @Suppress("UNUSED_PARAMETER") fun ic(v: androidx.compose.ui.graphics.vector.ImageVector): androidx.compose.ui.graphics.vector.ImageVector? = null
-    MugiGlassRail(modifier, secret) {
-        RailPart("Browse", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.GridView)) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Browse()) }
-        RailDivider()
-        RailPart("Updates", false, accent, Modifier.weight(1.2f), icon = ic(androidx.compose.material.icons.Icons.Outlined.NotificationsNone), count = updates.takeIf { it > 0 }) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.Updates) }
-        RailDivider()
-        RailPart("History", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.History)) { open(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
-        // owner Dec 18: Friends joins the rail (experimental; never in the Private Library)
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        if (friendsShown) {
-            RailDivider()
-            RailPart("Friends", false, accent, Modifier.weight(1f), icon = ic(androidx.compose.material.icons.Icons.Outlined.Groups)) {
-                generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
-                    .filterIsInstance<android.app.Activity>().firstOrNull()
-                    ?.let { a -> eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(a, "home", "", null, "") }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ShortcutChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int?, accent: Color, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)

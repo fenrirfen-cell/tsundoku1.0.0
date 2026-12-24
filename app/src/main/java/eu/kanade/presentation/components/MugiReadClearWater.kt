@@ -38,11 +38,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Search
@@ -96,6 +101,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -377,6 +383,8 @@ fun ClearWaterReadBar(
     cover: Boolean = false,
     /** Pages other than the Library: the round button goes Home (to the Library) instead of to Watch. */
     homeButton: (() -> Unit)? = null,
+    /** Modern: the Library's pages as buttons in the bar (owner, Dec 24). Null while it's locked or its cover is closed. */
+    pages: MugiReadPages? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -485,10 +493,9 @@ fun ClearWaterReadBar(
     if (modern && sideSwitch) {
         val watchTarget = aetherCinema().takeIf { canEnter(it) }
         ReadFoldDock(
-            lockedUnlock = lockedUnlock, cover = cover,
-            switchEnabled = if (homeButton != null) !popoverOpen else watchTarget != null && !busy && !popoverOpen,
-            onSwitch = { if (homeButton != null) homeButton() else if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
-            home = homeButton != null,
+            lockedUnlock = lockedUnlock, cover = cover, pages = pages,
+            switchEnabled = watchTarget != null && !busy && !popoverOpen,
+            onSwitch = { if (watchTarget != null && !busy && enter(watchTarget)) commit(watchTarget, -1) },
             holdReveal = holdReveal && !busy && !popoverOpen,
             onHold = onHold,
         )
@@ -1251,30 +1258,76 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
 val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 private val ReadFoldDockHeight = 72.dp
+private val ReadWheelHeight = 56.dp
 
-/** Modern Read dock. Its layout stays fixed during browsing, preview, and authentication. */
+/** The Library's pages in its bar. */
+class MugiReadPages(
+    val current: Page?,
+    /** Books with new chapters. */
+    val updates: Int,
+    /** Kids profiles have no Browse. */
+    val browse: Boolean,
+    val open: (Page) -> Unit,
+) {
+    enum class Page(val label: String) { LIBRARY("Library"), BROWSE("Browse"), UPDATES("Updates"), HISTORY("History") }
+}
+
+/** Whether the wheel shows above the buttons. Your choice is kept on this phone. */
+object MugiReadWheelRow {
+    private const val PREFS = "mugi_read_bar"
+    private const val KEY = "wheel"
+    private val state = mutableStateOf<Boolean?>(null)
+
+    fun shown(context: android.content.Context): Boolean =
+        state.value ?: context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY, true).also { state.value = it }
+
+    fun toggle(context: android.content.Context) {
+        val next = !shown(context)
+        state.value = next
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, next).apply()
+    }
+
+    /** The room the wheel takes above the buttons right now, for pages that end above the bar. */
+    @Composable
+    fun room(onLibrary: Boolean): androidx.compose.ui.unit.Dp {
+        val context = LocalContext.current
+        val open by androidx.compose.animation.core.animateFloatAsState(if (onLibrary && shown(context)) 1f else 0f, tween(260), label = "wheelRoom")
+        return ReadWheelHeight * open
+    }
+}
+
+/** The Library's colors in the bar, over its frosted glass: teal to violet, red in the Private Library. */
+private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
+    Brush.linearGradient(
+        if (secret) listOf(Color(0xB3541C25), Color(0x9935131D), Color(0xB34B1A2C)) else listOf(Color(0xB312454F), Color(0x9915264E), Color(0xB32A2A5E)),
+    ),
+)
+
+/**
+ * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Browse, Updates and History, with Worlds
+ * at the end like in the other worlds. Tapping Library while you're there, or the wheel's star, puts the wheel away.
+ */
 @Composable
 private fun ReadFoldDock(
     switchEnabled: Boolean,
     onSwitch: () -> Unit,
-    /** The round button is Home (house icon, "Home") instead of Watch. */
-    home: Boolean = false,
     holdReveal: Boolean,
     onHold: () -> Unit,
     lockedUnlock: (() -> Unit)? = null,
-    /** The Library's cover: the island itself is the blue "Open Library" button, beside the round button. */
+    /** The Library's cover: the island itself is the blue "Open Library" button. */
     cover: Boolean = false,
+    pages: MugiReadPages? = null,
 ) {
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val secret = lockedUnlock == null && secretOpen
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
     val books = W.books.value
-    // the round button opens the worlds as cards (owner, Dec 22)
+    // the button opens the worlds as cards (owner, Dec 22)
     val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
     val focused = W.focused()
     val context = LocalContext.current
-    val tray = RoundedCornerShape(50)
+    val tray = RoundedCornerShape(36.dp)
     val unlocked = lockedUnlock == null
     val secretShelf by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
     val verifyPrompt = MugiReveal.asking.value
@@ -1286,76 +1339,78 @@ private fun ReadFoldDock(
             backdropReady = true
         }
     }
-    Row(
-        Modifier.widthIn(max = 480.dp)
+    val onLibrary = unlocked && (pages == null || pages.current == MugiReadPages.Page.LIBRARY)
+    val wheelOn = onLibrary && MugiReadWheelRow.shown(context)
+    val wheel by androidx.compose.animation.core.animateFloatAsState(if (wheelOn) 1f else 0f, tween(260), label = "readWheel")
+    Column(
+        Modifier.widthIn(max = 560.dp)
             .fillMaxWidth()
-            .height(ReadFoldDockHeight)
+            .height(ReadFoldDockHeight + ReadWheelHeight * wheel)
             .then(
-                if (cover) {
-                    Modifier.coverBubbleGlass(tray, round = false)
-                } else {
-                    Modifier.mugiDockGlow(tray, secret).mugiFrostedGlass(tray, secret, blur = backdropReady)
-                },
-            )
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                if (cover) Modifier.coverBubbleGlass(tray, round = false)
+                else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).readBarColor(secret),
+            ),
     ) {
-        Box(
-            Modifier.size(54.dp)
-                .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                .then(
-                    if (cover) {
-                        // a bubble of the same glass as the "Open Library" bar it sits in
-                        Modifier.coverBubbleGlass(CircleShape, round = true)
-                    } else {
-                        Modifier.readDockControlGlass()
-                    },
-                )
-                .clickable(
-                    enabled = switchEnabled,
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = androidx.compose.material3.ripple(),
-                    role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (home) "Go to Library home" else if (worlds) "Open worlds" else "Switch to Watch",
-                    onClick = onSwitch,
-                )
-                .semantics { contentDescription = if (home) "Home" else if (worlds) "Worlds" else "Switch to Watch" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(if (home) Icons.Outlined.Home else if (worlds) Icons.Outlined.ViewCarousel else Icons.Outlined.SmartDisplay, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Text(if (home) "Home" else if (worlds) "Worlds" else "Watch", color = Color.White, fontSize = 11.sp, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.let { if (cover) it.merge(CoverGlassText) else it })
-            }
-        }
-        if (lockedUnlock != null) {
+        if (wheel > 0f) Box(Modifier.fillMaxWidth().height(ReadWheelHeight * wheel).graphicsLayer { alpha = (wheel * 1.6f - 0.6f).coerceIn(0f, 1f) }) {
             Row(
-                Modifier.weight(1f).fillMaxHeight()
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (cover) "Open Library" else "Unlock Library", onClick = lockedUnlock)
-                    // the round button's width again on the right, so the words sit in the middle of the screen
-                    .padding(end = if (cover) 60.dp else 0.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                // its own full height, so it slides under the edge instead of being squeezed
+                Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(ReadWheelHeight).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (cover) {
-                    Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.merge(CoverGlassText))
-                } else {
-                    Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                }
+                FoldSignCell("−", "Previous book", books.size > 1) { W.step(-1) }
+                WheelTrack(
+                    books = books, focused = focused, accent = accent, context = context,
+                    holdReveal = holdReveal, onHold = onHold,
+                    onStar = { MugiReadWheelRow.toggle(context) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                FoldSignCell("+", "Next book", books.size > 1) { W.step(1) }
             }
-        } else {
-            FoldSignCell("−", "Previous book", books.size > 1) { W.step(-1) }
-            WheelTrack(
-                books = books, focused = focused, accent = accent, context = context,
-                holdReveal = holdReveal, onHold = onHold,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).height(1.dp).background(Color(0x24FFFFFF)))
+        }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            when {
+                lockedUnlock != null -> Row(
+                    Modifier.weight(4f).fillMaxHeight()
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (cover) "Open Library" else "Unlock Library", onClick = lockedUnlock),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (cover) {
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.merge(CoverGlassText))
+                    } else {
+                        Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                    }
+                }
+                pages != null -> MugiReadPages.Page.entries.filter { pages.browse || it != MugiReadPages.Page.BROWSE }.forEach { p ->
+                    val here = p == pages.current
+                    val library = p == MugiReadPages.Page.LIBRARY
+                    ReadBarButton(
+                        label = p.label,
+                        icon = when (p) {
+                            MugiReadPages.Page.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook
+                            MugiReadPages.Page.BROWSE -> Icons.Filled.GridView
+                            MugiReadPages.Page.UPDATES -> Icons.Filled.Notifications
+                            MugiReadPages.Page.HISTORY -> Icons.Filled.History
+                        },
+                        selected = here, accent = accent, modifier = Modifier.weight(1f),
+                        count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
+                        // the wheel is in here
+                        star = library && here && !wheelOn,
+                        action = if (library && here) (if (wheelOn) "Put the wheel away" else "Show the wheel") else "Open ${p.label}",
+                    ) { if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
+                }
+                else -> Spacer(Modifier.weight(4f))
+            }
+            Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
+            ReadBarButton(
+                label = if (worlds) "Worlds" else "Watch", icon = if (worlds) Icons.Filled.ViewCarousel else Icons.Outlined.SmartDisplay,
+                selected = false, accent = accent, modifier = Modifier.weight(1f), enabled = switchEnabled, shadow = cover,
+                action = if (worlds) "Open worlds" else "Switch to Watch", onClick = onSwitch,
             )
-            FoldSignCell("+", "Next book", books.size > 1) { W.step(1) }
         }
     }
     // Silent Reveal prompt (same as the old island): capsule or PIN pad above the dock
@@ -1368,7 +1423,7 @@ private fun ReadFoldDock(
         val revealReduce = remember { reduceMotion(context) }
         androidx.compose.ui.window.Popup(
             alignment = Alignment.BottomCenter,
-            offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { -(ReadFoldDockHeight + 8.dp).roundToPx() }),
+            offset = androidx.compose.ui.unit.IntOffset(0, with(LocalDensity.current) { -(ReadFoldDockHeight + ReadWheelHeight * wheel + 8.dp).roundToPx() }),
             onDismissRequest = if (pinPad) ({ MugiReveal.cancelPin() }) else null,
             properties = androidx.compose.ui.window.PopupProperties(focusable = pinPad, dismissOnBackPress = pinPad, dismissOnClickOutside = false),
         ) {
@@ -1378,6 +1433,43 @@ private fun ReadFoldDock(
                 MugiRevealCapsule(modern = true, reduce = revealReduce, showBeam = false)
             }
         }
+    }
+}
+
+@Composable
+private fun ReadBarButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier,
+    action: String,
+    count: Int = 0,
+    star: Boolean = false,
+    enabled: Boolean = true,
+    shadow: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val color = if (selected) Color.White else Color(0xD1FFFFFF)
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp))
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action, onClick = onClick)
+            .semantics { contentDescription = if (count > 0) "$label, $count" else label; this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box {
+            Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+            if (count > 0) Text(
+                if (count > 99) "99+" else "$count", color = Color(0xFF04202A), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
+            )
+            if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(accent, center, 0.85f) }
+        }
+        Text(
+            label, color = color, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
+            style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow) it.merge(CoverGlassText) else it },
+        )
+        Box(Modifier.padding(top = 2.dp).width(18.dp).height(3.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
     }
 }
 
@@ -1413,9 +1505,12 @@ private fun WheelTrack(
     context: android.content.Context,
     holdReveal: Boolean,
     onHold: () -> Unit,
+    /** A tap near the star puts the wheel away. */
+    onStar: () -> Unit,
     modifier: Modifier,
 ) {
     val W = eu.kanade.presentation.library.components.MugiWheel
+    val starTap by rememberUpdatedState(onStar)
     val holdOn by rememberUpdatedState(holdReveal)
     val hold by rememberUpdatedState(onHold)
     val haptic = LocalHapticFeedback.current
@@ -1424,7 +1519,10 @@ private fun WheelTrack(
         modifier
             .semantics {
                 contentDescription = if (books.isEmpty()) "Library wheel" else "Thumbwheel: drag sideways through ${books.size} books"
-                if (holdOn) customActions = listOf(CustomAccessibilityAction("Secret Library") { hold(); true })
+                customActions = listOfNotNull(
+                    CustomAccessibilityAction("Put the wheel away") { starTap(); true },
+                    if (holdOn) CustomAccessibilityAction("Secret Library") { hold(); true } else null,
+                )
             }
             .pointerInput(books.size) {
                 val step = 22.dp.toPx()
@@ -1452,7 +1550,11 @@ private fun WheelTrack(
                         while (true) { val ev = awaitPointerEvent(); ev.changes.forEach { it.consume() }; if (ev.changes.none { it.pressed }) break }
                         return@awaitEachGesture
                     }
-                    if (!dragging) return@awaitEachGesture // tap / cancel: stays in the Library
+                    if (!dragging) {
+                        // near the star: put the wheel away. Any other tap / cancel stays in the Library
+                        if (outcome == "up" && down.position.y <= 32.dp.toPx() && kotlin.math.abs(down.position.x - size.width / 2f) <= 54.dp.toPx()) starTap()
+                        return@awaitEachGesture
+                    }
                     // 2) the wheel
                     MugiReadScrollGuard.frozen = true
                     W.dismissPreview()
@@ -1536,7 +1638,7 @@ private fun WheelTrack(
         val at = (W.preview.value ?: W.cursor ?: focused).coerceIn(0, (books.size - 1).coerceAtLeast(0))
         val marker = if (books.size <= 1) 0.5f else at.toFloat() / (books.size - 1)
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            drawDockStar(accent, Offset(size.width / 2, 18.dp.toPx()))
+            drawDockStar(accent, Offset(size.width / 2, 14.dp.toPx()), 1.25f)
             val n = 15
             val tick = 1.15.dp.toPx()
             val cy = size.height / 2 + 8.dp.toPx()
@@ -1758,13 +1860,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: 
 }
 
 /** Fixed guide above the ticks; the book marker moves independently. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent: Color, point: Offset) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockStar(accent: Color, point: Offset, scale: Float = 1f) {
     val sx = point.x
     val sy = point.y
-    val glowRadius = 13.dp.toPx()
+    val glowRadius = 13.dp.toPx() * scale
     drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent), point, glowRadius), glowRadius, point)
-    val r = 7.dp.toPx()
-    val k = 1.8.dp.toPx()
+    val r = 7.dp.toPx() * scale
+    val k = 1.8.dp.toPx() * scale
     val star = androidx.compose.ui.graphics.Path().apply {
         moveTo(sx, sy - r); lineTo(sx + k, sy - k); lineTo(sx + r, sy); lineTo(sx + k, sy + k)
         lineTo(sx, sy + r); lineTo(sx - k, sy + k); lineTo(sx - r, sy); lineTo(sx - k, sy - k); close()

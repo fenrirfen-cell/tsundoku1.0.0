@@ -286,7 +286,9 @@ object HomeScreen : Screen() {
                                 // run right behind it (no dark band); other pages still end above it
                                 val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab)
                                 val islandInset = if (behindIsland) {
-                                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (90.dp * islandShown)
+                                    // with the wheel on, the Library's bar is taller
+                                    val wheelRoom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadWheelRow.room(it == LibraryTab || it == NovelsTab) else 0.dp
+                                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + ((90.dp + wheelRoom) * islandShown)
                                 } else 0.dp
                                 val pad = if (behindIsland) {
                                     0.dp
@@ -508,12 +510,28 @@ object HomeScreen : Screen() {
                 }
             },
             // (a compass tap no longer opens Reading Atlas: Atlas is hidden; the hold above is unchanged)
-            // owner Dec 17: on Browse, Updates, History and Settings the round Watch button is a Home button
-            // (back to the Library home); the Library itself keeps Watch
-            homeButton = if (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) {
-                null
-            } else {
-                { tabNavigator.current = mugiLastLibraryTab }
+            // owner Dec 24: the Library's pages are buttons in the bar now, Library itself included
+            pages = if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) null else {
+                val members by eu.kanade.presentation.library.components.MugiShelves.members
+                eu.kanade.presentation.components.MugiReadPages(
+                    current = when (tabNavigator.current) {
+                        LibraryTab, NovelsTab -> eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY
+                        BrowseTab -> eu.kanade.presentation.components.MugiReadPages.Page.BROWSE
+                        UpdatesTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
+                        HistoryTab -> eu.kanade.presentation.components.MugiReadPages.Page.HISTORY
+                        else -> null
+                    },
+                    updates = members[eu.kanade.presentation.library.components.MugiShelf.NEW_CHAPTERS]?.size ?: 0,
+                    browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
+                    open = { p ->
+                        tabNavigator.current = when (p) {
+                            eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY -> mugiLastLibraryTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.BROWSE -> BrowseTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.UPDATES -> UpdatesTab
+                            eu.kanade.presentation.components.MugiReadPages.Page.HISTORY -> HistoryTab
+                        }
+                    },
+                )
             },
         )
         androidx.compose.runtime.SideEffect {
