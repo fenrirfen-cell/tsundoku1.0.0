@@ -51,7 +51,7 @@ internal class StorageStep : OnboardingStep {
             Text(
                 stringResource(
                     MR.strings.onboarding_storage_info,
-                    stringResource(MR.strings.app_name),
+                    (if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) "MugiVerse" else stringResource(MR.strings.app_name)),
                     SettingsDataScreen.storageLocationText(storagePref),
                 ),
             )

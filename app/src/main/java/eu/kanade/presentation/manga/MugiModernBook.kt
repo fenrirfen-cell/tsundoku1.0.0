@@ -219,7 +219,7 @@ private fun FriendsSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = MugiBook.GlowTeal, modifier = androidx.compose.ui.Modifier.size(24.dp))
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = MugiBook.Text, modifier = androidx.compose.ui.Modifier.size(24.dp))
         androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(14.dp))
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
             androidx.compose.material3.Text(title, color = MugiBook.Text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
