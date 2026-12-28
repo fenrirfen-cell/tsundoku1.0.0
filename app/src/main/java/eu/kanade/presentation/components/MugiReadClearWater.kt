@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -1353,7 +1354,8 @@ private fun ReadFoldDock(
             .fillMaxWidth()
             .height(ReadFoldDockHeight + ReadWheelHeight * wheel)
             .then(
-                if (cover) Modifier.coverBubbleGlass(tray, round = false)
+                // the closed Library's bar is the same dark bar (owner-approved Dec 27)
+                if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
                 else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).readBarColor(secret),
             ),
     ) {
@@ -1391,7 +1393,7 @@ private fun ReadFoldDock(
                         Text("Unlock Library", color = Color(0xFFF5F6F8), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                     }
                 }
-                pages != null -> ReadBarPages(pages, accent, wheelOn)
+                pages != null -> ReadBarPages(pages, accent, wheelOn, onHoldLibrary = if (holdReveal) onHold else null)
                 else -> Spacer(Modifier.weight(4f))
             }
             Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
@@ -1426,7 +1428,11 @@ private fun ReadFoldDock(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: MugiReadPages, accent: Color, wheelOn: Boolean) {
+private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
+    pages: MugiReadPages, accent: Color, wheelOn: Boolean,
+    /** Holding Library while you're on it: your private books (the wheel above does the same). */
+    onHoldLibrary: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     pages.shown.forEach { p ->
         val here = p == pages.current
@@ -1444,6 +1450,7 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: Mugi
             count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
             // the wheel is in here
             star = library && here && !wheelOn,
+            onHold = if (library && here) onHoldLibrary else null,
             action = when {
                 library && here -> if (wheelOn) "Put the wheel away" else "Show the wheel"
                 p == MugiReadPages.Page.HOME && here -> "Search"
@@ -1496,12 +1503,18 @@ private fun ReadBarButton(
     star: Boolean = false,
     enabled: Boolean = true,
     shadow: Boolean = false,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val color = if (selected) Color.White else Color(0xD1FFFFFF)
     Column(
         modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp))
-            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action, onClick = onClick)
+            .combinedClickable(
+                enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action,
+                onLongClick = onHold?.let { h -> { runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; h() } },
+                onClick = onClick,
+            )
             .semantics { contentDescription = if (count > 0) "$label, $count" else label; this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
