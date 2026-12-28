@@ -100,9 +100,9 @@ fun Screen.mugiDiscoverTab(onAllSources: () -> Unit): TabContent {
         line = ids?.let { eu.kanade.presentation.browse.mugiSourceCounts(it) },
         actions = if (!modern) emptyList() else listOf(
             eu.kanade.presentation.components.AppBar.Action("Check again", Icons.Outlined.Refresh, onClick = {
-                eu.kanade.presentation.library.components.MugiSourceHealth.checkAll(ids.orEmpty())
-                // and the books on the page
+                // the books on the page first: the check then shares their question
                 MugiDiscoverBooks.again()
+                eu.kanade.presentation.library.components.MugiSourceHealth.checkAll(ids.orEmpty())
             }),
         ),
         content = { contentPadding, _ ->

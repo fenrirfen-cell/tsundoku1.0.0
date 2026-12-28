@@ -194,18 +194,21 @@ class BrowseSourceViewModel(
             }
         }
 
-        if (source is CatalogueSource) {
-            // Get initial filters from source
-            var initialFilters = source.getFilterList()
-
-            // Apply default preset synchronously if enabled
-            if (manageFilterPresets.getAutoApplyEnabled()) {
-                val presetState = manageFilterPresets.getDefaultPresetState(sourceId)
-                if (presetState != null) {
-                    ManageFilterPresets.applyPresetState(initialFilters, presetState)
-                    logcat(LogPriority.INFO) { "BrowseSource: Default preset applied on init" }
+        if (source is CatalogueSource && state.value.listing !is Listing.Search) {
+            // Popular and Latest don't use the filters, so the page doesn't wait for them: a novel plugin has to start up to
+            // give its filters, and that held the whole screen still
+            viewModelScope.launchIO {
+                val first = firstFilters(source)
+                mutableState.update {
+                    // you may have searched or picked something in the meantime
+                    it.copy(
+                        filters = if (it.filters.isEmpty() && it.listing !is Listing.Search) first else it.filters,
+                        pendingFilters = if (it.pendingFilters.isEmpty()) first else it.pendingFilters,
+                    )
                 }
             }
+        } else if (source is CatalogueSource) {
+            val initialFilters = firstFilters(source)
 
             mutableState.update {
                 var query: String? = null
@@ -230,6 +233,15 @@ class BrowseSourceViewModel(
         }
     }
 
+    /** The source's filters, with your default preset if that's on. */
+    private fun firstFilters(source: CatalogueSource): FilterList {
+        val filters = source.getFilterList()
+        if (manageFilterPresets.getAutoApplyEnabled()) {
+            manageFilterPresets.getDefaultPresetState(sourceId)?.let { ManageFilterPresets.applyPresetState(filters, it) }
+        }
+        return filters
+    }
+
     /**
      * Flow of Pager flow tied to [State.listing] and [State.filters].
      *
@@ -246,7 +258,8 @@ class BrowseSourceViewModel(
         normalizeUrl(eu.kanade.tachiyomi.util.source.normalizeSourcePath(source, url))
 
     val mangaPagerFlowFlow = kotlinx.coroutines.flow.combine(
-        state.map { Triple(it.listing.query, it.filters, it.filters.hashCode()) }
+        // only a search uses the filters: Popular and Latest aren't loaded again when they come in
+        state.map { Triple(it.listing.query, it.filters, if (it.listing is Listing.Search) it.filters.hashCode() else 0) }
             .distinctUntilChanged { old, new -> old.first == new.first && old.third == new.third },
         _initialPage,
         refreshGeneration,

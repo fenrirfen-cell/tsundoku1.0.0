@@ -95,7 +95,7 @@ object FenrirRecs {
     suspend fun popular(sourceId: Long): List<SManga> {
         val source = sources.get(sourceId) as? CatalogueSource ?: return emptyList()
         return withTimeoutOrNull(10_000) {
-            runCatching { source.getPopularManga(1).mangas }.getOrDefault(emptyList())
+            runCatching { tachiyomi.data.source.FirstPages.popular(source).mangas }.getOrDefault(emptyList())
         }.orEmpty()
     }
 

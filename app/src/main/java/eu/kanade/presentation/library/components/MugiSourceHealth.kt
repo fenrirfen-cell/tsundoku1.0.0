@@ -389,7 +389,12 @@ object MugiSourceHealth {
                                 var error: Throwable? = null
                                 var timedOut = false
                                 try {
-                                    if (took == null) withTimeout(20_000L) { source.getPopularManga(1) }
+                                    if (took == null) {
+                                        // shared with a page that's asking right now: a second question waits in the site's line, and
+                                        // that wait made a good source look slow
+                                        if (tachiyomi.data.source.FirstPages.popularTook(id) != null) tachiyomi.data.source.FirstPages.forget(id)
+                                        withTimeout(20_000L) { tachiyomi.data.source.FirstPages.popular(source) }
+                                    }
                                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                     timedOut = true
                                 } catch (e: CancellationException) {

@@ -187,8 +187,8 @@ internal fun MugiReadHome() {
         MugiMenuRow("Choose rows", Icons.Outlined.Tune) { close(); choosing = true }
         MugiMenuRow("Check again", Icons.Outlined.Refresh) {
             close()
-            MugiSourceHealth.checkAll(sources.map { it.id })
             MugiDiscoverBooks.again()
+            MugiSourceHealth.checkAll(sources.map { it.id })
             // a new version of the app too, like the Library's and Updates' refresh
             runCatching { EmbeddedHost.checkAppUpdate?.invoke { } }
         }
