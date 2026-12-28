@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import tachiyomi.domain.manga.model.asMangaCover
 import androidx.compose.foundation.layout.width
 import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.Canvas
@@ -390,6 +391,7 @@ internal fun MugiLibraryCategorySection(
             countFor = { itemsFor(it).size },
             newFor = { c -> mugiNewCount(itemsFor(c).map { it.libraryManga }) },
             onManage = { manage = true },
+            coversFor = { c -> itemsFor(c).take(3).map { it.libraryManga.manga.asMangaCover() } },
         )
         // (PDF p.11 shows no K/C/J or novel chips under the tabs: removed after the r720 review)
         if (sorting) MugiSortSheet(category, modern = true) { sorting = false }
@@ -450,10 +452,12 @@ internal fun MugiFoldCategoryTabs(
     countFor: (Category) -> Int = { 0 },
     newFor: (Category) -> Int = { 0 },
     onManage: () -> Unit = {},
+    /** The first three covers of a shelf, for the list of all shelves. */
+    coversFor: (Category) -> List<tachiyomi.domain.manga.model.MangaCover> = { emptyList() },
 ) {
     if (categories.isEmpty()) return
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
-    val muted = Color(0xFFB5C5D4)
+    val muted = Color(0xFFB4B5BA)
     var shelvesOpen by remember { mutableStateOf(false) }
     val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
     val shown = minOf(SHELVES_SHOWN, categories.size)
@@ -543,6 +547,7 @@ internal fun MugiFoldCategoryTabs(
         secret = secret,
         countFor = { c -> if (categories.indexOf(c) == current) count else countFor(c) },
         newFor = newFor,
+        coversFor = coversFor,
         onPick = { i -> shelvesOpen = false; onPick(i) },
         onSort = { shelvesOpen = false; onSort() },
         onEdit = { shelvesOpen = false; onManage() },
@@ -614,6 +619,7 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
  * shown in the row) as Pinned, then all the others; each card shows its book count and new chapters.
  * Sort opens the shelf's sort; Edit opens shelf management (rename, reorder, hide).
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun MugiShelvesPanel(
     categories: List<Category>,
@@ -621,134 +627,92 @@ private fun MugiShelvesPanel(
     secret: Boolean,
     countFor: (Category) -> Int,
     newFor: (Category) -> Int,
+    coversFor: (Category) -> List<tachiyomi.domain.manga.model.MangaCover>,
     onPick: (Int) -> Unit,
     onSort: () -> Unit,
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val look = eu.kanade.presentation.components.MugiIslandLook
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
     val text = Color(0xFFF5F6F8)
-    val muted = Color(0xFF8A93A6)
+    val muted = Color(0xFFB4B5BA)
     var query by remember { mutableStateOf("") }
-    val sheet = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    val round = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    val card = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    val small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss, containerColor = look.Sheet, contentColor = text,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Box(
-            Modifier.fillMaxWidth().fillMaxHeightCompat()
-                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            BoxWithConstraints(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp)) {
-                val cols = if (maxWidth < 420.dp) 2 else 3
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(sheet)
-                        .background(
-                            if (secret) {
-                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF82A0D14), Color(0xFA12060A)))
-                            } else {
-                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF817171A), Color(0xFA0D0D0F)))
-                            },
-                        )
-                        .border(1.dp, if (secret) Color(0x40FF9AA4) else Color(0x38D8D8DB), sheet)
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
-                        .padding(16.dp)
-                        .heightIn(max = 560.dp)
-                        .verticalScrollCompat(),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Shelves", color = text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            "Sort", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onSort).padding(horizontal = 8.dp, vertical = 12.dp),
-                        )
-                        Text("·", color = muted)
-                        Text(
-                            "Edit", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onEdit).padding(horizontal = 8.dp, vertical = 12.dp),
-                        )
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Shelves", color = text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                listOf("Sort" to onSort, "Edit" to onEdit).forEach { (word, go) ->
+                    Text(
+                        word, color = text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(round).clickable(role = Role.Button, onClick = go).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+                }
+            }
+            if (categories.size > 6) androidx.compose.foundation.text.BasicTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 16.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(round).border(1.dp, Color(0x33FFFFFF), round)
+                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isEmpty()) Text("Find a shelf", color = muted, fontSize = 16.sp)
+                        inner()
                     }
-                    if (categories.size > 6) {
-                        Spacer(Modifier.height(8.dp))
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = text, fontSize = 15.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .background(Color(0x0DFFFFFF))
-                                .border(1.dp, Color(0x14FFFFFF), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (query.isEmpty()) Text("Find a shelf", color = muted, fontSize = 15.sp)
-                                    inner()
-                                }
-                            },
-                        )
-                    }
-                    val names = categories.map { it.visualName }
-                    val indexed = categories.mapIndexed { i, c -> i to c }
-                        .filter { (i, _) -> query.isBlank() || names[i].contains(query.trim(), ignoreCase = true) }
-                    val pinned = indexed.filter { it.first < 4 }
-                    val rest = indexed.filter { it.first >= 4 }
-                    @Composable
-                    fun section(title: String, list: List<Pair<Int, Category>>) {
-                        if (list.isEmpty()) return
-                        Text(title, color = muted, fontSize = 12.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp, start = 2.dp))
-                        list.chunked(cols).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                                row.forEachIndexed { k, (i, c) ->
-                                    if (k > 0) Spacer(Modifier.size(width = 8.dp, height = 1.dp))
-                                    val on = i == current
-                                    val n = countFor(c)
-                                    val fresh = newFor(c)
-                                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-                                    Box(
-                                        Modifier.weight(1f).heightIn(min = 64.dp).clip(shape)
-                                            .background(if (on) accent.copy(alpha = 0.09f) else Color(0x0AFFFFFF))
-                                            .border(1.dp, if (on) accent else Color(0x12FFFFFF), shape)
-                                            .clickable(role = Role.Button) { onPick(i) }
-                                            .semantics { contentDescription = "${names[i]}, $n books" + (if (fresh > 0) ", $fresh new" else "") + (if (on) ", selected" else "") }
-                                            .padding(12.dp),
-                                    ) {
-                                        Column(Modifier.padding(end = 10.dp)) {
-                                            Text(names[i], color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                if (fresh > 0) "$n books · $fresh new" else "$n books",
-                                                color = muted, fontSize = 12.5.sp, maxLines = 2,
-                                            )
-                                        }
-                                        if (fresh > 0) Box(
-                                            Modifier.align(Alignment.TopEnd).size(7.dp)
-                                                .clip(androidx.compose.foundation.shape.CircleShape).background(accent),
-                                        )
-                                    }
-                                }
-                                repeat(cols - row.size) {
-                                    Spacer(Modifier.size(width = 8.dp, height = 1.dp))
-                                    Spacer(Modifier.weight(1f))
+                },
+            )
+            val found = categories.mapIndexed { i, c -> Triple(i, c, c.visualName) }.filter { query.isBlank() || it.third.contains(query.trim(), ignoreCase = true) }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(found.size, key = { found[it].second.id }) { k ->
+                    val (i, c, name) = found[k]
+                    val on = i == current
+                    val n = countFor(c)
+                    val fresh = newFor(c)
+                    val covers = remember(c.id) { coversFor(c) }
+                    Row(
+                        Modifier.fillMaxWidth().then(if (on) Modifier.mugiPick(true, card, accent) else Modifier.clip(card))
+                            .clickable(role = Role.Button) { onPick(i) }
+                            .semantics { contentDescription = "$name, $n books" + (if (fresh > 0) ", $fresh new" else "") + (if (on) ", selected" else "") }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // three covers, one behind the other
+                        Box(Modifier.size(width = 76.dp, height = 60.dp)) {
+                            for (z in 2 downTo 0) Box(
+                                Modifier.padding(start = (z * 17).dp).size(width = 40.dp, height = 60.dp).clip(small)
+                                    .background(Color(0xFF2A2B2F)).border(1.dp, look.base(secret), small),
+                            ) {
+                                covers.getOrNull(z)?.let {
+                                    coil3.compose.AsyncImage(it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                             }
                         }
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text(name, color = if (on) accent else text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (n == 1) "1 book" else "$n books", color = muted, fontSize = 14.sp)
+                        }
+                        if (fresh > 0) Text(
+                            "$fresh", color = Color(0xFF2A0508), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(round).background(accent).padding(horizontal = 9.dp, vertical = 2.dp),
+                        )
                     }
-                    section("PINNED", pinned)
-                    section("ALL SHELVES", rest)
-                    if (indexed.isEmpty()) Text("No shelf called \"${query.trim()}\"", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 16.dp))
                 }
             }
+            if (found.isEmpty()) Text("No shelf called \"${query.trim()}\"", color = muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 18.dp))
+            Box(
+                Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(round).border(1.dp, Color(0x33FFFFFF), round).clickable(role = Role.Button, onClick = onEdit),
+                contentAlignment = Alignment.Center,
+            ) { Text("+ New shelf", color = text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
-
-@Composable
-private fun Modifier.verticalScrollCompat(): Modifier = this.verticalScroll(androidx.compose.foundation.rememberScrollState())
-
-private fun Modifier.fillMaxHeightCompat(): Modifier = this.fillMaxSize()
 
 /**
  * A horizontal swipe from anywhere inside an area. It claims the gesture only once it is clearly

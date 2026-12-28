@@ -259,7 +259,7 @@ private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFB4B5BA)
     val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
-    val glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0141619)))
+    val glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517)))
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         eu.kanade.presentation.components.MugiToTopHost(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base(secret)).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {

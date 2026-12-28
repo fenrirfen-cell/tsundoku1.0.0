@@ -465,7 +465,7 @@ private fun FoldReadingCard(
 ) {
     val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.Normal
     val ink = Color(0xFFF7FBFF)
-    val muted = Color(0xFFB5C5D4)
+    val muted = Color(0xFFB4B5BA)
     val line = Color(0x33D8D8DB)
     val shape = RoundedCornerShape(15.dp)
     val sourceName = remember(e.sourceId) {

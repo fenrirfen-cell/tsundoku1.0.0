@@ -35,9 +35,9 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import tachiyomi.presentation.core.components.MugiButton as Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
+import tachiyomi.presentation.core.components.MugiCheckbox as Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider

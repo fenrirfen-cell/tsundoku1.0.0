@@ -20,7 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import tachiyomi.presentation.core.components.MugiCheckbox as Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -419,7 +419,7 @@ fun FenrirImportSheet(onDismiss: () -> Unit, openImporter: (List<String>) -> Uni
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF15151B)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF151517)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
             Text("Import a book", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             Text("EPUB · PDF · CBZ · CBR · MOBI · AZW3 · goes into your Library", color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
@@ -627,7 +627,7 @@ private fun Pill(label: String, primary: Boolean, enabled: Boolean = true, onCli
         Modifier
             .height(40.dp)
             .clip(CircleShape)
-            .background(if (primary) (if (enabled) Red else Red.copy(alpha = 0.4f)) else Color(0xFF26262E))
+            .background(if (primary) (if (enabled) Red else Red.copy(alpha = 0.4f)) else Color(0xFF242427))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,

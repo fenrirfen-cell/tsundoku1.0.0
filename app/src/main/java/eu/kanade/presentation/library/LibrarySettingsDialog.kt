@@ -88,9 +88,9 @@ fun LibrarySettingsDialog(
         tabTitles = listOf(
             stringResource(MR.strings.action_filter),
             stringResource(MR.strings.action_sort),
-            stringResource(MR.strings.action_display),
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "View" else stringResource(MR.strings.action_display),
             "Tags",
-            "Extensions",
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) "Sources" else "Extensions",
         ).toTabTitles(),
     ) { page ->
         if (page == 3) {
@@ -145,36 +145,42 @@ private fun ColumnScope.FilterPage(
             filterDownloaded
         },
         enabled = !downloadedOnly,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterDownloaded) },
     )
     val filterUnread by viewModel.libraryPreferences.filterUnread.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.action_filter_unread),
         state = filterUnread,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterUnread) },
     )
     val filterStarted by viewModel.libraryPreferences.filterStarted.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.label_started),
         state = filterStarted,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterStarted) },
     )
     val filterBookmarked by viewModel.libraryPreferences.filterBookmarked.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.action_filter_bookmarked),
         state = filterBookmarked,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterBookmarked) },
     )
     val filterCompleted by viewModel.libraryPreferences.filterCompleted.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.completed),
         state = filterCompleted,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterCompleted) },
     )
     val filterNovel by viewModel.libraryPreferences.filterNovel().collectAsState()
     TriStateItem(
         label = "Novel",
         state = filterNovel,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterNovel) },
     )
 
@@ -188,6 +194,7 @@ private fun ColumnScope.FilterPage(
             else -> "Chapter count"
         },
         state = filterChapterCount,
+        toggles = true,
         onClick = { viewModel.toggleFilter(LibraryPreferences::filterChapterCount) },
     )
     if (filterChapterCount != TriState.DISABLED) {
@@ -214,6 +221,7 @@ private fun ColumnScope.FilterPage(
         TriStateItem(
             label = stringResource(MR.strings.action_filter_interval_custom),
             state = filterIntervalCustom,
+            toggles = true,
             onClick = { viewModel.toggleFilter(LibraryPreferences::filterIntervalCustom) },
         )
     }
@@ -229,6 +237,7 @@ private fun ColumnScope.FilterPage(
             TriStateItem(
                 label = stringResource(MR.strings.action_filter_tracked),
                 state = filterTracker,
+                toggles = true,
                 onClick = { viewModel.toggleTracker(service.id.toInt()) },
             )
         }
@@ -239,10 +248,24 @@ private fun ColumnScope.FilterPage(
                 TriStateItem(
                     label = service.name,
                     state = filterTracker,
+                    toggles = true,
                     onClick = { viewModel.toggleTracker(service.id.toInt()) },
                 )
             }
         }
+    }
+
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // everything above back to "show all" in one tap
+        val p = viewModel.libraryPreferences
+        val all = listOf(p.filterDownloaded, p.filterUnread, p.filterStarted, p.filterBookmarked, p.filterCompleted, p.filterNovel(), p.filterChapterCount(), p.filterIntervalCustom()) +
+            trackers.map { p.filterTracking(it.id.toInt()) }
+        val set = listOf(filterDownloaded, filterUnread, filterStarted, filterBookmarked, filterCompleted, filterNovel, filterChapterCount).any { it != TriState.DISABLED } ||
+            trackers.any { p.filterTracking(it.id.toInt()).collectAsState().value != TriState.DISABLED }
+        if (set) androidx.compose.material3.OutlinedButton(
+            onClick = { all.forEach { it.set(TriState.DISABLED) } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        ) { Text("Clear all", color = MaterialTheme.colorScheme.onSurface) }
     }
 
     // Search options section
@@ -298,6 +321,13 @@ private fun ColumnScope.SortPage(
             trackerMeanPair,
             MR.strings.action_sort_random to LibrarySort.Type.Random,
         )
+    }
+
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        eu.kanade.presentation.library.components.MugiSortTiles(options.map { it.second }, sortingMode, category.sort.isAscending) { mode, ascending ->
+            viewModel.setSort(category, mode, if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending)
+        }
+        return
     }
 
     options.map { (titleRes, mode) ->

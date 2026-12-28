@@ -142,8 +142,9 @@ object ButtonDefaults {
      */
     @Composable
     fun buttonColors(
-        containerColor: Color = MaterialTheme.colorScheme.primary,
-        contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+        // MugiVerse Modern: the one main button is white
+        containerColor: Color = if (tachiyomi.presentation.core.components.LocalMugiLook.current) Color(0xFFF5F6F8) else MaterialTheme.colorScheme.primary,
+        contentColor: Color = if (tachiyomi.presentation.core.components.LocalMugiLook.current) Color(0xFF17171A) else MaterialTheme.colorScheme.onPrimary,
         disabledContainerColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
         disabledContentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA),
     ): ButtonColors = ButtonColors(

@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import tachiyomi.presentation.core.components.MugiButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -459,7 +459,7 @@ private fun MugiExtensionCard(
                 else -> null
             }
             val words = listOfNotNull(warning, if (extension.isNsfw) stringResource(MR.strings.ext_nsfw_short) else null, if (extension is Extension.Installed && !extension.isShared) stringResource(MR.strings.ext_installer_private) else null, if (extension is Extension.JsPlugin) "JS" else null)
-            if (words.isNotEmpty()) Text(words.joinToString(" · "), color = if (warning != null || extension.isNsfw) Color(0xFFFF8A91) else Color(0xFFAEBCCB), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (words.isNotEmpty()) Text(words.joinToString(" · "), color = if (warning != null || extension.isNsfw) Color(0xFFFF8A91) else Color(0xFFB4B5BA), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }

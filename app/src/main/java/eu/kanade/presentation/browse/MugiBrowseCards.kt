@@ -52,7 +52,7 @@ internal fun MugiSourceGlow(
         MugiCardWords(source.name.ifBlank { source.id.toString() }, lines = 1) {
             if (line != null || status == null) MugiCardLine(line.orEmpty()) else StatusLine(status)
         }
-        if (end != null) end() else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFFB9C7D6), modifier = Modifier.padding(end = 6.dp))
+        if (end != null) end() else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFFB4B5BA), modifier = Modifier.padding(end = 6.dp))
     }
 }
 

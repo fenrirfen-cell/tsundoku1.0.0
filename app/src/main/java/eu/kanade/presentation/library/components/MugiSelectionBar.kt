@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.outlined.Delete
 import eu.kanade.presentation.components.mugiFrostedGlass
 import eu.kanade.presentation.components.mugiDockGlow
 import androidx.compose.animation.AnimatedVisibility
@@ -117,7 +118,8 @@ fun MugiLibrarySelectionBar(
             SelectionAction("Move", Icons.AutoMirrored.Outlined.Label, ink, onClick = onMove)
             SelectionAction("Read", Icons.AutoMirrored.Outlined.MenuBook, ink, onClick = onMarkRead)
             var privacyMenu by remember { mutableStateOf(false) }
-            when (privacy) {
+            // Modern (owner-approved Dec 27): private is under More; Delete has its own button
+            if (!modern) when (privacy) {
                 SelectionPrivacy.ALL_PRIVATE -> SelectionAction("Make public", Icons.Outlined.LockOpen, accent, highlighted = true, onClick = onMakePublic)
                 SelectionPrivacy.MIXED -> SelectionAction("Private", Icons.Outlined.Lock, accent, highlighted = true, onClick = { privacyMenu = true }) {
                     DropdownMenu(expanded = privacyMenu, onDismissRequest = { privacyMenu = false }) {
@@ -143,16 +145,21 @@ fun MugiLibrarySelectionBar(
                     )
                 }
             }
+            if (modern) SelectionAction("Delete", Icons.Outlined.Delete, ink, onClick = onDelete)
             var more by remember { mutableStateOf(false) }
             SelectionAction("More", Icons.Outlined.MoreHoriz, ink, onClick = { more = true }) {
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (modern) {
+                        if (publicCount > 0) DropdownMenuItem(text = { Text(if (privateCount > 0) "Make $publicCount private" else "Make private") }, onClick = { more = false; onMakePrivate() })
+                        if (privateCount > 0) DropdownMenuItem(text = { Text(if (publicCount > 0) "Make $privateCount public" else "Make public") }, onClick = { more = false; onMakePublic() })
+                    }
                     DropdownMenuItem(text = { Text("Mark as unread") }, onClick = { more = false; onMarkUnread() })
                     if (onUpdate != null) DropdownMenuItem(text = { Text("Update selected") }, onClick = { more = false; onUpdate() })
                     DropdownMenuItem(text = { Text("Migrate") }, onClick = { more = false; onMigrate() })
                     if (onCopyLinks != null) DropdownMenuItem(text = { Text("Copy links") }, onClick = { more = false; onCopyLinks() })
                     if (onTranslate != null) DropdownMenuItem(text = { Text("Translate") }, onClick = { more = false; onTranslate() })
                     if (onExportEpub != null) DropdownMenuItem(text = { Text("Export EPUB") }, onClick = { more = false; onExportEpub() })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { more = false; onDelete() })
+                    if (!modern) DropdownMenuItem(text = { Text("Delete") }, onClick = { more = false; onDelete() })
                 }
             }
         }

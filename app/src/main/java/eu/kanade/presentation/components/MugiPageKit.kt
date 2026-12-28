@@ -246,7 +246,7 @@ fun MugiCardLine(text: String, dot: Color? = null, extra: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (dot != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Text(text, color = Color(0xFFE3E9F1), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (extra != null) Text(extra, color = Color(0xFFAEBCCB), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (extra != null) Text(extra, color = Color(0xFFB4B5BA), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

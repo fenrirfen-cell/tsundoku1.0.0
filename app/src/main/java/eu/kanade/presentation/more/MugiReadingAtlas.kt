@@ -327,7 +327,7 @@ class MugiReadingAtlasScreen : Screen() {
                                                 if (it.cover != null) AsyncImage(model = it.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                                 if (it.kind.isNotBlank()) Text(
                                                     it.kind, color = Color.White, fontSize = 10.sp, maxLines = 1,
-                                                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(50)).background(Color(0xCC0D0F12)).padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(50)).background(Color(0xCC0E0E10)).padding(horizontal = 6.dp, vertical = 2.dp),
                                                 )
                                             }
                                             Text(it.title, color = text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

@@ -57,7 +57,7 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -230,54 +230,6 @@ fun MugiReadSettingsHome(
                 }
             }
         }
-        // App Style: Modern or Voyage for the whole app (same setting as in Watch's Settings)
-        if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) item(key = "app-style") {
-            // Modern: heading and description first, then the two looks beneath (nothing overlaps)
-            MugiAppStyleCard("Choose the look and feel of your Library.", Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
-        } else if (eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) item(key = "app-style") {
-            GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
-                val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Palette, contentDescription = null, tint = C.Text, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("App Style", color = C.Text, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                        Text(if (eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()) "Modern only for now" else "Voyage: under construction", color = Color(0xFF91A0AE), fontSize = 12.sp, maxLines = 1)
-                    }
-                    val shape = RoundedCornerShape(18.dp)
-                    Row(Modifier.clip(shape).border(1.dp, C.Gold, shape)) {
-                        listOf("Modern" to true, "Voyage" to false).forEach { (label, value) ->
-                            val on = modern == value
-                            if (!value && eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()) {
-                                // Voyage is visible but locked until Modern is approved
-                                Row(
-                                    Modifier.heightIn(min = 36.dp).padding(horizontal = 10.dp)
-                                        .semantics(mergeDescendants = true) { contentDescription = "Voyage, locked, coming soon" },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = C.Secondary, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Voyage", color = C.Secondary, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        "Coming soon", color = C.Text, fontSize = 10.sp, maxLines = 1, softWrap = false,
-                                        modifier = Modifier.clip(RoundedCornerShape(50)).background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
-                                            .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                                return@forEach
-                            }
-                            Box(
-                                Modifier.heightIn(min = 36.dp).mugiPick(on, shape, Color(0xFFFF5C63), Color.Transparent)
-                                    .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { Text(if (on) "✓ $label" else label, color = if (on) eu.kanade.presentation.components.mugiPickText(Color(0xFFFF5C63), Color(0xFF0A0A0B)) else C.Text, fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
-                        }
-                    }
-                }
-            }
-        }
         item(key = "quick") {
             GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
                 QuickSwitch(
@@ -439,9 +391,6 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
             androidx.compose.material3.Scaffold(containerColor = C.Background) { padding ->
                 MugiSettingsPage(
                     group.title, parts, padding,
-                    after = if (group == MugiReadSettingsGroup.LibraryReader && eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) {
-                        "Look" to { MugiAppStyleCard("Choose the look and feel of your Library.", Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
-                    } else null,
                 )
             }
             return
@@ -661,60 +610,5 @@ internal fun MugiReadFooter() {
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-/**
- * App Style (Modern): "App style" and its description, then Modern and Voyage side by side beneath.
- * Modern selected (ice blue, dark label, check); Voyage locked with Coming soon while the lock is on.
- * Same setting as Cinema's (EmbeddedHost.setMugiModern).
- */
-@Composable
-fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
-    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val locked = eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()
-    val shape = RoundedCornerShape(18.dp)
-    Column(modifier.fillMaxWidth().mugiReadGlassPanel(shape).padding(12.dp)) {
-        Text("App style", color = Color(0xFFF5F6F8), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
-        Text(description, color = Color(0xFFB4B5BA), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(true, false).forEach { value ->
-                val on = modern == value
-                val disabled = !value && locked
-                val tile = RoundedCornerShape(16.dp)
-                Box(
-                    Modifier.weight(1f).heightIn(min = 96.dp)
-                        .then(if (on) Modifier.mugiPick(true, tile, Color(0xFFFF5C63)) else Modifier.mugiReadGlassPanel(tile))
-                        .clickable(enabled = !disabled && !on, role = Role.RadioButton, onClickLabel = if (value) "Modern" else "Voyage") {
-                            eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value)
-                        }
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = when {
-                                disabled -> "Voyage, locked, coming soon"
-                                on -> (if (value) "Modern" else "Voyage") + ", selected"
-                                else -> if (value) "Modern" else "Voyage"
-                            }
-                        }
-                        .padding(10.dp),
-                ) {
-                    if (on) Box(
-                        Modifier.align(Alignment.TopEnd).size(22.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("✓", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    if (disabled) Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFB4B5BA), modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            if (value) Icons.Outlined.Layers else Icons.Outlined.Explore, contentDescription = null,
-                            tint = if (on) Color(0xFFFF5C63) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8), modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            if (value) "Modern" else "Voyage", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            color = if (on) Color(0xFFFF5C63) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8),
-                        )
-                        if (disabled) Text("Coming soon", color = Color(0xFFB4B5BA), fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
     }
 }

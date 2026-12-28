@@ -471,7 +471,7 @@ fun WebViewScreenContent(
                     .padding(12.dp)
                     .fillMaxWidth(),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                color = androidx.compose.ui.graphics.Color(0xFF1E1E24),
+                color = androidx.compose.ui.graphics.Color(0xFF1D1E21),
                 shadowElevation = 6.dp,
             ) {
                 androidx.compose.foundation.layout.Row(

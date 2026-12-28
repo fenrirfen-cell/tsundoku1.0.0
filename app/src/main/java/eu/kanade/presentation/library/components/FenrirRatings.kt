@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -631,7 +631,7 @@ fun FenrirRatingBadge(title: String, novel: Boolean, modifier: Modifier = Modifi
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FenrirRatingSheet(title: String, r: FenrirRatings.Rating, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF15151B)) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF151517)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 28.dp)) {
             FenrirRatingDetails(title, r, onClose)
         }
@@ -673,7 +673,7 @@ fun FenrirRatingDetails(title: String, r: FenrirRatings.Rating, onClose: (() -> 
                     r.dist.forEach { (stars, pct) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("$stars", color = Color(0xFF9A9AA6), fontSize = 11.5.sp, modifier = Modifier.width(14.dp))
-                            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0xFF26262E))) {
+                            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0xFF242427))) {
                                 Box(Modifier.fillMaxWidth(pct / 100f).height(6.dp).background(if (stars >= 4) Color(0xFFFF4D57) else Color(0xFF55555F)))
                             }
                             Text("$pct%", color = Color(0xFF9A9AA6), fontSize = 11.5.sp, modifier = Modifier.padding(start = 8.dp).width(34.dp))
@@ -730,7 +730,7 @@ fun FenrirRatingDetails(title: String, r: FenrirRatings.Rating, onClose: (() -> 
             if (r.also.isNotEmpty()) {
                 Text("ON OTHER SITES", color = Color(0xFF8E8E99), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 18.dp))
                 Column(
-                    Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1B1B22))
+                    Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1D1E21))
                         .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)),
                 ) {
                     r.also.forEach { o ->
@@ -792,7 +792,7 @@ private fun ReviewCard(kind: String, color: Color, rv: FenrirRatings.Review, spo
             .padding(top = 10.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF1B1B22))
+            .background(Color(0xFF1D1E21))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
             .padding(12.dp),
     ) {
@@ -826,7 +826,7 @@ private fun ReviewCard(kind: String, color: Color, rv: FenrirRatings.Review, spo
                     modifier = Modifier
                         .align(Alignment.Center)
                         .clip(CircleShape)
-                        .background(Color(0xFF26262E))
+                        .background(Color(0xFF242427))
                         .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                         .clickable { reveal = true }
                         .padding(horizontal = 12.dp, vertical = 6.dp),

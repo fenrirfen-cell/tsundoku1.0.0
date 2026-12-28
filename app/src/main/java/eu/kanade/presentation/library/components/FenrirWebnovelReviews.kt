@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -221,7 +221,7 @@ private fun Stars(value: Double, size: Int = 14) {
             val c = when {
                 value >= i -> Color(0xFFFFB547)
                 value >= i - 0.5 -> Color(0xFFFFB547).copy(alpha = 0.55f)
-                else -> Color(0xFF3A3A44)
+                else -> Color(0xFF3A3A3E)
             }
             Text("★", color = c, fontSize = size.sp)
         }
@@ -327,7 +327,7 @@ fun FenrirWebnovelReviewList(
             else -> {
                 item(key = "summary") {
                     val h = head!!
-                    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF15151B)).padding(14.dp)) {
+                    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF151517)).padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val avg = h.average ?: reviews.mapNotNull { it.stars }.takeIf { it.isNotEmpty() }?.average()
                             if (avg != null) {
@@ -359,7 +359,7 @@ fun FenrirWebnovelReviewList(
                                 color = if (on) Color.White else Color(0xFFC9C9D2),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(CircleShape).background(if (on) Color(0xFFFF4D57) else Color(0xFF1C1C23))
+                                modifier = Modifier.clip(CircleShape).background(if (on) Color(0xFFFF4D57) else Color(0xFF1D1E21))
                                     .clickable { filter = n }.padding(horizontal = 14.dp, vertical = 7.dp),
                             )
                         }
@@ -392,7 +392,7 @@ private fun ReviewRow(r: FenrirWebnovelReviews.Review, spoilers: Boolean) {
     val hide = r.spoiler && !spoilers && !reveal
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF15151B)).border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .background(Color(0xFF151517)).border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
             .clickable { if (hide) reveal = true else expanded = !expanded }.padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,7 +423,7 @@ private fun ReviewRow(r: FenrirWebnovelReviews.Review, spoilers: Boolean) {
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xFF26262E)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xFF242427)).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }

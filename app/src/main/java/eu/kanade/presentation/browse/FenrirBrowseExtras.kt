@@ -124,7 +124,7 @@ object FenrirPinPrefs {
     }
 }
 
-private val CardBg = Color(0xFF17171D)
+private val CardBg = Color(0xFF17171A)
 private val CardBorderless = Color(0xFF1F1F21)
 private val MutedText = Color(0xFF8E8E99)
 

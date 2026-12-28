@@ -1,5 +1,11 @@
 ﻿package tachiyomi.presentation.core.components
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -159,6 +165,17 @@ fun CheckboxItem(label: String, pref: Preference<Boolean>) {
 
 @Composable
 fun CheckboxItem(label: String, checked: Boolean, onClick: () -> Unit) {
+    if (LocalMugiLook.current) {
+        Row(
+            Modifier.clickable(role = androidx.compose.ui.semantics.Role.Switch, onClick = onClick).fillMaxWidth()
+                .padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 16.dp))
+            MugiSwitch(checked = checked, onCheckedChange = null)
+        }
+        return
+    }
     BaseSettingsItem(
         label = label,
         widget = {
@@ -600,8 +617,21 @@ fun TriStateItem(
     label: String,
     state: TriState,
     enabled: Boolean = true,
+    /** [onClick] always moves one step on (it doesn't look at what it is given), so a jump takes more than one. */
+    toggles: Boolean = false,
     onClick: ((TriState) -> Unit)?,
 ) {
+    if (LocalMugiLook.current) {
+        MugiTriStateRow(label, state, enabled && onClick != null) { to ->
+            if (toggles) {
+                val order = listOf(TriState.DISABLED, TriState.ENABLED_IS, TriState.ENABLED_NOT)
+                repeat((order.indexOf(to) - order.indexOf(state) + 3) % 3) { onClick?.invoke(to) }
+            } else {
+                onClick?.invoke(to)
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .clickable(
@@ -751,5 +781,37 @@ private fun BaseSettingsItem(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
         )
+    }
+}
+
+/** "Downloaded   Only   Hide": one tap for either, and the same tap again lets go. */
+@Composable
+private fun MugiTriStateRow(label: String, state: TriState, enabled: Boolean, onPick: (TriState) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = SettingsItemsPaddings.Horizontal, end = 16.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED_ALPHA),
+        )
+        listOf("Only" to TriState.ENABLED_IS, "Hide" to TriState.ENABLED_NOT).forEach { (word, value) ->
+            val on = state == value
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+            val accent = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else DISABLED_ALPHA)
+            androidx.compose.foundation.layout.Box(
+                Modifier.clip(shape)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) accent else androidx.compose.ui.graphics.Color(0x33FFFFFF), shape)
+                    .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Checkbox) { onPick(if (on) TriState.DISABLED else value) }
+                    .semantics { selected = on; contentDescription = "$label: $word" }
+                    .heightIn(min = 40.dp).padding(horizontal = 17.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    word, style = MaterialTheme.typography.labelLarge,
+                    color = if (on) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else DISABLED_ALPHA),
+                )
+            }
+        }
     }
 }

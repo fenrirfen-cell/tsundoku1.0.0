@@ -90,7 +90,7 @@ private val FenrirMuted = Color(0xFF9A9AA6)
 /** Glass look shared by the Read side's bars and buttons (same as Watch). */
 internal fun Modifier.fenrirGlass(shape: androidx.compose.ui.graphics.Shape): Modifier = this
     .clip(shape)
-    .background(Color(0xEB26262E))
+    .background(Color(0xEB242427))
     .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 0.55f to Color.Transparent))
     .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
 
@@ -466,7 +466,7 @@ internal fun FenrirContinueReadingCard(
             // blurred background art: no cover edge or reflection
             glass = false,
         )
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0x8C0A0A0E), 1f to Color(0xB30A0A0E))))
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0x8C0A0A0B), 1f to Color(0xB30A0A0B))))
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             MangaCover.Book(
                 modifier = Modifier.width(80.dp),
@@ -894,7 +894,7 @@ private fun FenrirLibraryGridItemBody(
                             .align(Alignment.TopStart)
                             .padding(top = 2.dp, start = 2.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xE61C1C22))
+                            .background(Color(0xE61D1E21))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
@@ -974,7 +974,7 @@ fun FenrirUpdatePill(modifier: Modifier = Modifier) {
                 .height(46.dp)
                 .shadow(12.dp, shape)
                 .clip(shape)
-                .background(Color(0xF21C1C22))
+                .background(Color(0xF21D1E21))
                 .drawBehind {
                     if (progress > 0f) {
                         drawRect(FenrirRed.copy(alpha = 0.35f), size = size.copy(width = size.width * progress))
@@ -1152,7 +1152,7 @@ fun FenrirSourceDownChip(books: List<LibraryManga>, onOpenBook: (Long) -> Unit) 
     if (open) {
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { open = false },
-            containerColor = Color(0xFF15151B),
+            containerColor = Color(0xFF151517),
         ) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
                 bySource.forEach { (sourceId, list) ->
@@ -1197,7 +1197,7 @@ fun FenrirSourceDownChip(books: List<LibraryManga>, onOpenBook: (Long) -> Unit) 
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF26262E))
+                                .background(Color(0xFF242427))
                                 .clickable { open = false }
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                         )
@@ -1227,7 +1227,7 @@ private fun FenrirCategoryJump(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF15151B))
+                .background(Color(0xFF151517))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
                 .padding(horizontal = 16.dp, vertical = 18.dp),
         ) {
@@ -1247,7 +1247,7 @@ private fun FenrirCategoryJump(
                     Column(
                         Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (on) FenrirRed.copy(alpha = 0.16f) else Color(0xFF1C1C23))
+                            .background(if (on) FenrirRed.copy(alpha = 0.16f) else Color(0xFF1D1E21))
                             .border(1.dp, if (on) FenrirRed else Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
                             .clickable { onPick(i) }
                             .padding(12.dp),
@@ -1267,7 +1267,7 @@ private fun FenrirCategoryJump(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0xFF26262E)).clickable(onClick = onEdit).padding(vertical = 11.dp),
+                    modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0xFF242427)).clickable(onClick = onEdit).padding(vertical = 11.dp),
                 )
                 Text(
                     "＋  New",
@@ -1275,7 +1275,7 @@ private fun FenrirCategoryJump(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0xFF26262E)).clickable(onClick = onNew).padding(vertical = 11.dp),
+                    modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0xFF242427)).clickable(onClick = onNew).padding(vertical = 11.dp),
                 )
             }
         }
@@ -1326,7 +1326,7 @@ internal fun FenrirCategoriesDialog(categories: List<Category>, current: Categor
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF15151B))
+                .background(Color(0xFF151517))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
                 .padding(horizontal = 16.dp, vertical = 18.dp),
         ) {
@@ -1347,7 +1347,7 @@ internal fun FenrirCategoriesDialog(categories: List<Category>, current: Categor
                             .onSizeChanged { rowPx = it.height.toFloat().coerceAtLeast(1f) }
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (dragging) Color(0xFF2A2A2C) else Color(0xFF1C1C23))
+                            .background(if (dragging) Color(0xFF2A2A2C) else Color(0xFF1D1E21))
                             .border(1.dp, if (c.id == current.id) FenrirRed else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
@@ -1411,7 +1411,7 @@ internal fun FenrirCategoriesDialog(categories: List<Category>, current: Categor
             }
             Spacer(Modifier.height(6.dp))
             if (editing == -1L) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C23)).padding(10.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1D1E21)).padding(10.dp)) {
                     InlineName(name, { name = it }, "New category", categories, -1L,
                         onSave = { n ->
                             editing = null
@@ -1513,7 +1513,7 @@ internal fun FenrirAlertsCard() {
                         color = if (on) Color.White else Color(0xFFC9C9D2),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(if (on) FenrirRed else Color(0xFF26262E)).clickable { pick = h }
+                        modifier = Modifier.clip(CircleShape).background(if (on) FenrirRed else Color(0xFF242427)).clickable { pick = h }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
@@ -1669,17 +1669,17 @@ private fun FenrirPlainCategoryBar(
                         Modifier
                             .height(34.dp)
                             .clip(RoundedCornerShape(17.dp))
-                            .background(if (sel) Color.White else Color(0xFF1A1A21))
+                            .background(if (sel) Color.White else Color(0xFF19191B))
                             .then(if (sel) Modifier else Modifier.border(1.dp, Color(0xFF373742), RoundedCornerShape(17.dp)))
                             .clickable { if (sel) jump = true else onGoTo(i) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(c.visualName, color = if (sel) Color(0xFF111116) else Color(0xFFE2E2E8), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(c.visualName, color = if (sel) Color(0xFF111113) else Color(0xFFE2E2E8), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Spacer(Modifier.width(6.dp))
                         Text("${countFor(c)}", color = if (sel) Color(0xFF7A7A86) else Color(0xFF8A8A98), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         if (sel) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Category menu", tint = Color(0xFF111116), modifier = Modifier.padding(start = 2.dp).size(16.dp))
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Category menu", tint = Color(0xFF111113), modifier = Modifier.padding(start = 2.dp).size(16.dp))
                         }
                     }
                 }
@@ -1739,7 +1739,7 @@ private fun FenrirRegularGridItem(
                 .aspectRatio(2f / 3f)
                 .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(Color(0xFF1A1A21)),
+                .background(Color(0xFF19191B)),
         ) {
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 data = cover,
@@ -1755,7 +1755,7 @@ private fun FenrirRegularGridItem(
                 badgeText,
                 color = badgeColor, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(7.dp)
-                    .clip(RoundedCornerShape(7.dp)).background(Color(0xE6141419)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    .clip(RoundedCornerShape(7.dp)).background(Color(0xE6151517)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
             // MugiVerse: "Is this right?" dot when the sorter isn't sure about this book
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !isSelected) {
@@ -1849,10 +1849,13 @@ private fun MugiFoldGridItem(
             if (isSelected) {
                 // r736 handoff (pearl, the left option of design 02): bright pearl outline, a restrained white glow and a
                 // pearl badge with a dark check — the same in My Library and the Secret Library
-                Box(Modifier.matchParentSize().background(Color(0x14FFFFFF)).mugiPearlEdge(shape))
+                // Modern (owner-approved Dec 27): red outline, red check
+                val pick = eu.kanade.presentation.components.MugiScreenColors.Accent
+                val modernPick = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                Box(Modifier.matchParentSize().then(if (modernPick) Modifier.border(2.5.dp, pick, shape) else Modifier.background(Color(0x14FFFFFF)).mugiPearlEdge(shape)))
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape).background(MugiPearl.Badge)
+                        .clip(androidx.compose.foundation.shape.CircleShape).background(if (modernPick) pick else MugiPearl.Badge)
                         .border(1.dp, Color(0x33000000), androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1869,7 +1872,7 @@ private fun MugiFoldGridItem(
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            status, color = if (done) accent else Color(0xFFB5C5D4), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            status, color = if (done) accent else Color(0xFFB4B5BA), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
         Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

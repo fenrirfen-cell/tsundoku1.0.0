@@ -68,7 +68,7 @@ fun FenrirInstallCheckDialog() {
     val a = ask ?: return
     AlertDialog(
         onDismissRequest = { a.answer.complete(false) },
-        containerColor = Color(0xFF1A1A21),
+        containerColor = Color(0xFF19191B),
         title = { Text("${a.name} may not work", color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Text(

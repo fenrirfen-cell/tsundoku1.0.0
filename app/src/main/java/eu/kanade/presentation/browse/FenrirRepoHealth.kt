@@ -140,7 +140,7 @@ fun FenrirRepoHealthCard() {
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF17171D))
+                    .background(Color(0xFF17171A))
                     .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp)),
             ) {
                 // Fenrir: one row per name; the same source in many languages shows once with a count.

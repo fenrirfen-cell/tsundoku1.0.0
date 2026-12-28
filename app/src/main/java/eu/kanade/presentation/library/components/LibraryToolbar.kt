@@ -225,6 +225,10 @@ private fun LibrarySelectionToolbar(
     onClickInvertSelection: () -> Unit,
 ) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+    if (modern) {
+        eu.kanade.presentation.components.MugiPickedBar("$selectedCount picked", onClickUnselectAll, onClickSelectAll, onClickInvertSelection)
+        return
+    }
     AppBar(
         // owner (Dec 16): Modern — the island's dark navy with one thin light edge along the bottom (no glow)
         modifier = if (modern) {

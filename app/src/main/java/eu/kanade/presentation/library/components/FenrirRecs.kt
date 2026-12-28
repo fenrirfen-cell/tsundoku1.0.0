@@ -538,7 +538,7 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
                     .fillMaxHeight(if (full) 0.95f else 0.8f)
                     .offset { androidx.compose.ui.unit.IntOffset(0, dragY.coerceAtLeast(0f).toInt()) }
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(Color(0xFF15151B))
+                    .background(Color(0xFF151517))
                     .clickable(enabled = false) {}
                     .padding(top = 12.dp),
             ) {
@@ -558,7 +558,7 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
                         )
                     },
                 ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Color(0xFF3A3A44)))
+                Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Color(0xFF3A3A3E)))
                 Row(Modifier.padding(start = 18.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = RecRed, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
@@ -626,7 +626,7 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(if (modern) 16.dp else 18.dp))
-            .background(if (voyage) eu.kanade.presentation.manga.MugiBook.Walnut else if (modern) eu.kanade.presentation.manga.MugiBook.Card else Color(0xFF15151B))
+            .background(if (voyage) eu.kanade.presentation.manga.MugiBook.Walnut else if (modern) eu.kanade.presentation.manga.MugiBook.Card else Color(0xFF151517))
             .mugiWalnut()
             .border(if (voyage) 1.5.dp else 1.dp, if (voyage) eu.kanade.presentation.manga.MugiBook.Brass else if (modern) eu.kanade.presentation.manga.MugiBook.Border else Color(0xFF242426), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
     ) {

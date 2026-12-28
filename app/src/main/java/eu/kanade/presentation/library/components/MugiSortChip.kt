@@ -37,7 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -188,6 +188,13 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
             Text("Sort books", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(category.visualName, color = muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp))
+            if (modern) {
+                MugiSortTiles(options.map { it.first }, type, ascending, Modifier) { t, up ->
+                    type = t
+                    ascending = up
+                    apply()
+                }
+            } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { (t, name) ->
                     val on = t == type
@@ -214,7 +221,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                         val on = firstOn == isFirst
                         Box(
                             Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (on) (if (modern) Color(0xFF3E3E40) else Color(0xFF5A3A22)) else Color.Transparent)
+                                .background(if (on) (if (modern) Color(0xFF2A2A2C) else Color(0xFF5A3A22)) else Color.Transparent)
                                 .clickable {
                                     ascending = if (isFirst) firstIsAscending(type) else !firstIsAscending(type)
                                     apply()
@@ -223,6 +230,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                         ) { Text(if (on) "✓ $word" else word, color = if (on) text else muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
                     }
                 }
+            }
             }
             // Genre: show only books with this genre (from the sources and the sorter's lookups)
             var genres by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
@@ -402,7 +410,7 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
             .clickable(onClickLabel = "Is this right?") { asking = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFF5C63)).border(1.5.dp, Color(0xE6141419), CircleShape))
+        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFF5C63)).border(1.5.dp, Color(0xE6151517), CircleShape))
     }
     if (asking) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -735,3 +743,49 @@ internal fun mugiCategoryIcon(c: Category): androidx.compose.ui.graphics.vector.
         else -> Icons.Outlined.CollectionsBookmark
     }
 }
+
+/** Every way to sort as a tile, two in a row; the picked one outlined, with its two directions under them. */
+@Composable
+internal fun MugiSortTiles(
+    types: List<LibrarySort.Type>,
+    picked: LibrarySort.Type,
+    ascending: Boolean,
+    modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    onPick: (LibrarySort.Type, Boolean) -> Unit,
+) {
+    val accent = eu.kanade.presentation.components.MugiScreenColors.Accent
+    val white = Color(0xFFF5F6F8)
+    @Composable
+    fun tile(word: String, on: Boolean, shape: androidx.compose.ui.graphics.Shape, m: Modifier, centered: Boolean, onClick: () -> Unit) = Box(
+        m.heightIn(min = 46.dp).mugiPick(on, shape, accent).then(if (on) Modifier else Modifier.border(1.dp, Color(0x24FFFFFF), shape))
+            .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+    ) { Text(word, color = if (on) accent else white, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        types.sortedBy { t -> SORT_ORDER.indexOf(t).let { if (it < 0) 99 else it } }.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    tile(label(t), t == picked, RoundedCornerShape(14.dp), Modifier.weight(1f), false) {
+                        // a fresh pick starts with its natural order; Random again deals again
+                        if (t != picked || t == LibrarySort.Type.Random) onPick(t, if (t == LibrarySort.Type.Random) true else firstIsAscending(t))
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        if (picked != LibrarySort.Type.Random) {
+            val (first, second) = orderWords(picked)
+            val firstOn = ascending == firstIsAscending(picked)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tile(first, firstOn, RoundedCornerShape(50), Modifier.weight(1f), true) { if (!firstOn) onPick(picked, firstIsAscending(picked)) }
+                tile(second, !firstOn, RoundedCornerShape(50), Modifier.weight(1f), true) { if (firstOn) onPick(picked, !firstIsAscending(picked)) }
+            }
+        }
+    }
+}
+
+private val SORT_ORDER = listOf(
+    LibrarySort.Type.LastRead, LibrarySort.Type.LatestChapter, LibrarySort.Type.DateAdded, LibrarySort.Type.Alphabetical,
+    LibrarySort.Type.UnreadCount, LibrarySort.Type.TotalChapters, LibrarySort.Type.TrackerMean, LibrarySort.Type.LastUpdate,
+    LibrarySort.Type.SourceName, LibrarySort.Type.DownloadedChapters, LibrarySort.Type.ChapterFetchDate, LibrarySort.Type.Random,
+)

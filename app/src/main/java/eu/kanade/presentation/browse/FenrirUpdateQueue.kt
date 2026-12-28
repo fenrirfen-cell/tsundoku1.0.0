@@ -116,7 +116,7 @@ fun FenrirUpdateQueueCard() {
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF17171D))
+            .background(Color(0xFF17171A))
             .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
@@ -147,13 +147,13 @@ fun FenrirUpdateQueueCard() {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xFF26262E))
+                    .background(Color(0xFF242427))
                     .clickable { if (running) FenrirUpdateQueue.stop() else FenrirUpdateQueue.dismiss() }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
         if (running) {
-            Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF26262E))) {
+            Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF242427))) {
                 Box(
                     Modifier
                         .fillMaxWidth(((position - 1).coerceAtLeast(0) + 0.5f) / items.size.coerceAtLeast(1))

@@ -153,7 +153,7 @@ private fun CalendarGrid(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = if (mugi) 14.sp else FontSize,
                 fontFamily = if (mugi) eu.kanade.presentation.components.MugiCinzel else null,
-                color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFB9C7D6) else if (mugi) MugiCalendarColors.Ivory else androidx.compose.ui.graphics.Color.Unspecified,
+                color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFB4B5BA) else if (mugi) MugiCalendarColors.Ivory else androidx.compose.ui.graphics.Color.Unspecified,
             )
         }
         days.fastForEach { localDate ->

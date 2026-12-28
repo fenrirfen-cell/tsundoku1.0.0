@@ -111,7 +111,7 @@ private object P {
     val Accent = Color(0xFFFF5C63)
     val OnAccent = Color(0xFF2A0508)
     val Warn = Color(0xFFFFB547)
-    val Glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0141619)))
+    val Glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517)))
     val Edge = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)))
 }
 
@@ -296,7 +296,7 @@ private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -
 private fun PlusHero(art: String?, title: String, subtitle: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(150.dp).plusGlass(radius = 22.dp, frosted = true)) {
         if (art != null) AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color(0xF20D0F12))))
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color(0xF20E0E10))))
         Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = Color(0xFFD5D9E0), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

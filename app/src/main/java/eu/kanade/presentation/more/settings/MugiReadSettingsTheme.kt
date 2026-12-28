@@ -18,14 +18,14 @@ object MugiReadSettingsColors {
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val Gold get() = if (m) Color(0xFFA3A3A6) else Color(0xFFD4AF65)
     val BrightGold get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF2D592)
-    val ReadGold get() = if (m) Color(0xFFFF5C63) else Color(0xFFEAB84D)
+    val ReadGold get() = if (m) (if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)) else Color(0xFFEAB84D)
     val Ivory get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
     // Modern (owner-approved, Dec 24): the Library home's navy, so inside Settings looks like the rest
     private val secret get() = eu.kanade.presentation.components.MugiIslandLook.secretNow()
-    val Walnut get() = if (m) (if (secret) Color(0xFF1C0B13) else Color(0xFF1A1A1C)) else Color(0xFF140C07)
-    val Panel get() = if (m) (if (secret) Color(0xFF2A121D) else Color(0xFF262628)) else Color(0xFF21140C)
-    val PanelRaised get() = if (m) (if (secret) Color(0xFF3A1A28) else Color(0xFF303032)) else Color(0xFF2C1B10)
-    val Muted get() = if (m) Color(0xFFC3D0DE) else Color(0xFFC4B08C)
+    val Walnut get() = if (m) (if (secret) Color(0xFF1A0A11) else Color(0xFF0A0A0B)) else Color(0xFF140C07)
+    val Panel get() = if (m) (if (secret) Color(0xFF24101A) else Color(0xFF1D1E21)) else Color(0xFF21140C)
+    val PanelRaised get() = if (m) (if (secret) Color(0xFF3A1A28) else Color(0xFF2A2A2C)) else Color(0xFF2C1B10)
+    val Muted get() = if (m) Color(0xFFB4B5BA) else Color(0xFFC4B08C)
 }
 
 /**
@@ -49,7 +49,7 @@ fun MugiReadSettingsTheme(content: @Composable () -> Unit) {
         secondary = c.Gold,
         onSecondary = Color(0xFF2A1A08),
         secondaryContainer = c.PanelRaised,
-        onSecondaryContainer = c.Ivory,
+        onSecondaryContainer = if (modern) c.ReadGold else c.Ivory,
         tertiary = c.BrightGold,
         background = if (modern) Color.Transparent else c.Walnut,
         onBackground = c.Ivory,

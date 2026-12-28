@@ -282,3 +282,32 @@ private fun ExtUpdateRow(ext: MugiExtUpdates, close: () -> Unit) {
         modifier = Modifier.heightIn(min = 48.dp),
     )
 }
+
+/** While you pick things: ✕, how many, All, and ⋯ to swap the picked ones for the others. */
+@Composable
+fun MugiPickedBar(title: String, onClose: () -> Unit, onAll: () -> Unit, onInvert: () -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxWidth().background(MugiIslandLook.base()).windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterStart)) { MugiTopCircle(MugiTopAction(Icons.Outlined.Close, "Stop picking", onClose)) }
+        Text(title, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.align(Alignment.Center).semantics { heading() })
+        Box(Modifier.align(Alignment.CenterEnd)) {
+            Row(
+                Modifier.height(48.dp).clip(CircleShape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, CircleShape),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.height(48.dp).clickable(role = Role.Button, onClickLabel = "Pick all", onClick = onAll).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text("All", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                CapsuleButton(Icons.Outlined.MoreHoriz, "More ways to pick", Ink) { more = true }
+            }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = MugiIslandLook.Sheet, shape = RoundedCornerShape(16.dp)) {
+                MugiMenuRow("Pick the others instead") { more = false; onInvert() }
+                MugiMenuRow("Pick none") { more = false; onClose() }
+            }
+        }
+    }
+}

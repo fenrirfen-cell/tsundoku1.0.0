@@ -401,7 +401,7 @@ object MugiReadingAssistant {
 
 private class AssistantPalette(val modern: Boolean) {
     val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-    val glass = if (modern) Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0141619))) else Brush.verticalGradient(listOf(Color(0xFF48321D), Color(0xFF302116)))
+    val glass = if (modern) Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517))) else Brush.verticalGradient(listOf(Color(0xFF48321D), Color(0xFF302116)))
     val border = if (modern) Color(0xFF313133) else Color(0xFFC79B50)
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)

@@ -93,7 +93,7 @@ import uy.kohesive.injekt.api.get
 object MugiShelfColors {
     val Page = Color(0xFF2C2C2E)
     val Text = Color(0xFFF1F3F5)
-    val Muted = Color(0xFF91A0AE)
+    val Muted = Color(0xFF9B9EA6)
     val Cyan = Color(0xFFCECED1)
     val Crimson = Color(0xFFE35D68)
     val Edge = Color(0xFF5C5C5E)

@@ -55,7 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -217,7 +217,7 @@ fun FenrirNovelBottomPanel(
                     expanded = menu,
                     onDismissRequest = { menu = false },
                     shape = RoundedCornerShape(22.dp),
-                    containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF1C1C22),
+                    containerColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF1D1E21),
                     border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
                 ) {
                     DropdownMenuItem(

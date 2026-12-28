@@ -119,7 +119,7 @@ import uy.kohesive.injekt.api.get
 // MugiVerse Modern: amber and graphite instead of red and brown (see MugiBook)
 private val Red: Color get() = if (MugiBook.on) MugiBook.Amber else Color(0xFFFF4D57)
 private val Muted: Color get() = if (MugiBook.on) MugiBook.Muted else Color(0xFF9A9AA6)
-private val Card: Color get() = if (MugiBook.on) MugiBook.Card else Color(0xFF17171D)
+private val Card: Color get() = if (MugiBook.on) MugiBook.Card else Color(0xFF17171A)
 private val Rim: Color get() = if (MugiBook.on) MugiBook.Border else Color(0xFF2A2A2C)
 private val Pink: Color get() = if (MugiBook.on) MugiBook.Amber else Pink
 /** Text on a Red (Modern: amber) fill. */
@@ -171,7 +171,7 @@ fun FenrirLibraryChip(favorite: Boolean, onClick: () -> Unit, onLongClick: (() -
             .padding(start = 16.dp, top = 10.dp)
             .height(38.dp)
             .clip(CircleShape)
-            .background(if (favorite) Red.copy(alpha = 0.18f) else Color(0xFF1C1C23))
+            .background(if (favorite) Red.copy(alpha = 0.18f) else Color(0xFF1D1E21))
             .border(1.dp, if (favorite) Red.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.16f), CircleShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 12.dp, end = 15.dp),
@@ -371,7 +371,7 @@ fun FenrirBookPillBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF00B0B0F))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF00A0A0B))))
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
     ) {
@@ -380,7 +380,7 @@ fun FenrirBookPillBar(
                 .fillMaxWidth()
                 .shadow(16.dp, RoundedCornerShape(32.dp))
                 .clip(RoundedCornerShape(32.dp))
-                .background(Color(0xF01C1C22))
+                .background(Color(0xF01D1E21))
                 .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.13f), 0.6f to Color.Transparent))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(32.dp))
                 .padding(7.dp),
@@ -878,7 +878,7 @@ fun rememberFenrirContinue(manga: Manga, ordered: List<Chapter>, fallback: () ->
     val open: (Chapter, Int?) -> Unit = { ch, page -> fenrirOpenAt(context, manga.id, ch, page) }
     ask?.let { s ->
         var keep by remember { mutableStateOf(false) }
-        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { ask = null }, containerColor = Color(0xFF15151B)) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { ask = null }, containerColor = Color(0xFF151517)) {
             Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
                 Text("Where do you want to continue?", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 Text("You went back to an earlier chapter", color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
@@ -936,7 +936,7 @@ private fun SpotOption(icon: String, title: String, sub: String, main: Boolean, 
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (main) Red.copy(alpha = 0.12f) else Color(0xFF1C1C23))
+            .background(if (main) Red.copy(alpha = 0.12f) else Color(0xFF1D1E21))
             .border(if (main) 1.5.dp else 1.dp, if (main) Red else Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -1265,7 +1265,7 @@ fun FenrirBookBar(
             Modifier
                 .shadow(16.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Color(0xF51C1C23))
+                .background(Color(0xF51D1E21))
                 .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                 .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1321,7 +1321,7 @@ fun FenrirBookPopup(title: String?, onDismiss: () -> Unit, content: @Composable 
                     .heightIn(max = 460.dp)
                     .shadow(20.dp, RoundedCornerShape(22.dp))
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF17171D))
+                    .background(Color(0xFF17171A))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                     .padding(top = 12.dp, bottom = 6.dp),
@@ -1376,11 +1376,11 @@ fun FenrirReadMenu(
     ordered.lastOrNull()?.let { ch ->
         FenrirMenuRow("⏩", "Ch. ${formatNumber(ch.chapterNumber)}", "Newest") { close(); fenrirOpenAt(context, manga.id, ch, 0) }
     }
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color(0xFF26262E)))
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color(0xFF242427)))
     FenrirMenuRow("🕶", "Read incognito") { close(); onIncognito() }
     FenrirMenuRow("⏮", "Start from chapter 1") { close(); onFromStart() }
     if (onDownloadNext5 != null) FenrirMenuRow("⤓", "Download next 5") { close(); onDownloadNext5() }
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color(0xFF26262E)))
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color(0xFF242427)))
     FenrirMenuRow(
         if (newestFirst) "↑" else "↓",
         if (newestFirst) "Show chapter 1 at the top" else "Show newest at the top",
@@ -1395,7 +1395,7 @@ fun FenrirChapterOrderRow(newestFirst: Boolean, onToggle: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Order", color = Muted, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
         Row(
-            Modifier.clip(CircleShape).background(Color(0xFF1C1C23)).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape).padding(3.dp),
+            Modifier.clip(CircleShape).background(Color(0xFF1D1E21)).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape).padding(3.dp),
         ) {
             listOf(true to "Newest first", false to "Ch. 1 first").forEach { (desc, label) ->
                 val on = desc == newestFirst

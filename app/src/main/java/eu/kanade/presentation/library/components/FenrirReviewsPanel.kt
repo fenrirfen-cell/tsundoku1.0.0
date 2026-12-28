@@ -128,7 +128,7 @@ fun FenrirReviewsPanel(title: String, novel: Boolean, modifier: Modifier = Modif
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(CircleShape)
-                        .background(if (on) PRed else Color(0xFF1C1C23))
+                        .background(if (on) PRed else Color(0xFF1D1E21))
                         .border(1.dp, if (on) Color.Transparent else Color.White.copy(alpha = 0.12f), CircleShape)
                         .clickable { site = s }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -153,7 +153,7 @@ fun FenrirReviewsPanel(title: String, novel: Boolean, modifier: Modifier = Modif
                 item { chips() }
                 item {
                     Column(
-                        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF15151B)).padding(16.dp),
+                        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF151517)).padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             o?.score?.let {
@@ -214,7 +214,7 @@ fun FenrirReviewsCard(title: String, novel: Boolean, onAll: () -> Unit) {
     val five = r.score / 2
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF15151B)).border(1.dp, Color(0xFF242426), RoundedCornerShape(18.dp))
+            .background(Color(0xFF151517)).border(1.dp, Color(0xFF242426), RoundedCornerShape(18.dp))
             .clickable(onClick = onAll).padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +223,7 @@ fun FenrirReviewsCard(title: String, novel: Boolean, onAll: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
             }
             (1..5).forEach { i ->
-                Text("★", color = if (five >= i - 0.25) Color(0xFFFFB547) else Color(0xFF3A3A44), fontSize = 14.sp)
+                Text("★", color = if (five >= i - 0.25) Color(0xFFFFB547) else Color(0xFF3A3A3E), fontSize = 14.sp)
             }
             Spacer(Modifier.width(8.dp))
             Text(

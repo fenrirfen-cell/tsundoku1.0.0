@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +78,7 @@ import uy.kohesive.injekt.api.get
 
 private val Red = Color(0xFFFF4D57)
 private val Muted = Color(0xFF9A9AA6)
-private val CardBg = Color(0xFF17171D)
+private val CardBg = Color(0xFF17171A)
 private val Rim = Color(0xFF2A2A2C)
 
 private const val LOCAL_MANGA_SOURCE = 0L
@@ -121,7 +121,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
-        modifier = Modifier.clip(CircleShape).background(if (on) Red.copy(alpha = 0.18f) else Color(0xFF1C1C23))
+        modifier = Modifier.clip(CircleShape).background(if (on) Red.copy(alpha = 0.18f) else Color(0xFF1D1E21))
             .border(1.dp, if (on) Red.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.12f), CircleShape)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     )
@@ -145,7 +145,7 @@ fun FenrirMyBooksCard() {
             ) { Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp)) }
             MugiCardWords("My Books", lines = 1) { eu.kanade.presentation.components.MugiCardLine("${books.size} imported, works offline") }
             books.take(3).forEach { b -> MangaCover.Book(data = b.manga.asMangaCover(), modifier = Modifier.width(26.dp), shape = RoundedCornerShape(5.dp)) }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFB9C7D6), modifier = Modifier.padding(end = 6.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFB4B5BA), modifier = Modifier.padding(end = 6.dp))
         }
         return
     }
@@ -445,7 +445,7 @@ class FenrirStorageScreen : Screen() {
                     val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
                     Row { Text("Fenrir Read uses ${mb(s.values.sum())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
                     val colors = listOf(Red, Color(0xFFB2B2B5), Color(0xFFFFB547))
-                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF26262E))) {
+                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF242427))) {
                         s.values.forEachIndexed { i, v -> if (v > 0) Box(Modifier.weight(v.toFloat() / total).height(10.dp).background(colors[i % 3])) }
                         val rest = 0.0001f; Box(Modifier.weight(rest))
                     }

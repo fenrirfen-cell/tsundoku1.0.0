@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -71,6 +71,7 @@ private fun ColumnScope.FilterSheet(
     TriStateItem(
         label = stringResource(MR.strings.label_downloaded),
         state = filterDownloaded,
+        toggles = true,
         onClick = { viewModel.toggleFilter(UpdatesPreferences::filterDownloaded) },
     )
 
@@ -78,6 +79,7 @@ private fun ColumnScope.FilterSheet(
     TriStateItem(
         label = stringResource(MR.strings.action_filter_unread),
         state = filterUnread,
+        toggles = true,
         onClick = { viewModel.toggleFilter(UpdatesPreferences::filterUnread) },
     )
 
@@ -85,6 +87,7 @@ private fun ColumnScope.FilterSheet(
     TriStateItem(
         label = stringResource(MR.strings.label_started),
         state = filterStarted,
+        toggles = true,
         onClick = { viewModel.toggleFilter(UpdatesPreferences::filterStarted) },
     )
 
@@ -92,6 +95,7 @@ private fun ColumnScope.FilterSheet(
     TriStateItem(
         label = stringResource(MR.strings.action_filter_bookmarked),
         state = filterBookmarked,
+        toggles = true,
         onClick = { viewModel.toggleFilter(UpdatesPreferences::filterBookmarked) },
     )
 
@@ -165,8 +169,9 @@ private fun ColumnScope.CategoryFilterSheet(
             TriStateItem(
                 label = category.visualName,
                 state = state,
+                toggles = true,
                 onClick = {
-                    selected[idx] = state.next()
+                    selected[idx] = selected[idx].next()
                     viewModel.cycleCategory(category)
                 },
             )

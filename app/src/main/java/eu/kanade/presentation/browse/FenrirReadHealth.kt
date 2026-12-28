@@ -362,7 +362,7 @@ fun FenrirCheckSourcesCard(sources: List<Source>) {
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(0f to accent.copy(alpha = 0.18f), 0.6f to Color(0xFF15151B)))
+            .background(Brush.horizontalGradient(0f to accent.copy(alpha = 0.18f), 0.6f to Color(0xFF151517)))
             .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp))
             .padding(12.dp),
     ) {

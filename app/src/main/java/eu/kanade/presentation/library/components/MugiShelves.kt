@@ -250,7 +250,7 @@ internal fun RailPart(label: String, selected: Boolean, accent: Color, modifier:
             androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(18.dp))
             androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         }
-        Text(label, color = if (selected) accent else Color(0xFFE8EEF7), fontSize = 14.sp, maxLines = 1, softWrap = false)
+        Text(label, color = if (selected) accent else Color(0xFFF5F6F8), fontSize = 14.sp, maxLines = 1, softWrap = false)
         if (count != null) Text(" $count", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -362,7 +362,7 @@ internal fun Modifier.mugiIslandBubble(shape: androidx.compose.ui.graphics.Shape
             drawOutline(
                 outline,
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(cyan.copy(alpha = 0.75f), Color(0xFFCCD8F4).copy(alpha = 0.35f), violet.copy(alpha = 0.65f)),
+                    listOf(cyan.copy(alpha = 0.75f), Color(0xFFD6D7DB).copy(alpha = 0.35f), violet.copy(alpha = 0.65f)),
                     start = androidx.compose.ui.geometry.Offset.Zero,
                     end = androidx.compose.ui.geometry.Offset(size.width, size.height),
                 ),

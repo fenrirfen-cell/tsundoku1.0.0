@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
+import tachiyomi.presentation.core.components.MugiSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -370,7 +370,7 @@ fun FenrirScrollPill(
                 .background(
                     Brush.verticalGradient(
                         0f to Color(0xFF140E0A),
-                        0.35f to Color(0xF20B0B0F),
+                        0.35f to Color(0xF20A0A0B),
                         1f to Color.Transparent,
                     ),
                 ),
@@ -430,7 +430,7 @@ fun FenrirIslandSnackbarHost(hostState: androidx.compose.material3.SnackbarHostS
         androidx.compose.material3.Snackbar(
             snackbarData = data,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            containerColor = androidx.compose.ui.graphics.Color(0xFF1E1E24),
+            containerColor = androidx.compose.ui.graphics.Color(0xFF1D1E21),
             contentColor = androidx.compose.ui.graphics.Color.White,
             actionColor = androidx.compose.ui.graphics.Color(0xFFFF6B73),
             dismissActionContentColor = androidx.compose.ui.graphics.Color.White,

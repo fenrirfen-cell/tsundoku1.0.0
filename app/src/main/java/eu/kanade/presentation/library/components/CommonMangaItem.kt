@@ -311,7 +311,7 @@ private fun GridItemSelectable(
             .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
             .padding(4.dp),
     ) {
-        val contentColor = if (isSelected) {
+        val contentColor = if (isSelected && !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
             MaterialTheme.colorScheme.onSecondary
         } else {
             LocalContentColor.current
@@ -328,7 +328,19 @@ private fun GridItemSelectable(
 private fun Modifier.selectedOutline(
     isSelected: Boolean,
     color: Color,
-) = drawBehind { if (isSelected) drawRect(color = color) }
+) = drawBehind {
+    if (!isSelected) return@drawBehind
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        // Modern: outlined, never filled
+        val w = 2.dp.toPx()
+        drawRoundRect(
+            color, androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+            androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(w),
+        )
+    } else {
+        drawRect(color = color)
+    }
+}
 
 /**
  * Layout of list item.

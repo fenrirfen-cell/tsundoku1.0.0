@@ -191,7 +191,7 @@ private fun PosterCard(c: MugiDiscovery.Card, followed: Boolean, onWatch: () -> 
     Column(Modifier.width(176.dp).a2Card(radius = 18.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
             A2Cover(c.cover, Modifier.fillMaxSize(), radius = 18.dp, description = null)
-            A2Pill(c.kind, Color(0xFFDDE2EA), modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x990D0F12), androidx.compose.foundation.shape.RoundedCornerShape(50)))
+            A2Pill(c.kind, Color(0xFFDDE2EA), modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x990E0E10), androidx.compose.foundation.shape.RoundedCornerShape(50)))
         }
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(c.title, color = A2.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = A2.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)

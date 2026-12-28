@@ -397,7 +397,7 @@ fun LibraryContent(
                             Modifier
                         } else Modifier.background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0B0B0F)),
+                                listOf(androidx.compose.ui.graphics.Color(0xFF2C1317), androidx.compose.ui.graphics.Color(0xFF0A0A0B)),
                             ),
                         )
                         else -> if (mugiRead) Modifier.mugiCabin(header = false) else Modifier.fenrirBookcaseBack()

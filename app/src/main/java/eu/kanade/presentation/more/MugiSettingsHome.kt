@@ -196,7 +196,7 @@ internal fun MugiSettingsHome(
 
 /** One settings page of the four: the same card with parts and rows, back and search at the top. */
 @Composable
-internal fun MugiSettingsPage(title: String, parts: List<Pair<String, List<MugiSettingRow>>>, padding: PaddingValues, after: Pair<String, @Composable () -> Unit>? = null) {
+internal fun MugiSettingsPage(title: String, parts: List<Pair<String, List<MugiSettingRow>>>, padding: PaddingValues) {
     val navigator = LocalNavigator.currentOrThrow
     LazyColumn(
         Modifier.fillMaxSize().mugiIslandPage(),
@@ -217,10 +217,7 @@ internal fun MugiSettingsPage(title: String, parts: List<Pair<String, List<MugiS
         }
         parts.forEach { (name, rows) ->
             item(key = "p-$name") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    MugiSettingPart(name, rows)
-                    if (after?.first == name) Box(Modifier.widthIn(max = 640.dp)) { after.second() }
-                }
+                MugiSettingPart(name, rows)
             }
         }
         item(key = "footer") { Spacer(Modifier.height(120.dp)) }

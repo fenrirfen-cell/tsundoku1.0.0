@@ -115,7 +115,7 @@ fun FenrirBookSheet(
                     Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 9.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Color(0xFF4A4A55)))
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().clip(CircleShape)
-                            .background(Color(0xFF17171D)).border(1.dp, Color(0xFF2A2A2C), CircleShape).padding(4.dp),
+                            .background(Color(0xFF17171A)).border(1.dp, Color(0xFF2A2A2C), CircleShape).padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         listOf(

@@ -69,11 +69,24 @@ private fun BaseTachiyomiTheme(
         val shown by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
         val page = eu.kanade.presentation.components.MugiIslandLook.base(open && shown)
         val scheme = remember(modern, page) {
-            if (modern) MugiModernReadColorScheme.copy(background = page, surface = page, surfaceContainerLowest = page) else FenrirReadColorScheme
+            if (!modern) FenrirReadColorScheme else if (page != eu.kanade.presentation.components.MugiIslandLook.base(false)) {
+                // the Private Library: pop-ups, menus and picked words in its red too
+                val plum = androidx.compose.ui.graphics.Color(0xFF24101A)
+                val plumHigh = androidx.compose.ui.graphics.Color(0xFF3A1A28)
+                val rose = androidx.compose.ui.graphics.Color(0xFFFF797D)
+                MugiModernReadColorScheme.copy(
+                    background = page, surface = page, surfaceContainerLowest = page, primary = rose, secondary = rose, tertiary = rose, surfaceTint = rose,
+                    onPrimaryContainer = rose, onSecondaryContainer = rose, surfaceContainerLow = plum, surfaceContainer = plum, surfaceContainerHigh = plum,
+                    surfaceContainerHighest = plumHigh, surfaceVariant = plum, primaryContainer = plumHigh, secondaryContainer = plumHigh,
+                )
+            } else {
+                MugiModernReadColorScheme.copy(background = page, surface = page, surfaceContainerLowest = page)
+            }
         }
         MaterialExpressiveTheme(colorScheme = scheme) {
             // gold section headings ("Today", "Yesterday"...) to match the gold titles
             androidx.compose.runtime.CompositionLocalProvider(
+                tachiyomi.presentation.core.components.LocalMugiLook provides modern,
                 tachiyomi.presentation.core.components.LocalListGroupHeaderColor provides androidx.compose.ui.graphics.Color(if (modern) 0xFFF5F6F8 else 0xFFE8B95A),
                 content = content,
             )
@@ -169,7 +182,7 @@ private val MugiModernReadColorScheme = androidx.compose.material3.darkColorSche
     secondary = androidx.compose.ui.graphics.Color(0xFFFF5C63),
     onSecondary = androidx.compose.ui.graphics.Color(0xFF0A0A0B),
     secondaryContainer = androidx.compose.ui.graphics.Color(0xFF2A2A2C),
-    onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFF5F6F8),
+    onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFF5C63),
     tertiary = androidx.compose.ui.graphics.Color(0xFFFF5C63),
     background = androidx.compose.ui.graphics.Color(0xFF0A0A0B),
     onBackground = androidx.compose.ui.graphics.Color(0xFFF5F6F8),
@@ -180,9 +193,9 @@ private val MugiModernReadColorScheme = androidx.compose.material3.darkColorSche
     surfaceTint = androidx.compose.ui.graphics.Color(0xFFFF5C63),
     surfaceContainerLowest = androidx.compose.ui.graphics.Color(0xFF0A0A0B),
     // menus, sheets and dialogs: the shared glass body's average (eu.kanade.presentation.components.MugiIslandLook.Sheet, opaque)
-    surfaceContainerLow = androidx.compose.ui.graphics.Color(0xFF202022),
-    surfaceContainer = androidx.compose.ui.graphics.Color(0xFF202022),
-    surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF262628),
+    surfaceContainerLow = androidx.compose.ui.graphics.Color(0xFF1D1E21),
+    surfaceContainer = androidx.compose.ui.graphics.Color(0xFF1D1E21),
+    surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF1D1E21),
     surfaceContainerHighest = androidx.compose.ui.graphics.Color(0xFF2A2A2C),
     outline = androidx.compose.ui.graphics.Color(0xFF313133),
     outlineVariant = androidx.compose.ui.graphics.Color(0xFF313133),

@@ -318,7 +318,7 @@ private fun FenrirReadHeader(modifier: Modifier, openWatch: (Activity) -> Unit) 
                     onDismissRequest = { open = false },
                     modifier = Modifier.width(224.dp).padding(horizontal = 6.dp),
                     shape = RoundedCornerShape(26.dp),
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF1C1C22).copy(alpha = 0.96f),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D1E21).copy(alpha = 0.96f),
                     tonalElevation = 0.dp,
                     shadowElevation = 18.dp,
                     border = androidx.compose.foundation.BorderStroke(
@@ -480,7 +480,7 @@ private fun FenrirModeItem(label: String, icon: ImageVector, selected: Boolean, 
 private fun Modifier.fenrirReaderGlassPill(): Modifier = this
     .shadow(12.dp, CircleShape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))
     .clip(CircleShape)
-    .background(androidx.compose.ui.graphics.Color(0xFF26262E).copy(alpha = 0.92f))
+    .background(androidx.compose.ui.graphics.Color(0xFF242427).copy(alpha = 0.92f))
     .background(Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), 0.55f to androidx.compose.ui.graphics.Color.Transparent))
     .border(
         1.dp,
@@ -594,7 +594,7 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
                 onDismissRequest = { open = false },
                 modifier = Modifier.width(248.dp).padding(horizontal = 6.dp),
                 shape = RoundedCornerShape(26.dp),
-                containerColor = androidx.compose.ui.graphics.Color(0xFF1C1C22).copy(alpha = 0.94f),
+                containerColor = androidx.compose.ui.graphics.Color(0xFF1D1E21).copy(alpha = 0.94f),
                 tonalElevation = 0.dp,
                 shadowElevation = 18.dp,
                 border = androidx.compose.foundation.BorderStroke(

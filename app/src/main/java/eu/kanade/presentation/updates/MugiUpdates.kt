@@ -332,7 +332,7 @@ private fun ReadSoFar(item: UpdatesItem) {
     val at = item.update.lastPageRead.takeIf { !item.update.read && it > 0 } ?: return
     Text(
         if (item.isNovel) stringResource(tachiyomi.i18n.novel.TDMR.strings.chapter_progress_novel, at.toInt()) else stringResource(MR.strings.chapter_progress, at + 1),
-        color = Color(0xFFAEBCCB), fontSize = 13.sp, maxLines = 1,
+        color = Color(0xFFB4B5BA), fontSize = 13.sp, maxLines = 1,
     )
 }
 

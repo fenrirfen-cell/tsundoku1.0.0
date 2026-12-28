@@ -189,18 +189,18 @@ internal object MugiReadGlass {
     val Panel = Color(0xFA202022)
     /** Adaptive glass tint over blurred artwork: lets the art's colour through, keeps text crisp. */
     val Tint: Brush = Brush.horizontalGradient(
-        0f to Color(0x73101216), 0.55f to Color(0x9E101216), 1f to Color(0xB3101216),
+        0f to Color(0x73101012), 0.55f to Color(0x9E101012), 1f to Color(0xB3101012),
     )
     /** Matching fallback where blur is unavailable (before Android 12): a little denser. */
     val TintNoBlur: Brush = Brush.horizontalGradient(
-        0f to Color(0x99101216), 0.55f to Color(0xB8101216), 1f to Color(0xC7101216),
+        0f to Color(0x99101012), 0.55f to Color(0xB8101012), 1f to Color(0xC7101012),
     )
     /** Even tint for cards whose text runs across the art (Atlas franchise cards). */
     val TintEven: Brush = Brush.verticalGradient(
-        0f to Color(0x9E101216), 1f to Color(0xB8101216),
+        0f to Color(0x9E101012), 1f to Color(0xB8101012),
     )
     val TintEvenNoBlur: Brush = Brush.verticalGradient(
-        0f to Color(0xB8101216), 1f to Color(0xCC101216),
+        0f to Color(0xB8101012), 1f to Color(0xCC101012),
     )
     /** Clear glass cover (owner's glass-cover reference): diagonal rim, inner rim and corner glint stops. */
     val CoverRim = arrayOf(
@@ -795,7 +795,7 @@ private fun ReadModeSideButton(
 }
 
 /** The side button's clear tint: lets the page show through, a little darker toward the bottom. */
-private val ReadSideButtonTint = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.45f to Color(0x26101216), 1f to Color(0x4D101216))
+private val ReadSideButtonTint = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.45f to Color(0x26101012), 1f to Color(0x4D101012))
 
 /** First use only: how to switch worlds. Gone after Got it or the first real switch. */
 @Composable
@@ -1924,9 +1924,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDockRim(shape: 
         drawOutline(
             outline,
             Brush.verticalGradient(
-                0f to Color(0xFFCCD8F4).copy(alpha = 0.48f),
+                0f to Color(0xFFD6D7DB).copy(alpha = 0.48f),
                 0.5f to violet.copy(alpha = 0.30f),
-                1f to Color(0xFFCCD8F4).copy(alpha = 0.28f),
+                1f to Color(0xFFD6D7DB).copy(alpha = 0.28f),
             ),
             style = edge,
         )
