@@ -157,3 +157,6 @@ FIRST REAL SCREENS (Dec 27, run 52205834763): Library, Home, source tab, Updates
 ## Progress, Dec 28 (morning)
 - DONE in code: Updates/History/Calendar are Home's chips; calendar's day is outlined; book page (MugiBookTop.kt, MugiSourceRow in MugiBookSources.kt, see-through top bar, white Continue, plain genres/actions, tabs in red word). Main script flow `new79_checks` uses the "Library" button on the book page.
 - NEXT: check the test build + screenshots (private saving in the tour), then Library page body, closed Library page, red Private Library + PIN, rest of Settings, leftover sheets, tablets.
+- Dec 28 12:20 UTC: build 52287441805 passed (not published), screenshots on mugi-screens-beta79-test-new79. Book page, source chips, Updates chips, History, Calendar OK. Private: "Save privately" stays on the page, reading works without unlocking, and it stays out of Library and History.
+- NOT CONFIRMED: holding Library ("Just for you" sheet) showed nothing in the tour. The test phone has no screen lock and no MugiVerse PIN, so the check may refuse silently. Look at MugiReveal.request (MugiSilentReveal.kt ~132-175); set a PIN in the tour first. If there is no lock at all, tell the person instead of doing nothing.
+- Home menu rows (Choose rows, Sources, Extensions, Migrate) are there (n04_home_more); the tour script now opens them properly, not run yet.
