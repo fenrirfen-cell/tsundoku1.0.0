@@ -616,7 +616,8 @@ private fun FenrirReadWordmarkMenu(label: (@Composable () -> Unit)? = null) {
                     )
                     FenrirMenuRow("Open a random book", Icons.Outlined.Casino) { run(entry.random) }
                     FenrirMenuRow("Check for new chapters", Icons.Outlined.Refresh) { run(entry.checkNew) }
-                    FenrirMenuRow("Library look", Icons.Outlined.GridView) { run { eu.kanade.presentation.library.components.FenrirLibraryLook.pickerOpen.value = true } }
+                    // Modern has one Library look (owner Dec 27)
+                    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FenrirMenuRow("Library look", Icons.Outlined.GridView) { run { eu.kanade.presentation.library.components.FenrirLibraryLook.pickerOpen.value = true } }
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         // the Library island's old tabs and header tiles live here now (design handoff: header ⋮)
                         val ctx = LocalContext.current

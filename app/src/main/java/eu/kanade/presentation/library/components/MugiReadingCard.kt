@@ -84,7 +84,7 @@ import uy.kohesive.injekt.api.get
 import kotlin.math.abs
 
 /** A chapter picked from the chapter list (Resume becomes "Read Ch. X"); kept only on this screen. */
-private data class PickedChapter(val chapterId: Long, val number: Double, val name: String)
+internal data class PickedChapter(val chapterId: Long, val number: Double, val name: String)
 
 /**
  * Approved card motion: the whole card turns slightly in 3D as it moves; the next card comes in
@@ -122,16 +122,11 @@ internal fun MugiContinueReadingPager(
     showHeading: Boolean = true,
     /** Modern (design handoff p.2/p.12): the card's corner "Sources" tab (the quick sources sheet). */
     onQuickSources: (() -> Unit)? = null,
-    /**
-     * Owner design 39350 (Dec 18): tabs (Continue · Rediscover · New · For You · ⋯) at the top of one glass card
-     * that holds the book; the dots go under the card. Null keeps the older layout.
-     */
-    tabs: (@Composable () -> Unit)? = null,
 ) {
     val unlocked by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val viewState by eu.kanade.tachiyomi.vault.Vault.libraryView.collectAsState(initial = eu.kanade.tachiyomi.vault.Vault.currentView())
     val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret.also { viewState.generation }
-    if (entries.isEmpty() && !(unlocked && secret) && tabs == null) {
+    if (entries.isEmpty() && !(unlocked && secret)) {
         // Modern: Rediscover is placed by LibraryContent (shown whenever it has eligible stories)
         return
     }
@@ -186,15 +181,14 @@ internal fun MugiContinueReadingPager(
             if (!secret && !modern) MugiRediscoverLink(Color(0xFFE2BA72))
             MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72))
         }
-        if (tabs != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-            MugiContinueFramed(
-                entries = entries, secret = secret, accent = accent, pager = pager, tabs = tabs, loading = loading,
-                picked = picked, reduce = reduce,
+        if (modern) {
+            if (count > 0) MugiContinueCards(
+                entries = entries, pager = pager, secret = secret, picked = picked,
+                enabled = chaptersFor == null && sourcesFor == null && quickFor == null,
                 onResume = resume,
                 onChapters = { chaptersFor = it },
                 onSources = { quickFor = it },
                 onInfo = { e -> navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
-                pagerEnabled = chaptersFor == null && sourcesFor == null && quickFor == null,
             )
             quickFor?.let { e ->
                 val name = remember(e.sourceId) {
@@ -876,208 +870,5 @@ internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSo
             // (History moved to the shortcut row under the Library title: design handoff p.12)
         }
         // phones / Fold cover: on its own short line under the row (only when there is something to rediscover)
-    }
-}
-
-
-/**
- * Owner design 39350 (Dec 18): one glass card in the island's colours (navy, or the red island's plum in the Private
- * Library) with the tabs on top and the book under them; swipe the book part for the next one, dots under the card.
- */
-@Composable
-private fun MugiContinueFramed(
-    entries: List<ContinueEntry>,
-    secret: Boolean,
-    accent: Color,
-    pager: androidx.compose.foundation.pager.PagerState,
-    tabs: @Composable () -> Unit,
-    loading: Boolean,
-    picked: Map<Long, PickedChapter>,
-    reduce: Boolean,
-    onResume: (ContinueEntry) -> Unit,
-    onChapters: (ContinueEntry) -> Unit,
-    onSources: (ContinueEntry) -> Unit,
-    onInfo: (ContinueEntry) -> Unit,
-    pagerEnabled: Boolean,
-) {
-    val scope = rememberCoroutineScope()
-    val count = entries.size
-    val shape = RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        // owner design 39362: the card is the island's glass bubble
-        Column(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                .mugiIslandBubble(shape, secret).clip(shape),
-        ) {
-            tabs()
-            if (count == 0) {
-                Text(
-                    when {
-                        loading -> ""
-                        secret -> "No private books to continue yet"
-                        else -> "Nothing to continue in this category"
-                    },
-                    color = Color(0xFFB5C5D4), fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-                )
-            } else {
-                HorizontalPager(
-                    state = pager,
-                    modifier = Modifier.fillMaxWidth(),
-                    userScrollEnabled = pagerEnabled,
-                    key = { entries[it].mangaId },
-                    flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
-                        state = pager,
-                        snapAnimationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ),
-                    verticalAlignment = Alignment.Top,
-                ) { page ->
-                    val e = entries[page]
-                    FramedBook(
-                        e = e, secret = secret, accent = accent, picked = picked[e.mangaId],
-                        onResume = { onResume(e) }, onChapters = { onChapters(e) }, onSources = { onSources(e) }, onInfo = { onInfo(e) },
-                        modifier = Modifier.readingCardMotion(pager, page, reduce),
-                    )
-                }
-            }
-        }
-    }
-    // dots under the card (kept for one book too, so categories don't change height)
-    if (count <= 1) {
-        Spacer(Modifier.height(if (count == 1) 24.dp else 4.dp))
-    } else {
-        val visible = minOf(count, 7)
-        val start = (pager.currentPage - visible / 2).coerceIn(0, (count - visible).coerceAtLeast(0))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            repeat(visible) { k ->
-                val i = k + start
-                val on = i == pager.currentPage
-                Box(
-                    Modifier.size(width = if (on) 34.dp else 18.dp, height = 24.dp)
-                        .clickable(onClickLabel = "Book ${i + 1} of $count") { scope.launch { pager.animateScrollToPage(i) } },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.size(width = if (on) 24.dp else 8.dp, height = if (on) 6.dp else 8.dp).clip(CircleShape)
-                            .background(if (on) accent else Color(0x66B5C5D4)),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** One book in the framed card: big cover, title, "Chapter X of Y", the Source picker, progress with %, Resume and Details. */
-@Composable
-private fun FramedBook(
-    e: ContinueEntry,
-    secret: Boolean,
-    accent: Color,
-    picked: PickedChapter?,
-    onResume: () -> Unit,
-    onChapters: () -> Unit,
-    onSources: () -> Unit,
-    onInfo: () -> Unit,
-    modifier: Modifier,
-) {
-    val ink = Color(0xFFF7FBFF)
-    val muted = Color(0xFFB5C5D4)
-    val ctx = LocalContext.current
-    val sourceName = remember(e.sourceId) {
-        runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
-    }
-    val progress = if (e.total > 0) (e.read.toFloat() / e.total).coerceIn(0f, 1f) else 0f
-    val percent = (progress * 100).toInt()
-    val chapterNo = MugiReadingChoice.numberLabel(e.chapterNumber)
-    val chapterText = when {
-        picked != null -> MugiReadingChoice.numberLabel(picked.number)?.let { "Chapter $it" } ?: picked.name
-        chapterNo != null && e.total > 0 -> "Chapter $chapterNo of ${e.total}"
-        chapterNo != null -> "Chapter $chapterNo"
-        e.total > 0 -> "${e.read} of ${e.total} read"
-        else -> "Chapters"
-    }
-    val req = remember(e.cover) { coil3.request.ImageRequest.Builder(ctx).data(e.cover).build() }
-    // owner design 39362: cover on the left; title, chapter, source, progress, then Resume and Details on the right
-    Row(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.width(104.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
-                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() }
-                .semantics { contentDescription = "${e.title}, book details" },
-        ) {
-            coil3.compose.AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                e.title, color = ink, fontWeight = FontWeight.Medium, fontSize = 19.sp, lineHeight = 23.sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
-            )
-            Text(
-                chapterText, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 30.dp).wrapContentHeight(Alignment.CenterVertically)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Choose chapter") { onChapters() }
-                    .semantics { contentDescription = "$chapterText. Choose chapter" },
-            )
-            // the book's source in a small glass pill: tap to switch to another source of the same book
-            val pill = RoundedCornerShape(22.dp)
-            Row(
-                Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 44.dp)
-                    .mugiIslandBubble(pill, secret, glow = false).clip(pill)
-                    .clickable(role = Role.Button, onClickLabel = "Change source") { onSources() }
-                    .semantics { contentDescription = "Source: $sourceName. Change source" }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(sourceName, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-            }
-            Row(
-                Modifier.padding(top = 12.dp).semantics { contentDescription = "Book progress $percent percent, ${e.read} of ${e.total} chapters read" },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x2EFFFFFF))) {
-                    Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(accent))
-                }
-                Text("$percent%", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp))
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Resume: a glossy cyan (red) glass bubble
-                val btn = RoundedCornerShape(24.dp)
-                Row(
-                    Modifier.weight(1f).height(48.dp)
-                        .drawBehind {
-                            drawRoundRect(accent.copy(alpha = 0.22f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2), topLeft = androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()))
-                        }
-                        .clip(btn)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.62f))))
-                        .border(1.dp, Color.White.copy(alpha = 0.55f), btn)
-                        .clickable(role = Role.Button, onClickLabel = "Resume reading") { onResume() },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        MugiReadingChoice.resumeLabel(picked?.number, picked?.name), color = Color.White,
-                        fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(
-                    Modifier.weight(1f).height(48.dp).mugiIslandBubble(btn, secret, glow = false).clip(btn)
-                        .clickable(role = Role.Button, onClickLabel = "Book details") { onInfo() },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Info, contentDescription = null, tint = ink, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Details", color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false)
-                }
-            }
-        }
     }
 }

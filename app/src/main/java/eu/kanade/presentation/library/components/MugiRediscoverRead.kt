@@ -158,6 +158,8 @@ fun MugiRediscoverLink(
     color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier, secret: Boolean = false,
     // the Continue Reading card's tab row uses a larger, softer label
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, textColor: Color = Color(0xFFF5F6F8),
+    // room at both sides of the word when it is its own button
+    inner: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
@@ -210,7 +212,7 @@ fun MugiRediscoverLink(
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open Rediscover") { open = true }
                 .semantics { contentDescription = "Rediscover, ${items.size} stories" },
             contentAlignment = Alignment.Center,
-        ) { Text("Rediscover", color = textColor, fontSize = fontSize, maxLines = 1, softWrap = false) }
+        ) { Text("Rediscover", color = textColor, fontSize = fontSize, fontWeight = if (inner > 0.dp) FontWeight.SemiBold else null, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = inner)) }
     } else if (row) {
         // approved Modern row: compass, title + subtitle, count badge, chevron; the whole row opens the shelf
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {

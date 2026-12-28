@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
@@ -122,6 +123,12 @@ object MugiReveal {
         request(activity, quick, openVault)
     }
 
+    /** Why it stayed closed (a phone without a screen lock, too many tries). Backing out yourself says nothing. */
+    private fun say(context: android.content.Context, why: String) {
+        if (why == "Not unlocked" || why.contains("cancel", ignoreCase = true)) return
+        android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_LONG).show()
+    }
+
     /** The last private books you read, over the regular Library (which stays the regular Library). Empty: not shown. */
     val quickBooks = mutableStateOf<List<eu.kanade.presentation.vault.QuickPrivateBook>>(emptyList())
 
@@ -166,12 +173,13 @@ object MugiReveal {
                 val refused = runCatching { Vault.verify(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
                 pinEntry.value = false
                 asking.value = false
-                if (refused == null) quickBooks.value = books
+                if (refused == null) quickBooks.value = books else say(fa, refused)
                 return@launch
             }
             // no artificial wait: the phone's prompt (when needed) opens straight away
             val error = runCatching { Vault.unlock(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
             val ok = error == null && Vault.unlocked.value
+            if (error != null) say(fa, error)
             pinEntry.value = false
             if (ok && (holo || usePin)) {
                 // after the prompt has closed: "Identity verified" over the compass, the ripple, and
@@ -309,7 +317,13 @@ fun MugiRevealPinPad(
     onTyping: () -> Unit = { MugiReveal.pinError.value = null },
     title: String = "Verify identity",
     showBeam: Boolean = true,
+    /** Modern's fingerprint key: the phone's own check instead of the PIN. Null: no such key. */
+    onPhone: (() -> Unit)? = { MugiReveal.usePhoneInstead() },
 ) {
+    if (modern) {
+        CalmPinPad(modifier, onSubmit, onCancel, onPhone, errorText, onTyping)
+        return
+    }
     val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE4BC77)
     val panel = if (modern) Color(0xE61B1B1D) else Color(0xE6513A1A)
     val keyBg = if (modern) Color(0xFF2A2A2C) else Color(0xFFE9CF98)
@@ -394,3 +408,75 @@ fun MugiRevealPinPad(
  */
 internal fun silentHoldAllowed(holdOn: Boolean, silentRevealOn: Boolean, revealed: Boolean): Boolean =
     revealed || (holdOn && silentRevealOn)
+
+/** Modern (owner-approved Dec 27): a calm pad that only says "Enter your PIN"; nothing on it tells what it opens. */
+@Composable
+private fun CalmPinPad(
+    modifier: Modifier,
+    onSubmit: (String) -> Unit,
+    onCancel: () -> Unit,
+    onPhone: (() -> Unit)?,
+    error: String?,
+    onTyping: () -> Unit,
+) {
+    val len = Vault.appPinLength().coerceIn(4, 8)
+    var pin by remember { mutableStateOf("") }
+    LaunchedEffect(error) { if (error != null) pin = "" }
+    val white = Color(0xFFF5F6F8)
+    val circle = androidx.compose.foundation.shape.CircleShape
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier.width(300.dp).background(Color(0xFF1D1E21), shape).border(1.dp, Color(0x2EFFFFFF), shape).padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Enter your PIN", color = white, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(top = 18.dp).semantics { contentDescription = "${pin.length} of $len digits entered" },
+        ) {
+            repeat(len) { i -> Box(Modifier.size(12.dp).background(if (i < pin.length) white else Color(0x33FFFFFF), circle)) }
+        }
+        Text(
+            error ?: " ", color = Color(0xFFFF8A8F), fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "phone", "0", "delete").chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 10.dp)) {
+                row.forEach { k ->
+                    val digit = k.length == 1
+                    if (k == "phone" && onPhone == null) {
+                        Box(Modifier.size(66.dp))
+                    } else {
+                        val label = when (k) { "phone" -> "Use fingerprint or phone lock"; "delete" -> "Delete"; else -> k }
+                        Box(
+                            Modifier.size(66.dp).clip(circle).background(if (digit) Color(0xFF2A2B2F) else Color.Transparent)
+                                .clickable(onClickLabel = label) {
+                                    when (k) {
+                                        "phone" -> onPhone?.invoke()
+                                        "delete" -> pin = pin.dropLast(1)
+                                        else -> if (pin.length < len) {
+                                            pin += k
+                                            onTyping()
+                                            if (pin.length == len) onSubmit(pin)
+                                        }
+                                    }
+                                }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (k) {
+                                "phone" -> Icon(androidx.compose.material.icons.Icons.Outlined.Fingerprint, contentDescription = null, tint = white, modifier = Modifier.size(28.dp))
+                                "delete" -> Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = null, tint = white, modifier = Modifier.size(24.dp))
+                                else -> Text(k, color = white, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Cancel", color = Color(0xFFB4B5BA), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).clickable(onClick = onCancel).padding(horizontal = 24.dp, vertical = 13.dp),
+        )
+    }
+}

@@ -458,16 +458,18 @@ internal fun MugiFoldCategoryTabs(
     val row = androidx.compose.foundation.lazy.rememberLazyListState((current - 1).coerceIn(0, categories.size - shown))
     Box(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp).heightIn(min = 52.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // owner design 39362: the shelf tabs sit in the island's glass rail, the current one underlined
+            // owner-approved Dec 27: the same buttons as Home's sources, three at a time, the open shelf outlined
             BoxWithConstraints(
-                Modifier.weight(1f).height(50.dp).padding(end = 6.dp).mugiIslandBubble(pill, secret).clip(pill).padding(horizontal = 6.dp),
+                Modifier.weight(1f).height(44.dp).padding(end = 8.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val density = LocalDensity.current
-                val room = constraints.maxWidth / shown - with(density) { 6.dp.roundToPx() }
+                val gapPx = with(density) { 8.dp.roundToPx() }
+                val tabWidth = with(density) { ((constraints.maxWidth - gapPx * (shown - 1)) / shown).toDp() }
+                val room = (constraints.maxWidth - gapPx * (shown - 1)) / shown - with(density) { 18.dp.roundToPx() }
                 val measurer = androidx.compose.ui.text.rememberTextMeasurer()
                 // no extra space between letters: that part wouldn't get smaller with the words
                 val base = androidx.compose.material3.LocalTextStyle.current.copy(letterSpacing = 0.sp)
@@ -486,7 +488,7 @@ internal fun MugiFoldCategoryTabs(
                     mugiShelfSize(::fits)
                 }
                 androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.fillMaxWidth(), state = row,
+                    Modifier.fillMaxWidth(), state = row, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(row, androidx.compose.foundation.gestures.snapping.SnapPosition.Start),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -496,7 +498,9 @@ internal fun MugiFoldCategoryTabs(
                         val n = if (on) count else countFor(categories[i])
                         val new = fresh[i]
                         Box(
-                            Modifier.fillParentMaxWidth(1f / shown).height(50.dp)
+                            Modifier.width(tabWidth).height(44.dp)
+                                .mugiPick(on, pill, accent, Color(0xCC19191B))
+                                .then(if (on) Modifier else Modifier.border(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim, pill))
                                 .pointerInput(enabled, i, on) {
                                     detectTapGestures(
                                         onTap = { if (enabled) onPick(i) },
@@ -513,9 +517,9 @@ internal fun MugiFoldCategoryTabs(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    name, color = if (on) Color.White else muted, fontSize = (SHELF_NAME * scale).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
+                                    name, color = if (on) accent else Color(0xFFF5F6F8), fontSize = (SHELF_NAME * scale).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (on && withCount) Text("$n", color = accent, fontSize = (SHELF_COUNT * scale).sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
@@ -524,7 +528,6 @@ internal fun MugiFoldCategoryTabs(
                                     maxLines = 1, softWrap = false, modifier = Modifier.clip(pill).background(accent).padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
-                            if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(26.dp, 3.dp).clip(pill).background(accent))
                         }
                     }
                 }
@@ -572,8 +575,6 @@ private const val SHELF_NEW = 11f
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
-    val core = if (secret) Color(0x40FF4D66) else Color(0x40FF5C63)
     val circle = androidx.compose.foundation.shape.CircleShape
     Box(
         Modifier.size(48.dp)
@@ -589,14 +590,7 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(40.dp)
-                .drawWithContent {
-                    drawCircle(accent.copy(alpha = 0.22f), radius = size.minDimension / 2 + 5.dp.toPx())
-                    drawContent()
-                }
-                .clip(circle)
-                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(core, Color(0xE6111113))))
-                .border(1.dp, accent.copy(alpha = 0.55f), circle),
+            Modifier.size(44.dp).clip(circle).background(Color(0xCC19191B)).border(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim, circle),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(18.dp)) {
@@ -607,15 +601,8 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
                     lineTo(w / 2, h); lineTo(w * 0.41f, h * 0.59f); lineTo(0f, h / 2); lineTo(w * 0.41f, h * 0.41f)
                     close()
                 }
-                drawPath(path, accent)
+                drawPath(path, Color(0xFFF5F6F8))
             }
-        }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp).heightIn(min = 16.dp).widthIn(min = 16.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(accent).padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("$total", color = if (secret) Color(0xFF2A0508) else Color(0xFF2A0508), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

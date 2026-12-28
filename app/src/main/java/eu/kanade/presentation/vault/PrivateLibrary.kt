@@ -1464,6 +1464,7 @@ fun CaptainsQuartersGate() {
                 eu.kanade.presentation.components.MugiRevealPinPad(
                     modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
                     title = "Unlock Read",
+                    onPhone = null,
                     errorText = pinError,
                     onTyping = { pinError = null },
                     showBeam = false,

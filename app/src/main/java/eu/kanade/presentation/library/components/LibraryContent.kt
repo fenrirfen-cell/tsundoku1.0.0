@@ -448,6 +448,17 @@ fun LibraryContent(
                 )
             }
             if (quickSources) MugiQuickSources(onDismiss = { quickSources = false })
+            // Modern: your shelves come first, where Home has its sources
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && showPageTabs && categories.isNotEmpty() && (categories.size > 1 || !categories.first().isSystemCategory)) {
+                MugiLibraryCategorySection(
+                    categories = categories,
+                    pagerState = pagerState,
+                    itemsFor = getItemsForCategory,
+                    chipItemsFor = baseItemsFor,
+                    secret = secretMode,
+                    enabled = selection.isEmpty(),
+                )
+            }
             // Fenrir: "Continue reading" glass display case for the most recently read book.
             if (searchQuery.isNullOrEmpty() && selection.isEmpty()) {
                 val shownBooks = categories.asSequence()
@@ -530,17 +541,6 @@ fun LibraryContent(
                     if (mugiContinue != null || view.unlocked) MugiContinueReadingPager(
                         showHeading = !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
                         onQuickSources = { quickSources = true },
-                        // owner design 39350 (Dec 18): the shelf tabs sit at the top of the Continue Reading card
-                        tabs = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
-                            {
-                                MugiShelfTabs(
-                                    books = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty(),
-                                    accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFFFF5C63),
-                                    secret = secretMode,
-                                    onQuickSources = { quickSources = true },
-                                )
-                            }
-                        } else null,
                         categoryKey = shown.categoryId,
                         loading = mugiContinue == null,
                         entries = mugiContinue.orEmpty(),
@@ -580,19 +580,14 @@ fun LibraryContent(
                         },
                     )
                 }
-                // Rediscover (approved row: compass, title, subtitle, count, chevron) directly under
-                // Continue Reading, outside its slot: shown whenever eligible stories exist, even when
-                // Continue Reading is empty; regular Library only (never in the Secret Library)
-                // owner design 39350: the shelf row moved into the Continue Reading card's tabs (only while that card
-                // isn't drawn, e.g. still loading, would the old row be needed; the card's slot keeps its height then)
-                if (false && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
-                    // design handoff p.12: one shelf row (Rediscover is its first chip); in Private Library
-                    // mode the same row in red, built from private books only
-                    val shelfBooks = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty()
-                    MugiShelfChips(
-                        books = shelfBooks,
+                // Modern (owner-approved Dec 27): All · New · Rediscover · For You · ⋯ right above the books, private books
+                // only from the Private Library
+                if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
+                    MugiBookFilters(
+                        books = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty(),
                         accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFFFF5C63),
                         secret = secretMode,
+                        onQuickSources = { quickSources = true },
                     )
                 }
             }
@@ -605,7 +600,7 @@ fun LibraryContent(
                 }
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && look != FenrirLibraryLook.Look.Luxury) {
                     // MugiVerse: Horizon rail → origin chips → counts and Sort (one shared category position)
-                    MugiLibraryCategorySection(
+                    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiLibraryCategorySection(
                         categories = categories,
                         pagerState = pagerState,
                         itemsFor = getItemsForCategory,
