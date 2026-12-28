@@ -1,5 +1,8 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +109,8 @@ class MugiReadNotificationsScreen : Screen() {
 
         Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) { Text("←", color = text, fontSize = 24.sp) }
+                eu.kanade.presentation.components.MugiTopCircle(eu.kanade.presentation.components.MugiTopAction(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Back") { navigator.pop() })
+                Spacer(Modifier.width(12.dp))
                 Text("Notifications", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
             Text("Reading only. Watch has its own.", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))

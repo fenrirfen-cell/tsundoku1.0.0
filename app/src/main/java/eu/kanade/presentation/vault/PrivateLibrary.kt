@@ -1,5 +1,6 @@
 package eu.kanade.presentation.vault
 
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import eu.kanade.presentation.components.mugiPick
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -760,9 +761,9 @@ class ReadPrivacySettingsScreen : Screen() {
                     .navigationBarsPadding().padding(bottom = 24.dp),
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back") { navigator.pop() }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MP.Text)
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    eu.kanade.presentation.components.MugiTopCircle(eu.kanade.presentation.components.MugiTopAction(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Back") { navigator.pop() })
+                    Spacer(Modifier.width(4.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.padding(top = 4.dp)) {
                         Text("Read Privacy", color = MP.Text, fontWeight = FontWeight.Bold, fontSize = 26.sp)

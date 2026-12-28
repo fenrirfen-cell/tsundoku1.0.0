@@ -378,7 +378,7 @@ object FenrirWifiShare {
             out.write(body); out.flush()
         }
         if (!pinOk) {
-            send("401 Unauthorized", "text/plain", "Enter the PIN shown in Fenrir Read as the password.".toByteArray(), "WWW-Authenticate: Basic realm=\"Fenrir Read\"\r\n")
+            send("401 Unauthorized", "text/plain", "Enter the PIN shown in MugiVerse as the password.".toByteArray(), "WWW-Authenticate: Basic realm=\"Fenrir Read\"\r\n")
             return
         }
         val list = books()
@@ -443,7 +443,7 @@ class FenrirStorageScreen : Screen() {
                 } else {
                     val total = s.values.sum().coerceAtLeast(1)
                     val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
-                    Row { Text("Fenrir Read uses ${mb(s.values.sum())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
+                    Row { Text("Reading uses ${mb(s.values.sum())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
                     val colors = listOf(Red, Color(0xFFB2B2B5), Color(0xFFFFB547))
                     Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF242427))) {
                         s.values.forEachIndexed { i, v -> if (v > 0) Box(Modifier.weight(v.toFloat() / total).height(10.dp).background(colors[i % 3])) }
@@ -456,10 +456,10 @@ class FenrirStorageScreen : Screen() {
                         Text("Finished books with downloads: ${finished.size}", color = Color(0xFFC9C9D2), fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text(
                             if (cleaning) "Cleaning…" else "Clean up",
-                            color = Color.White,
+                            color = Color(0xFF17171A),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(CircleShape).background(Red).clickable(enabled = !cleaning && (finished.isNotEmpty() || (s["Temporary"] ?: 0) > 0)) {
+                            modifier = Modifier.clip(CircleShape).background(Color(0xFFF5F6F8)).clickable(enabled = !cleaning && (finished.isNotEmpty() || (s["Temporary"] ?: 0) > 0)) {
                                 cleaning = true
                                 scope.launch(Dispatchers.IO) {
                                     val dm = Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
