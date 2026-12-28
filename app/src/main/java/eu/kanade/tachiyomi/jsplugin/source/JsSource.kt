@@ -148,7 +148,9 @@ class JsSource(
     override val id: Long = plugin.sourceId()
     override val name: String = plugin.name
     override val lang: String = plugin.langCode()
-    override val supportsLatest: Boolean = true
+
+    // about half of the plugins ignore "latest" and send their popular list again: those have no Latest
+    override val supportsLatest: Boolean = jsCode.contains("showLatestNovels")
 
     // Novel source marker
     override val isNovelSource: Boolean = true
