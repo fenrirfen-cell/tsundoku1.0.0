@@ -89,7 +89,7 @@ internal fun MugiHistoryList(
         value = withContext(Dispatchers.IO) { runCatching { Injekt.get<GetLibraryManga>().await().associateBy { it.id } }.getOrDefault(emptyMap()) }
     }
     if (days.isEmpty()) {
-        MugiReadEmpty(title = "Nothing read yet", message = "Chapters you read show up here, newest first.")
+        MugiReadEmpty(title = "Nothing read yet", message = "Chapters you read show up here, newest first.", modifier = Modifier.padding(padding))
         return
     }
     FastScrollLazyColumn(modifier = Modifier.fillMaxSize().mugiUnderTop(padding), contentPadding = mugiIslandPadding(padding)) {

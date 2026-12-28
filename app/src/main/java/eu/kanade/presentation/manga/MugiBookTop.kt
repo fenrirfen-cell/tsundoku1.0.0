@@ -143,7 +143,7 @@ internal fun MugiBookTop(
                 else -> null
             }
             val language = remember(lang) {
-                runCatching { java.util.Locale.forLanguageTag(lang).displayLanguage }.getOrNull()?.takeIf { it.isNotBlank() && !lang.equals("all", true) }
+                runCatching { java.util.Locale.forLanguageTag(lang).displayLanguage }.getOrNull()?.takeIf { it.isNotBlank() && lang.lowercase() !in setOf("all", "other") }
             }
             Text(
                 listOfNotNull(mugiTypeBadge(manga).first.replace('_', ' '), status, language).joinToString(" · ").uppercase(),
