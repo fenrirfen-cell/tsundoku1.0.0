@@ -164,3 +164,6 @@ FIRST REAL SCREENS (Dec 27, run 52205834763): Library, Home, source tab, Updates
 - Built, NOT seen yet: calm PIN pad (CalmPinPad in MugiSilentReveal.kt; needs a MugiVerse PIN set in the tour).
 - The tour's four "is in Home's menu" checks fail in the script; the rows themselves show in n04_home_more.
 - NEXT: red Private Library pages, rest of Settings, leftover pop-ups, tablets (look at tablet/ and fold_inner/ pictures first).
+- Dec 28 16:10 UTC: build 52322911425 passed (not published), seen on phone, fold cover, fold inner, tablet. DONE: Settings (MugiSettingsHome.kt: Log card, 3 tiles, Settings / Your books, group pages in parts; test MugiReadingWeekTest), PIN page (MugiPinPage), red Private pages (MugiIslandLook.Chip, lock in the top capsule, white Continue), ring while holding Library, "Saved to your Private Library" said once, tablet book page + closed Library fixes.
+- Tour note: on the phone "a book with a backup shows Auto" can miss when the "Checking books" banner moves the page; it passed in build 52305074091 and on the other three screens.
+- NEXT: leftover pop-ups and sheets (Filter & sort sheet, dialogs, settings pages inside), then ask for the release yes.
