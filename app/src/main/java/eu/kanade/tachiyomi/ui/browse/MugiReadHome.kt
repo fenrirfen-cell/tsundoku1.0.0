@@ -321,7 +321,7 @@ private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier
 private fun HomeTab(on: Boolean, accent: Color, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(
-        Modifier.heightIn(min = 44.dp).mugiPick(on, shape, accent, Color(0xCC19191B))
+        Modifier.heightIn(min = 44.dp).mugiPick(on, shape, accent, MugiIslandLook.Chip)
             .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label; selected = on }

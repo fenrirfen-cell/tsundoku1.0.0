@@ -1,5 +1,9 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.foundation.clickable
@@ -409,6 +413,41 @@ fun MugiRevealPinPad(
 internal fun silentHoldAllowed(holdOn: Boolean, silentRevealOn: Boolean, revealed: Boolean): Boolean =
     revealed || (holdOn && silentRevealOn)
 
+/** The whole page for the PIN: whatever is behind it blurs away, Back cancels. */
+@Composable
+internal fun MugiPinPage() {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { MugiReveal.cancelPin() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
+    ) {
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        androidx.compose.runtime.SideEffect {
+            window?.setDimAmount(0f)
+            if (window != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = 80 }
+            }
+        }
+        // dark enough to hide the page by itself, for phones that can't blur
+        Box(Modifier.fillMaxSize().background(Color(0xF00A0A0B)), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(64.dp).background(Color(0xFF19191B), androidx.compose.foundation.shape.CircleShape)
+                        .border(1.dp, Color(0x2EFFFFFF), androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(26.dp)) }
+                CalmPinPad(
+                    Modifier, { MugiReveal.submitPin(it) }, { MugiReveal.cancelPin() }, { MugiReveal.usePhoneInstead() },
+                    MugiReveal.pinError.value, { MugiReveal.pinError.value = null }, card = false,
+                )
+            }
+        }
+    }
+}
+
 /** Modern (owner-approved Dec 27): a calm pad that only says "Enter your PIN"; nothing on it tells what it opens. */
 @Composable
 private fun CalmPinPad(
@@ -418,6 +457,7 @@ private fun CalmPinPad(
     onPhone: (() -> Unit)?,
     error: String?,
     onTyping: () -> Unit,
+    card: Boolean = true,
 ) {
     val len = Vault.appPinLength().coerceIn(4, 8)
     var pin by remember { mutableStateOf("") }
@@ -426,7 +466,7 @@ private fun CalmPinPad(
     val circle = androidx.compose.foundation.shape.CircleShape
     val shape = RoundedCornerShape(28.dp)
     Column(
-        modifier.width(300.dp).background(Color(0xFF1D1E21), shape).border(1.dp, Color(0x2EFFFFFF), shape).padding(horizontal = 20.dp, vertical = 22.dp),
+        modifier.width(300.dp).then(if (card) Modifier.background(Color(0xFF1D1E21), shape).border(1.dp, Color(0x2EFFFFFF), shape) else Modifier).padding(horizontal = 20.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Enter your PIN", color = white, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)

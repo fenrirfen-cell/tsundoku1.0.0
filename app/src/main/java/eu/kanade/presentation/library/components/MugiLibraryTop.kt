@@ -96,12 +96,12 @@ internal fun MugiBookFilters(books: List<LibraryManga>, accent: Color, secret: B
         // hides itself when there is nothing to pick up again
         MugiRediscoverLink(
             accent, chip = true, secret = secret, fontSize = 14.sp, textColor = White, inner = 14.dp,
-            modifier = Modifier.height(40.dp).clip(Pill).background(Color(0xCC19191B)).border(1.dp, MugiIslandLook.Rim, Pill),
+            modifier = Modifier.height(40.dp).clip(Pill).background(MugiIslandLook.Chip).border(1.dp, MugiIslandLook.Rim, Pill),
         )
         Filter("For You", false, accent) { FenrirReadForYou.show(secret) }
         Box {
             Row(
-                Modifier.height(40.dp).mugiPick(extra != null, Pill, accent, Color(0xCC19191B))
+                Modifier.height(40.dp).mugiPick(extra != null, Pill, accent, MugiIslandLook.Chip)
                     .then(if (extra != null) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Button, onClickLabel = "More shelves and Sources") { more = true }
                     .semantics { contentDescription = (extra?.let { "${it.label} shown. " } ?: "") + "More: Offline, Expected soon, Almost finished, Sources" }
@@ -135,7 +135,7 @@ internal fun MugiBookFilters(books: List<LibraryManga>, accent: Color, secret: B
 @Composable
 private fun Filter(label: String, on: Boolean, accent: Color, onClick: () -> Unit) {
     Box(
-        Modifier.height(40.dp).mugiPick(on, Pill, accent, Color(0xCC19191B))
+        Modifier.height(40.dp).mugiPick(on, Pill, accent, MugiIslandLook.Chip)
             .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
             .clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,

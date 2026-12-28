@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.SmartDisplay
@@ -1409,8 +1410,10 @@ private fun ReadFoldDock(
         if (holdReveal) MugiReveal.padHosts.intValue += 1
         onDispose { if (holdReveal) MugiReveal.padHosts.intValue -= 1 }
     }
-    if (holdReveal && MugiReveal.asking.value) {
-        val pinPad = MugiReveal.pinEntry.value
+    if (holdReveal && MugiReveal.asking.value && MugiReveal.pinEntry.value) {
+        MugiPinPage()
+    } else if (holdReveal && MugiReveal.asking.value) {
+        val pinPad = false
         val revealReduce = remember { reduceMotion(context) }
         androidx.compose.ui.window.Popup(
             alignment = Alignment.BottomCenter,
@@ -1507,10 +1510,19 @@ private fun ReadBarButton(
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    // holding Library: a ring fills around it until it asks for you
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val ring = remember { androidx.compose.animation.core.Animatable(0f) }
+    val holdMs = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis.toInt()
+    androidx.compose.runtime.LaunchedEffect(pressed, onHold != null) {
+        if (pressed && onHold != null) ring.animateTo(1f, tween(holdMs, easing = androidx.compose.animation.core.LinearEasing)) else ring.snapTo(0f)
+    }
     val color = if (selected) Color.White else Color(0xD1FFFFFF)
     Column(
         modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp))
             .combinedClickable(
+                interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action,
                 onLongClick = onHold?.let { h -> { runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; h() } },
                 onClick = onClick,
@@ -1518,7 +1530,19 @@ private fun ReadBarButton(
             .semantics { contentDescription = if (count > 0) "$label, $count" else label; this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box {
+        Box(
+            Modifier.drawBehind {
+                // a plain tap is over before this shows
+                val t = ((ring.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                if (t > 0f) {
+                    val r = 19.dp.toPx()
+                    drawArc(
+                        accent, -90f, 360f * t, false, topLeft = Offset(center.x - r, center.y - r),
+                        size = androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                }
+            },
+        ) {
             Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
             if (count > 0) Text(
                 if (count > 99) "99+" else "$count", color = Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,

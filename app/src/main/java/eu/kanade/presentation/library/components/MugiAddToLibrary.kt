@@ -118,5 +118,16 @@ fun unsavedFitsRule(catId: Long, catType: Int, bookType: Int, sorterCatId: Long?
 
 /** Adds [mangaId] to the private books when it's saved while the secret collection is shown. */
 internal fun mugiKeepPrivateIfSecret(mangaId: Long) {
-    if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) eu.kanade.tachiyomi.vault.Vault.add(listOf(mangaId))
+    if (!eu.kanade.tachiyomi.vault.Vault.currentView().secret) return
+    eu.kanade.tachiyomi.vault.Vault.add(listOf(mangaId))
+    // said once, so a book is never "lost": while your private books show, saving means saving privately
+    if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern || saidPrivate) return
+    saidPrivate = true
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+        runCatching {
+            android.widget.Toast.makeText(uy.kohesive.injekt.Injekt.get<android.app.Application>(), "Saved to your Private Library", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 }
+
+private var saidPrivate = false

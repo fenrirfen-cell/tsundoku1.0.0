@@ -501,7 +501,7 @@ internal fun MugiFoldCategoryTabs(
                         val new = fresh[i]
                         Box(
                             Modifier.width(tabWidth).height(44.dp)
-                                .mugiPick(on, pill, accent, Color(0xCC19191B))
+                                .mugiPick(on, pill, accent, eu.kanade.presentation.components.MugiIslandLook.Chip)
                                 .then(if (on) Modifier else Modifier.border(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim, pill))
                                 .pointerInput(enabled, i, on) {
                                     detectTapGestures(
@@ -592,7 +592,7 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(44.dp).clip(circle).background(Color(0xCC19191B)).border(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim, circle),
+            Modifier.size(44.dp).clip(circle).background(eu.kanade.presentation.components.MugiIslandLook.Chip).border(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim, circle),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(18.dp)) {

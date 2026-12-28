@@ -19,7 +19,7 @@ private val modernLook get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
 /** A button that can be picked: outlined in [accent] when it is, [off] behind it when it isn't. */
 internal fun Modifier.mugiPick(on: Boolean, shape: Shape, accent: Color, off: Color = Color.Transparent): Modifier = when {
     !on -> clip(shape).background(off)
-    modernLook -> clip(shape).background(Color(0xB80A0A0B)).border(1.5.dp, accent, shape)
+    modernLook -> clip(shape).background(if (MugiIslandLook.secretNow()) Color(0xB81A0A11) else Color(0xB80A0A0B)).border(1.5.dp, accent, shape)
     else -> clip(shape).background(accent)
 }
 

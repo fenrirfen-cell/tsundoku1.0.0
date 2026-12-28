@@ -29,6 +29,9 @@ object MugiIslandLook {
     /** A raised or selected-looking body, a little denser. */
     val SurfaceHigh: Color get() = if (secretNow()) Color(0xC23A1220) else Color(0xFF242427)
 
+    /** A chip or round button that isn't picked: dark gray (plum). */
+    val Chip: Color get() = if (secretNow()) Color(0xCC2E1019) else Color(0xCC19191B)
+
     /** The island's rim colour for borders. */
     val Rim: Color get() = if (secretNow()) Color(0x66FF9AA4) else Color(0x24FFFFFF)
 

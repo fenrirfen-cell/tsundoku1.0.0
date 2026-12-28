@@ -244,7 +244,7 @@ internal fun MugiSourceChips(
         items(chips, key = { it.id ?: -1L }) { c ->
             val on = c.id == picked
             Row(
-                Modifier.heightIn(min = 44.dp).mugiPick(on, CircleShape, accent, Color(0xFF19191B))
+                Modifier.heightIn(min = 44.dp).mugiPick(on, CircleShape, accent, MugiIslandLook.Chip)
                     .then(if (on) Modifier else Modifier.border(1.dp, if (picked == null && c.id == using) accent.copy(alpha = 0.55f) else MugiIslandLook.Rim, CircleShape))
                     .combinedClickable(role = Role.RadioButton, onLongClickLabel = "Manage sources", onLongClick = onHold) { onPick(c.id) }
                     .semantics { selected = on; contentDescription = c.name + (c.state?.let { ", $it" } ?: "") }
@@ -262,7 +262,7 @@ internal fun MugiSourceChips(
         }
         if (onPlus != null) item(key = "plus") {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF19191B)).border(1.dp, MugiIslandLook.Rim, CircleShape)
+                Modifier.size(44.dp).clip(CircleShape).background(MugiIslandLook.Chip).border(1.dp, MugiIslandLook.Rim, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Backup sources", onClick = onPlus),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Add, contentDescription = "Backup sources", tint = Color(0xFFF5F6F8), modifier = Modifier.size(20.dp)) }

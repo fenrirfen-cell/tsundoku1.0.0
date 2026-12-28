@@ -170,6 +170,10 @@ fun MugiReadSettingsHome(
     onVault: () -> Unit,
     onPrivacy: () -> Unit = onVault,
 ) {
+    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+        MugiSettingsHome(contentPadding, downloadedOnly, onDownloadedOnlyChange, incognitoMode, onIncognitoModeChange, onLog, onOffline)
+        return
+    }
     val navigator = LocalNavigator.currentOrThrow
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -378,6 +382,70 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
                 Triple("About, updates & acknowledgements", Icons.Outlined.Info) { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },
             )
         }
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            // the same rows in parts, each with a word about what's behind it
+            val byName = rows.associate { it.first to (it.second to it.third) }
+            fun row(name: String, line: String?, color: Color, title: String = name, icon: ImageVector? = null) =
+                MugiSettingRow(title, line, icon ?: byName.getValue(name).first, color, byName.getValue(name).second)
+            val T = MugiTileColor
+            val parts: List<Pair<String, List<MugiSettingRow>>> = when (group) {
+                MugiReadSettingsGroup.LibraryReader -> listOf(
+                    "Reading" to listOf(
+                        row("Reader (manga)", "Page layout, direction, crop", T.Blue, "Manga reader"),
+                        row("Reader (novels)", "Text, font, colors, voices", T.Purple, "Novel reader"),
+                    ),
+                    "Look" to listOf(row("Appearance & layout", "Theme, dates and layout", T.Amber)),
+                    "Library" to listOf(
+                        row("Categories", "Your shelves", T.Green),
+                        row("Library", "Updates, badges, swipes", T.Blue),
+                        row("Reading statistics", "All your numbers", T.Purple),
+                        MugiSettingRow("Classic Atlas", "The older Atlas", Icons.Outlined.Explore, T.Gray) { navigator.push(MugiReadingAtlasScreen()) },
+                    ),
+                )
+                MugiReadSettingsGroup.PrivacySecurity -> listOf(
+                    "Privacy" to listOf(
+                        row("Read privacy", "Private Library, closed Library, auto-lock", T.Red),
+                        row("App lock & security", "Fingerprint and screenshots", T.Gray),
+                    ),
+                )
+                MugiReadSettingsGroup.SourcesTracking -> listOf(
+                    "Sources" to listOf(
+                        row("Manga & novel sources", "Turn on, pin and update", T.Purple),
+                        row("Browse & extensions", "Repositories and browsing", T.Blue),
+                    ),
+                    "Connected" to listOf(
+                        row("Tracking", "AniList, MyAnimeList and more", T.Green),
+                        row("Translation and more", "Every other setting", T.Gray),
+                    ),
+                )
+                MugiReadSettingsGroup.DataApp -> listOf(
+                    "Downloads" to listOf(
+                        row("Download queue", "What's downloading now", T.Amber),
+                        row("Downloads (manga)", "Where, when and how many", T.Blue, "Manga downloads"),
+                        row("Downloads (novels)", "Where, when and how many", T.Purple, "Novel downloads"),
+                    ),
+                    "Data" to listOf(
+                        row("Data, storage & backup", "Backups, sync and space", T.Green, "Storage & backup"),
+                        row("Storage cleanup", "Free up space", T.Gray),
+                    ),
+                    "App" to listOf(
+                        row("All app settings", "The full list", T.Gray),
+                        row("Advanced", "For fixing things", T.Red),
+                        row("Help", null, T.Blue),
+                        row("About, updates & acknowledgements", null, T.Purple, "About and updates"),
+                    ),
+                )
+            }
+            androidx.compose.material3.Scaffold(containerColor = C.Background) { padding ->
+                MugiSettingsPage(
+                    group.title, parts, padding,
+                    after = if (group == MugiReadSettingsGroup.LibraryReader && eu.kanade.tachiyomi.EmbeddedHost.setMugiModern != null) {
+                        "Look" to { MugiAppStyleCard("Choose the look and feel of your Library.", Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
+                    } else null,
+                )
+            }
+            return
+        }
         androidx.compose.material3.Scaffold(containerColor = C.Background) { padding ->
             LazyColumn(Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.mugiMapBackground()), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), contentPadding = padding) {
                 item(key = "title") { MugiReadSettingsTitle(title = group.title, onBack = { navigator.pop() }, onSearch = null) }
@@ -581,7 +649,7 @@ private fun CategoryRow(title: String, subtitle: String?, icon: ImageVector, onC
 }
 
 @Composable
-private fun MugiReadFooter() {
+internal fun MugiReadFooter() {
     Column(
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 120.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

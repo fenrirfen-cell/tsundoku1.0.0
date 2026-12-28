@@ -81,7 +81,7 @@ fun MugiTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).fillMaxHeight().mugiPick(on, Pill, accent, Color(0xCC19191B))
+                Modifier.weight(1f).fillMaxHeight().mugiPick(on, Pill, accent, MugiIslandLook.Chip)
                     .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Tab, onClickLabel = label) { onSelect(i) }.semantics { this.selected = on },
                 contentAlignment = Alignment.Center,
@@ -112,7 +112,7 @@ fun MugiPills(labels: List<String>, on: (Int) -> Boolean, onSelect: (Int) -> Uni
         labels.forEachIndexed { i, label ->
             val lit = on(i)
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).mugiPick(lit, Pill, accent, Color(0xCC19191B))
+                Modifier.weight(1f).heightIn(min = 40.dp).mugiPick(lit, Pill, accent, MugiIslandLook.Chip)
                     .then(if (lit) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Button, onClickLabel = label) { onSelect(i) }.semantics { selected = lit },
                 contentAlignment = Alignment.Center,
