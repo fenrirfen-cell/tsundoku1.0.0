@@ -57,6 +57,7 @@ class AndroidSourceManager(
     override val sources: Flow<List<Source>> = sourcesMapFlow.map { it.values.toList() }
 
     init {
+        tachiyomi.data.source.FirstPages.hostOf = { it.rateLimitHost() }
         scope.launch {
             combine(
                 extensionManager.installedExtensionsFlow,

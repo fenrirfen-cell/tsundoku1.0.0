@@ -30,13 +30,13 @@ class SourceSearchPagingSource(
 
 class SourcePopularPagingSource(source: Source) : BaseSourcePagingSource(source) {
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        return source.getPopularManga(currentPage)
+        return if (currentPage == 1) FirstPages.popular(source) else source.getPopularManga(currentPage)
     }
 }
 
 class SourceLatestPagingSource(source: Source) : BaseSourcePagingSource(source) {
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        return source.getLatestUpdates(currentPage)
+        return if (currentPage == 1) FirstPages.latest(source) else source.getLatestUpdates(currentPage)
     }
 }
 
@@ -72,10 +72,11 @@ abstract class BaseSourcePagingSource(
             }
 
             val startTime = System.currentTimeMillis()
-            val mangasPage = withIOContext {
-                requestNextPage(page.toInt())
-                    .takeIf { it.mangas.isNotEmpty() }
-                    ?: throw NoResultsException()
+            val mangasPage = withIOContext { requestNextPage(page.toInt()) }
+            if (mangasPage.mangas.isEmpty()) {
+                // nothing further down is just the end of the list, not a problem to report
+                if (params is LoadParams.Append) return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)
+                throw NoResultsException()
             }
             lastLoadTime = System.currentTimeMillis()
 
@@ -93,7 +94,8 @@ abstract class BaseSourcePagingSource(
             LoadResult.Page(
                 data = manga,
                 prevKey = null,
-                nextKey = if (mangasPage.hasNextPage) page + 1 else null,
+                // a site without pages sends the same books again: that's the end too
+                nextKey = if (mangasPage.hasNextPage && manga.isNotEmpty()) page + 1 else null,
             )
         } catch (e: Exception) {
             LoadResult.Error(e)

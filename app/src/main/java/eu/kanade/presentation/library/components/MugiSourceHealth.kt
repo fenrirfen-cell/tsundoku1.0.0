@@ -383,11 +383,13 @@ object MugiSourceHealth {
                             if (background && busy()) return@withPermit
                             val source = manager.get(id) as? CatalogueSource
                             if (source != null) {
+                                // you just opened it and it worked: that's the answer, without asking the site again
+                                val took = if (background) tachiyomi.data.source.FirstPages.popularTook(id) else null
                                 val start = System.currentTimeMillis()
                                 var error: Throwable? = null
                                 var timedOut = false
                                 try {
-                                    withTimeout(20_000L) { source.getPopularManga(1) }
+                                    if (took == null) withTimeout(20_000L) { source.getPopularManga(1) }
                                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                     timedOut = true
                                 } catch (e: CancellationException) {
@@ -395,9 +397,9 @@ object MugiSourceHealth {
                                 } catch (e: Throwable) {
                                     error = e
                                 }
-                                val ms = System.currentTimeMillis() - start
+                                val ms = took ?: (System.currentTimeMillis() - start)
                                 outcomes[id] = classify(ms, error, timedOut).let { Triple(it.first, ms, it.second) } to error
-                                if (background) kotlinx.coroutines.delay(1_000)
+                                if (background && took == null) kotlinx.coroutines.delay(1_000)
                             }
                             setInFlight(inFlight.value - id)
                             setProgress(Progress(true, done.incrementAndGet(), ids.size, background))

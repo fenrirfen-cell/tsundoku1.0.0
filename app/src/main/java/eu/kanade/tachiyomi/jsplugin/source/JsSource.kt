@@ -81,9 +81,6 @@ class JsSource(
     private val chapterTextCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     private val chapterTextMutex = kotlinx.coroutines.sync.Mutex()
 
-    // inferHasNextPage probe result, reused when the user pages forward.
-    private val browseProbeCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
-
     // Raw JSON of plugin.filters / plugin.pluginSettings. Static per plugin version; caching it
     // limits the runBlocking JS execution in getFilterList/setupPreferenceScreen to the first call.
     @Volatile private var filtersJsonCache: String? = null
@@ -91,8 +88,7 @@ class JsSource(
     @Volatile private var pluginSettingsJsonCache: String? = null
 
     companion object {
-        private const val INSTANCE_TIMEOUT_MS = 60_000L // 1 minute timeout
-        private const val BROWSE_PROBE_TTL_MS = 60_000L
+        private const val INSTANCE_TIMEOUT_MS = 15 * 60_000L // starting a plugin again takes a while, and an old one isn't freed before the next call anyway
 
         // Sentinel handed to plugin.resolveUrl to discover its base/prefix join shape.
         private const val PATH_PROBE_TOKEN = "__tsundoku_path_probe__"
@@ -406,36 +402,17 @@ class JsSource(
         }
     }
 
-    /**
-     * Execute a browse method call, consuming a matching inferHasNextPage probe result if one
-     * is pending so paging forward doesn't refetch the page the probe already pulled.
-     */
     /** Fenrir: Make extension → Test. Runs a plugin call and lets its real error through. */
     suspend fun fenrirRawCall(methodCall: String): String = withContext(Dispatchers.IO) { executePluginMethod(methodCall) }
-
-    private suspend fun executeBrowseMethod(methodCall: String): String {
-        browseProbeCache.remove(methodCall)?.let { (cached, ts) ->
-            if (System.currentTimeMillis() - ts < BROWSE_PROBE_TTL_MS) {
-                return cached
-            }
-        }
-        return executePluginMethod(methodCall)
-    }
 
     // CatalogueSource implementation
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         try {
             val currentResult =
-                executeBrowseMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })")
+                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })")
             val parsed = parseMangasPage(currentResult, page)
-            inferHasNextPage(
-                currentPage = page,
-                current = parsed,
-                methodCallForPage = { probePage ->
-                    "plugin.popularNovels($probePage, { showLatestNovels: false, filters: plugin.filters })"
-                },
-            )
+            maybeMore(parsed)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getPopularManga for ${plugin.name}" }
             MangasPage(emptyList(), false)
@@ -445,15 +422,9 @@ class JsSource(
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
         try {
             val currentResult =
-                executeBrowseMethod("plugin.popularNovels($page, { showLatestNovels: true, filters: plugin.filters })")
+                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: true, filters: plugin.filters })")
             val parsed = parseMangasPage(currentResult, page)
-            inferHasNextPage(
-                currentPage = page,
-                current = parsed,
-                methodCallForPage = { probePage ->
-                    "plugin.popularNovels($probePage, { showLatestNovels: true, filters: plugin.filters })"
-                },
-            )
+            maybeMore(parsed)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getLatestUpdates for ${plugin.name}" }
             MangasPage(emptyList(), false)
@@ -482,40 +453,24 @@ class JsSource(
 
             if (query.isNotBlank()) {
                 // Use searchNovels for text search
-                val currentResult = executeBrowseMethod("plugin.searchNovels('$escapedQuery', $page)")
+                val currentResult = executePluginMethod("plugin.searchNovels('$escapedQuery', $page)")
                 val parsed = parseMangasPage(currentResult, page)
-                inferHasNextPage(
-                    currentPage = page,
-                    current = parsed,
-                    methodCallForPage = { probePage -> "plugin.searchNovels('$escapedQuery', $probePage)" },
-                )
+                maybeMore(parsed)
             } else if (hasActiveFilters) {
                 // Use popularNovels with user-modified filters
                 val filtersJs = convertFiltersToJs(filters)
                 val currentResult =
-                    executeBrowseMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: $filtersJs })")
+                    executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: $filtersJs })")
                 val parsed = parseMangasPage(currentResult, page)
-                inferHasNextPage(
-                    currentPage = page,
-                    current = parsed,
-                    methodCallForPage = { probePage ->
-                        "plugin.popularNovels($probePage, { showLatestNovels: false, filters: $filtersJs })"
-                    },
-                )
+                maybeMore(parsed)
             } else {
                 // Default to popular with plugin's original filters
                 val currentResult =
-                    executeBrowseMethod(
+                    executePluginMethod(
                         "plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })",
                     )
                 val parsed = parseMangasPage(currentResult, page)
-                inferHasNextPage(
-                    currentPage = page,
-                    current = parsed,
-                    methodCallForPage = { probePage ->
-                        "plugin.popularNovels($probePage, { showLatestNovels: false, filters: plugin.filters })"
-                    },
-                )
+                maybeMore(parsed)
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getSearchManga for ${plugin.name}" }
@@ -975,34 +930,12 @@ class JsSource(
         }
     }
 
-    private suspend fun inferHasNextPage(
-        currentPage: Int,
-        current: MangasPage,
-        methodCallForPage: (Int) -> String,
-    ): MangasPage {
-        if (current.hasNextPage || current.mangas.isEmpty()) {
-            return current
-        }
-
-        val probePage = currentPage + 1
-        return try {
-            val probeCall = methodCallForPage(probePage)
-            val nextResult = executePluginMethod(probeCall)
-            // Save so paging to probePage serves this result instead of refetching it.
-            // Evict oldest under lock so a concurrent probe's fresh entry isn't wiped.
-            synchronized(browseProbeCache) {
-                while (browseProbeCache.size > 4) {
-                    val oldest = browseProbeCache.minByOrNull { it.value.second }?.key ?: break
-                    browseProbeCache.remove(oldest)
-                }
-                browseProbeCache[probeCall] = nextResult to System.currentTimeMillis()
-            }
-            val nextParsed = parseMangasPage(nextResult, probePage)
-            MangasPage(current.mangas, nextParsed.mangas.isNotEmpty())
-        } catch (_: Exception) {
-            current
-        }
-    }
+    /**
+     * A short page (under 20 books) doesn't say whether more follow. It used to fetch the next page to find out before
+     * showing this one: two waits for every list (owner, Dec 28). Now you see this page at once; the next one is asked for
+     * when the list needs it, and one that's empty or brings nothing new ends the list ([tachiyomi.data.source.BaseSourcePagingSource]).
+     */
+    private fun maybeMore(page: MangasPage) = if (page.mangas.isEmpty()) page else MangasPage(page.mangas, true)
 
     private fun parseNovelDetails(jsonResult: String, existing: SManga): SManga {
         if (jsonResult == "null" || jsonResult.isBlank()) {

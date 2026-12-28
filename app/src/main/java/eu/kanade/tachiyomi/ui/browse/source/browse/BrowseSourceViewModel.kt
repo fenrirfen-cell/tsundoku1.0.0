@@ -295,7 +295,7 @@ class BrowseSourceViewModel(
                 runCatching {
                     if (!source.supportsLatest) return@runCatching emptyList()
                     val seen = hashSetOf<String>()
-                    source.getLatestUpdates(1).mangas
+                    tachiyomi.data.source.FirstPages.latest(source).mangas
                         .map { it.toDomainManga(source.id, source.isNovelSource()) }
                         .filter { seen.add(it.url) }
                         .take(20)
@@ -1019,6 +1019,7 @@ class BrowseSourceViewModel(
     }
 
     fun refreshBrowseResults() {
+        tachiyomi.data.source.FirstPages.forget(sourceId)
         refreshGeneration.update { it + 1 }
     }
 

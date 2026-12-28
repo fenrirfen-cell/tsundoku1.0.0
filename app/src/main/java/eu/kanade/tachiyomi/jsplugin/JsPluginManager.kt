@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.network.interceptor.rateLimitExempt
 import eu.kanade.tachiyomi.source.CatalogueSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -98,6 +101,9 @@ class JsPluginManager(
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
     private val refreshMutex = Mutex()
+
+    /** Cut-off plugins, once per app start: a plugin that is simply written another way isn't fetched over and over. */
+    private val triedAgain = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val _jsSources = MutableStateFlow<List<CatalogueSource>>(emptyList())
     val jsSources: StateFlow<List<CatalogueSource>> = _jsSources.asStateFlow()
@@ -519,14 +525,15 @@ class JsPluginManager(
                 }
                 val jsonByName = jsonFiles.associateBy { it.name?.substringBeforeLast(".") }
 
-                val plugins = jsFiles.mapNotNull { file ->
-                    try {
-                        var code = file.readUtf8()
+                val broken = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
+                fun readPlugin(file: UniFile): InstalledJsPlugin? {
+                    return try {
+                        val code = file.readUtf8()
                         if (code.isBlank()) {
                             logcat(LogPriority.WARN) { "Plugin file ${file.name} is empty, skipping" }
-                            return@mapNotNull null
+                            return null
                         }
-                        val nameWithoutExtension = file.name?.substringBeforeLast(".") ?: return@mapNotNull null
+                        val nameWithoutExtension = file.name?.substringBeforeLast(".") ?: return null
                         val metadataFile = jsonByName[nameWithoutExtension]
                         val plugin = if (metadataFile != null) {
                             // A stale SAF entry or corrupt metadata can throw on open/parse; fall back to
@@ -554,38 +561,8 @@ class JsPluginManager(
                             extractPluginInfo(code, nameWithoutExtension)
                         }
 
-                        // Auto-heal: if the plugin code looks truncated/incomplete, try re-download once.
-                        // A common symptom is missing the final `exports.default = ...` assignment.
-                        if (!code.contains("exports.default") && plugin.url.isNotBlank()) {
-                            logcat(LogPriority.WARN) {
-                                "Plugin '$nameWithoutExtension' code looks incomplete (len=${code.length}); re-downloading from ${plugin.url}"
-                            }
-                            try {
-                                val response = client.newCall(GET(plugin.url)).execute()
-                                response.use { resp ->
-                                    if (resp.isSuccessful) {
-                                        val fresh = resp.body?.string().orEmpty()
-                                        if (fresh.isNotBlank() && fresh.contains("exports.default")) {
-                                            dir.replaceFile("$nameWithoutExtension.js")?.writeUtf8(fresh)
-                                            code = fresh
-                                            logcat(LogPriority.INFO) {
-                                                "Re-downloaded plugin '$nameWithoutExtension' successfully (len=${fresh.length})"
-                                            }
-                                        } else {
-                                            logcat(LogPriority.WARN) {
-                                                "Re-download for '$nameWithoutExtension' returned unexpected content (len=${fresh.length})"
-                                            }
-                                        }
-                                    } else {
-                                        logcat(LogPriority.WARN) {
-                                            "Re-download failed for '$nameWithoutExtension': HTTP ${resp.code}"
-                                        }
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                logcat(LogPriority.ERROR, e) { "Re-download failed for '$nameWithoutExtension'" }
-                            }
-                        }
+                        // looks cut off (no final `exports.default = ...`): downloaded again below, without holding up the rest
+                        if (!code.contains("exports.default") && plugin.url.isNotBlank()) broken += nameWithoutExtension to plugin.url
 
                         InstalledJsPlugin(
                             plugin = plugin,
@@ -598,16 +575,38 @@ class JsPluginManager(
                         null
                     }
                 }
+                // side by side: one file after the other was slow with many plugins
+                val plugins = kotlinx.coroutines.coroutineScope {
+                    val few = kotlinx.coroutines.sync.Semaphore(6)
+                    jsFiles.map { file -> async { few.withPermit { readPlugin(file) } } }.awaitAll().filterNotNull()
+                }
 
                 _installedPlugins.value = plugins
                 rebuildSources()
 
                 logcat(LogPriority.INFO) { "Loaded ${plugins.size} installed JS plugins" }
+                if (broken.isNotEmpty()) scope.launch { downloadAgain(dir, broken.toList()) }
             } finally {
                 // Unblock startup consumers waiting for the first JS source scan.
                 _isInitialized.value = true
             }
         }
+    }
+
+    private fun downloadAgain(dir: UniFile, broken: List<Pair<String, String>>) {
+        var fixed = false
+        broken.filter { triedAgain.add(it.first) }.forEach { (name, url) ->
+            try {
+                val fresh = client.newCall(GET(url)).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+                if (fresh.contains("exports.default")) {
+                    dir.replaceFile("$name.js")?.writeUtf8(fresh)
+                    fixed = true
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Re-download failed for '$name'" }
+            }
+        }
+        if (fixed) loadInstalledPlugins()
     }
 
     private fun extractPluginInfo(code: String, fallbackId: String): JsPlugin {

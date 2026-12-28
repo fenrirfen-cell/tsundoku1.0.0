@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mihon.domain.manga.model.toDomainManga
+import tachiyomi.data.source.FirstPages
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -23,7 +25,8 @@ import uy.kohesive.injekt.api.get
 
 /**
  * Browse › Discover › Popular and Latest (owner, Dec 24): the first books of each source you ask for, a few sources at a
- * time. Kept for a quarter of an hour, so going back and forth doesn't ask the sources again.
+ * time. Kept for a quarter of an hour, so going back and forth doesn't ask the sources again. The last books are
+ * remembered on the phone too: Home opens with them and swaps in the new ones when they come.
  */
 internal object MugiDiscoverBooks {
     sealed interface Row {
@@ -53,6 +56,7 @@ internal object MugiDiscoverBooks {
     val round = mutableIntStateOf(0)
 
     fun again() {
+        FirstPages.forget()
         rows.clear()
         round.intValue++
     }
@@ -61,10 +65,40 @@ internal object MugiDiscoverBooks {
     suspend fun load(sources: List<Long>, latest: Boolean) = coroutineScope {
         val now = System.currentTimeMillis()
         val need = sources.filter { old(rows[key(it, latest)], now) }
-        need.forEach { if (rows[key(it, latest)] !is Row.Books) rows[key(it, latest)] = Row.Loading }
-        val few = Semaphore(3)
-        need.map { id -> async { few.withPermit { rows[key(id, latest)] = fetch(id, latest) } } }.awaitAll()
+        need.forEach { id ->
+            val key = key(id, latest)
+            if (rows[key] !is Row.Books) rows[key] = remembered(key) ?: Row.Loading
+        }
+        // each its own site: a dead one shouldn't hold up the others
+        val few = Semaphore(5)
+        need.map { id ->
+            async {
+                few.withPermit {
+                    val key = key(id, latest)
+                    val had = rows[key] as? Row.Books
+                    val new = fetch(id, latest)
+                    // didn't answer: the last books stay, and it's asked again in a minute
+                    rows[key] = if (new is Row.Nothing && had != null) had.copy(at = System.currentTimeMillis() - KEEP_MS + 60_000) else new
+                    if (new is Row.Books) remember(key, new)
+                }
+            }
+        }.awaitAll()
         Unit
+    }
+
+    private fun prefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_home_last"), android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    private fun remember(key: String, row: Row.Books) {
+        prefs()?.edit()?.putString(key, row.books.joinToString(",") { it.id.toString() })?.apply()
+    }
+
+    /** The books this row had last time; always counted as old, so new ones are asked for. */
+    private suspend fun remembered(key: String): Row.Books? = withContext(Dispatchers.IO) {
+        val ids = prefs()?.getString(key, null)?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        val books = Injekt.get<GetManga>().let { get -> ids.mapNotNull { id -> runCatching { get.await(id) }.getOrNull() } }
+        books.takeIf { it.isNotEmpty() }?.let { Row.Books(it, 0) }
     }
 
     private suspend fun fetch(id: Long, latest: Boolean): Row = withContext(Dispatchers.IO) {
@@ -72,7 +106,7 @@ internal object MugiDiscoverBooks {
         val source = Injekt.get<SourceManager>().get(id) as? CatalogueSource ?: return@withContext Row.Nothing("Not installed", now)
         if (id in MugiSourcePause.pausedIds()) return@withContext Row.Nothing("Not working right now", now)
         try {
-            val page = withTimeout(WAIT_MS) { if (latest) source.getLatestUpdates(1) else source.getPopularManga(1) }
+            val page = withTimeout(WAIT_MS) { if (latest) FirstPages.latest(source) else FirstPages.popular(source) }
             val books = page.mangas.map { it.toDomainManga(id, source.isNovelSource()) }.distinctBy { it.url }.take(SHOWN)
                 .let { Injekt.get<NetworkToLocalManga>()(it) }
             MugiSourcePause.recordSuccess(id)
