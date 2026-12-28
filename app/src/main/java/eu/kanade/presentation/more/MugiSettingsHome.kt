@@ -259,11 +259,11 @@ private fun Tile(name: String, icon: ImageVector, on: Boolean, modifier: Modifie
             .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
             .clickable(role = Role.Switch, onClick = onClick)
             .semantics(mergeDescendants = true) { stateDescription = if (on) "On" else "Off" }
-            .padding(13.dp),
+            .padding(horizontal = 11.dp, vertical = 13.dp),
     ) {
         Icon(icon, contentDescription = null, tint = if (on) accent else White, modifier = Modifier.size(24.dp))
         Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
-        Text(name, color = White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, color = White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(if (on) "On" else "Off", color = if (on) accent else Quiet, fontSize = 13.sp)
     }
 }
