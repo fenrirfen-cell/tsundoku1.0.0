@@ -182,7 +182,7 @@ fun MugiReadSettingsHome(
             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                 eu.kanade.presentation.components.MugiTopBar(
                     title = "Settings",
-                    left = eu.kanade.presentation.components.MugiTopAction(Icons.Outlined.Search, "Search settings", search),
+                    left = eu.kanade.presentation.components.MugiTopAction(Icons.Rounded.Search, "Search settings", search),
                     insets = false,
                 )
             } else {
