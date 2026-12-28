@@ -1,5 +1,7 @@
 package mihon.feature.upcoming
 
+import eu.kanade.presentation.components.mugiPick
+import eu.kanade.presentation.components.mugiPickText
 import eu.kanade.presentation.components.mugiIslandPage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,14 +40,14 @@ import eu.kanade.tachiyomi.EmbeddedHost
 internal object MugiUpcoming {
     private val modern get() = EmbeddedHost.isMugiModern
     // theme accent: ice blue in Modern, gold in Voyage (pirate)
-    val Gold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFD4AF65)
-    val BrightGold: Color get() = if (modern) Color(0xFF19F4FF) else Color(0xFFF2D592)
-    val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
+    val Gold: Color get() = if (modern) Color(0xFFFF5C63) else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (modern) Color(0xFFFF5C63) else Color(0xFFF2D592)
+    val Ivory: Color get() = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
     val Walnut: Color get() = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF1A100A)
-    val Muted: Color get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFBFA77F)
-    val Ink: Color get() = if (modern) Color(0xFF06222E) else Color(0xFF3A2410)
+    val Muted: Color get() = if (modern) Color(0xFFB4B5BA) else Color(0xFFBFA77F)
+    val Ink: Color get() = if (modern) Color(0xFF2A0508) else Color(0xFF3A2410)
     /** Text / icons on a filled accent: dark ink on ice blue, dark brown on gold. */
-    val OnGold: Color get() = if (modern) Color(0xFF06222E) else Color(0xFF2A1A08)
+    val OnGold: Color get() = if (modern) Color(0xFF2A0508) else Color(0xFF2A1A08)
 }
 
 /** Read's Upcoming in the MugiVerse look: dark walnut with a faint plank texture, gold accents. */
@@ -122,12 +124,11 @@ private fun Segmented(options: List<String>, selected: Int, mugi: Boolean, onSel
             val on = i == selected
             Text(
                 label,
-                color = if (on) (if (mugi) MugiUpcoming.OnGold else MaterialTheme.colorScheme.onPrimary) else (if (mugi) MugiUpcoming.Ivory else MaterialTheme.colorScheme.onSurface),
+                color = if (on) (if (mugi) mugiPickText(accent, MugiUpcoming.OnGold) else MaterialTheme.colorScheme.onPrimary) else (if (mugi) MugiUpcoming.Ivory else MaterialTheme.colorScheme.onSurface),
                 fontSize = 13.sp,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .then(if (on) Modifier.background(accent) else Modifier)
+                    .mugiPick(on, CircleShape, accent)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             )

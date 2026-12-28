@@ -231,7 +231,7 @@ private fun LibrarySelectionToolbar(
             Modifier.drawBehind {
                 drawLine(
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(androidx.compose.ui.graphics.Color(0x00A293FF), androidx.compose.ui.graphics.Color(0x996FEBFF), androidx.compose.ui.graphics.Color(0x00A293FF)),
+                        listOf(androidx.compose.ui.graphics.Color(0x008E9096), androidx.compose.ui.graphics.Color(0x99FF8A8F), androidx.compose.ui.graphics.Color(0x008E9096)),
                     ),
                     androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f), androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f), 1f,
                 )
@@ -239,7 +239,7 @@ private fun LibrarySelectionToolbar(
         } else {
             Modifier
         },
-        backgroundColor = if (modern) androidx.compose.ui.graphics.Color(0xF5101828) else null,
+        backgroundColor = if (modern) androidx.compose.ui.graphics.Color(0xF517171A) else null,
         titleContent = { Text(text = "$selectedCount") },
         actions = {
             AppBarActions(

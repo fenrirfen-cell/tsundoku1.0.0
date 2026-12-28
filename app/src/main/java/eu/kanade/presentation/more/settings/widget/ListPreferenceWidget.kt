@@ -52,7 +52,7 @@ fun <T> ListPreferenceWidget(
             text = {
                 Box {
                     val state = rememberLazyListState()
-                    ScrollbarLazyColumn(state = state) {
+                    ScrollbarLazyColumn(toTop = false, state = state) {
                         entries.forEach { current ->
                             val isSelected = value == current.key
                             item {

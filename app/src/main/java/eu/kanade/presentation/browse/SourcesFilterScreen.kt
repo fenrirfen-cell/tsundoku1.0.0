@@ -59,6 +59,7 @@ private fun SourcesFilterContent(
     onClickSource: (Source) -> Unit,
 ) {
     FastScrollLazyColumn(
+        carefulToTop = true,
         contentPadding = contentPadding,
     ) {
         state.items.forEach { (language, sources) ->

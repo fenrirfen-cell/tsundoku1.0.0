@@ -90,14 +90,14 @@ internal fun MugiThumbwheel(grid: LazyGridState?, titles: List<String>, accent: 
             val y = (fraction * trackPx).toInt()
             if (dragging) Text(
                 titles.getOrNull(book).orEmpty(),
-                color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = Color(0xFFF5F6F8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.padding(end = 40.dp).widthIn(max = 104.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color(0xE6151820)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xE619191B)).padding(horizontal = 10.dp, vertical = 6.dp),
             )
             // the wheel: only this handle takes the drag
             Box(
                 Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.padding(end = 6.dp).size(width = 26.dp, height = 56.dp)
-                    .clip(RoundedCornerShape(13.dp)).background(Color(0xCC1B1F27)).border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(13.dp)).background(Color(0xCC1F1F21)).border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(13.dp))
                     .semantics { contentDescription = "Thumbwheel: drag to move through ${titles.size} books" }
                     .pointerInput(titles.size, trackPx) {
                         var last = -1

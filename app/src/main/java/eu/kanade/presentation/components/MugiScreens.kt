@@ -60,12 +60,12 @@ object MugiScreenColors {
     val Gold get() = if (m) MugiIslandLook.Rim else Color(0xFFD4AF65)
     /** Private Library mode (Modern): the Read pages' accent turns the private red (owner Dec 17). */
     private val private get() = m && MugiIslandLook.secretNow()
-    val Accent get() = if (private) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val OnAccent get() = if (private) Color(0xFF2A0508) else Color(0xFF06222E)
+    val Accent get() = if (private) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val OnAccent get() = if (private) Color(0xFF2A0508) else Color(0xFF2A0508)
     val BrightGold get() = if (m) Accent else Color(0xFFFFD478)
     val DarkGold get() = if (m) MugiIslandLook.Rim else Color(0xFFA87832)
-    val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFBDAE98)
+    val Ivory get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
+    val Secondary get() = if (m) Color(0xFFB4B5BA) else Color(0xFFBDAE98)
     val ReadBackground get() = if (m) MugiIslandLook.base() else Color(0xFF160D08)
     val ReadSurface get() = if (m) MugiIslandLook.Surface else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
@@ -84,7 +84,7 @@ fun Modifier.mugiCoverBorder(color: Color = MugiScreenColors.Gold, radius: Dp = 
 @Composable
 fun MugiScreenTitle(title: String) {
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        Text(title, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
+        Text(title, color = Color(0xFFF5F6F8), fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
         return
     }
     Column {
@@ -113,7 +113,7 @@ fun Modifier.mugiReadScreenBackground(): Modifier = mugiBrowseBackground()
 @Composable
 fun MugiSectionTitle(title: String, modifier: Modifier = Modifier) {
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        Text(title, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = modifier.fillMaxWidth())
+        Text(title, color = Color(0xFFF5F6F8), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = modifier.fillMaxWidth())
         return
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -144,8 +144,8 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
                 .size(if (modernNow) 42.dp else 38.dp)
                 .then(
                     when {
-                        // Modern: rounded smoked-glass control (filled = ice with dark icon)
-                        modernNow && filled -> Modifier.clip(RoundedCornerShape(13.dp)).background(MugiScreenColors.Accent)
+                        // Modern: rounded smoked-glass control (filled = the picked one: outlined)
+                        modernNow && filled -> Modifier.mugiPick(true, RoundedCornerShape(13.dp), MugiScreenColors.Accent)
                         modernNow -> Modifier.mugiReadGlassPanel(RoundedCornerShape(13.dp))
                         filled -> Modifier.clip(CircleShape).background(MugiScreenColors.GoldGradient).border(1.dp, MugiScreenColors.Gold, CircleShape)
                         else -> Modifier.clip(CircleShape).background(Color(0x66140B05)).border(1.dp, MugiScreenColors.Gold, CircleShape)
@@ -153,7 +153,7 @@ fun MugiHeaderAction(icon: ImageVector, description: String, filled: Boolean = f
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = if (filled) (if (modernNow) MugiScreenColors.OnAccent else MugiScreenColors.DarkBrown) else if (modernNow) Color(0xFFF5F7FA) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = if (filled) (if (modernNow) MugiScreenColors.Accent else MugiScreenColors.DarkBrown) else if (modernNow) Color(0xFFF5F6F8) else MugiScreenColors.Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -169,8 +169,8 @@ fun MugiReadChip(label: String, selected: Boolean, compact: Boolean = false, mod
             .heightIn(min = 36.dp)
             .widthIn(min = if (compact) 0.dp else 64.dp)
             .then(if (modernNow) Modifier.mugiReadGlassPanel(shape) else Modifier.clip(shape).background(Color(0xFF231509)))
-            .drawBehind { if (a > 0f) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
-            .then(if (modernNow) Modifier else Modifier.border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape))
+            .drawBehind { if (a > 0f && !modernNow) drawRect(MugiScreenColors.GoldGradient, alpha = a) }
+            .then(if (modernNow) (if (selected) Modifier.border(1.5.dp, MugiScreenColors.Accent, shape) else Modifier) else Modifier.border(1.dp, MugiScreenColors.Gold.copy(alpha = if (selected) 1f else 0.7f), shape))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
@@ -178,7 +178,7 @@ fun MugiReadChip(label: String, selected: Boolean, compact: Boolean = false, mod
         Text(
             label,
             softWrap = false,
-            color = if (selected) (if (modernNow) MugiScreenColors.OnAccent else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory,
+            color = if (selected) (if (modernNow) MugiScreenColors.Accent else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory,
             fontFamily = if (modernNow) null else MugiPlayfair,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = if (compact) 14.sp else 15.sp,
@@ -224,13 +224,27 @@ fun MugiReadSegmented(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(shape)
-                    .drawBehind { if (a > 0f) drawRoundRect(MugiScreenColors.GoldGradient, cornerRadius = CornerRadius(24.dp.toPx()), alpha = a) }
+                    .drawBehind {
+                        if (a <= 0f) return@drawBehind
+                        val round = CornerRadius(24.dp.toPx())
+                        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                            // the picked one is outlined, never filled
+                            val w = 1.5.dp.toPx()
+                            drawRoundRect(
+                                MugiScreenColors.Accent, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                                cornerRadius = round, alpha = a, style = Stroke(w),
+                            )
+                        } else {
+                            drawRoundRect(MugiScreenColors.GoldGradient, cornerRadius = round, alpha = a)
+                        }
+                    }
                     .selectable(selected = on, role = Role.Tab) { onSelect(i) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 val modernNow = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-                val tint = if (on) (if (modernNow) MugiScreenColors.OnAccent else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory
+                val tint = if (on) (if (modernNow) MugiScreenColors.Accent else MugiScreenColors.DarkBrown) else MugiScreenColors.Ivory
                 icons.getOrNull(i)?.takeIf { !modernNow }?.let {
                     Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -276,8 +290,8 @@ fun MugiParchmentDate(text: String, modifier: Modifier = Modifier, detail: Strin
                 .mugiReadGlassPanel(RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text, color = Color(0xFFF5F7FA), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            if (detail != null && detail != text) Text(detail, color = Color(0xFFB9BEC9), fontSize = 13.sp, maxLines = 1)
+            Text(text, color = Color(0xFFF5F6F8), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            if (detail != null && detail != text) Text(detail, color = Color(0xFFB4B5BA), fontSize = 13.sp, maxLines = 1)
         }
         return
     }
@@ -391,7 +405,7 @@ fun MugiVoyageMoreCard(onLog: () -> Unit, onOffline: () -> Unit, onVault: (() ->
                 ) else MugiChestIcon(Modifier.size(34.dp), ship = i == 0)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(title, color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F6F8) else Color(0xFFF2D592), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(sub, color = MugiScreenColors.Secondary, fontSize = 12.5.sp)
                 }
                 Text("›", color = MugiScreenColors.Gold, fontSize = 24.sp)

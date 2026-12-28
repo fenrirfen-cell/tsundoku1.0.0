@@ -54,6 +54,7 @@ private fun ExtensionFilterContent(
 ) {
     val context = LocalContext.current
     LazyColumn(
+        state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
         contentPadding = contentPadding,
     ) {
         items(state.languages) { language ->

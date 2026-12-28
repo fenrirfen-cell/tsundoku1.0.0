@@ -61,7 +61,7 @@ internal fun MugiSlimLibraryBar(
     ) {
         Box(
             Modifier.fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color(0xFF010F19), 0.7f to Color(0xE6010F19), 1f to Color.Transparent))
+                .background(Brush.verticalGradient(0f to Color(0xFF101012), 0.7f to Color(0xE6101012), 1f to Color.Transparent))
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
             contentAlignment = Alignment.TopCenter,
@@ -69,14 +69,14 @@ internal fun MugiSlimLibraryBar(
             Row(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().height(40.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF))))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF))), RoundedCornerShape(20.dp)),
+                    .background(Brush.verticalGradient(listOf(Color(0x20ECECEF), Color(0x136B6B6E), Color(0x12C2C2C5))))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60E3E3E6))), RoundedCornerShape(20.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(40.dp)) // balances the Sort button so the title is centred
                 Text(
                     if (count != null) "$category · $count" else category,
-                    color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = Color(0xFFF5F6F8), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Show the full header", onClick = onExpand),
                 )

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library.duplicate
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -304,7 +305,7 @@ class DuplicateDetectionScreen : Screen {
             },
         ) { contentPadding ->
             LazyColumn(
-                state = listState,
+                state = listState.withToTop(careful = true),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),

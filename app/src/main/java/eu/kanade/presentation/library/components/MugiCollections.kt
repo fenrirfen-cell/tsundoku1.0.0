@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -213,11 +214,11 @@ internal fun MugiCollectionsPanel(
     countFor: (Category) -> Int = { 1 },
 ) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val amber = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72)
-    val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
+    val bg = if (modern) Color(0xFF1C1C1E) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
+    val amber = if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72)
+    val line = if (modern) Color(0xFF313133) else Color(0xFFC9954D)
     val p = MugiCollections.primary.value
     val sub = MugiCollections.subtype.value
     var editing by remember { mutableStateOf(false) }
@@ -327,7 +328,7 @@ private fun OptionRow(label: String, on: Boolean, text: Color, amber: Color, onC
         Text(label, color = text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(
             checked = on, onCheckedChange = onChange,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = amber, checkedThumbColor = Color(0xFF0D0F12)),
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(amber), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color(0xFF0A0A0B))),
         )
     }
 }
@@ -429,12 +430,12 @@ private fun FolderTypePicker(c: Category, text: Color, muted: Color, amber: Colo
                     choices.forEach { (label, value) ->
                         val sel = (value == "" && current == null) || value == current || (current == null && auto == null && value == "NONE")
                         Box(
-                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
-                                .background(if (sel) amber else Color(0x1FFFFFFF))
+                            Modifier.heightIn(min = 40.dp)
+                                .mugiPick(sel, RoundedCornerShape(20.dp), amber, Color(0x1FFFFFFF))
                                 .clickable { pick(value.ifEmpty { null }) }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (sel) Color(0xFF2A1C02) else Color.Unspecified, fontSize = 14.sp) }
+                        ) { Text(label, color = if (sel) eu.kanade.presentation.components.mugiPickText(amber, Color(0xFF2A1C02)) else Color.Unspecified, fontSize = 14.sp) }
                     }
                 }
             }

@@ -60,12 +60,12 @@ import eu.kanade.presentation.more.plusGlass
  */
 internal object A2 {
     val modern: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Bg get() = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
-    val Card get() = if (modern) Color(0xFF191D23) else Color(0xFF2C1D12)
-    val Text get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Muted get() = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val Accent get() = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BD6B)
-    val OnAccent get() = if (modern) Color(0xFF06222E) else Color(0xFF2B1A0C)
+    val Bg get() = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+    val Card get() = if (modern) Color(0xFF1C1C1E) else Color(0xFF2C1D12)
+    val Text get() = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
+    val Muted get() = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+    val Accent get() = if (modern) Color(0xFFFF5C63) else Color(0xFFE2BD6B)
+    val OnAccent get() = if (modern) Color(0xFF2A0508) else Color(0xFF2B1A0C)
     val Edge get() = if (modern) Color(0x33FFFFFF) else Color(0xCCB98A3E)
     val Good = Color(0xFF4CD787)
     val Warn = Color(0xFFFFB547)
@@ -322,7 +322,7 @@ internal fun A2Switch(title: String, subtitle: String, checked: Boolean, icon: I
         }
         androidx.compose.material3.Switch(
             checked = checked, onCheckedChange = null,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = A2.Accent, checkedThumbColor = A2.OnAccent),
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(A2.Accent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(A2.OnAccent)),
         )
     }
 }

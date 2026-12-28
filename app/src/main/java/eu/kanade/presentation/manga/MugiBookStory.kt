@@ -102,12 +102,12 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(shape)
-            .background(MugiBook.Card).border(1.dp, Color(0x4019F4FF), shape),
+            .background(MugiBook.Card).border(1.dp, Color(0x40FF5C63), shape),
     ) {
         Box(Modifier.fillMaxWidth().height(200.dp)) {
             // the book's own art as the card's illustration (darkened toward the text)
             AsyncImage(manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xF0101418), Color(0xB3101418), Color(0x33101418)))))
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xF0131315), Color(0xB3131315), Color(0x33131315)))))
             Column(Modifier.align(Alignment.CenterStart).padding(16.dp)) {
                 Text("Story Memory", color = MugiBook.Text, fontSize = 26.sp, fontFamily = MugiBook.Heading ?: androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -126,7 +126,7 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
         adaptation?.let { a ->
             Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1B1F27))) {
+                Box(Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1F1F21))) {
                     if (a.cover != null) AsyncImage(a.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -134,7 +134,7 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
                     Text(a.title, color = MugiBook.Text, fontSize = 18.sp, fontFamily = MugiBook.Heading ?: androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2)
                 }
                 Text(
-                    "Open in Cinema ›", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    "Open in Cinema ›", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Open ${a.title} in Cinema") {
                         val act = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
                         if (act != null) eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(act, a.aniListId, a.malId, a.movie, a.title, a.cover)

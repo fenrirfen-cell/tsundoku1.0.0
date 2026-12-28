@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.atlas2
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -272,8 +273,8 @@ internal fun ExpeditionTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
 
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(0.48f), state = model.list("expedition.left"), contentPadding = PaddingValues(bottom = 24.dp)) { controls() }
-            LazyColumn(Modifier.weight(0.52f), state = model.list("expedition.right"), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.weight(0.48f), state = model.list("expedition.left").withToTop(), contentPadding = PaddingValues(bottom = 24.dp)) { controls() }
+            LazyColumn(Modifier.weight(0.52f), state = model.list("expedition.right").withToTop(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 panelContent()
                 if (panel == null) results()
                 if (panel == null && model.expTitle == null) item("hint") { A2Empty("Pick an expedition", "Choose a tile, a format or search on the left.") }

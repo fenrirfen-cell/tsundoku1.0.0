@@ -48,6 +48,9 @@ class ReaderPreferences(
         65,
     )
 
+    /** Side page bar: show the page you'd land on while sliding. */
+    val pageBarPreview: Preference<Boolean> = preferenceStore.getBoolean("mugi_page_bar_preview", true)
+
     val showReadingMode: Preference<Boolean> = preferenceStore.getBoolean("pref_show_reading_mode", true)
 
     val fullscreen: Preference<Boolean> = preferenceStore.getBoolean("fullscreen", true)

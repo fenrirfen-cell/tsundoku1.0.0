@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -148,8 +149,8 @@ internal object MugiModernRead {
     val Surface get() = MugiIslandLook.Surface
     val SurfaceHigh get() = MugiIslandLook.SurfaceHigh
     val Border get() = MugiIslandLook.Rim
-    val Text = Color(0xFFF5F7FA)
-    val Muted = Color(0xFFB9BEC9)
+    val Text = Color(0xFFF5F6F8)
+    val Muted = Color(0xFFB4B5BA)
 }
 
 /**
@@ -161,7 +162,7 @@ internal object MugiReadGlass {
     // GLASS-TOKENS-BEGIN (kept identical in composeApp MugiGlass)
     /** Body with its reflection: a lit top fading into deep smoke; ~95–97 % opaque so text never fights art. */
     val Smoke: Brush = Brush.verticalGradient(
-        0f to Color(0xF2353A45), 0.38f to Color(0xF5222630), 1f to Color(0xF8161920),
+        0f to Color(0xF239393B), 0.38f to Color(0xF5262628), 1f to Color(0xF819191B),
     )
     /** Edge: a clear rim, brightest along the top, never neon. */
     val Edge: Brush = Brush.verticalGradient(
@@ -169,11 +170,11 @@ internal object MugiReadGlass {
     )
     /** Island body: the same glass, a touch denser so labels stay clear over bright art. */
     val Island: Brush = Brush.verticalGradient(
-        0f to Color(0xF7373C47), 0.4f to Color(0xFA22262F), 1f to Color(0xFC121419),
+        0f to Color(0xF73B3B3D), 0.4f to Color(0xFA262628), 1f to Color(0xFC121419),
     )
     /** Mode capsule: its own lighter glass and a brighter rim, so it reads against the island. */
     val CapsuleBody: Brush = Brush.verticalGradient(
-        0f to Color(0xFF4A505C), 0.5f to Color(0xFF2C313A), 1f to Color(0xFF1E2229),
+        0f to Color(0xFF4D4D4F), 0.5f to Color(0xFF303032), 1f to Color(0xFF212123),
     )
     val CapsuleRim: Brush = Brush.verticalGradient(
         0f to Color(0x8CFFFFFF), 1f to Color(0x33FFFFFF),
@@ -183,7 +184,7 @@ internal object MugiReadGlass {
         0f to Color(0x80FFFFFF), 0.5f to Color(0x29FFFFFF), 1f to Color(0x47FFFFFF),
     )
     /** Solid-colour slots (Material menus, sheets, dialogs): the glass body's average. */
-    val Panel = Color(0xFA1D2028)
+    val Panel = Color(0xFA202022)
     /** Adaptive glass tint over blurred artwork: lets the art's colour through, keeps text crisp. */
     val Tint: Brush = Brush.horizontalGradient(
         0f to Color(0x73101216), 0.55f to Color(0x9E101216), 1f to Color(0xB3101216),
@@ -201,7 +202,7 @@ internal object MugiReadGlass {
     )
     /** Clear glass cover (owner's glass-cover reference): diagonal rim, inner rim and corner glint stops. */
     val CoverRim = arrayOf(
-        0f to Color(0x9EFFFFFF), 0.24f to Color(0x4D7DD3FC), 0.55f to Color(0x29FFFFFF), 0.83f to Color(0x61000000), 1f to Color(0x5CFFFFFF),
+        0f to Color(0x9EFFFFFF), 0.24f to Color(0x4DFF5C63), 0.55f to Color(0x29FFFFFF), 0.83f to Color(0x61000000), 1f to Color(0x5CFFFFFF),
     )
     val CoverInner = arrayOf(
         0f to Color(0x33FFFFFF), 0.5f to Color(0x00FFFFFF), 1f to Color(0x42000000),
@@ -211,7 +212,7 @@ internal object MugiReadGlass {
     )
     /** Frosted glass (Continue cards, featured discovery): lighter and a little clearer than smoke, no blur. */
     val Frost: Brush = Brush.verticalGradient(
-        0f to Color(0xD93B4250), 0.45f to Color(0xE0272C36), 1f to Color(0xEB1A1E26),
+        0f to Color(0xD9414143), 0.45f to Color(0xE02B2B2D), 1f to Color(0xEB1E1E20),
     )
     /** Frost's soft top light (drawn over the body). */
     val FrostSheen: Brush = Brush.verticalGradient(
@@ -219,7 +220,7 @@ internal object MugiReadGlass {
     )
     /** Island glass (premium smoked): a fully opaque deep body, so nothing behind can show through. */
     val IslandBody: Brush = Brush.verticalGradient(
-        0f to Color(0xFF1F232B), 0.45f to Color(0xFF171A20), 1f to Color(0xFF0F1115),
+        0f to Color(0xFF232325), 0.45f to Color(0xFF1A1A1C), 1f to Color(0xFF0F1115),
     )
     /** Island top reflection: a soft sheen over the upper part (drawn over the body). */
     val IslandSheen: Brush = Brush.verticalGradient(
@@ -231,7 +232,7 @@ internal object MugiReadGlass {
     )
     /** Island reflective edge: brightest at the top-left, a cool ice turn, dim along the bottom (diagonal). */
     val IslandRim = arrayOf(
-        0f to Color(0x8CFFFFFF), 0.22f to Color(0x407DD3FC), 0.5f to Color(0x1FFFFFFF), 0.8f to Color(0x0FFFFFFF), 1f to Color(0x33FFFFFF),
+        0f to Color(0x8CFFFFFF), 0.22f to Color(0x40FF5C63), 0.5f to Color(0x1FFFFFFF), 0.8f to Color(0x0FFFFFFF), 1f to Color(0x33FFFFFF),
     )
     /** Island inner rim (inset): a dark line along the bottom for a dimensional edge. */
     val IslandInnerRim: Brush = Brush.verticalGradient(
@@ -239,7 +240,7 @@ internal object MugiReadGlass {
     )
     /** Restrained ice light around the compass well (top centre). */
     val IslandLensGlow = arrayOf(
-        0f to Color(0x2E7DD3FC), 0.6f to Color(0x0D7DD3FC), 1f to Color(0x007DD3FC),
+        0f to Color(0x2EFF5C63), 0.6f to Color(0x0DFF5C63), 1f to Color(0x00FF5C63),
     )
     /** Floating shadow colour under the island. */
     val IslandShadow = Color(0xFF000000)
@@ -293,7 +294,7 @@ internal val MugiReadMode.clearWaterAccent: Color
     get() = if (modernStyle) when (this) {
         MugiReadMode.WATCH -> Color(0xFFE91D42)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9345DB)
-        MugiReadMode.READ -> Color(0xFF19F4FF)
+        MugiReadMode.READ -> Color(0xFFFF5C63)
     } else when (this) {
         MugiReadMode.WATCH -> Color(0xFFD53842)
         MugiReadMode.ANI_DRAMA -> Color(0xFF9951DF)
@@ -819,7 +820,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFF19F4FF) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) Color(0xFFFF5C63) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -978,7 +979,7 @@ private fun ReadEternalLens(
         val secretRim = eu.kanade.tachiyomi.EmbeddedHost.modernLook && revealedNow
         fun rimFor(m: MugiReadMode) = when {
             secretRim && m == MugiReadMode.READ -> Color(0xFFE35D68)
-            modernLocked && m == MugiReadMode.READ -> Color(0xFF19F4FF)
+            modernLocked && m == MugiReadMode.READ -> Color(0xFFFF5C63)
             else -> m.compassRim
         }
         // Silent Reveal emblem: private books showing → the approved skull replaces the dial markings
@@ -1003,12 +1004,12 @@ private fun ReadEternalLens(
             },
         ) {
             if (star) {
-                drawWheelStar(if (secretRim) Color(0xFFFF797D) else Color(0xFF19F4FF), 1f - emblemShown)
+                drawWheelStar(if (secretRim) Color(0xFFFF797D) else Color(0xFFFF5C63), 1f - emblemShown)
             } else {
                 drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
             }
             drawMugiRevealEmblem(emblem, emblemShown)
-            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFF19F4FF) else Color(0xFFE4BC77))
+            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFFF5C63) else Color(0xFFE4BC77))
         }
     }
 }
@@ -1040,7 +1041,7 @@ private fun ReadLensPopover(canEnter: (MugiReadMode) -> Boolean, onPick: (MugiRe
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 .then(
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xF21D2028)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(24.dp))
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xF2202022)).border(1.dp, Color(0xFF313133), RoundedCornerShape(24.dp))
                     else Modifier.drawBehind { drawPillSlices(menuArt) },
                 )
                 .padding(horizontal = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) 12.dp else 22.dp, vertical = 10.dp),
@@ -1135,8 +1136,8 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun MugiModeCapsule(lit: Float) {
     val shown by androidx.compose.animation.core.animateFloatAsState(lit, tween(240, easing = FastOutSlowInEasing), label = "modeCapsule")
-    val ice = Color(0xFF19F4FF)
-    val off = Color(0xFF4A505C)
+    val ice = Color(0xFFFF5C63)
+    val off = Color(0xFF4D4D4F)
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
@@ -1266,13 +1267,15 @@ class MugiReadPages(
     val current: Page?,
     /** Books with new chapters you haven't looked at yet. */
     val updates: Int,
-    /** Kids profiles have no Browse. */
-    val browse: Boolean,
-    /** Friends is switched on (never in the Private Library). */
-    val friends: Boolean,
+    /** Kids profiles have no Home (it's all sources). */
+    val home: Boolean,
     val open: (Page) -> Unit,
 ) {
-    enum class Page(val label: String) { LIBRARY("Library"), UPDATES("Updates"), BROWSE("Browse"), FRIENDS("Friends") }
+    /** In the island's order: Library sits in the middle (owner, Dec 27). Friends is on top of the pages instead. */
+    enum class Page(val label: String) { HOME("Home"), UPDATES("Updates"), LIBRARY("Library"), SETTINGS("Settings"), FRIENDS("Friends") }
+
+    /** The buttons to show; without Home the other three keep their places. */
+    val shown: List<Page> get() = Page.entries.filter { it != Page.FRIENDS && (home || it != Page.HOME) }
 }
 
 /** Whether the wheel shows above the buttons. Your choice is kept on this phone. */
@@ -1302,12 +1305,12 @@ object MugiReadWheelRow {
 /** The Library's colors in the bar, over its frosted glass: teal to violet, red in the Private Library. */
 private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
     Brush.linearGradient(
-        if (secret) listOf(Color(0xB3541C25), Color(0x9935131D), Color(0xB34B1A2C)) else listOf(Color(0xB312454F), Color(0x9915264E), Color(0xB32A2A5E)),
+        if (secret) listOf(Color(0xB3541C25), Color(0x9935131D), Color(0xB34B1A2C)) else listOf(Color(0xCC242427), Color(0xCC1D1D20), Color(0xCC17171A)),
     ),
 )
 
 /**
- * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Library, Updates (New, History and Calendar), Browse and Friends, with Worlds
+ * Modern Read bar (owner-approved mockup, Dec 24): the wheel on top of Home, Updates (New, History and Calendar), Library and Settings, with Worlds
  * at the end like in the other worlds. Tapping Library while you're there, or the wheel's star, puts the wheel away.
  */
 @Composable
@@ -1324,7 +1327,7 @@ private fun ReadFoldDock(
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val secret = lockedUnlock == null && secretOpen
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
     val books = W.books.value
     // the button opens the worlds as cards (owner, Dec 22)
     val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
@@ -1379,13 +1382,13 @@ private fun ReadFoldDock(
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (cover) {
-                        Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFF9BE6FF), modifier = Modifier.size(24.dp))
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color(0xFFD8D8DB), modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Text("Open Library", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.merge(CoverGlassText))
                     } else {
-                        Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Lock, null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Unlock Library", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                        Text("Unlock Library", color = Color(0xFFF5F6F8), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                     }
                 }
                 pages != null -> ReadBarPages(pages, accent, wheelOn)
@@ -1425,14 +1428,15 @@ private fun ReadFoldDock(
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: MugiReadPages, accent: Color, wheelOn: Boolean) {
     val context = LocalContext.current
-    MugiReadPages.Page.entries.filter { (pages.browse || it != MugiReadPages.Page.BROWSE) && (pages.friends || it != MugiReadPages.Page.FRIENDS) }.forEach { p ->
+    pages.shown.forEach { p ->
         val here = p == pages.current
         val library = p == MugiReadPages.Page.LIBRARY
         ReadBarButton(
             label = p.label,
             icon = when (p) {
                 MugiReadPages.Page.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook
-                MugiReadPages.Page.BROWSE -> Icons.Filled.GridView
+                MugiReadPages.Page.HOME -> Icons.Filled.Home
+                MugiReadPages.Page.SETTINGS -> Icons.Filled.Settings
                 MugiReadPages.Page.UPDATES -> Icons.Filled.Notifications
                 MugiReadPages.Page.FRIENDS -> Icons.Outlined.Groups
             },
@@ -1440,23 +1444,27 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(pages: Mugi
             count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
             // the wheel is in here
             star = library && here && !wheelOn,
-            action = if (library && here) (if (wheelOn) "Put the wheel away" else "Show the wheel") else "Open ${p.label}",
+            action = when {
+                library && here -> if (wheelOn) "Put the wheel away" else "Show the wheel"
+                p == MugiReadPages.Page.HOME && here -> "Search"
+                else -> "Open ${p.label}"
+            },
         ) { if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
     }
 }
 
 /**
- * The Library's bar on the Friends page, which the Watch side draws: the same buttons, with Friends lit. [onPage] gets
+ * The Library's bar on the Friends page, which the Watch side draws: the same buttons, none lit (Friends opens from the top of the pages). [onPage] gets
  * the page to go back to the Library on.
  */
 @Composable
 fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier) {
-    val accent = Color(0xFF19F4FF)
+    val accent = Color(0xFFFF5C63)
     val pages = MugiReadPages(
         current = MugiReadPages.Page.FRIENDS,
         updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
-        browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids, friends = true,
-        open = { if (it != MugiReadPages.Page.FRIENDS) onPage(it) },
+        home = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
+        open = onPage,
     )
     val shape = RoundedCornerShape(36.dp)
     Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
@@ -1500,7 +1508,7 @@ private fun ReadBarButton(
         Box {
             Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
             if (count > 0) Text(
-                if (count > 99) "99+" else "$count", color = Color(0xFF04202A), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                if (count > 99) "99+" else "$count", color = Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
             )
             if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(accent, center, 0.85f) }
@@ -1736,7 +1744,7 @@ private fun FoldSignCell(
 
 /** Words on the cover's see-through glass keep a soft navy shadow, so they read over bright clouds. */
 private val CoverGlassText = androidx.compose.ui.text.TextStyle(
-    shadow = androidx.compose.ui.graphics.Shadow(Color(0xC4001E5A), Offset(0f, 2f), 8f),
+    shadow = androidx.compose.ui.graphics.Shadow(Color(0xC42E2E30), Offset(0f, 2f), 8f),
 )
 
 /**
@@ -1749,7 +1757,7 @@ private fun Modifier.coverBubbleGlass(shape: androidx.compose.ui.graphics.Shape,
         val h = size.height
         drawRect(
             Brush.verticalGradient(
-                0f to Color(0x61BEE4FF), 0.42f to Color(0x574A8CE2), 0.72f to Color(0x7514429C), 1f to Color(0x8060BAFF),
+                0f to Color(0x61DEDEE1), 0.42f to Color(0x57848487), 0.72f to Color(0x753F3F42), 1f to Color(0x80ACACAF),
             ),
         )
         // light pooling at the bottom
@@ -1757,7 +1765,7 @@ private fun Modifier.coverBubbleGlass(shape: androidx.compose.ui.graphics.Shape,
         val poolWide = if (round) w * 0.30f else w * 0.34f
         val foot = Offset(w / 2f, if (round) h * 0.88f else h)
         withTransform({ scale(poolWide / pool, 1f, foot) }) {
-            drawCircle(Brush.radialGradient(listOf(Color(0x8C96E2FF), Color.Transparent), center = foot, radius = pool), pool, foot)
+            drawCircle(Brush.radialGradient(listOf(Color(0x8CD4D4D7), Color.Transparent), center = foot, radius = pool), pool, foot)
         }
         // the shine
         if (round) {
@@ -1777,14 +1785,14 @@ private fun Modifier.coverBubbleGlass(shape: androidx.compose.ui.graphics.Shape,
     .border(
         1.dp,
         Brush.verticalGradient(
-            0f to Color(0xF2FFFFFF), 0.45f to Color(0x738FC8FF), 0.70f to Color(0x8C78CDFF), 1f to Color(0xF2D6F4FF),
+            0f to Color(0xF2FFFFFF), 0.45f to Color(0x73C0C0C3), 0.70f to Color(0x8CBFBFC2), 1f to Color(0xF2D6F4FF),
         ),
         shape,
     )
 
 private fun Modifier.readDockControlGlass(): Modifier = clip(CircleShape)
-    .background(Brush.verticalGradient(listOf(Color(0x4DDDEBFF), Color(0x14171A38), Color(0x369686FF))))
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0xDBECF5FF), Color(0x889DABF9))), CircleShape)
+    .background(Brush.verticalGradient(listOf(Color(0x4DDDEBFF), Color(0x14222224), Color(0x36929295))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0xDBECF5FF), Color(0x88AEAEB1))), CircleShape)
 
 /** The Read side's backdrop for frosted glass (set by HomeScreen around the page content; null = tinted fallback). */
 object MugiReadHaze {
@@ -1804,12 +1812,12 @@ internal fun Modifier.mugiFrostedGlass(
 ): Modifier {
     // Never sample the shelf behind the lock screen.
     val haze = backdrop.takeIf { blur }
-    val tint = if (secret) Color(0x852A0C16) else Color(0x800B1930)
-    val fallback = if (secret) Color(0xF51E0A12) else Color(0xF5101828)
+    val tint = if (secret) Color(0x852A0C16) else Color(0x8C1B1B1E)
+    val fallback = if (secret) Color(0xF51E0A12) else Color(0xF517171A)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
             blurRadius = 22.dp
-            backgroundColor = Color(0xFF0B0E16)
+            backgroundColor = Color(0xFF0F0F11)
             tints = listOf(dev.chrisbanes.haze.HazeTint(tint))
             fallbackTint = dev.chrisbanes.haze.HazeTint(fallback)
             noiseFactor = 0f
@@ -1826,12 +1834,14 @@ internal fun Modifier.mugiFrostedGlass(
     )
 }
 
-private fun dockViolet(secret: Boolean) = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+private fun dockViolet(secret: Boolean) = if (secret) Color(0xFFFF4D66) else Color(0xFF8E9096)
 
-private fun dockCyan(secret: Boolean) = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
+private fun dockCyan(secret: Boolean) = if (secret) Color(0xFFFF9AA4) else Color(0xFFD6D7DB)
 
 /** A quiet outline with soft pools of reflected light near the rim. */
 internal fun Modifier.mugiDockGlow(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier = drawBehind {
+    // black and gray pages have no colored light; only the Private Library glows (red)
+    if (!secret) return@drawBehind
     val violet = dockViolet(secret)
     val cyan = dockCyan(secret)
     val outline = shape.createOutline(size, layoutDirection, this)
@@ -1930,8 +1940,10 @@ fun mugiIslandCard(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): 
  * a soft glow, so it stands out from the card; red on a Secret Library book.
  */
 fun mugiLitPick(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier {
-    val hue = if (secret) Color(0xFFFF5A6E) else Color(0xFFA293FF)
-    val rim = if (secret) Color(0xFFFFB3BC) else Color(0xFFC8BEFF)
+    // the picked button: outlined in red, never filled (owner, Dec 27)
+    if (!secret) return Modifier.mugiPick(true, shape, Color(0xFFFF5C63))
+    val hue = Color(0xFFFF5A6E)
+    val rim = Color(0xFFFFB3BC)
     return Modifier
         .drawBehind {
             val o = shape.createOutline(size, layoutDirection, this)

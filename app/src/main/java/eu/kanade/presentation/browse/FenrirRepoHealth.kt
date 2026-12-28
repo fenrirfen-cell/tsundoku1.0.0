@@ -141,7 +141,7 @@ fun FenrirRepoHealthCard() {
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF17171D))
-                    .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(18.dp)),
+                    .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp)),
             ) {
                 // Fenrir: one row per name; the same source in many languages shows once with a count.
                 off.groupBy { it.name }.values.forEach { group ->
@@ -182,7 +182,7 @@ fun FenrirRepoHealthCard() {
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(accent)
+                                    .background(eu.kanade.presentation.components.mugiMain(accent))
                                     .clickable {
                                         group.forEach { FenrirReadHealth.turnOn(it.id) }
                                         context.startActivity(

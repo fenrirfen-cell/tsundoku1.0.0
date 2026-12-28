@@ -153,7 +153,7 @@ object HomeScreen : Screen() {
                 // keep a solid strip behind the clock when the header tucks away
                 val statusTopPx = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
                 followBar.keepPx = statusTopPx
-                followBar.stripColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFF0D0F12) else MaterialTheme.colorScheme.background
+                followBar.stripColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.base() else MaterialTheme.colorScheme.background
                 val barsScroll = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         var run = 0f
@@ -234,7 +234,9 @@ object HomeScreen : Screen() {
                         // recent-apps preview the whole time (one shield, no switching between pages, so no
                         // black flashes and no page slipping through), unless recordings are allowed
                         val allowRec by eu.kanade.tachiyomi.vault.Vault.allowRecording.collectAsState()
-                        val shieldOn = privateRed && !allowRec
+                        // one private book opened on its own is kept out of them the same way
+                        val privatePass by eu.kanade.tachiyomi.vault.Vault.pass.collectAsState()
+                        val shieldOn = (privateRed || privatePass != null) && !allowRec
                         val shieldActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
                         androidx.compose.runtime.DisposableEffect(shieldOn) {
                             val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
@@ -303,7 +305,10 @@ object HomeScreen : Screen() {
                                     0.dp
                                 }
                                 androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalMugiIslandInset provides islandInset) {
-                                Box(Modifier.fillMaxSize()) {
+                                eu.kanade.presentation.components.MugiToTopHost(
+                                    Modifier.fillMaxSize(),
+                                    bottom = (if (behindIsland) islandInset else pad) + 14.dp,
+                                ) {
                                     val libGlow = mugi && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (it == LibraryTab || it == NovelsTab)
                                     if (libGlow) {
                                         // owner design 39362: the Library page lit like the island (red in the Private Library)
@@ -318,7 +323,7 @@ object HomeScreen : Screen() {
                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                                     // Modern: the same graphite as the pages, so no band shows behind the island
                                                     // (the Library itself: the island's navy, or the red island's plum in the Private Library — owner Dec 18)
-                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(androidx.compose.ui.graphics.Color(0xFF0D0F12), androidx.compose.ui.graphics.Color(0xFF0D0F12))
+                                                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) listOf(eu.kanade.presentation.components.MugiIslandLook.base(), eu.kanade.presentation.components.MugiIslandLook.base())
                                                     else listOf(androidx.compose.ui.graphics.Color(0xFF2A190E), androidx.compose.ui.graphics.Color(0xFF1A0F08)),
                                                 ),
                                             ),
@@ -461,7 +466,7 @@ object HomeScreen : Screen() {
         // Private Library mode (owner, Dec 17): while the Secret Library is open every Read screen wears the red island
         val mugiPrivateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
         val amber = androidx.compose.ui.graphics.Color(
-            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) (if (mugiPrivateMode) 0xFFFF797D else 0xFF19F4FF) else 0xFFE4BC77,
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) (if (mugiPrivateMode) 0xFFFF797D else 0xFFFF5C63) else 0xFFE4BC77,
         ) // Modern cyan (red in Private Library mode) / Voyage antique gold
         // MugiVerse: More lives in the header (⋯ More next to the bell); the bar keeps four tabs
         val tabNavigator = LocalTabNavigator.current
@@ -477,9 +482,12 @@ object HomeScreen : Screen() {
         // Clear Water island + Eternal Lens: swipe the lens to roll to Watch / Ani-Drama, tap it for the popover
         val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
         val rootNavigator = LocalNavigator.currentOrThrow
+        val navScope = rememberCoroutineScope()
         val revealGestureOn by eu.kanade.tachiyomi.vault.Vault.revealGesture.collectAsState()
         val silentOn by eu.kanade.tachiyomi.vault.Vault.silentRevealEnabled.collectAsState()
         val revealedNow by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+        // the last private books, after holding Library (the regular side stays where it is)
+        eu.kanade.presentation.vault.MugiQuickPrivateSheet()
         eu.kanade.presentation.components.ClearWaterReadBar(
             popoverOpen = menuOpen,
             onPopoverChange = { open -> if (open != menuOpen) onCompass() },
@@ -506,7 +514,7 @@ object HomeScreen : Screen() {
             holdReveal = (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) &&
                 eu.kanade.presentation.components.silentHoldAllowed(revealGestureOn, silentOn, revealedNow) && !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
             onHold = {
-                eu.kanade.presentation.components.MugiReveal.toggle(activity) {
+                eu.kanade.presentation.components.MugiReveal.toggle(activity, quick = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                     rootNavigator.push(eu.kanade.presentation.vault.PrivateLibraryScreen())
                 }
             },
@@ -516,18 +524,20 @@ object HomeScreen : Screen() {
                 eu.kanade.presentation.components.MugiReadPages(
                     current = when (tabNavigator.current) {
                         LibraryTab, NovelsTab -> eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY
-                        BrowseTab -> eu.kanade.presentation.components.MugiReadPages.Page.BROWSE
+                        BrowseTab -> eu.kanade.presentation.components.MugiReadPages.Page.HOME
+                        MoreTab -> eu.kanade.presentation.components.MugiReadPages.Page.SETTINGS
                         // New, History and Calendar are tabs on one page
                         UpdatesTab, HistoryTab, CalendarTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
                         else -> null
                     },
                     updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
-                    browse = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
-                    friends = !revealedNow && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true,
+                    home = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
                     open = { p ->
                         when (p) {
                             eu.kanade.presentation.components.MugiReadPages.Page.LIBRARY -> tabNavigator.current = mugiLastLibraryTab
-                            eu.kanade.presentation.components.MugiReadPages.Page.BROWSE -> tabNavigator.current = BrowseTab
+                            // on Home already: the first tap goes back to the front of Home, the next one opens search
+                            eu.kanade.presentation.components.MugiReadPages.Page.HOME -> if (tabNavigator.current != BrowseTab) tabNavigator.current = BrowseTab else if (!BrowseTab.toFront()) navScope.launch { BrowseTab.onReselect(rootNavigator) }
+                            eu.kanade.presentation.components.MugiReadPages.Page.SETTINGS -> tabNavigator.current = MoreTab
                             eu.kanade.presentation.components.MugiReadPages.Page.UPDATES -> tabNavigator.current = UpdatesTab
                             eu.kanade.presentation.components.MugiReadPages.Page.FRIENDS -> activity?.let { eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(it, "home", "", null, "") }
                         }
@@ -551,7 +561,7 @@ object HomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
-        val tint = if (selected) accent else if (plain && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
+        val tint = if (selected) accent else if (plain && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFFF5F6F8) else if (plain) androidx.compose.ui.graphics.Color(0xFFE0D5C3) else androidx.compose.ui.graphics.Color(0xFFC9C9D2)
         androidx.compose.foundation.layout.Column(
             Modifier
                 .weight(1f)

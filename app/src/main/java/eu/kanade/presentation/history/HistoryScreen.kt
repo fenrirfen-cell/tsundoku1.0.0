@@ -1,5 +1,10 @@
 package eu.kanade.presentation.history
 
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Search
+import eu.kanade.presentation.components.MugiMenuRow
+import eu.kanade.presentation.components.MugiTopAction
+import eu.kanade.presentation.components.MugiTopBar
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -107,7 +112,23 @@ fun HistoryScreen(
                 exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
             ) {
             Column {
-            SearchToolbar(
+            val flipGrid = {
+                mugiGrid = !mugiGrid
+                mugiContext.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("mugi_history_grid", mugiGrid).apply()
+            }
+            if (modern && state.searchQuery == null) {
+                MugiTopBar(
+                    title = "Updates",
+                    line = remember(state.list) { mugiWeekLine(state.list) },
+                    left = MugiTopAction(Icons.Outlined.Search, "Search your history") { onSearchQueryChange("") },
+                    menu = { close ->
+                        MugiMenuRow(if (mugiGrid) "Show as list" else "Show as grid", if (mugiGrid) Icons.Outlined.ViewList else Icons.Outlined.GridView) { close(); flipGrid() }
+                        MugiMenuRow(if (state.groupByNovel) "Every chapter" else "Last chapter only", Icons.Outlined.FilterList) { close(); onGroupByNovelChanged(!state.groupByNovel) }
+                        MugiMenuRow(stringResource(MR.strings.pref_clear_history), Icons.Outlined.DeleteSweep) { close(); onDialogChange(HistoryViewModel.Dialog.DeleteAll) }
+                    },
+                )
+            } else SearchToolbar(
                 titleContent = {
                     if (modern) {
                         eu.kanade.presentation.components.MugiPageTitle("Updates", remember(state.list) { mugiWeekLine(state.list) })
@@ -128,9 +149,7 @@ fun HistoryScreen(
                                     title = if (mugiGrid) "Show as list" else "Show as grid",
                                     icon = if (mugiGrid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
                                     onClick = {
-                                        mugiGrid = !mugiGrid
-                                        mugiContext.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_ui"), android.content.Context.MODE_PRIVATE)
-                                            .edit().putBoolean("mugi_history_grid", mugiGrid).apply()
+                                        flipGrid()
                                     },
                                 )
                             } else {
@@ -524,7 +543,7 @@ private fun HistoryCoverCard(
                     .padding(8.dp)
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(FenrirReadUi.Accent)
+                    .background(eu.kanade.presentation.components.mugiMain(FenrirReadUi.Accent))
                     .clickable(onClick = onResume),
                 contentAlignment = Alignment.Center,
             ) {

@@ -163,6 +163,7 @@ object Vault {
     fun conceal() {
         // hiding books yourself isn't a lock: the "recently verified" window stays
         revealGeneration++
+        _pass.value = null
         _vaultGrant.value = false
         refresh()
     }
@@ -381,7 +382,49 @@ object Vault {
         return mangaId in _privateIds.value
     }
 
-    fun isHidden(mangaId: Long): Boolean = mangaId in hiddenIds()
+    /** This book must stay closed right now (lists use [hiddenIds], which a pass never changes). */
+    fun isHidden(mangaId: Long): Boolean {
+        ensureLoaded()
+        return BookPassRule.hidden(mangaId, _privateIds.value, _unlocked.value, _pass.value)
+    }
+
+    /* ── One private book without opening the Private Library (see [BookPass]) ── */
+    private val _pass = MutableStateFlow<BookPass?>(null)
+    val pass: StateFlow<BookPass?> = _pass.asStateFlow()
+
+    fun hasPass(mangaId: Long): Boolean = _pass.value?.mangaId == mangaId
+
+    /** Lets this one private book be read. False when it isn't private or Read is locked. */
+    fun givePass(mangaId: Long, from: BookPass.From): Boolean {
+        ensureLoaded()
+        if (!BookPassRule.mayGive(mangaId, _privateIds.value, _readLocked.value)) return false
+        _pass.value = BookPass(mangaId, from)
+        return true
+    }
+
+    /** The book page or the reader that had the pass was closed. */
+    fun leavePass(mangaId: Long, from: BookPass.From) {
+        _pass.value = BookPassRule.afterLeaving(_pass.value, mangaId, from)
+    }
+
+    /** Checks it's you (the same check as [unlock]) and opens nothing. Null on success. */
+    suspend fun verify(activity: FragmentActivity, pinVerified: Boolean = false): String? {
+        ensureLoaded()
+        if (_readLocked.value) return "Unlock Read first."
+        val gen = revealGeneration
+        val error = when {
+            !protectPrivateLibrary.value -> null
+            pinVerified -> { markVerified(); null }
+            recentlyVerified() -> null
+            else -> authenticate(activity, "Verify identity").also { if (it == null) markVerified() }
+        }
+        if (error != null) return error
+        return if (gen != revealGeneration || _readLocked.value) "Not unlocked" else null
+    }
+
+    /** Checks it's you, then opens this one book only: the Private Library stays closed. Null on success. */
+    suspend fun openOne(activity: FragmentActivity, mangaId: Long, from: BookPass.From): String? =
+        verify(activity) ?: if (givePass(mangaId, from)) null else "Not unlocked"
 
     fun add(ids: Collection<Long>) {
         ensureLoaded()
@@ -479,7 +522,7 @@ object Vault {
     fun setProtectPrivateLibrary(on: Boolean) {
         protectPrivateLibrary.value = on
         prefs.edit().putBoolean("protect_private_library", on).apply()
-        if (on) { _vaultGrant.value = false; verifiedAt = 0L }
+        if (on) { _vaultGrant.value = false; _pass.value = null; verifiedAt = 0L }
         refresh()
     }
     fun setLockTimeout(seconds: Int) {
@@ -502,6 +545,7 @@ object Vault {
     fun lock() {
         verifiedAt = 0L
         revealGeneration++
+        _pass.value = null
         _vaultGrant.value = false
         refresh()
     }
@@ -510,6 +554,7 @@ object Vault {
     fun lockRead() {
         verifiedAt = 0L
         revealGeneration++
+        _pass.value = null
         _quartersGrant.value = false
         _vaultGrant.value = false
         refresh()

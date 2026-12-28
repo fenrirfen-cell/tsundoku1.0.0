@@ -585,7 +585,7 @@ class FenrirFollowBar {
     }
 
     /** Colour of the kept status-bar strip drawn over the tucked-away header. */
-    var stripColor by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFF0D0F12))
+    var stripColor by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFF0A0A0B))
 
     val modifier: Modifier = Modifier
         .clipToBounds()
@@ -1347,7 +1347,7 @@ internal fun FenrirCategoriesDialog(categories: List<Category>, current: Categor
                             .onSizeChanged { rowPx = it.height.toFloat().coerceAtLeast(1f) }
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (dragging) Color(0xFF2A2A34) else Color(0xFF1C1C23))
+                            .background(if (dragging) Color(0xFF2A2A2C) else Color(0xFF1C1C23))
                             .border(1.dp, if (c.id == current.id) FenrirRed else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
@@ -1602,7 +1602,7 @@ private fun FenrirPlainCategoryBar(
     }
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
-        val amber = Color(0xFF19F4FF)
+        val amber = Color(0xFFFF5C63)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
@@ -1612,7 +1612,7 @@ private fun FenrirPlainCategoryBar(
                 Box(
                     Modifier.size(52.dp).clickable(enabled = current > 0, onClickLabel = "Previous category") { onGoTo(current - 1) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous category", tint = if (current > 0) Color.White else Color(0xFF5A5F6B)) }
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous category", tint = if (current > 0) Color.White else Color(0xFF5E5F64)) }
                 Row(
                     Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Collections and categories") { if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) tree = true else jump = true },
                     horizontalArrangement = Arrangement.Center,
@@ -1624,16 +1624,16 @@ private fun FenrirPlainCategoryBar(
                 Box(
                     Modifier.size(52.dp).clickable(enabled = current < categories.lastIndex, onClickLabel = "Next category") { onGoTo(current + 1) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next category", tint = if (current < categories.lastIndex) Color.White else Color(0xFF5A5F6B)) }
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next category", tint = if (current < categories.lastIndex) Color.White else Color(0xFF5E5F64)) }
             }
             // the chosen collection (e.g. "Light Novels") in small text under the bar
-            MugiCollections.label?.let { Text(it, color = Color(0xFFB9BEC9), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
+            MugiCollections.label?.let { Text(it, color = Color(0xFFB4B5BA), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
             val books = countFor(category)
             val unread = newCountFor(category)
             Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F7FA), fontSize = 14.sp, maxLines = 1)
+                Text(if (books == 1) "1 book" else "$books books", color = Color(0xFFF5F6F8), fontSize = 14.sp, maxLines = 1)
                 if (unread > 0) {
-                    Text("  ·  ", color = Color(0xFFB9BEC9), fontSize = 14.sp)
+                    Text("  ·  ", color = Color(0xFFB4B5BA), fontSize = 14.sp)
                     Text("$unread unread", color = amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
@@ -1837,7 +1837,7 @@ private fun MugiFoldGridItem(
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f)
                 .clip(shape)
-                .background(Color(0xFF0A1A26))
+                .background(Color(0xFF1A1A1C))
                 .border(1.dp, Color(0x40FFFFFF), shape),
         ) {
             eu.kanade.presentation.manga.components.MangaCover.Book(

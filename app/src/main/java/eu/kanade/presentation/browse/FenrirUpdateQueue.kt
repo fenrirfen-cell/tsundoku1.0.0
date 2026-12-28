@@ -117,7 +117,7 @@ fun FenrirUpdateQueueCard() {
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF17171D))
-            .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +174,7 @@ fun FenrirUpdateQueueCard() {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(accent)
+                        .background(eu.kanade.presentation.components.mugiMain(accent))
                         .clickable { FenrirUpdateQueue.retry(item.key) }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )

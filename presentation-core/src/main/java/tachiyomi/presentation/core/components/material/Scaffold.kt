@@ -49,6 +49,9 @@ import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMaxBy
 import kotlin.math.max
 
+/** No floating button (compared by reference in [Scaffold]). */
+private val NoFab: @Composable () -> Unit = {}
+
 /**
  * <a href="https://material.io/design/layout/understanding-layout.html" class="external" target="_blank">Material Design layout</a>.
  *
@@ -106,13 +109,21 @@ fun Scaffold(
     bottomBar: @Composable () -> Unit = {},
     startBar: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
-    floatingActionButton: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = NoFab,
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // the page's own round button sits in that corner: "Return to top" goes above it
+    val toTop = tachiyomi.presentation.core.components.LocalToTopHost.current
+    if (toTop != null && floatingActionButton !== NoFab) {
+        androidx.compose.runtime.DisposableEffect(toTop) {
+            toTop.corners.intValue += 1
+            onDispose { toTop.corners.intValue -= 1 }
+        }
+    }
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
     androidx.compose.material3.Surface(

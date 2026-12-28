@@ -1,5 +1,7 @@
 package eu.kanade.presentation.library.components
 
+import kotlinx.coroutines.async
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -269,7 +271,8 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         settled = true
     }
     var page by remember(m.id) { mutableStateOf<MugiWheelTarget.Page?>(null) }
-    androidx.compose.runtime.LaunchedEffect(m.id, target, settled || holding) {
+    var attempt by remember(m.id) { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(m.id, target, settled || holding, attempt) {
         val t = target ?: return@LaunchedEffect
         if ((settled || holding) && page == null) page = MugiWheelTarget.loadPage(context, t)
     }
@@ -311,12 +314,12 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         ) {
             Column(
                 // opaque from its first frame (no Library grid through it at 0:04 of 39034); full height once released
-                Modifier.fillMaxSize().background(Color(0xFF080B11)),
+                Modifier.fillMaxSize().background(Color(0xFF0C0C0E)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.IconButton(onClick = { W.dismissPreview() }) {
-                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close preview", tint = Color(0xFFF5F7FA))
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close preview", tint = Color(0xFFF5F6F8))
                     }
                     Text(
                         target?.let {
@@ -324,14 +327,14 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                             val position = if (it.novel) "${it.page.coerceIn(0, 100)}% read" else "Page ${pageIndex + 1}"
                             "${MugiWheelInfo.chapterNo(it.chapter).replace("Ch ", "Chapter ")} · $position"
                         } ?: m.title,
-                        color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Color(0xFFF5F6F8), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
                 Box(
                     Modifier.weight(1f).widthIn(max = 500.dp).fillMaxWidth()
                         .padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (visiblePage is MugiWheelTarget.Page.Text) novelLook.background else Color(0xFF090D13)),
+                        .background(if (visiblePage is MugiWheelTarget.Page.Text) novelLook.background else Color(0xFF0E0E10)),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (val p = visiblePage) {
@@ -366,10 +369,16 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                                 .verticalScroll(rememberScrollState(), enabled = pinned)
                                 .padding(start = novelLook.marginStart.dp, end = novelLook.marginEnd.dp, top = 14.dp, bottom = 14.dp),
                         )
-                        MugiWheelTarget.Page.Unavailable -> Text("Preview unavailable for this chapter", color = Color(0xFFB9BEC9), fontSize = 14.sp)
+                        MugiWheelTarget.Page.Unavailable -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Couldn't load this chapter's preview", color = Color(0xFFB4B5BA), fontSize = 14.sp)
+                            if (pinned && target != null) Text(
+                                "Try again", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.clickable { page = null; attempt++ }.padding(horizontal = 20.dp, vertical = 14.dp),
+                            )
+                        }
                         null -> Row(verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = accent, strokeWidth = 2.dp)
-                            Text("Loading preview…", color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                            Text("Loading preview…", color = Color(0xFFB4B5BA), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                         }
                     }
                 }
@@ -379,7 +388,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                         onClick = { W.openNow.value = m.id },
                         enabled = canOpen,
                         border = androidx.compose.foundation.BorderStroke(1.2.dp, if (canOpen) accent else Color(0x55FFFFFF)),
-                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF5F7FA)),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF5F6F8)),
                         modifier = Modifier.padding(vertical = 3.dp).widthIn(min = 200.dp),
                     ) {
                         Text(
@@ -397,7 +406,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
                             visiblePage == null -> "Loading preview…"
                             else -> "Release to keep the preview open"
                         },
-                        color = if (ready) accent else Color(0xFFB9BEC9), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        color = if (ready) accent else Color(0xFFB4B5BA), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
@@ -442,11 +451,11 @@ private fun WheelInfoCard(
     Column(
         modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF21C2233), Color(0xF5121624))))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2252527), Color(0xF519191B))))
             .border(
                 1.3.dp,
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(Color(0xCCA293FF), accent.copy(alpha = 0.9f), Color(0xCCA293FF)),
+                    listOf(Color(0xCC8E9096), accent.copy(alpha = 0.9f), Color(0xCC8E9096)),
                 ),
                 shape,
             )
@@ -456,7 +465,7 @@ private fun WheelInfoCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 m.title,
-                color = Color(0xFFF5F7FA),
+                color = Color(0xFFF5F6F8),
                 fontSize = 17.sp,
                 lineHeight = 21.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
@@ -486,7 +495,7 @@ private fun WheelInfoCard(
         }
         Text(
             sourceLine.ifBlank { "Hold to preview" },
-            color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp,
+            color = Color(0xFFB4B5BA), fontSize = 12.sp, lineHeight = 15.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -511,6 +520,13 @@ object MugiWheelInfo {
         val unescaped = noTags.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&rsquo;", "\u2019").replace("&lsquo;", "\u2018")
             .replace("&ldquo;", "\u201C").replace("&rdquo;", "\u201D").replace("&hellip;", "\u2026")
+            .replace("&mdash;", "\u2014").replace("&ndash;", "\u2013").replace("&apos;", "'")
+            // any other character written as a number (&#8217; &#x2019;)
+            .replace(Regex("&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});")) { m ->
+                val n = m.groupValues[1]
+                val code = if (n.startsWith("x")) n.drop(1).toInt(16) else n.toInt()
+                if (code in 32..0x10FFFF && code !in 0xD800..0xDFFF) String(Character.toChars(code)) else ""
+            }
         return unescaped.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
     }
 
@@ -604,7 +620,7 @@ internal fun MugiWheelGrip(grid: LazyGridState?, books: List<Manga>, accent: Col
                                 cameraDistance = 12f * density
                             }
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1B1F27))
+                            .background(Color(0xFF1F1F21))
                             .then(if (front) Modifier.border(2.dp, accent, RoundedCornerShape(10.dp)) else Modifier),
                     ) {
                         if (m != null) AsyncImage(m.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -613,9 +629,9 @@ internal fun MugiWheelGrip(grid: LazyGridState?, books: List<Manga>, accent: Col
             }
             Text(
                 "${books.getOrNull(shown)?.title.orEmpty()} · ${shown + 1} / ${books.size}",
-                color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Color(0xFFF5F6F8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 280.dp).padding(top = 6.dp, bottom = 6.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color(0xE6151820)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xE619191B)).padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
         // the grip
@@ -667,9 +683,9 @@ internal fun MugiWheelGrip(grid: LazyGridState?, books: List<Manga>, accent: Col
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB9BEC9)))
+            Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB4B5BA)))
             Text("✦", color = accent, fontSize = 15.sp)
-            Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB9BEC9)))
+            Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFB4B5BA)))
         }
     }
 }
@@ -766,6 +782,58 @@ object MugiWheelTarget {
         data object Unavailable : Page
     }
 
+    /**
+     * A novel chapter's text, through the reader's own loader (downloads of every kind, imported books, online and the
+     * backup source alike), and the source it came from. Null when it can't be had; slow sites get [timeoutMs].
+     */
+    suspend fun novelText(
+        context: android.content.Context,
+        manga: tachiyomi.domain.manga.model.Manga,
+        source: eu.kanade.tachiyomi.source.Source,
+        chapter: tachiyomi.domain.chapter.model.Chapter,
+        timeoutMs: Long = 25_000,
+    ): Pair<String, Long?>? {
+        // on its own: a plugin's page load can't be stopped and may take minutes, and waiting for it to end would keep the
+        // preview loading that long (owner, Dec 27: "it just keeps loading")
+        val job = background.async { readNovelText(context, manga, source, chapter, timeoutMs) }
+        try {
+            return kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { job.await() }
+        } finally {
+            job.cancel()
+        }
+    }
+
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    private suspend fun readNovelText(
+        context: android.content.Context,
+        manga: tachiyomi.domain.manga.model.Manga,
+        source: eu.kanade.tachiyomi.source.Source,
+        chapter: tachiyomi.domain.chapter.model.Chapter,
+        timeoutMs: Long,
+    ): Pair<String, Long?>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val rc = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(chapter)
+        rc.ref()
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(context, Injekt.get(), Injekt.get(), manga, source, preview = true)
+                loader.loadChapter(rc, previewPageIndex = 0)
+                val page = rc.pages?.firstOrNull() ?: return@withTimeoutOrNull null
+                val pl = rc.pageLoader
+                if (page.text.isNullOrBlank() && pl != null) kotlinx.coroutines.coroutineScope {
+                    eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelPageLoader.awaitPageText("MugiPreview", page, pl, timeoutMs, this)
+                }
+                page.text?.takeIf { it.isNotBlank() }?.let { it to loader.sourceIdFor(pl) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        } finally {
+            rc.unref()
+        }
+    }
+
     /** The page at [t], loaded the way the reader loads it (same book and source); capped to ~2000 px. */
     suspend fun loadPage(context: android.content.Context, t: Target): Page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val manga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(t.mangaId) ?: return@withContext Page.Unavailable
@@ -789,6 +857,10 @@ object MugiWheelTarget {
         if (offline != null && !source.isNovelSource) return@withContext offlinePage(offline, t.page)
         // novels (owner's 38784 @0:24–0:27): the text page comes from the reader's own novel loader
         if (!source.isNovelSource && (source is tachiyomi.source.local.LocalSource || source !is eu.kanade.tachiyomi.source.online.HttpSource)) return@withContext Page.Unavailable
+        if (source.isNovelSource) {
+            val (text, from) = novelText(context, manga, source, t.chapter) ?: return@withContext Page.Unavailable
+            return@withContext MugiWheelInfo.novelExcerpt(text, t.page).takeIf { it.isNotBlank() }?.let { Page.Text(it, 0, from) } ?: Page.Unavailable
+        }
         val loader = eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader(
             context, Injekt.get(), Injekt.get(), manga, source, preview = true,
         )
@@ -803,13 +875,6 @@ object MugiWheelTarget {
             val resolvedSourceId = loader.sourceIdFor(pl)
             page.text?.takeIf { it.isNotBlank() }?.let {
                 return@withContext Page.Text(MugiWheelInfo.novelExcerpt(it, t.page), index, resolvedSourceId)
-            }
-            if (source.isNovelSource && pl != null) {
-                // the reader's own novel path (novel sources and Auto's backup alike): wait for the saved chapter text
-                val ok = kotlinx.coroutines.coroutineScope {
-                    eu.kanade.tachiyomi.ui.reader.viewer.text.shared.NovelPageLoader.awaitPageText("MugiWheel", page, pl, 8_000, this)
-                }
-                return@withContext page.text?.takeIf { ok && it.isNotBlank() }?.let { Page.Text(MugiWheelInfo.novelExcerpt(it, t.page), index, resolvedSourceId) } ?: Page.Unavailable
             }
             kotlinx.coroutines.coroutineScope {
                 val job = launch { runCatching { pl?.loadPage(page) } }
@@ -908,10 +973,10 @@ internal data class MugiNovelLook(
                 "monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace
                 else -> androidx.compose.ui.text.font.FontFamily.SansSerif
             }
-            val bg = p.novelBackgroundColor.get().takeIf { it != 0 }?.let { Color(it) } ?: Color(0xFF12151B)
+            val bg = p.novelBackgroundColor.get().takeIf { it != 0 }?.let { Color(it) } ?: Color(0xFF151517)
             val fg = p.novelFontColor.get().takeIf { it != 0 }?.let { Color(it) } ?: Color(0xFFE6E8EC)
             MugiNovelLook(p.novelFontSize.get().toFloat().coerceIn(10f, 40f), p.novelLineHeight.get().coerceIn(1f, 3f), fam, fg, bg,
                 p.novelMarginLeft.get().coerceIn(0, 64), p.novelMarginRight.get().coerceIn(0, 64))
-        }.getOrDefault(MugiNovelLook(16f, 1.6f, androidx.compose.ui.text.font.FontFamily.SansSerif, Color(0xFFE6E8EC), Color(0xFF12151B), 16, 16))
+        }.getOrDefault(MugiNovelLook(16f, 1.6f, androidx.compose.ui.text.font.FontFamily.SansSerif, Color(0xFFE6E8EC), Color(0xFF151517), 16, 16))
     }
 }

@@ -34,6 +34,7 @@ fun FastScrollLazyVerticalGrid(
     atEnd: List<Int> = emptyList(),
     content: LazyGridScope.() -> Unit,
 ) {
+    if (!reverseLayout) state.withToTop()
     VerticalGridFastScroller(
         state = state,
         columns = columns,

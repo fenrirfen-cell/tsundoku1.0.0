@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -962,89 +963,42 @@ private fun MugiReadHeaderTile(
 
 
 /**
- * Modern Read header: brand mark + MugiVerse with the READ pill (opens the library menu), then
- * Log · Surprise · Alerts · More as plain icons with labels. Stays put while the page scrolls.
+ * The Library's top (owner, Dec 27): search, the page's name, Friends and ⋯. Also over the locked and the closed
+ * Library ([guard] asks to open it first; [clear]: only updates show).
  */
 @Composable
 private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Unit)?, clear: Boolean = false) {
-    val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
-    val border = androidx.compose.ui.graphics.Color(0xFF2E323D)
-    val amber = androidx.compose.ui.graphics.Color(0xFF19F4FF) // Modern Read: ice blue throughout, READ pill included (Silent Reveal brief)
-    val appUpdate by eu.kanade.tachiyomi.EmbeddedHost.appUpdate.collectAsState()
-    var bell by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ctx = LocalContext.current
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            // owner Dec 18: the Library matches the island (navy; the red island's plum in the Private Library)
-            .background(if (guard != null && !clear) androidx.compose.ui.graphics.Color(0xFF0D0F12) else androidx.compose.ui.graphics.Color.Transparent)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)),
-    ) {
-        // Same geometry as Cinema's header (MugiShell.MugiModernHeader + MugiAether.environmentTop):
-        // 2 dp under the status bar, a 76 dp logo row whose tabs start 72 dp down, logo 34 dp, and the
-        // four tiles Log · Assistant · Surprise · Alerts sharing the width the same way, so switching
-        // Cinema ↔ Library never moves the logo, the icons or the tabs.
-        val compact = maxWidth < 360.dp
-        val tileW = if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
-        val narrow = false
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
-        androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth().height(70.dp)) {
-        // design handoff (prototype "Library" header): title, then Search · Surprise · Alerts · ⋮ (Library menu, which
-        // also holds Captain's Log, the Reading Assistant and More & settings). No Cinema | Library tabs: the dock's
-        // Watch circle switches.
-        Row(
-            Modifier.fillMaxWidth().height(70.dp).padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // the cover has its own big title under the book
-            Text(if (clear) "" else "Library", color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-            @Composable fun headIcon(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
-                Box(
-                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, contentDescription = label, tint = text, modifier = Modifier.size(24.dp))
-                    if (badge) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(amber))
-                }
-            }
-            headIcon(Icons.Outlined.Search, "Search your library") {
-                val go = { FenrirReadMenu.current.value?.search?.invoke() ?: Unit }; if (guard != null) guard(go) else go()
-            }
-            // owner Dec 18 (final): Search · Surprise · Alerts · ⋮ up here; Friends is in the bar at the bottom (Dec 24)
-            headIcon(Icons.Outlined.CardGiftcard, "Surprise") {
-                val go = { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") }; if (guard != null) guard(go) else go()
-            }
-            Box {
-                val extUpdates = rememberMugiExtUpdates()
-                headIcon(Icons.Outlined.Notifications, "Alerts", badge = appUpdate != null || extUpdates.count > 0) { bell = true }
-                androidx.compose.material3.DropdownMenu(
-                    expanded = bell,
-                    onDismissRequest = { bell = false; mugiForgetFinishedUpdates() },
-                    modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MugiReadGlass.Edge),
-                ) {
-                    val u = appUpdate
-                    if (u != null) FenrirUpdateMenuItem(u) { bell = false }
-                    // owner Dec 20: extension updates in Alerts too
-                    if (extUpdates.show) MugiExtUpdatesMenuItem(extUpdates, amber) { bell = false }
-                    if (u == null && !extUpdates.show) Text("You're all caught up", color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
-                }
-            }
-            Box(Modifier.size(48.dp)) {
-                if (guard == null) FenrirReadWordmarkMenu(label = {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "Library menu", tint = text, modifier = Modifier.size(24.dp))
-                    }
-                })
-            }
-        }
-        }
-        }
+    val entry = FenrirReadMenu.current.value
+    val run: (() -> Unit) -> Unit = { go -> if (guard != null) guard(go) else go() }
+    MugiTopBar(
+        title = if (clear) "" else "Library",
+        left = MugiTopAction(Icons.Outlined.Search, "Search your library") { run { FenrirReadMenu.current.value?.search?.invoke() } }.takeIf { !clear },
+        modifier = modifier
+            .background(if (guard != null && !clear) androidx.compose.ui.graphics.Color(0xFF0A0A0B) else androidx.compose.ui.graphics.Color.Transparent),
+        // locked or covered: only updates, nothing of the Library
+        menu = if (guard != null || entry == null) null else ({ close -> MugiLibraryMenuRows(entry, ctx, close) }),
+    )
+}
+
+/** The Library's ⋯: everything its old Surprise and ⋮ buttons had. */
+@Composable
+private fun MugiLibraryMenuRows(entry: FenrirReadMenu.Entry, ctx: android.content.Context, close: () -> Unit) {
+    var more by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun run(action: () -> Unit) { close(); action() }
+    if (!more) {
+        MugiMenuRow("Surprise me", Icons.Outlined.CardGiftcard) { run { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") } }
+        MugiMenuRow("For you", Icons.Filled.AutoAwesome) { run(entry.forYou) }
+        MugiMenuRow("Filter & sort", Icons.Outlined.FilterList, on = entry.hasFilters) { run(entry.filter) }
+        MugiMenuRow("Random book", Icons.Outlined.Casino) { run(entry.random) }
+        MugiMenuRow("Check new chapters", Icons.Outlined.Refresh) { run(entry.checkNew) }
+        MugiMenuRow("More options", Icons.Outlined.MoreHoriz) { more = true }
+    } else {
+        MugiMenuRow("Back", Icons.AutoMirrored.Outlined.ArrowBack) { more = false }
+        MugiMenuLine()
+        MugiMenuRow("Captain's Log", Icons.Outlined.MenuBook) { run { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "LOG") } }
+        MugiMenuRow("Reading Assistant", MugiReadAssistantIcon) { run { eu.kanade.presentation.more.MugiReadingAssistant.open(ctx) } }
+        entry.more.forEach { (label, action) -> MugiMenuRow(label) { run(action) } }
     }
 }
 
@@ -1060,7 +1014,7 @@ private fun MugiReadModernTile(
     stateText: String? = null,
     onClick: () -> Unit,
 ) {
-    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFF19F4FF) else androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFFF5C63) else androidx.compose.ui.graphics.Color(0xFFF5F6F8)
     // identical to Cinema's MugiHeaderTile (Modern): size, icon box, 3 dp gap, 12 sp label
     Box(
         Modifier
@@ -1119,8 +1073,8 @@ internal fun MugiPlanetMarkRead(modifier: Modifier = Modifier) {
 internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () -> Unit) {
     val tint = when {
         voyage -> androidx.compose.ui.graphics.Color(0xFFE9BE5A)
-        selected -> androidx.compose.ui.graphics.Color(0xFF19F4FF)
-        else -> androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+        selected -> androidx.compose.ui.graphics.Color(0xFFFF5C63)
+        else -> androidx.compose.ui.graphics.Color(0xFFF5F6F8)
     }
     Box(
         Modifier
@@ -1138,7 +1092,7 @@ internal fun MugiSettingsGear(voyage: Boolean, selected: Boolean, onClick: () ->
 /** Cinema | Library tabs for the Library side (Modern), matching Cinema's own row: 44 dp, ice-blue underline. */
 @Composable
 private fun MugiEnvironmentTabs(onCinema: () -> Unit) {
-    val accent = androidx.compose.ui.graphics.Color(0xFF19F4FF)
+    val accent = androidx.compose.ui.graphics.Color(0xFFFF5C63)
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
         listOf("Cinema" to false, "Library" to true).forEach { (label, selected) ->
             androidx.compose.foundation.layout.Column(
@@ -1150,7 +1104,7 @@ private fun MugiEnvironmentTabs(onCinema: () -> Unit) {
             ) {
                 Text(
                     label,
-                    color = if (selected) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else androidx.compose.ui.graphics.Color(0xFFB9BEC9),
+                    color = if (selected) androidx.compose.ui.graphics.Color(0xFFF5F6F8) else androidx.compose.ui.graphics.Color(0xFFB4B5BA),
                     fontSize = 16.sp,
                     fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
                     maxLines = 1,
@@ -1220,8 +1174,8 @@ internal fun rememberMugiExtUpdates(): MugiExtUpdates {
 @Composable
 internal fun MugiExtUpdatesMenuItem(updates: MugiExtUpdates, accent: androidx.compose.ui.graphics.Color, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    val white = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
-    val soft = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
+    val white = androidx.compose.ui.graphics.Color(0xFFF5F6F8)
+    val soft = androidx.compose.ui.graphics.Color(0xFFB4B5BA)
     val states = eu.kanade.presentation.browse.FenrirUpdateQueue.State.entries.associateWith { st -> updates.queue.filter { it.state == st } }
     val done = states.getValue(eu.kanade.presentation.browse.FenrirUpdateQueue.State.Done).size
     val failed = states.getValue(eu.kanade.presentation.browse.FenrirUpdateQueue.State.Failed)
@@ -1280,7 +1234,7 @@ internal fun MugiExtUpdatesMenuItem(updates: MugiExtUpdates, accent: androidx.co
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(action, color = if (updates.running) white else androidx.compose.ui.graphics.Color(0xFF07131A), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            Text(action, color = if (updates.running) white else androidx.compose.ui.graphics.Color(0xFF121214), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
         }
     }
 }

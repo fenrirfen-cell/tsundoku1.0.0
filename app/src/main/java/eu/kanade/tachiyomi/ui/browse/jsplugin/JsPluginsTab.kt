@@ -133,6 +133,7 @@ private fun JsPluginsScreen(
             )
         } else {
             LazyColumn(
+                state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize(),

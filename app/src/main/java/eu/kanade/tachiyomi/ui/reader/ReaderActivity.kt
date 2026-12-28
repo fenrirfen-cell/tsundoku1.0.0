@@ -154,13 +154,25 @@ class ReaderActivity : BaseActivity() {
      */
     private var closedByMugiPrivacy = false
 
+    /** The pass this chapter was opened with: one private book, while the Private Library stays closed. */
+    private var mugiPass: eu.kanade.tachiyomi.vault.BookPass? = null
+
+    /** Remembers that pass, so coming back after a lock asks for this book only. */
+    private fun rememberMugiPass() {
+        val vault = eu.kanade.tachiyomi.vault.Vault
+        val mangaId = intent.extras?.getLong("manga", -1L)
+        val now = vault.pass.value?.takeIf { it.mangaId == mangaId }
+        if (now != null) mugiPass = now else if (mugiPass?.mangaId != mangaId) mugiPass = null
+    }
+
     private fun leaveIfLockedByMugiPrivacy(): Boolean {
         val vault = eu.kanade.tachiyomi.vault.Vault
         val mangaId = intent.extras?.getLong("manga", -1L)?.takeIf { it > 0 }
         val blocked = vault.readLocked() || (mangaId != null && vault.isHidden(mangaId))
         if (!blocked) return false
         val main = Intent(this, MainActivity::class.java).apply {
-            if (mangaId != null) {
+            // a book opened on its own goes back to the regular Library, never to the Private Library's door
+            if (mangaId != null && mugiPass == null) {
                 action = Constants.SHORTCUT_MANGA
                 putExtra(Constants.MANGA_EXTRA, mangaId)
             } else {
@@ -190,22 +202,22 @@ class ReaderActivity : BaseActivity() {
                 isFocusable = true
                 setContent {
                     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-                    val accent = if (modern) ComposeColor(0xFF19F4FF) else ComposeColor(0xFFE0B25A)
+                    val accent = if (modern) ComposeColor(0xFFFF5C63) else ComposeColor(0xFFE0B25A)
                     androidx.compose.foundation.layout.Box(
-                        androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier.background(ComposeColor(0xFF0D0F12))),
+                        androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier.background(ComposeColor(0xFF0A0A0B))),
                         contentAlignment = androidx.compose.ui.Alignment.Center,
                     ) {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            androidx.compose.material3.Text("Library locked", color = ComposeColor(0xFFF5F7FA), fontSize = 20.sp)
+                            androidx.compose.material3.Text("Library locked", color = ComposeColor(0xFFF5F6F8), fontSize = 20.sp)
                             androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(6.dp))
-                            androidx.compose.material3.Text("Unlock to keep reading where you were.", color = ComposeColor(0xFFB9BEC9), fontSize = 14.sp)
+                            androidx.compose.material3.Text("Unlock to keep reading where you were.", color = ComposeColor(0xFFB4B5BA), fontSize = 14.sp)
                             androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(18.dp))
                             androidx.compose.material3.Button(
                                 onClick = { askMugiUnlock() },
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = ComposeColor(0xFF06222E)),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(accent), contentColor = ComposeColor(0xFF2A0508)),
                             ) { androidx.compose.material3.Text("Unlock") }
                             androidx.compose.material3.TextButton(onClick = { leaveIfLockedByMugiPrivacy() }) {
-                                androidx.compose.material3.Text("Back to Library", color = ComposeColor(0xFFB9BEC9))
+                                androidx.compose.material3.Text("Back to Library", color = ComposeColor(0xFFB4B5BA))
                             }
                         }
                     }
@@ -230,11 +242,14 @@ class ReaderActivity : BaseActivity() {
         mugiAsking = true
         lifecycleScope.launch {
             val vault = eu.kanade.tachiyomi.vault.Vault
+            // a book you opened on its own asks for itself only: the Private Library stays closed
+            suspend fun unlockPrivate(): String? =
+                mugiPass?.let { vault.openOne(this@ReaderActivity, it.mangaId, it.from) } ?: if (mugiPass != null) null else vault.unlock(this@ReaderActivity)
             val err = runCatching {
-                if (vault.readLocked()) vault.unlockRead(this@ReaderActivity) else vault.unlock(this@ReaderActivity)
+                if (vault.readLocked()) vault.unlockRead(this@ReaderActivity) else unlockPrivate()
             }.getOrElse { it.message ?: "Not unlocked" }
-            // a private book also needs the Secret Library open after the Library unlocks
-            val err2 = if (err == null && mugiLockedHere()) runCatching { vault.unlock(this@ReaderActivity) }.getOrElse { it.message } else null
+            // a private book also needs its own check after the Library unlocks
+            val err2 = if (err == null && mugiLockedHere()) runCatching { unlockPrivate() }.getOrElse { it.message } else null
             mugiAsking = false
             if (err == null && err2 == null && !mugiLockedHere()) {
                 hideMugiLockCover()
@@ -798,6 +813,8 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onDestroy() {
         eu.kanade.tachiyomi.vault.Vault.readerActive = false
+        // a private book opened on its own closes with its chapter (turning the phone isn't closing)
+        if (isFinishing) mugiPass?.let { eu.kanade.tachiyomi.vault.Vault.leavePass(it.mangaId, eu.kanade.tachiyomi.vault.BookPass.From.READER) }
         if (closedByMugiPrivacy) {
             // closed before anything was set up
             super.onDestroy()
@@ -845,6 +862,7 @@ class ReaderActivity : BaseActivity() {
         eu.kanade.tachiyomi.vault.Vault.readerActive = true
         if (closedByMugiPrivacy) return
         // reading is the Library side: back from the screen / another app, the timers apply here
+        rememberMugiPass()
         eu.kanade.tachiyomi.vault.Vault.onReadEntered()
         // Locked while away: cover the page and ask to unlock. The reader (chapter, page, scroll)
         // stays exactly as it was underneath, so unlocking continues where you were.
@@ -1515,6 +1533,7 @@ class ReaderActivity : BaseActivity() {
                 ReadingMode.fromPreference(viewModel.getMangaReadingMode()),
             )
             val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
+            val pageBarPreview by readerPreferences.pageBarPreview.collectAsState()
             val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
 
             ReaderAppBars(
@@ -1544,6 +1563,8 @@ class ReaderActivity : BaseActivity() {
                     }
                 },
                 verticalNavigatorHeight = verticalNavigatorHeight / 100f,
+                pageBarPreview = pageBarPreview,
+                pageOf = { state.currentChapter?.pages?.getOrNull(it) },
                 onNextChapter = ::loadNextChapter,
                 enabledNext = state.viewerChapters?.nextChapter != null,
                 onPreviousChapter = ::loadPreviousChapter,
@@ -1583,7 +1604,7 @@ class ReaderActivity : BaseActivity() {
                 ) {
                     androidx.compose.foundation.layout.Row(
                         androidx.compose.ui.Modifier.padding(horizontal = 16.dp)
-                            .background(androidx.compose.ui.graphics.Color(0xF0141922), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                            .background(androidx.compose.ui.graphics.Color(0xF01A1A1C), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                             .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
@@ -1593,7 +1614,7 @@ class ReaderActivity : BaseActivity() {
                             viewModel.dismissFullerVersion()
                             startActivity(newIntent(this@ReaderActivity, full.mangaId, full.id))
                             finish()
-                        }) { androidx.compose.material3.Text("Open the full one", color = androidx.compose.ui.graphics.Color(0xFF19F4FF)) }
+                        }) { androidx.compose.material3.Text("Open the full one", color = androidx.compose.ui.graphics.Color(0xFFFF5C63)) }
                         androidx.compose.material3.TextButton(onClick = viewModel::dismissFullerVersion) {
                             androidx.compose.material3.Text("✕", color = androidx.compose.ui.graphics.Color(0xFFB0B8C4))
                         }

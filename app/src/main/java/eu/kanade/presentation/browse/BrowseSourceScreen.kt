@@ -59,6 +59,7 @@ fun BrowseSourceContent(
     onTranslateManga: (Manga) -> Unit = {},
     titleMaxLines: Int = 2,
     skipCoverLoading: Boolean = false,
+    cards: Boolean = false,
 ) {
     val context = LocalContext.current
     val errorState = mangaList.loadState.refresh.takeIf { it is LoadState.Error }
@@ -144,6 +145,21 @@ fun BrowseSourceContent(
 
     // Track items that have been submitted for translation to prevent duplicates
     // Not needed anymore as we use onMangaVisible and check in Model
+
+    if (cards) {
+        MugiBookCardList(
+            mangaList = mangaList,
+            contentPadding = contentPadding,
+            onMangaClick = onMangaClick,
+            onMangaLongClick = onMangaLongClick,
+            selectionMode = selectionMode,
+            selection = selection,
+            translatedTitles = translatedTitles.takeIf { translateTitles },
+            onMangaVisible = onTranslateManga,
+            skipCoverLoading = skipCoverLoading,
+        )
+        return
+    }
 
     when (displayMode) {
         LibraryDisplayMode.ComfortableGrid -> {

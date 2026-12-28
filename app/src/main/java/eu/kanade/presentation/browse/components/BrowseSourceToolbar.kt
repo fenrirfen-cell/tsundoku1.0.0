@@ -57,6 +57,10 @@ fun BrowseSourceToolbar(
     currentPage: Int = 1,
     onPageJump: ((Int) -> Unit)? = null,
     onPageRangeLoad: ((startPage: Int, endPage: Int) -> Unit)? = null,
+    /** Name and search only: everything else is in the Filter panel. */
+    clean: Boolean = false,
+    backgroundColor: androidx.compose.ui.graphics.Color? = null,
+    pageDialog: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
 ) {
     // Avoid capturing unstable source in actions lambda
     val title = source?.name
@@ -65,11 +69,18 @@ fun BrowseSourceToolbar(
     val canOpenPageDialog = onPageJump != null || onPageRangeLoad != null
 
     var selectingDisplayMode by remember { mutableStateOf(false) }
-    var showPageJumpDialog by remember { mutableStateOf(false) }
+    var showPageJumpDialog by pageDialog
 
     SearchToolbar(
         navigateUp = navigateUp,
-        titleContent = { AppBarTitle(title) },
+        titleContent = {
+            if (clean) {
+                Text(title.orEmpty(), color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            } else {
+                AppBarTitle(title)
+            }
+        },
+        backgroundColor = backgroundColor,
         searchQuery = searchQuery,
         onChangeSearchQuery = onSearchQueryChange,
         onSearch = onSearch,
@@ -87,7 +98,7 @@ fun BrowseSourceToolbar(
                 }
             }
 
-            AppBarActions(
+            if (!clean) AppBarActions(
                 actions = buildList {
                     add(
                         AppBar.Action(

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse.components
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -34,6 +35,7 @@ fun BrowseSourceComfortableGrid(
     skipCoverLoading: Boolean = false,
 ) {
     LazyVerticalGrid(
+        state = androidx.compose.foundation.lazy.grid.rememberLazyGridState().withToTop(),
         columns = columns,
         contentPadding = contentPadding + PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),

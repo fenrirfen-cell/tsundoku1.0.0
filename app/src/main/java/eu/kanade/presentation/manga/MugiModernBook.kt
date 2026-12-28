@@ -51,26 +51,29 @@ internal object MugiBook {
     val voyage: Boolean get() = on && !modern
     /** The open book is in the Secret Library: its glass accents (Resume row, source pick) turn red like that island. */
     val secret = androidx.compose.runtime.mutableStateOf(false)
-    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else Color(0xFF19F4FF)
+    /** Modern (owner, Dec 27): the open book's colors, from its cover. Null: the navy below. Private books stay red. */
+    val tint = androidx.compose.runtime.mutableStateOf<eu.kanade.presentation.components.MugiTint?>(null)
+    private val t get() = if (modern && !secret.value) tint.value else null
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else t?.accent ?: Color(0xFFFF5C63)
     // Modern (owner-approved Dec 18, "background matched to the island"): the island's night navy under a teal-to-purple glow
-    val Bg: Color get() = if (voyage) Color(0xFF071521) else Color(0xFF0B1324)
+    val Bg: Color get() = if (voyage) Color(0xFF071521) else t?.bg ?: Color(0xFF0A0A0B)
     /** The Cinema/Library island's body colour: the book page's top bar in Modern. */
-    val IslandNavy = Color(0xFF101828)
-    val GlowTeal = Color(0xFF19F4FF)
-    val GlowViolet = Color(0xFFA293FF)
+    val IslandNavy: Color get() = t?.bg ?: Color(0xFF17171A)
+    val GlowTeal = Color(0xFFFF5C63)
+    val GlowViolet: Color get() = t?.glow ?: Color(0xFF8E9096)
     /** Secret Library: the same page in the red of its island (owner, Dec 18: "make it look like the first picture"). */
     val GlowRed = Color(0xFFFF797D)
     /** Top glow and line start: teal, or red on a Secret Library book (read while drawing, so it follows the book). */
-    val glowTop: Color get() = if (secret.value) GlowRed else GlowTeal
-    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF1D1F25)
-    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else Color(0xFF17181C)
+    val glowTop: Color get() = if (secret.value) GlowRed else t?.glow ?: GlowTeal
+    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else t?.card ?: Color(0xFF1E1E20)
+    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else t?.card ?: Color(0xFF17181C)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
-    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else Color(0xFF19F4FF)
+    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else t?.accent ?: Color(0xFFFF5C63)
     /** Text / icons drawn on the accent: dark ink on ice blue, dark brown on gold. */
-    val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else Color(0xFF06222E)
+    val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else t?.onAccent ?: Color(0xFF2A0508)
     val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else Color(0xFFF4F4F5)
     val Muted: Color get() = if (voyage) Color(0xFFC9C0AE) else Color(0xFFA1A1AA)
-    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else Color(0xFF303139)
+    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else t?.border ?: Color(0xFF303139)
     val Brass = Color(0xFFD9A64F)
     val Walnut = Color(0xFF392217)
     // status colours follow the real state, not the theme
@@ -114,8 +117,9 @@ internal fun MugiBookActionRow(
     manga: tachiyomi.domain.manga.model.Manga? = null,
 ) {
     var friendsSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    // never for Secret Library books, and only when this build has Friends
-    val friendsOn = manga != null && !MugiBook.secret.value && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
+    // never for a private book you have open, and only when this build has Friends
+    val privatePass by eu.kanade.tachiyomi.vault.Vault.pass.collectAsState()
+    val friendsOn = manga != null && !MugiBook.secret.value && privatePass?.mangaId != manga.id && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
     val days = androidx.compose.runtime.remember(nextUpdate) {
         nextUpdate?.let {
             kotlin.time.Clock.System.now().daysUntil(it, kotlinx.datetime.TimeZone.currentSystemDefault()).coerceAtLeast(0)
@@ -213,7 +217,7 @@ private fun FriendsSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
     androidx.compose.foundation.layout.Row(
         androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, Color(0x4096C8FF), RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0x40C1C1C4), RoundedCornerShape(16.dp))
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

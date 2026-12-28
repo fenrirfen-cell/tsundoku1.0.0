@@ -104,14 +104,14 @@ data class AtlasPlusWork(
 }
 
 private object P {
-    val Bg = Color(0xFF0D0F12)
-    val Text = Color(0xFFF5F7FA)
-    val Muted = Color(0xFFB9BEC9)
-    val Border = Color(0xFF2E323D)
-    val Accent = Color(0xFF19F4FF)
-    val OnAccent = Color(0xFF06222E)
+    val Bg get() = eu.kanade.presentation.components.MugiIslandLook.base()
+    val Text = Color(0xFFF5F6F8)
+    val Muted = Color(0xFFB4B5BA)
+    val Border = Color(0xFF313133)
+    val Accent = Color(0xFFFF5C63)
+    val OnAccent = Color(0xFF2A0508)
     val Warn = Color(0xFFFFB547)
-    val Glass = Brush.verticalGradient(listOf(Color(0xE8232731), Color(0xF0141619)))
+    val Glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0141619)))
     val Edge = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)))
 }
 
@@ -184,6 +184,7 @@ private fun PlusChip(label: String, onClick: () -> Unit) {
 @Composable
 private fun PlusPageFrame(title: String, subtitle: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        eu.kanade.presentation.components.MugiToTopHost(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(P.Bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).plusGlass(radius = 24.dp).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
@@ -198,6 +199,7 @@ private fun PlusPageFrame(title: String, subtitle: String, onBack: () -> Unit, c
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxSize(), content = content)
             }
+        }
         }
     }
 }
@@ -260,7 +262,7 @@ private fun PlusUniverse(title: String, works: List<AtlasPlusWork>, onBack: () -
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     PlusPageFrame("Universe", title, onBack) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = 32.dp)) {
             val groups = listOf(
                 "Story" to works.filter { !it.anime && (it.relation == "Sequel" || it.relation == "Prequel" || it.relation == "Main story") },
                 "Side stories & spin-offs" to works.filter { !it.anime && (it.relation == "Side story" || it.relation == "Spin-off") },
@@ -331,7 +333,7 @@ private fun PlusArtCard(w: AtlasPlusWork, onClick: (() -> Unit)?) {
             if (w.cover != null) AsyncImage(model = w.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().mugiReadGlassCover(true, 14.dp))
             Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xE6121519))))
             Text(
-                if (w.anime) "Adaptation" else w.relation, color = Color(0xFF0E1216), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                if (w.anime) "Adaptation" else w.relation, color = Color(0xFF121214), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(relColor(w.relation, w.anime)).padding(horizontal = 7.dp, vertical = 2.dp),
             )
             Text(
@@ -363,7 +365,7 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
         coverage = if (!muOn) null else withContext(Dispatchers.IO) { runCatching { MugiKnowledge.coverage(context, aniListId) }.getOrNull() }
     }
     PlusPageFrame("Story Bridge", title, onBack) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item { PlusHero(anime.firstOrNull { it.cover != null }?.cover, title, "From the book to its adaptations") }
             item {
                 Text("Adaptation comparison", color = P.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
@@ -441,7 +443,7 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
             item {
                 Text(
                     if (muOn) "MangaUpdates notes: on · Turn off" else "MangaUpdates notes: off · Turn on",
-                    color = Color(0xFF19F4FF), fontSize = 13.sp,
+                    color = Color(0xFFFF5C63), fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
                         muOn = !muOn; kbPrefs.edit().putBoolean("mu_lookups", muOn).apply()
                     }.padding(8.dp),
@@ -509,7 +511,7 @@ private fun PlusMemory(mangaId: Long, aniListId: Int, title: String, onBack: () 
             if (r != null && r.total > 0) {
                 val f = r.read.toFloat() / r.total
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF39434D))) {
+                    Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF404042))) {
                         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(P.Accent))
                     }
                     Text("  ${(f * 100).toInt()}%", color = P.Text, fontSize = 13.sp)
@@ -583,14 +585,14 @@ private fun PlusPlan(mangaId: Long, title: String, onBack: () -> Unit) {
     var perDay by remember { mutableIntStateOf(prefs.getInt("plan_day_$mangaId", 30)) }
     val chapterMin = if (perChapter > 0) perChapter else if (isNovel) 12 else 5
     PlusPageFrame("Catch-Up Planner", title, onBack) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 val u = unread
                 PlusHero(cover, title, if (u == null) "Looking at the book…" else "$u unread · $readCount read")
                 if (u != null && u + readCount > 0) {
                     val f = readCount.toFloat() / (u + readCount)
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF39434D))) {
+                        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF404042))) {
                             Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(P.Accent))
                         }
                         Text("  ${(f * 100).toInt()}%", color = P.Text, fontSize = 13.sp)
@@ -1065,7 +1067,7 @@ fun KbSourcesNote(muted: Color, accent: Color) {
 internal fun Modifier.plusGlass(radius: androidx.compose.ui.unit.Dp = 18.dp, selected: Boolean = false, frosted: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
     val body = when {
-        selected -> androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFB2E8FF), P.Accent, Color(0xFF5AAACB)))
+        selected -> androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFDEDEE1), P.Accent, Color(0xFF9B9B9E)))
         frosted -> eu.kanade.presentation.components.MugiReadGlass.Frost
         else -> eu.kanade.presentation.components.MugiReadGlass.Smoke
     }
@@ -1073,7 +1075,7 @@ internal fun Modifier.plusGlass(radius: androidx.compose.ui.unit.Dp = 18.dp, sel
         val r = radius.toPx()
         val w = 0.9.dp.toPx()
         val rim = androidx.compose.ui.graphics.Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.55f), Color(0xFFB9D7E6).copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
+            listOf(Color.White.copy(alpha = 0.55f), Color(0xFFD2D2D5).copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
             start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height),
         )
         val sheen = androidx.compose.ui.graphics.Brush.radialGradient(

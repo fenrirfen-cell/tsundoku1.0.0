@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -128,11 +129,11 @@ internal fun MugiQuickSources(
     // the same list and order as Browse → Discover: pinned, then everything else (no separate recent block)
     val recent = emptyList<Source>()
 
-    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72)
-    val line = if (modern) Color(0xFF2E323D) else Color(0xFFC9954D)
+    val bg = if (modern) Color(0xFF1C1C1E) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
+    val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72)
+    val line = if (modern) Color(0xFF313133) else Color(0xFFC9954D)
 
     fun open(s: Source) {
         MugiRecentSources.opened(s.id)
@@ -201,11 +202,11 @@ internal fun MugiQuickSources(
                     listOf(false to "Manga", true to "Novels").forEach { (isNovel, label) ->
                         val on = novels == isNovel
                         Box(
-                            Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(50))
-                                .background(if (on) accent else Color.Transparent)
+                            Modifier.weight(1f).heightIn(min = 40.dp)
+                                .mugiPick(on, RoundedCornerShape(50), accent, Color.Transparent)
                                 .clickable(role = Role.Tab, onClickLabel = label) { query = ""; MugiRecentSources.setNovels(isNovel) },
                             contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (on) eu.kanade.presentation.components.MugiBrowse.OnIce else text, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                        ) { Text(label, color = if (on) eu.kanade.presentation.components.mugiPickText(accent, eu.kanade.presentation.components.MugiBrowse.OnIce) else text, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
                     }
                 }
                 Spacer(Modifier.size(8.dp))
@@ -406,7 +407,7 @@ internal fun MugiQuickSources(
 @Composable
 private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOpen: () -> Unit, onPin: () -> Unit) {
     val pinned = Pin.Actual in s.pin
-    val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0x66C9954D)
+    val line = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF313133) else Color(0x66C9954D)
     val bitmap = remember(s.id) { runCatching { Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().getAppIconForSource(s.id)?.toBitmap()?.asImageBitmap() }.getOrNull() }
     val health = MugiSourceHealth.results.value.let { MugiSourceHealth.inFlight.value.let { MugiSourceHealth.info(s.id) } }
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
@@ -424,7 +425,7 @@ private fun SourceLine(s: Source, text: Color, muted: Color, accent: Color, onOp
             else Text(s.name.take(1).uppercase(), color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         if (modern) eu.kanade.presentation.components.MugiSourceIconGlass(icon, 44.dp)
-        else Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262A34)), contentAlignment = Alignment.Center) { icon() }
+        else Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2A2C)), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, color = text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

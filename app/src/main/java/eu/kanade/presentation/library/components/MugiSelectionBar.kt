@@ -87,8 +87,8 @@ fun MugiLibrarySelectionBar(
         exit = shrinkVertically(animationSpec = tween()),
     ) {
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF14171C) else Color(0xFF24160C)
-        val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
+        val bg = if (modern) Color(0xFF171719) else Color(0xFF24160C)
+        val ink = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
         val secret = privacy == SelectionPrivacy.ALL_PRIVATE
         val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.of(modern, false)
         // r736 handoff design 03 (Modern): a floating glass capsule where the island sits — same bottom inset, rim

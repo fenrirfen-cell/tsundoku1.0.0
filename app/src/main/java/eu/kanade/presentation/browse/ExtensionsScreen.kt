@@ -158,6 +158,7 @@ private fun ExtensionContent(
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
     FastScrollLazyColumn(
+        carefulToTop = true,
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
         // Fenrir: "Works with Tsundoku…" and the repo check (broken repos turned off and hidden).
@@ -431,7 +432,7 @@ private fun MugiExtensionCard(
             if (extension is Extension.Installed) {
                 val health = eu.kanade.presentation.library.components.MugiSourceHealth
                 val dot = health.combined(extension.sources.map { it.id })?.let { Color(health.color(it)) }
-                if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF0E1628)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+                if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1A1A1C)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
             }
         }
         MugiCardWords(extension.name, lines = 1) {

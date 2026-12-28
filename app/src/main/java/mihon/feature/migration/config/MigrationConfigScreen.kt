@@ -162,6 +162,7 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
             }
 
             FastScrollLazyColumn(
+        carefulToTop = true,
                 modifier = Modifier.fillMaxSize(),
                 state = lazyListState,
                 contentPadding = contentPadding,

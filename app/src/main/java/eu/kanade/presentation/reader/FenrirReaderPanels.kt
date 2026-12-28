@@ -1,5 +1,6 @@
 package eu.kanade.presentation.reader
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -90,10 +91,10 @@ import eu.kanade.domain.manga.model.readingMode
 import tachiyomi.presentation.core.util.collectAsState
 
 /** The reader accent: ice blue in MugiVerse Modern, Fenrir red otherwise (Voyage unchanged). */
-val FenrirAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF19F4FF) else Color(0xFFFF4D57)
+val FenrirAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFF5C63) else Color(0xFFFF4D57)
 
 /** Text / icons on a filled reader accent: dark ink on ice blue, white on red. */
-val FenrirOnAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF06222E) else Color.White
+val FenrirOnAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2A0508) else Color.White
 
 private val PanelText = Color.White
 private val PanelMuted = Color(0xFFB5B5C3)
@@ -115,7 +116,7 @@ fun Modifier.fenrirReaderGlass(shape: androidx.compose.ui.graphics.Shape = Round
 private fun Modifier.fenrirReaderGlassClassic(shape: androidx.compose.ui.graphics.Shape): Modifier = this
     .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
     .clip(shape)
-    .background(Color(0xFF1E1E26).copy(alpha = 0.86f))
+    .background(Color(0xFF1F1F21).copy(alpha = 0.86f))
     .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.5f to Color.Transparent))
     .border(
         1.dp,
@@ -528,7 +529,7 @@ private fun SwitchRow(title: String, subtitle: String? = null, pref: Preference<
         Switch(
             checked = checked,
             onCheckedChange = { pref.set(it) },
-            colors = SwitchDefaults.colors(checkedTrackColor = FenrirAccent),
+            colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(FenrirAccent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color.White)),
         )
     }
 }
@@ -562,13 +563,13 @@ private fun ModeTabs(manga: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (on) FenrirAccent else Color.Transparent),
+                    
+                    .mugiPick(on, RoundedCornerShape(18.dp), FenrirAccent, Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    color = if (on) FenrirOnAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (on) eu.kanade.presentation.components.mugiPickText(FenrirAccent, FenrirOnAccent) else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                 )
@@ -632,7 +633,7 @@ fun FenrirNovelModeSheet(viewModel: ReaderSettingsViewModel, onDismissRequest: (
                 Switch(
                     checked = realPages,
                     onCheckedChange = { setRealPages(prefs, it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = FenrirAccent),
+                    colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(FenrirAccent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color.White)),
                 )
             }
             if (!paged) {
@@ -716,6 +717,86 @@ private val FenrirMangaModes = listOf(
     Triple(ReadingMode.CONTINUOUS_VERTICAL, "Continuous", "Pages with gaps"),
 )
 
+/**
+ * Where the page bar goes. Picking a side turns it on for every layout; Settings › General still has the choice per layout.
+ */
+@Composable
+private fun PageBarSection(prefs: eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences, readingMode: ReadingMode) {
+    val sideModes by prefs.verticalNavigator.collectAsState()
+    val left by prefs.verticalNavigatorOnLeft.collectAsState()
+    val height by prefs.verticalNavigatorHeight.collectAsState()
+    val default by prefs.defaultReadingMode.collectAsState()
+    val now = if (readingMode == ReadingMode.DEFAULT) ReadingMode.fromPreference(default) else readingMode
+    val side = now in sideModes
+    fun pick(onLeft: Boolean?) {
+        if (onLeft != null) prefs.verticalNavigatorOnLeft.set(onLeft)
+        prefs.verticalNavigator.set(
+            if (onLeft == null) emptySet() else (ReadingMode.entries - ReadingMode.DEFAULT - ReadingMode.NOVEL).toSet(),
+        )
+    }
+    SectionLabel("Page bar")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageBarCard("Bottom", "Along the page", !side, 0, { pick(null) }, Modifier.weight(1f))
+        PageBarCard("Right side", "By your thumb", side && !left, 1, { pick(false) }, Modifier.weight(1f))
+        PageBarCard("Left side", "Left-handed", side && left, -1, { pick(true) }, Modifier.weight(1f))
+    }
+    if (side) {
+        Column(
+            Modifier
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .padding(10.dp),
+        ) {
+            SwitchRow("Show the page while sliding", "A small picture of where you'll land", prefs.pageBarPreview)
+            Text("Bar size", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp, 8.dp, 4.dp, 6.dp))
+            ChipRow(listOf("Short", "Tall", "Full"), if (height < 75) 0 else if (height < 92) 1 else 2) {
+                prefs.verticalNavigatorHeight.set(listOf(65, 80, 100)[it])
+            }
+        }
+    }
+}
+
+/** [side]: 0 bottom, 1 right, -1 left. */
+@Composable
+private fun PageBarCard(title: String, subtitle: String, selected: Boolean, side: Int, onClick: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    val accent = FenrirAccent
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp).size(width = 56.dp, height = 78.dp)) {
+            val u = size.width / 56f
+            fun box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) = drawRoundRect(
+                c,
+                androidx.compose.ui.geometry.Offset(x * u, y * u),
+                androidx.compose.ui.geometry.Size(w * u, h * u),
+                androidx.compose.ui.geometry.CornerRadius(r * u),
+            )
+            val panel = Color(0xFFAEB8C8)
+            box(0f, 0f, 56f, 78f, 8f, Color(0xFFDFE4EC))
+            box(8f, 11f, 40f, 19f, 0f, panel)
+            box(8f, 35f, 18f, 19f, 0f, panel)
+            box(30f, 35f, 18f, 19f, 0f, panel)
+            if (side == 0) {
+                box(8f, 62f, 40f, 7f, 3.5f, Color(0xFF242426))
+                box(8f, 62f, 15f, 7f, 3.5f, accent)
+            } else {
+                val x = if (side > 0) 43f else 5f
+                box(x, 22f, 8f, 38f, 4f, Color(0xFF242426))
+                box(x, 22f, 8f, 15f, 4f, accent)
+            }
+        }
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 15.sp)
+    }
+}
+
 /** How to read manga: page layout, panel by panel (with speech bubbles / AI helper), screen. */
 @Composable
 fun FenrirMangaModeSheet(
@@ -772,6 +853,8 @@ fun FenrirMangaModeSheet(
                     }, Modifier.weight(1f))
                 }
             }
+
+            PageBarSection(prefs, readingMode)
 
             SectionLabel("While reading, show")
             Column(

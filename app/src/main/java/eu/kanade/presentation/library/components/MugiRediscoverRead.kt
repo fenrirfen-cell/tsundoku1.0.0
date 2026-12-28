@@ -157,7 +157,7 @@ private object RediscoverPrefs {
 fun MugiRediscoverLink(
     color: Color, row: Boolean = false, chip: Boolean = false, modifier: Modifier = Modifier, secret: Boolean = false,
     // the Continue Reading card's tab row uses a larger, softer label
-    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, textColor: Color = Color(0xFFF5F7FA),
+    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, textColor: Color = Color(0xFFF5F6F8),
 ) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
@@ -225,15 +225,15 @@ fun MugiRediscoverLink(
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Explore, contentDescription = null, tint = color, modifier = Modifier.size(26.dp))
                 Box(Modifier.padding(horizontal = 12.dp).width(1.dp).height(28.dp).background(Color(0x33FFFFFF)))
                 Column(Modifier.weight(1f)) {
-                    Text("Rediscover", color = Color(0xFFF5F7FA), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("Pick up forgotten stories", color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
+                    Text("Rediscover", color = Color(0xFFF5F6F8), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Pick up forgotten stories", color = Color(0xFFB4B5BA), fontSize = 12.sp, maxLines = 1)
                 }
                 Text(
                     "${items.size}", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 10.dp, vertical = 2.dp)
                         .semantics { contentDescription = "${items.size} stories" },
                 )
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.padding(start = 6.dp))
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.padding(start = 6.dp))
             }
         }
     } else Row(
@@ -254,12 +254,13 @@ fun MugiRediscoverLink(
 @Composable
 private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false, onDismiss: () -> Unit, onHide: (Long, Long) -> Unit, onShelfOff: () -> Unit) {
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
-    val text = Color(0xFFF5F7FA)
-    val muted = Color(0xFFB9BEC9)
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val glass = Brush.verticalGradient(listOf(Color(0xE8232731), Color(0xF0141619)))
+    val text = Color(0xFFF5F6F8)
+    val muted = Color(0xFFB4B5BA)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0141619)))
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF0D0F12)).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
+        eu.kanade.presentation.components.MugiToTopHost(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base(secret)).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onDismiss), contentAlignment = Alignment.Center) { Text("←", color = text, fontSize = 24.sp) }
                 Column(Modifier.weight(1f)) {
@@ -268,20 +269,20 @@ private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false
                 }
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(bottom = 72.dp)) {
+                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = 72.dp)) {
                     items(items, key = { it.mangaId }) { r ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(glass)
                                 .border(1.dp, Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x0AFFFFFF))), RoundedCornerShape(16.dp)).padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(64.dp, 92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF191D23))) {
+                            Box(Modifier.size(64.dp, 92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C1C1E))) {
                                 if (r.cover != null) AsyncImage(model = r.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    r.reason, color = Color(0xFF06222E), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    r.reason, color = Color(0xFF2A0508), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                                 Text(r.title, color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -295,14 +296,14 @@ private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
-                                        "Open", color = Color(0xFF06222E), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50)).background(accent)
+                                        "Open", color = Color(0xFF2A0508), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50)).background(eu.kanade.presentation.components.mugiMain(accent))
                                             .clickable(role = Role.Button) { onDismiss(); navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(r.mangaId)) }
                                             .padding(horizontal = 16.dp, vertical = 10.dp),
                                     )
                                     Text(
                                         "Not now", color = text, fontSize = 13.sp,
-                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0xFF2E323D), RoundedCornerShape(50))
+                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0xFF313133), RoundedCornerShape(50))
                                             .clickable(role = Role.Button, onClickLabel = "Hide for 2 weeks") { onHide(r.mangaId, System.currentTimeMillis() + 14 * DAY) }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                     )
@@ -330,6 +331,7 @@ private fun RediscoverShelf(items: List<ReadRediscover>, secret: Boolean = false
                 }
             }
         }
+        }
     }
 }
 
@@ -341,7 +343,7 @@ fun MugiRediscoverSettingRow() {
     var off by remember { mutableStateOf(prefs.getBoolean("off", false)) }
     if (!off) return
     Text(
-        "Rediscover is off in your Library · Turn it back on", color = Color(0xFF19F4FF), fontSize = 13.sp,
+        "Rediscover is off in your Library · Turn it back on", color = Color(0xFFFF5C63), fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button) { prefs.edit().putBoolean("off", false).apply(); off = false }.padding(8.dp),
     )

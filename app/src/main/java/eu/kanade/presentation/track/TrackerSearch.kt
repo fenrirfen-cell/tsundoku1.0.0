@@ -244,6 +244,7 @@ fun TrackerSearch(
                     )
                 } else {
                     ScrollbarLazyColumn(
+                        toTop = false,
                         contentPadding = innerPadding + PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

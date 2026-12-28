@@ -90,8 +90,8 @@ fun FenrirSegmentSwitch(
                 modifier = Modifier
                     .then(if (scroll) Modifier else Modifier.weight(1f))
                     .height(36.dp)
-                    .clip(CircleShape)
-                    .background(if (on) FenrirReadUi.Accent else Color.Transparent)
+                    
+                    .mugiPick(on, CircleShape, FenrirReadUi.Accent, Color.Transparent)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -229,7 +229,7 @@ fun FenrirGroupSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = FenrirReadUi.Accent, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(FenrirReadUi.Accent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color.White)),
         )
     }
 }
@@ -254,7 +254,7 @@ fun FenrirKindToggle(
                     .height(32.dp)
                     .clip(CircleShape)
                     .background(if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                    .border(1.dp, if (on) Color.White.copy(alpha = 0.22f) else Color(0xFF2C2C36), CircleShape)
+                    .border(1.dp, if (on) Color.White.copy(alpha = 0.22f) else Color(0xFF2C2C2E), CircleShape)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -30,6 +30,7 @@ fun BrowseSourceList(
     skipCoverLoading: Boolean = false,
 ) {
     LazyColumn(
+        state = tachiyomi.presentation.core.components.rememberToTopList(),
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
     ) {
         item {

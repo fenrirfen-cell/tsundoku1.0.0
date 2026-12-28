@@ -29,8 +29,12 @@ fun ScrollbarLazyColumn(
         if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     userScrollEnabled: Boolean = true,
+    /** "Return to top" on this list; careful = only after scrolling up (switches or Install buttons sit there). */
+    toTop: Boolean = true,
+    carefulToTop: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
+    if (toTop && !reverseLayout) state.withToTop(carefulToTop)
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current
     val positionOffset = remember(contentPadding) {
@@ -66,8 +70,12 @@ fun FastScrollLazyColumn(
         if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     userScrollEnabled: Boolean = true,
+    /** "Return to top" on this list; careful = only after scrolling up (switches or Install buttons sit there). */
+    toTop: Boolean = true,
+    carefulToTop: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
+    if (toTop && !reverseLayout) state.withToTop(carefulToTop)
     VerticalFastScroller(
         listState = state,
         modifier = modifier,

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.components.mugiPick
 import eu.kanade.presentation.components.mugiIslandPage
 import androidx.compose.ui.semantics.heading
 import eu.kanade.presentation.components.mugiReadGlassPanel
@@ -115,10 +116,10 @@ internal object MugiReadSettingsColors {
     val Glass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF302116)
     val LightGlass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.SurfaceHigh else Color(0xFF48321D)
     val Gold get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Rim else Color(0xFFC79B50)
-    val Text get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val Secondary get() = if (m) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val SwitchOn get() = if (m) Color(0xFF19F4FF) else Color(0xFFD9A441)
-    val SwitchOff get() = if (m) Color(0xFF2E323D) else Color(0xFF493721)
+    val Text get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+    val Secondary get() = if (m) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+    val SwitchOn get() = if (m) Color(0xFFFF5C63) else Color(0xFFD9A441)
+    val SwitchOff get() = if (m) Color(0xFF313133) else Color(0xFF493721)
 }
 private val readSerif get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif
 
@@ -173,11 +174,19 @@ fun MugiReadSettingsHome(
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.background(C.Background).mugiMapBackground()),
+        state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
         contentPadding = contentPadding,
     ) {
         item(key = "title") {
-            MugiReadSettingsTitle(title = "Settings", onBack = null) {
-                navigator.push(SettingsScreen(SettingsScreen.Destination.Search))
+            val search = { navigator.push(SettingsScreen(SettingsScreen.Destination.Search)) }
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                eu.kanade.presentation.components.MugiTopBar(
+                    title = "Settings",
+                    left = eu.kanade.presentation.components.MugiTopAction(Icons.Outlined.Search, "Search settings", search),
+                    insets = false,
+                )
+            } else {
+                MugiReadSettingsTitle(title = "Settings", onBack = null, search)
             }
         }
         if (onLog != null) {
@@ -191,7 +200,7 @@ fun MugiReadSettingsHome(
                     // The old Private Library shortcut now opens Read privacy (books stay in the one library).
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         ShortcutCard("Read privacy", cardMod, onPrivacy, subtitle = "Access & auto-lock") {
-                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFF19F4FF), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFFFF5C63), modifier = Modifier.size(28.dp))
                         }
                     } else {
                         ShortcutCard("Private Library", cardMod, onPrivacy) {
@@ -201,7 +210,7 @@ fun MugiReadSettingsHome(
                     if (onOffline != null) {
                         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                             ShortcutCard("Downloads", cardMod, onOffline, subtitle = "Offline reading") {
-                                Icon(Icons.Outlined.Download, null, tint = Color(0xFF19F4FF), modifier = Modifier.size(28.dp))
+                                Icon(Icons.Outlined.Download, null, tint = Color(0xFFFF5C63), modifier = Modifier.size(28.dp))
                             }
                         } else {
                             ShortcutCard("Offline Voyage", cardMod, onOffline) {
@@ -255,11 +264,11 @@ fun MugiReadSettingsHome(
                                 return@forEach
                             }
                             Box(
-                                Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) Color(0xFF19F4FF) else Color.Transparent)
+                                Modifier.heightIn(min = 36.dp).mugiPick(on, shape, Color(0xFFFF5C63), Color.Transparent)
                                     .clickable(role = Role.Tab, onClickLabel = label) { eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value) }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(if (on) "✓ $label" else label, color = if (on) Color(0xFF0D0F12) else C.Text, fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                            ) { Text(if (on) "✓ $label" else label, color = if (on) eu.kanade.presentation.components.mugiPickText(Color(0xFFFF5C63), Color(0xFF0A0A0B)) else C.Text, fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                         }
                     }
                 }
@@ -370,7 +379,7 @@ class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Sc
             )
         }
         androidx.compose.material3.Scaffold(containerColor = C.Background) { padding ->
-            LazyColumn(Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.mugiMapBackground()), contentPadding = padding) {
+            LazyColumn(Modifier.fillMaxSize().then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiIslandPage() else Modifier.mugiMapBackground()), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), contentPadding = padding) {
                 item(key = "title") { MugiReadSettingsTitle(title = group.title, onBack = { navigator.pop() }, onSearch = null) }
                 item(key = "rows") {
                     GlassPanel(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
@@ -537,12 +546,12 @@ private fun QuickSwitch(title: String, icon: ImageVector, checked: Boolean, onCh
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = C.SwitchOn,
+                checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(C.SwitchOn),
                 // Modern: ice-white thumb on the ice track (never gold); Voyage keeps its cream
-                checkedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5FBFF) else Color(0xFFFFF2D6),
-                checkedBorderColor = C.SwitchOn,
+                checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5FBFF) else Color(0xFFFFF2D6)),
+                checkedBorderColor = eu.kanade.presentation.components.mugiSwitchTrack(C.SwitchOn),
                 uncheckedTrackColor = C.SwitchOff,
-                uncheckedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFCDB58A),
+                uncheckedThumbColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB4B5BA) else Color(0xFFCDB58A),
                 uncheckedBorderColor = C.Gold.copy(alpha = 0.6f),
             ),
         )
@@ -598,8 +607,8 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
     val locked = eu.kanade.tachiyomi.EmbeddedHost.voyageLocked()
     val shape = RoundedCornerShape(18.dp)
     Column(modifier.fillMaxWidth().mugiReadGlassPanel(shape).padding(12.dp)) {
-        Text("App style", color = Color(0xFFF5F7FA), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
-        Text(description, color = Color(0xFFB9BEC9), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
+        Text("App style", color = Color(0xFFF5F6F8), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+        Text(description, color = Color(0xFFB4B5BA), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(true, false).forEach { value ->
                 val on = modern == value
@@ -607,7 +616,7 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
                 val tile = RoundedCornerShape(16.dp)
                 Box(
                     Modifier.weight(1f).heightIn(min = 96.dp)
-                        .then(if (on) Modifier.clip(tile).background(Color(0xFF19F4FF)) else Modifier.mugiReadGlassPanel(tile))
+                        .then(if (on) Modifier.mugiPick(true, tile, Color(0xFFFF5C63)) else Modifier.mugiReadGlassPanel(tile))
                         .clickable(enabled = !disabled && !on, role = Role.RadioButton, onClickLabel = if (value) "Modern" else "Voyage") {
                             eu.kanade.tachiyomi.EmbeddedHost.setMugiModern?.invoke(value)
                         }
@@ -621,20 +630,20 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
                         .padding(10.dp),
                 ) {
                     if (on) Box(
-                        Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Color(0xFF06222E)),
+                        Modifier.align(Alignment.TopEnd).size(22.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("✓", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    if (disabled) Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFB9BEC9), modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
+                    ) { Text("✓", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    if (disabled) Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFFB4B5BA), modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             if (value) Icons.Outlined.Layers else Icons.Outlined.Explore, contentDescription = null,
-                            tint = if (on) Color(0xFF06222E) else if (disabled) Color(0xFFB9BEC9) else Color(0xFFF5F7FA), modifier = Modifier.size(28.dp),
+                            tint = if (on) Color(0xFFFF5C63) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8), modifier = Modifier.size(28.dp),
                         )
                         Text(
                             if (value) "Modern" else "Voyage", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            color = if (on) Color(0xFF06222E) else if (disabled) Color(0xFFB9BEC9) else Color(0xFFF5F7FA),
+                            color = if (on) Color(0xFF2A0508) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8),
                         )
-                        if (disabled) Text("Coming soon", color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1)
+                        if (disabled) Text("Coming soon", color = Color(0xFFB4B5BA), fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }

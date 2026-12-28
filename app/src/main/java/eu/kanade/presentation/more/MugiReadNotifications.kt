@@ -61,11 +61,11 @@ class MugiReadNotificationsScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF19F4FF)
+        val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
+        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+        val accent = Color(0xFFFF5C63)
 
         val lib = remember { Injekt.get<LibraryPreferences>() }
         val sec = remember { Injekt.get<SecurityPreferences>() }
@@ -100,7 +100,7 @@ class MugiReadNotificationsScreen : Screen() {
                     Text(title, color = text, fontSize = 15.sp)
                     Text(sub, color = muted, fontSize = 12.sp)
                 }
-                Switch(checked = on, onCheckedChange = set, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF2A1C02)))
+                Switch(checked = on, onCheckedChange = set, colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(accent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color(0xFF2A1C02))))
             }
         }
 
@@ -110,7 +110,7 @@ class MugiReadNotificationsScreen : Screen() {
                 Text("Notifications", color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
             Text("Reading only. Watch has its own.", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         val wifi = LibraryPreferences.DEVICE_ONLY_ON_WIFI in device

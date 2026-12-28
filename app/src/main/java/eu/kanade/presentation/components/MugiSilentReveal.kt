@@ -113,17 +113,23 @@ object MugiReveal {
     private val scope = MainScope()
 
     /** Hold / button: conceal when shown, otherwise ask to reveal. */
-    fun toggle(activity: android.app.Activity?, openVault: () -> Unit) {
+    fun toggle(activity: android.app.Activity?, quick: Boolean = false, openVault: () -> Unit) {
         Vault.ensureLoaded()
         if (Vault.unlocked.value) {
             Vault.conceal()
             return
         }
-        request(activity, openVault)
+        request(activity, quick, openVault)
     }
 
-    /** Asks to show private books (never while the whole of Read is locked). */
-    fun request(activity: android.app.Activity?, openVault: () -> Unit) {
+    /** The last private books you read, over the regular Library (which stays the regular Library). Empty: not shown. */
+    val quickBooks = mutableStateOf<List<eu.kanade.presentation.vault.QuickPrivateBook>>(emptyList())
+
+    /**
+     * Asks to show private books (never while the whole of Read is locked). [quick] (holding Library in the island,
+     * owner Dec 27): with private books you're reading, those come up first so you can go on without switching over.
+     */
+    fun request(activity: android.app.Activity?, quick: Boolean = false, openVault: () -> Unit) {
         Vault.ensureLoaded()
         if (Vault.readLocked() || asking.value) return
         if (Vault.revealAnimation.value == Vault.RevealAnimation.VAULT) {
@@ -154,6 +160,14 @@ object MugiReveal {
                     PinAnswer.CANCEL -> { pinEntry.value = false; asking.value = false; return@launch }
                     PinAnswer.USE_PHONE -> Unit
                 }
+            }
+            val books = if (quick) runCatching { eu.kanade.presentation.vault.quickPrivateBooks() }.getOrDefault(emptyList()) else emptyList()
+            if (books.isNotEmpty()) {
+                val refused = runCatching { Vault.verify(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
+                pinEntry.value = false
+                asking.value = false
+                if (refused == null) quickBooks.value = books
+                return@launch
             }
             // no artificial wait: the phone's prompt (when needed) opens straight away
             val error = runCatching { Vault.unlock(fa, pinVerified = pinOk) }.getOrElse { "Not unlocked" }
@@ -187,8 +201,8 @@ fun MugiRevealCapsule(
     showBeam: Boolean = true,
 ) {
     // "Identity verified": a glowing pill projected over the compass (after the phone's prompt)
-    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE4BC77)
-    val surface = if (modern) Color(0xE6141B24) else Color(0xE63A2A14)
+    val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE4BC77)
+    val surface = if (modern) Color(0xE61B1B1D) else Color(0xE63A2A14)
     val rise = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) rise.animateTo(1f, tween(180)) }
     Column(
@@ -212,7 +226,7 @@ fun MugiRevealCapsule(
         ) {
             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
-            Text("Identity verified", color = Color(0xFFF5F7FA), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Identity verified", color = Color(0xFFF5F6F8), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
         if (showBeam) HoloBeam(accent, Modifier.width(4.dp).height(36.dp))
     }
@@ -264,7 +278,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRevealHold(progress: Fl
 fun MugiRevealRipple(modern: Boolean, reduce: Boolean, modifier: Modifier = Modifier) {
     val at = MugiReveal.revealedAt.longValue
     if (at == 0L || reduce) return
-    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE4BC77)
+    val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE4BC77)
     val t = remember(at) { Animatable(0f) }
     LaunchedEffect(at) {
         t.snapTo(0f)
@@ -296,11 +310,11 @@ fun MugiRevealPinPad(
     title: String = "Verify identity",
     showBeam: Boolean = true,
 ) {
-    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE4BC77)
-    val panel = if (modern) Color(0xE6121A24) else Color(0xE6513A1A)
-    val keyBg = if (modern) Color(0xFF1E2A38) else Color(0xFFE9CF98)
-    val keyText = if (modern) Color(0xFFF5F7FA) else Color(0xFF3A2812)
-    val titleColor = if (modern) Color(0xFFF5F7FA) else Color(0xFFFBEFD2)
+    val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE4BC77)
+    val panel = if (modern) Color(0xE61B1B1D) else Color(0xE6513A1A)
+    val keyBg = if (modern) Color(0xFF2A2A2C) else Color(0xFFE9CF98)
+    val keyText = if (modern) Color(0xFFF5F6F8) else Color(0xFF3A2812)
+    val titleColor = if (modern) Color(0xFFF5F6F8) else Color(0xFFFBEFD2)
     val serif = if (modern) null else androidx.compose.ui.text.font.FontFamily.Serif
     val len = Vault.appPinLength().coerceIn(4, 8)
     var pin by remember { mutableStateOf("") }

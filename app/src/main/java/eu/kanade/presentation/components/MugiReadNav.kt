@@ -60,7 +60,7 @@ import eu.kanade.tachiyomi.R
 /** MugiVerse on the Read side: gold-rimmed bar with the compass in the middle, and its menu. */
 object MugiRead {
     val Gold get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2E323D) else Color(0xFFC9954D)
-    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else Color(0xFFF4E3C1)
+    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F6F8) else Color(0xFFF4E3C1)
     val Amber = Color(0xFFF3B43F)
     val Red = Color(0xFFE44349)
     val Violet = Color(0xFF9C53E9)

@@ -287,7 +287,7 @@ private fun Download(state: NaturalVoices.State, resumed: Boolean, onStart: () -
         NaturalVoices.State.Absent -> Button(
             onClick = onStart,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(bottom = 10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = FenrirAccent, contentColor = FenrirOnAccent),
+            colors = ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(FenrirAccent), contentColor = FenrirOnAccent),
         ) { Text(if (resumed) "Carry on downloading" else "Download all ten (${NaturalVoices.DOWNLOAD_MB} MB)") }
         is NaturalVoices.State.Downloading -> Column(Modifier.padding(horizontal = 8.dp)) {
             LinearProgressIndicator(progress = { state.part }, modifier = Modifier.fillMaxWidth(), color = FenrirAccent)

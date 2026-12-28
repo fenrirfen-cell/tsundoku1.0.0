@@ -59,7 +59,7 @@ import uy.kohesive.injekt.api.get
  */
 object MugiLibraryAccent {
     /** Existing Modern Read blue. */
-    val Normal = Color(0xFF19F4FF)
+    val Normal = Color(0xFFFF5C63)
 
     /** Secret Library crimson (approved Signature palette; never purple). */
     val Secret = Color(0xFFE35D68)
@@ -74,7 +74,7 @@ object MugiLibraryAccent {
     }
 
     /** Text on top of a filled accent button. */
-    fun onAccent(secret: Boolean): Color = if (secret) Color(0xFF2A0E10) else Color(0xFF06222E)
+    fun onAccent(secret: Boolean): Color = if (secret) Color(0xFF2A0E10) else Color(0xFF2A0508)
 }
 
 /** Positions kept separately for the regular and the secret collection (indices only, no titles). */
@@ -309,8 +309,8 @@ internal fun MugiPrivacyUndoBar(modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(if (modern) 24.dp else 14.dp))
             .then(
                 if (modern) Modifier
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2232845), Color(0xF5131628))))
-                    .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCCF2FFFF), Color(0x997C6CFF))), RoundedCornerShape(24.dp))
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF22F2F31), Color(0xF51A1A1C))))
+                    .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCCF2FFFF), Color(0x997A7A7D))), RoundedCornerShape(24.dp))
                 else Modifier.background(Color(0xF22A1A0E)),
             )
             .padding(start = 18.dp)
@@ -322,7 +322,7 @@ internal fun MugiPrivacyUndoBar(modifier: Modifier = Modifier) {
             modern && c.madePrivate -> if (c.ids.size == 1) "Moved to Secret Library" else "${c.ids.size} books moved to Secret Library"
             else -> c.message
         }
-        Text(text, color = Color(0xFFF5F7FA), fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(text, color = Color(0xFFF5F6F8), fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(
             "Undo", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
             modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { undoScope.launch { eu.kanade.tachiyomi.data.library.MugiCollectionMove.undo(c) } }.padding(horizontal = 12.dp, vertical = 14.dp),

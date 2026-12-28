@@ -184,12 +184,12 @@ internal fun MugiSectionTitle(title: String, sub: String) {
     ) {
         androidx.compose.material3.Text(
             title,
-            color = if (modern) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else androidx.compose.ui.graphics.Color(0xFFF5D99A),
+            color = if (modern) androidx.compose.ui.graphics.Color(0xFFF5F6F8) else androidx.compose.ui.graphics.Color(0xFFF5D99A),
             fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         )
         androidx.compose.material3.Text(
             "  $sub",
-            color = if (modern) androidx.compose.ui.graphics.Color(0xFFB9BEC9) else androidx.compose.ui.graphics.Color(0xFFC8BAA5),
+            color = if (modern) androidx.compose.ui.graphics.Color(0xFFB4B5BA) else androidx.compose.ui.graphics.Color(0xFFC8BAA5),
             fontSize = 12.sp,
         )
     }

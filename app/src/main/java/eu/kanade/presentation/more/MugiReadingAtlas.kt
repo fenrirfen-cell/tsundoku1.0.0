@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.layout.heightIn
 import android.content.Context
 import androidx.compose.foundation.background
@@ -110,12 +111,12 @@ class MugiReadingAtlasScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF19F4FF)
-        val onAccent = Color(0xFF06222E)
+        val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
+        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+        val accent = Color(0xFFFF5C63)
+        val onAccent = Color(0xFF2A0508)
         val glassShape = RoundedCornerShape(18.dp)
         // the same glass as Library / Cinema (Modern); Voyage keeps its flat card
         fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = glassShape): Modifier =
@@ -176,10 +177,10 @@ class MugiReadingAtlasScreen : Screen() {
                     listOf("Discovery", "Story Paths", "Following").forEachIndexed { i, l ->
                         val on = tab == i
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) accent else Color.Transparent)
+                            Modifier.weight(1f).fillMaxHeight().mugiPick(on, RoundedCornerShape(50), accent, Color.Transparent)
                                 .clickable(onClickLabel = l) { tab = i },
                             contentAlignment = Alignment.Center,
-                        ) { Text(l, color = if (on) onAccent else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+                        ) { Text(l, color = if (on) eu.kanade.presentation.components.mugiPickText(accent, onAccent) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
                     }
                 }
             }
@@ -193,7 +194,7 @@ class MugiReadingAtlasScreen : Screen() {
                 return@Column
             }
             val pending = r.counts?.let { it.suggested + it.ambiguous + it.unmatched } ?: 0
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 // status: offline / partial / matching progress, with Retry where it helps
                 item {
                     val notes = buildList {
@@ -227,7 +228,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     Row(Modifier.fillMaxWidth()) {
                                         listOf(
                                             Triple((c.matched - c.sourceOnly).coerceAtLeast(0), "Matched", Color(0xFF4CD787)),
-                                            Triple(c.sourceOnly, "Source only", Color(0xFF9FD3EF)),
+                                            Triple(c.sourceOnly, "Source only", Color(0xFFCACACD)),
                                             Triple(c.toCheck, "Uncertain", Color(0xFFFFB547)),
                                             Triple(waiting, "Pending", accent),
                                             // while the check runs, "not found" isn't final yet
@@ -270,7 +271,7 @@ class MugiReadingAtlasScreen : Screen() {
                                         Text(listOfNotNull(next.title, next.kind.ifBlank { null }).joinToString(" · "), color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             "Find", color = onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(accent)
+                                            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(eu.kanade.presentation.components.mugiMain(accent))
                                                 .clickable(onClickLabel = "Find ${next.title} in your sources") { find(next) }
                                                 .padding(horizontal = 18.dp, vertical = 9.dp),
                                         )
@@ -353,7 +354,7 @@ class MugiReadingAtlasScreen : Screen() {
                                     val on = pathTab == i
                                     Text(
                                         l, color = if (on) onAccent else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.clip(RoundedCornerShape(50)).then(if (on) Modifier.background(accent) else Modifier.glass(RoundedCornerShape(50)))
+                                        modifier = Modifier.then(if (on) Modifier.mugiPick(true, RoundedCornerShape(50), accent) else Modifier.clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50)))
                                             .clickable(onClickLabel = l) { pathTab = i }.padding(horizontal = 16.dp, vertical = 9.dp),
                                     )
                                 }

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.height
@@ -66,10 +67,10 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
-    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
+    val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFF19F4FF)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFF5C63)
     val sm = remember { Injekt.get<SourceManager>() }
 
     // "Add a backup?" offer: this book's only source just failed
@@ -103,7 +104,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                     if (o != null) {
                         Text(
                             "Add as backup", color = Color(0xFF1A1208), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
+                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(eu.kanade.presentation.components.mugiMain(accent))
                                 .clickable {
                                     scope.launch {
                                         withContext(Dispatchers.IO) { MugiAltSources.add(manga.id, o.source.id, o.manga.url, o.manga.title) }
@@ -167,9 +168,9 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                     choices.forEach { (id, name) ->
                         val on = picked == id
                         Text(
-                            name, color = if (on) Color(0xFF1A1208) else text, fontSize = 13.sp,
+                            name, color = if (on) eu.kanade.presentation.components.mugiPickText(accent, Color(0xFF1A1208)) else text, fontSize = 13.sp,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
-                            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) accent else chip)
+                            modifier = Modifier.heightIn(min = 40.dp).mugiPick(on, RoundedCornerShape(10.dp), accent, chip)
                                 .clickable { MugiAltSources.setReadFrom(manga.id, id); picked = id }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         )
@@ -397,7 +398,7 @@ internal fun MugiOtherVersions(manga: Manga) {
     val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFF19F4FF)
+    val accent = if (modern) MugiBook.Amber else Color(0xFFFF5C63)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
         Text("Other versions", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         versions.forEach { (v, inLibrary) ->
@@ -584,8 +585,8 @@ private fun MugiReadingSourceCard(
         // when Auto actually used a backup last time, say so — distinct from the preferred source
         label.active?.let { a ->
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF19F4FF)))
-                Text("  $a", color = Color(0xFF19F4FF), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF5C63)))
+                Text("  $a", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             }
         }
         // owner Dec 20: a backup found ahead of time (Wi-Fi look-ahead) — one tap, no search
@@ -640,7 +641,7 @@ private fun MugiReadingSourceCard(
             if (!searching) {
                 Row(
                     Modifier.padding(top = 8.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(MugiBook.Amber)
+                        .background(eu.kanade.presentation.components.mugiMain(MugiBook.Amber))
                         .clickable(onClickLabel = "Search your sources for a backup now") {
                             searching = true
                             result = null
@@ -715,7 +716,7 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
                                 // Library book); Voyage keeps its amber pill
                                 .then(
                                     if (on && MugiBook.modern) eu.kanade.presentation.components.mugiLitPick(shape, MugiBook.secret.value)
-                                    else Modifier.clip(shape).background(if (on) MugiBook.Amber else Color.Transparent),
+                                    else Modifier.mugiPick(on, shape, MugiBook.Amber, Color.Transparent),
                                 )
                                 .clip(shape)
                                 .clickable(onClickLabel = "Read from $label") { onSelect(i) }
@@ -724,7 +725,7 @@ private fun MugiSegments(labels: List<String>, selected: Int, onSelect: (Int) ->
                         ) {
                             Text(
                                 label, maxLines = 1, softWrap = false,
-                                color = if (on && MugiBook.modern) Color.White else if (on) MugiBook.OnAmber else MugiBook.Text,
+                                color = if (on && MugiBook.modern) Color.White else if (on) eu.kanade.presentation.components.mugiPickText(MugiBook.Amber, MugiBook.OnAmber) else MugiBook.Text,
                                 fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }

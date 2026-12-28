@@ -1,5 +1,9 @@
 package eu.kanade.presentation.updates
 
+import androidx.compose.material.icons.outlined.ViewAgenda
+import eu.kanade.presentation.components.MugiMenuRow
+import eu.kanade.presentation.components.MugiTopAction
+import eu.kanade.presentation.components.MugiTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -144,22 +148,19 @@ internal fun MugiUpdateScreen(
                 val shown by FenrirBars.shown.collectAsState()
                 AnimatedVisibility(shown || state.selectionMode, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column {
-                        AppBar(
+                        if (!state.selectionMode) {
+                            MugiTopBar(
+                                title = "Updates",
+                                line = if (lastUpdated > 0) "Checked " + relativeTimeSpanString(lastUpdated).replaceFirstChar { it.lowercase() } else "Not checked yet",
+                                left = MugiTopAction(Icons.Outlined.Refresh, stringResource(MR.strings.action_update_library)) { onUpdateLibrary() },
+                                menu = { close ->
+                                    MugiMenuRow(stringResource(MR.strings.action_filter), Icons.Outlined.FilterList, on = hasActiveFilters) { close(); onFilterClicked() }
+                                    MugiMenuRow(if (state.groupByNovel) "Show day by day" else "One card per book", Icons.Outlined.ViewAgenda) { close(); onToggleGroupByNovel() }
+                                },
+                            )
+                        } else AppBar(
                             title = null,
                             backgroundColor = Color.Transparent,
-                            titleContent = { MugiPageTitle("Updates", if (lastUpdated > 0) "Checked " + relativeTimeSpanString(lastUpdated).replaceFirstChar { it.lowercase() } else "Not checked yet") },
-                            actions = {
-                                AppBarActions(
-                                    listOf(
-                                        AppBar.Action(
-                                            title = stringResource(MR.strings.action_filter), icon = Icons.Outlined.FilterList,
-                                            iconTint = if (hasActiveFilters) androidx.compose.material3.MaterialTheme.colorScheme.active else LocalContentColor.current, onClick = onFilterClicked,
-                                        ),
-                                        AppBar.Action(title = stringResource(MR.strings.action_update_library), icon = Icons.Outlined.Refresh, onClick = { onUpdateLibrary() }),
-                                        AppBar.OverflowAction(title = if (state.groupByNovel) "Show day by day" else "One card per book", onClick = onToggleGroupByNovel),
-                                    ),
-                                )
-                            },
                             actionModeCounter = state.selected.size,
                             onCancelActionMode = { onSelectAll(false) },
                             actionModeActions = {
@@ -314,7 +315,7 @@ private fun BookCard(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (item.update.bookmark) { Icon(Icons.Filled.Bookmark, "Bookmarked", tint = MugiScreenColors.Accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)) }
-                                Text(item.update.chapterName, color = if (item.update.read) Color(0xFF9AA7B6) else Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.update.chapterName, color = if (item.update.read) Color(0xFF9AA7B6) else Color(0xFFF5F6F8), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             ReadSoFar(item)
                         }
@@ -340,7 +341,7 @@ private fun ReadSoFar(item: UpdatesItem) {
 private fun Download(items: List<UpdatesItem>, selecting: Boolean, onDownload: (List<UpdatesItem>, ChapterDownloadAction) -> Unit) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x21FFFFFF)))
-        CompositionLocalProvider(LocalContentColor provides Color(0xFFF5F7FA)) {
+        CompositionLocalProvider(LocalContentColor provides Color(0xFFF5F6F8)) {
             ChapterDownloadIndicator(
                 enabled = !selecting,
                 downloadStateProvider = {

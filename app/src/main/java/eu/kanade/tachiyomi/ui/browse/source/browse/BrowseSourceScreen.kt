@@ -1,5 +1,17 @@
 ﻿package eu.kanade.tachiyomi.ui.browse.source.browse
 
+import androidx.compose.ui.draw.drawBehind
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.material3.ExposedDropdownMenu
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -16,9 +28,6 @@ import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.NewReleases
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -104,8 +113,20 @@ data class BrowseSourceScreen(
 
     override fun onProvideAssistUrl() = assistUrl
 
+    /** What Home's top needs from the source page under it. */
+    class HomeBar(val search: () -> Unit, val website: (() -> Unit)?)
+
+    /** The same page as a tab of Home: [top] stands where its own bar would, and Back goes to Home's front. */
+    private class HomeTab(val top: @Composable (HomeBar) -> Unit, val back: () -> Unit)
+
     @Composable
-    override fun Content() {
+    fun Embedded(top: @Composable (HomeBar) -> Unit, onBack: () -> Unit) = androidx.compose.runtime.key(sourceId) { Page(HomeTab(top, onBack)) }
+
+    @Composable
+    override fun Content() = Page(null)
+
+    @Composable
+    private fun Page(tab: HomeTab?) {
         // MugiVerse Private Library mode: a source page opened from it uses the private red for its
         // chips, buttons and highlights (owner Dec 17); otherwise the normal theme
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && eu.kanade.tachiyomi.vault.Vault.currentView().secret) {
@@ -120,20 +141,22 @@ data class BrowseSourceScreen(
                 secondaryContainer = androidx.compose.ui.graphics.Color(0xFF4A1219),
                 onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFD9DC),
             )
-            androidx.compose.material3.MaterialTheme(colorScheme = scheme) { SourceContent() }
+            androidx.compose.material3.MaterialTheme(colorScheme = scheme) { SourceContent(tab) }
         } else {
-            SourceContent()
+            SourceContent(tab)
         }
     }
 
     @Composable
-    private fun SourceContent() {
+    private fun SourceContent(tab: HomeTab?) {
         if (!ifSourcesLoaded()) {
             LoadingScreen()
             return
         }
 
         val viewModel = viewModel<BrowseSourceViewModel>(
+            // one per source: Home shows several of these pages on the same screen
+            key = tab?.let { "home-$sourceId" },
             factory = BrowseSourceViewModel.Factory,
             extras = CreationExtras {
                 set(BrowseSourceViewModel.SOURCE_ID_KEY, sourceId)
@@ -150,8 +173,20 @@ data class BrowseSourceScreen(
         val confirmBackAfterPages by sourcePreferences.confirmBackAfterPages.changes().collectAsState(initial = 0)
         val showPageNumber by sourcePreferences.showPageNumber.changes().collectAsState(initial = false)
         val skipCoverLoading by sourcePreferences.skipCoverLoading.changes().collectAsState(initial = false)
+        val cards by sourcePreferences.sourceCards.changes().collectAsState(initial = sourcePreferences.sourceCards.get())
         val currentPage by viewModel.currentPage.collectAsState()
         var showBackConfirmDialog by remember { mutableStateOf(false) }
+
+        // the source opens on its front unless you came for a list, a search, or browse with covers off
+        var home by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(viewModel.state.value.listing == Listing.Popular) }
+        val frontOfSource = {
+            val away = !home || state.listing != Listing.Popular
+            if (away) {
+                if (state.listing != Listing.Popular) viewModel.clearFilters()
+                home = true
+            }
+            away && !skipCoverLoading
+        }
 
         val navigateUp: () -> Unit = {
             when {
@@ -160,6 +195,7 @@ data class BrowseSourceScreen(
                 source.isNovelSource() && confirmBackAfterPages > 0 && currentPage > confirmBackAfterPages -> {
                     showBackConfirmDialog = true
                 }
+                tab != null -> if (!frontOfSource()) tab.back()
                 else -> navigator.pop()
             }
         }
@@ -186,6 +222,31 @@ data class BrowseSourceScreen(
         var lastImportResult by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
 
         val mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
+
+        val hasHome = source !is LocalSource && source !is LocalNovelSource && !skipCoverLoading
+        val onHome = home && hasHome && !state.selectionMode && state.listing == Listing.Popular
+        // no list to build it from (site down, still loading): the normal page shows that, with its Retry
+        val showHome = onHome && mangaList.itemCount > 0
+        val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(state.listing, state.selectionMode) { if (state.listing != Listing.Popular || state.selectionMode) home = false }
+        LaunchedEffect(showHome) { if (showHome) viewModel.loadHomeLatest() }
+        val pageDialog = remember { mutableStateOf(false) }
+        val barColor = MaterialTheme.colorScheme.surface
+        val onMangaLong: (tachiyomi.domain.manga.model.Manga) -> Unit = { manga ->
+            scope.launchIO {
+                val duplicates = viewModel.getDuplicateLibraryManga(manga)
+                when {
+                    manga.favorite -> viewModel.setDialog(
+                        BrowseSourceViewModel.Dialog.RemoveManga(manga),
+                    )
+                    duplicates.isNotEmpty() -> viewModel.setDialog(
+                        BrowseSourceViewModel.Dialog.AddDuplicateManga(manga, duplicates),
+                    )
+                    else -> viewModel.addFavorite(manga)
+                }
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
 
         // Auto-load pages when page range loading is active
         val targetEndPage by viewModel.targetEndPage.collectAsState()
@@ -274,14 +335,62 @@ data class BrowseSourceScreen(
             assistUrl = (source as? HttpSource)?.getHomeUrl()
         }
 
+        // Popular, Latest and Filter, all the same size; the one you're on, tapped again, goes back to the front
+        val buttons: @Composable () -> Unit = {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val onPopular = state.listing == Listing.Popular && !onHome
+                TopChip(stringResource(MR.strings.popular), onPopular, Modifier.weight(1f)) {
+                    if (state.listing != Listing.Popular) viewModel.clearFilters()
+                    home = onPopular && hasHome
+                }
+                if (viewModel.source.supportsLatest) {
+                    TopChip(stringResource(MR.strings.latest), state.listing == Listing.Latest, Modifier.weight(1f)) {
+                        if (state.listing == Listing.Latest && hasHome) {
+                            frontOfSource()
+                        } else {
+                            viewModel.clearFilters()
+                            viewModel.setListing(Listing.Latest)
+                        }
+                    }
+                }
+                val search = state.listing as? Listing.Search
+                val picked = search?.let { eu.kanade.presentation.browse.MugiSourceGenres(it.filters).label }
+                TopChip(
+                    picked ?: stringResource(MR.strings.action_filter),
+                    search != null,
+                    Modifier.weight(1f),
+                    onClear = if (picked != null) viewModel::clearFilters else null,
+                    onClick = viewModel::openFilterSheet,
+                )
+            }
+        }
+
         Scaffold(
             topBar = {
                 Column(
+                    // over the banner it's see-through, and turns solid once the page moves under it
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surface)
+                        .drawBehind {
+                            val solid = when {
+                                !showHome -> 1f
+                                homeList.firstVisibleItemIndex > 0 -> 0.97f
+                                else -> (homeList.firstVisibleItemScrollOffset / 160.dp.toPx()).coerceAtMost(0.97f)
+                            }
+                            drawRect(barColor.copy(alpha = solid))
+                        }
                         .pointerInput(Unit) {},
                 ) {
-                    BrowseSourceToolbar(
+                    if (tab != null && state.toolbarQuery == null && !state.selectionMode) {
+                        tab.top(
+                            HomeBar(
+                                search = { viewModel.setToolbarQuery("") },
+                                website = if (source is HttpSource || source is eu.kanade.tachiyomi.jsplugin.source.JsSource) ({ onWebViewClick() }) else null,
+                            ),
+                        )
+                    } else BrowseSourceToolbar(
                         searchQuery = state.toolbarQuery,
                         onSearchQueryChange = viewModel::setToolbarQuery,
                         source = viewModel.source,
@@ -312,87 +421,21 @@ data class BrowseSourceScreen(
                         onHelpClick = onHelpClick,
                         onSettingsClick = { navigator.push(SourcePreferencesScreen(sourceId)) },
                         onSearch = viewModel::search,
+                        clean = true,
+                        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                        pageDialog = pageDialog,
                     )
 
-                    Row(
+                    // on the source's front these sit under the big picture instead, so nothing covers it
+                    if (!showHome && !state.selectionMode) buttons()
+                    if (state.selectionMode) Row(
                         modifier = Modifier
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = MaterialTheme.padding.small),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     ) {
-                        FilterChip(
-                            selected = state.listing == Listing.Popular,
-                            onClick = {
-                                viewModel.resetFilters()
-                                viewModel.setListing(Listing.Popular)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Favorite,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(FilterChipDefaults.IconSize),
-                                )
-                            },
-                            label = {
-                                Text(text = stringResource(MR.strings.popular))
-                            },
-                        )
-                        if (viewModel.source.supportsLatest) {
-                            FilterChip(
-                                selected = state.listing == Listing.Latest,
-                                onClick = {
-                                    viewModel.resetFilters()
-                                    viewModel.setListing(Listing.Latest)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.NewReleases,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(FilterChipDefaults.IconSize),
-                                    )
-                                },
-                                label = {
-                                    Text(text = stringResource(MR.strings.latest))
-                                },
-                            )
-                        }
-                        if (state.filters.isNotEmpty()) {
-                            FilterChip(
-                                selected = state.listing is Listing.Search,
-                                onClick = viewModel::openFilterSheet,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FilterList,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(FilterChipDefaults.IconSize),
-                                    )
-                                },
-                                label = {
-                                    Text(text = stringResource(MR.strings.action_filter))
-                                },
-                            )
-                        }
-                        // Translation chip
-                        FilterChip(
-                            selected = state.translateTitles,
-                            onClick = viewModel::toggleTranslateTitles,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Translate,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(FilterChipDefaults.IconSize),
-                                )
-                            },
-                            label = {
-                                Text(text = stringResource(TDMR.strings.action_translate))
-                            },
-                        )
                         // Multi-select chip for mass import
-                        FilterChip(
+                        if (state.selectionMode) FilterChip(
                             selected = state.selectionMode,
                             onClick = viewModel::toggleSelectionMode,
                             leadingIcon = {
@@ -408,7 +451,7 @@ data class BrowseSourceScreen(
                                     text = if (state.selectionMode && state.selection.isNotEmpty()) {
                                         "${state.selection.size} selected"
                                     } else {
-                                        "Select"
+                                        "Tap books to pick"
                                     },
                                 )
                             },
@@ -500,23 +543,36 @@ data class BrowseSourceScreen(
                         }
                     }
 
-                    // Fenrir: genre chips you can tap right away (tap again to clear).
-                    eu.kanade.presentation.browse.FenrirGenreChips(
-                        source = viewModel.source,
-                        listing = state.listing,
-                        onPick = { viewModel.searchGenre(it) },
-                        onClear = {
-                            viewModel.resetFilters()
-                            viewModel.setListing(Listing.Popular)
-                        },
-                        onOpenFilters = if (state.filters.isNotEmpty()) viewModel::openFilterSheet else null,
-                    )
-
-                    HorizontalDivider()
+                    if (!showHome) HorizontalDivider()
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { paddingValues ->
+            if (showHome) {
+                val latest by viewModel.homeLatest.collectAsState()
+                val popular = mangaList.itemSnapshotList.items
+                if (state.translateTitles) {
+                    LaunchedEffect(popular, latest) {
+                        (popular.take(20) + latest.orEmpty()).forEach { viewModel.translateManga(it.value) }
+                    }
+                }
+                eu.kanade.presentation.browse.MugiSourceHome(
+                    popular = popular,
+                    latest = if (source.supportsLatest) latest else emptyList(),
+                    buttons = buttons,
+                    listState = homeList,
+                    contentPadding = paddingValues,
+                    titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
+                    onOpen = { navigator.push(MangaScreen(it.id, true)) },
+                    onSave = onMangaLong,
+                    onPopular = { home = false },
+                    onLatest = {
+                        home = false
+                        viewModel.setListing(Listing.Latest)
+                    },
+                )
+                return@Scaffold
+            }
             BrowseSourceContent(
                 source = viewModel.source,
                 mangaList = mangaList,
@@ -542,23 +598,12 @@ data class BrowseSourceScreen(
                 },
                 titleMaxLines = viewModel.titleMaxLines,
                 skipCoverLoading = skipCoverLoading,
+                cards = cards,
                 onMangaLongClick = { manga ->
                     if (state.selectionMode) {
                         viewModel.toggleSelection(manga)
                     } else {
-                        scope.launchIO {
-                            val duplicates = viewModel.getDuplicateLibraryManga(manga)
-                            when {
-                                manga.favorite -> viewModel.setDialog(
-                                    BrowseSourceViewModel.Dialog.RemoveManga(manga),
-                                )
-                                duplicates.isNotEmpty() -> viewModel.setDialog(
-                                    BrowseSourceViewModel.Dialog.AddDuplicateManga(manga, duplicates),
-                                )
-                                else -> viewModel.addFavorite(manga)
-                            }
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
+                        onMangaLong(manga)
                     }
                 },
             )
@@ -579,6 +624,60 @@ data class BrowseSourceScreen(
                     onSavePreset = viewModel::saveFilterPreset,
                     onLoadPreset = viewModel::loadFilterPreset,
                     onDeletePreset = viewModel::deleteFilterPreset,
+                    extra = {
+                        Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                            PanelLabel("View")
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val mode = viewModel.displayMode
+                                PanelChip(
+                                    "Title on cover",
+                                    !cards && (mode == LibraryDisplayMode.CompactGrid || mode == LibraryDisplayMode.CoverOnlyGrid),
+                                    false,
+                                    null,
+                                ) {
+                                    sourcePreferences.sourceCards.set(false)
+                                    viewModel.displayMode = LibraryDisplayMode.CompactGrid
+                                }
+                                PanelChip("Title below", !cards && mode == LibraryDisplayMode.ComfortableGrid, false, null) {
+                                    sourcePreferences.sourceCards.set(false)
+                                    viewModel.displayMode = LibraryDisplayMode.ComfortableGrid
+                                }
+                                PanelChip("List", !cards && mode == LibraryDisplayMode.List, false, null) {
+                                    sourcePreferences.sourceCards.set(false)
+                                    viewModel.displayMode = LibraryDisplayMode.List
+                                }
+                                PanelChip("Cards", cards, false, null) { sourcePreferences.sourceCards.set(true) }
+                                PanelChip("Translate titles", state.translateTitles, false, null) { viewModel.toggleTranslateTitles() }
+                            }
+                            PanelLabel("More")
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                @Composable
+                                fun go(text: String, action: () -> Unit) = PanelChip(text, false, false, null) {
+                                    onDismissRequest()
+                                    action()
+                                }
+                                go("Select books") { viewModel.toggleSelectionMode() }
+                                go("Go to page") {
+                                    home = false
+                                    pageDialog.value = true
+                                }
+                                if (source is LocalSource || source is LocalNovelSource) {
+                                    go(stringResource(MR.strings.label_help)) { onHelpClick() }
+                                } else {
+                                    go("Open website") { onWebViewClick() }
+                                }
+                                if (source is eu.kanade.tachiyomi.source.ConfigurableSource) {
+                                    go("Source settings") { navigator.push(SourcePreferencesScreen(sourceId)) }
+                                }
+                            }
+                        }
+                    },
                 )
             }
             is BrowseSourceViewModel.Dialog.FilterPresets -> {
@@ -760,6 +859,43 @@ data class BrowseSourceScreen(
     sealed class SearchType(val txt: String) {
         class Text(txt: String) : SearchType(txt)
         class Genre(txt: String) : SearchType(txt)
+    }
+}
+
+/** One of the four buttons under the source's name. */
+@Composable
+private fun TopChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClear: (() -> Unit)? = null, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Row(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
+            .border(if (on) 1.5.dp else 1.dp, if (on) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), shape)
+            .semantics { selected = on }
+            .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(start = 12.dp, end = if (onClear == null) 12.dp else 2.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            color = if (on) accent else MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (onClear != null) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = "Clear filter",
+                tint = accent,
+                modifier = Modifier.padding(start = 4.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(onClick = onClear).padding(8.dp).size(18.dp),
+            )
+        }
     }
 }
 

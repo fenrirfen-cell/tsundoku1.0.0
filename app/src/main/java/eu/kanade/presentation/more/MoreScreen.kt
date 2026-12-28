@@ -130,7 +130,7 @@ fun MoreScreen(
                                 0.65f to FenrirReadUi.Card,
                             ),
                         )
-                        .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(22.dp))
+                        .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(22.dp))
                         .padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

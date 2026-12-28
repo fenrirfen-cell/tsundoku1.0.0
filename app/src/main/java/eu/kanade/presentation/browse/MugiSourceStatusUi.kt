@@ -109,16 +109,16 @@ fun MugiSourceStatusText(ui: MugiSourceStatusUi.Ui, modifier: Modifier = Modifie
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ui.color))
                 Spacer(Modifier.width(6.dp))
-                Text(ui.label, color = Color(0xFFF5F7FA), fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (ui.advice != null) Text(" ⓘ", color = Color(0xFFB9BEC9), fontSize = 12.sp)
+                Text(ui.label, color = Color(0xFFF5F6F8), fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (ui.advice != null) Text(" ⓘ", color = Color(0xFFB4B5BA), fontSize = 12.sp)
             }
-            Text(ui.detail, color = Color(0xFFB9BEC9), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(ui.detail, color = Color(0xFFB4B5BA), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = { open = false },
             shape = RoundedCornerShape(14.dp), containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet,
         ) {
-            Text(ui.advice.orEmpty(), color = Color(0xFFF5F7FA), fontSize = 13.sp, modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = 14.dp, vertical = 8.dp))
+            Text(ui.advice.orEmpty(), color = Color(0xFFF5F6F8), fontSize = 13.sp, modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = 14.dp, vertical = 8.dp))
         }
     }
 }
@@ -151,10 +151,10 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
             .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Layers, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(28.dp))
+        Icon(Icons.Outlined.Layers, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(title, color = Color(0xFFF5F6F8), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 buildList {
                     add("$online Online"); add("$offline Offline")
@@ -171,7 +171,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
                     last != null -> "Last checked ${MugiSourceStatusUi.ago(last)}" + if (outage) " · last check hit a connection problem, earlier results kept" else ""
                     else -> "Not checked yet"
                 },
-                color = Color(0xFFB9BEC9), fontSize = 12.sp, maxLines = 1,
+                color = Color(0xFFB4B5BA), fontSize = 12.sp, maxLines = 1,
             )
         }
         Box(
@@ -182,8 +182,8 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(40.dp).mugiReadGlassPanel(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF19F4FF))
-                else Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(22.dp))
+                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFF5C63))
+                else Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -240,7 +240,7 @@ fun MugiSourceHealthLine(ids: List<Long>, title: String, modifier: Modifier = Mo
     val checking by MugiSourceHealth.checking
     val short = mugiSourceHealthShort(ids)
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)).border(1.dp, Color(0x3DA0DCF0), RoundedCornerShape(20.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x12FFFFFF)).border(1.dp, Color(0x3DD1D1D4), RoundedCornerShape(20.dp))
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "All sources", onClick = onClick) else Modifier)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -248,14 +248,14 @@ fun MugiSourceHealthLine(ids: List<Long>, title: String, modifier: Modifier = Mo
         val fine = short == "All online"
         Box(Modifier.size(9.dp).clip(CircleShape).background(if (fine) Color(0xFF4CC27A) else Color(0xFFFFBE32)))
         Spacer(Modifier.width(10.dp))
-        Text(if (fine) "All sources online" else "$title: $short", color = Color(0xFFF5F7FA), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (fine) "All sources online" else "$title: $short", color = Color(0xFFF5F6F8), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(
             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = !checking && ids.isNotEmpty(), onClickLabel = "Check sources now") { MugiSourceHealth.checkAll(ids) },
             contentAlignment = Alignment.Center,
         ) {
-            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF19F4FF))
-            else Icon(Icons.Outlined.Refresh, contentDescription = "Check sources now", tint = Color(0xFFF5F7FA), modifier = Modifier.size(22.dp))
+            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFF5C63))
+            else Icon(Icons.Outlined.Refresh, contentDescription = "Check sources now", tint = Color(0xFFF5F6F8), modifier = Modifier.size(22.dp))
         }
     }
 }

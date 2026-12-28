@@ -60,11 +60,11 @@ internal fun MugiSetupFoldersCard(modifier: Modifier = Modifier) {
     }
     val list = offer ?: return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
-    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = Color(0xFF19F4FF)
+    val bg = if (modern) Color(0xFF1C1C1E) else Color(0xFF2A1A0E)
+    val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+    val accent = Color(0xFFFF5C63)
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
             .border(1.dp, Color(0xFF3A3220), RoundedCornerShape(16.dp)).padding(14.dp),

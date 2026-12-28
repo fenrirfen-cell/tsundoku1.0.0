@@ -199,6 +199,8 @@ class MangaViewModel(
 
     override fun onCleared() {
         val currentManga = manga
+        // a private book saved or opened from this page closes with the page
+        currentManga?.let { eu.kanade.tachiyomi.vault.Vault.leavePass(it.id, eu.kanade.tachiyomi.vault.BookPass.From.PAGE) }
         if (currentManga != null && currentManga.favorite) {
             getLibraryManga.applyMangaDetailUpdateSync(currentManga.id) { currentManga }
         }

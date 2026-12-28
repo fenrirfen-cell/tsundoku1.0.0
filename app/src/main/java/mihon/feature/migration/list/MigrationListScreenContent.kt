@@ -108,7 +108,8 @@ fun MigrationListScreenContent(
             )
         },
     ) { contentPadding ->
-        FastScrollLazyColumn(contentPadding = contentPadding + topSmallPaddingValues) {
+        FastScrollLazyColumn(
+        carefulToTop = true,contentPadding = contentPadding + topSmallPaddingValues) {
             items(items, key = { it.manga.id }) { item ->
                 Row(
                     Modifier

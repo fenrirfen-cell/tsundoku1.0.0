@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Check
@@ -90,12 +91,12 @@ import uy.kohesive.injekt.api.get
 
 /** Approved Signature palette for the cover shelf. */
 object MugiShelfColors {
-    val Page = Color(0xFF252E37)
+    val Page = Color(0xFF2C2C2E)
     val Text = Color(0xFFF1F3F5)
     val Muted = Color(0xFF91A0AE)
-    val Cyan = Color(0xFF8CDEF4)
+    val Cyan = Color(0xFFCECED1)
     val Crimson = Color(0xFFE35D68)
-    val Edge = Color(0xFF53616D)
+    val Edge = Color(0xFF5C5C5E)
     val Close = Color(0xFFD1D9E0)
 }
 
@@ -165,7 +166,7 @@ private fun MugiHingedCoverBody(
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val context = LocalContext.current
     val reduce = remember { mugiReduceMotion(context) }
-    val shelf = rememberShelfState(mangaId, open) { onOpenChange(false) }
+    val shelf = rememberShelfState(mangaId, open, speaks = libraryButton) { onOpenChange(false) }
     BoxWithConstraints(modifier.aspectRatio(2f / 3f)) {
         val inPlace = maxHeight >= MugiShelfMinHeight
         // Modern (ref 02): the glass cover swings a little past upright on a soft spring and settles
@@ -239,7 +240,8 @@ private fun MugiHingedCoverBody(
             }
         }
         // the bookmark: compact glyph, 48 dp touch target; hidden while the cover is open in place
-        val saved = shelf.favorite == true
+        val saved = shelf.shown != Membership.NONE
+        var menu by remember { mutableStateOf(false) }
         if (!(open && inPlace) && angle > -1f) {
             Box(Modifier.align(Alignment.BottomEnd)) {
                 Box(
@@ -250,8 +252,8 @@ private fun MugiHingedCoverBody(
                                 Modifier.combinedClickable(
                                     role = Role.Button,
                                     onClickLabel = if (saved) "Remove from library" else "Add to library",
-                                    onLongClickLabel = "Choose collection",
-                                    onLongClick = { onOpenChange(!open) },
+                                    onLongClickLabel = "Save privately, shelves",
+                                    onLongClick = { menu = true },
                                     onClick = { shelf.libraryTap() },
                                 )
                             } else {
@@ -276,14 +278,14 @@ private fun MugiHingedCoverBody(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                androidx.compose.material.icons.Icons.Filled.BookmarkAdded, contentDescription = null,
-                                tint = Color(0xFF06222E), modifier = Modifier.size(18.dp),
+                                if (shelf.passed) Icons.Outlined.Lock else androidx.compose.material.icons.Icons.Filled.BookmarkAdded, contentDescription = null,
+                                tint = Color(0xFF2A0508), modifier = Modifier.size(18.dp),
                             )
                         }
                     } else {
                         Box(
                             Modifier.padding(end = 5.dp, bottom = 5.dp).size(width = 26.dp, height = 30.dp).clip(RoundedCornerShape(7.dp))
-                                .background(if (modern) Color(0xE6121820) else Color(0xE62A1A0E)),
+                                .background(if (modern) Color(0xE618181A) else Color(0xE62A1A0E)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -293,6 +295,7 @@ private fun MugiHingedCoverBody(
                         }
                     }
                 }
+                if (libraryButton) MugiLibraryMenu(shelf, menu) { menu = false }
                 // small covers: the same choices anchored to the bookmark (no enlarged duplicate cover)
                 if (!inPlace) {
                     DropdownMenu(
@@ -308,15 +311,110 @@ private fun MugiHingedCoverBody(
     }
     if (libraryButton) {
         // the small tag under the cover; the same action as the badge
-        val saved = shelf.favorite == true
+        val saved = shelf.shown != Membership.NONE
         androidx.compose.material3.Text(
-            if (saved) "✓ In library" else "+ Add to library",
+            if (shelf.passed && shelf.shown == Membership.SECRET) "Saved privately" else if (saved) "✓ In library" else "+ Add to library",
             color = eu.kanade.presentation.manga.MugiBook.glassAccent,
             fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1,
             modifier = Modifier.padding(top = 2.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp))
                 .clickable(role = Role.Button) { shelf.libraryTap() }
                 .padding(horizontal = 10.dp, vertical = 7.dp),
         )
+    }
+}
+
+/**
+ * Book page: what holding the library button offers (owner, Dec 27). Not saved: add it, save it privately, or pick the
+ * shelf yourself. Saved: another shelf, the other library, or take it out. A closed private book gets the "not saved"
+ * list, so holding never gives it away.
+ */
+@Composable
+private fun MugiLibraryMenu(shelf: ShelfState, expanded: Boolean, onDismiss: () -> Unit) {
+    val kids = eu.kanade.tachiyomi.mugi.MugiSafety.isKids
+    DropdownMenu(
+        expanded = expanded, onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(18.dp), containerColor = Color(0xFF1D1E21),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x2BFFFFFF)),
+    ) {
+        @Composable
+        fun row(icon: ImageVector, text: String, color: Color = Color(0xFFF5F6F8), go: () -> Unit) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium) },
+                leadingIcon = { Icon(icon, null, tint = color, modifier = Modifier.size(20.dp)) },
+                onClick = { onDismiss(); go() },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+        when (shelf.shown) {
+            Membership.NONE -> {
+                row(Icons.AutoMirrored.Outlined.MenuBook, "Add to Library") { shelf.libraryTap() }
+                if (!kids) row(Icons.Outlined.Lock, "Save privately") { shelf.savePrivately() }
+                if (shelf.folders.size > 1) row(Icons.Outlined.BookmarkAdd, "Pick a shelf") { shelf.pickShelf() }
+            }
+            Membership.LIBRARY -> {
+                if (shelf.folders.size > 1) row(Icons.Outlined.BookmarkAdd, "Change shelf") { shelf.pickShelf() }
+                if (!kids) row(Icons.Outlined.Lock, "Move to private") { shelf.savePrivately() }
+                row(Icons.Outlined.BookmarkBorder, "Remove from Library", Color(0xFFFF8A8F)) { shelf.libraryTap() }
+            }
+            Membership.SECRET -> {
+                if (shelf.folders.size > 1) row(Icons.Outlined.BookmarkAdd, "Change shelf") { shelf.pickShelf() }
+                row(Icons.AutoMirrored.Outlined.MenuBook, "Move to my regular Library") { shelf.choose(false) }
+                row(Icons.Outlined.BookmarkBorder, "Remove from Library", Color(0xFFFF8A8F)) { shelf.libraryTap() }
+            }
+        }
+    }
+}
+
+/**
+ * The round library button of the book page's Continue row: + when it isn't saved, a check when it is, a lock when you
+ * saved it privately from here. Tap adds or asks to remove; holding opens [MugiLibraryMenu].
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun MugiBookLibraryButton(mangaId: Long, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    val shelf = rememberShelfState(mangaId, menu, speaks = true) {}
+    val shown = shelf.shown
+    val lit = shown != Membership.NONE
+    Box(modifier) {
+        Box(
+            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color(0xB80A0A0B))
+                .border(
+                    if (lit) 1.5.dp else 1.dp,
+                    if (lit) eu.kanade.presentation.manga.MugiBook.glassAccent else Color(0x33FFFFFF),
+                    androidx.compose.foundation.shape.CircleShape,
+                )
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = if (lit) "Remove from Library" else "Add to Library",
+                    onLongClickLabel = "Save privately, shelves",
+                    onLongClick = { menu = true },
+                    onClick = { shelf.libraryTap() },
+                )
+                .semantics {
+                    contentDescription = "Library"
+                    stateDescription = when (shown) {
+                        Membership.LIBRARY -> "In your Library"
+                        Membership.SECRET -> "In your Private Library"
+                        Membership.NONE -> "Not saved"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                when (shown) {
+                    Membership.NONE -> Icons.Outlined.Add
+                    Membership.LIBRARY -> Icons.Outlined.Check
+                    Membership.SECRET -> Icons.Outlined.Lock
+                },
+                contentDescription = null,
+                tint = if (lit) eu.kanade.presentation.manga.MugiBook.glassAccent else Color(0xFFF5F6F8),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        MugiLibraryMenu(shelf, menu) { menu = false }
+        shelf.Dialogs()
     }
 }
 
@@ -328,7 +426,7 @@ private fun CoverBack(modern: Boolean, coverData: Any?, modifier: Modifier) {
             eu.kanade.presentation.manga.components.MangaCover.Book(modifier = Modifier.matchParentSize(), data = coverData, contentDescription = "", shape = RoundedCornerShape(8.dp))
             Box(
                 Modifier.matchParentSize()
-                    .background(Brush.horizontalGradient(listOf(Color(0xB3141820), Color(0x8C1A2029))))
+                    .background(Brush.horizontalGradient(listOf(Color(0xB318181A), Color(0x8C202022))))
                     .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, RoundedCornerShape(8.dp)),
             )
         }
@@ -357,6 +455,7 @@ private class ShelfState(
     var sorted by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var note by mutableStateOf<String?>(null)
+    var speaks = false
     var confirmed by mutableStateOf<Membership?>(null)
     var pickFor by mutableStateOf<Boolean?>(null) // folder picker: add to (secret?)
     var moveFolder by mutableStateOf(false) // folder picker: change folder
@@ -366,8 +465,10 @@ private class ShelfState(
     var simpleRemove by mutableStateOf(false)
     var privateNow by mutableStateOf(false)
     var unlocked by mutableStateOf(false)
+    /** Saved privately from this page (or opened on its own): this one book is open, the Private Library isn't. */
+    var passed by mutableStateOf(false)
 
-    val shown: Membership get() = MugiReadingChoice.visibleMembership(favorite == true, privateNow, unlocked)
+    val shown: Membership get() = MugiReadingChoice.visibleMembership(favorite == true, privateNow, unlocked || passed)
 
     suspend fun reload() {
         favorite = withContext(Dispatchers.IO) {
@@ -399,6 +500,8 @@ private class ShelfState(
     private fun fail(message: String) {
         busy = false
         note = message
+        // the book page's button has no line of its own to say it on
+        if (speaks) android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
     }
 
     fun choose(toSecret: Boolean) {
@@ -429,6 +532,46 @@ private class ShelfState(
                 }
             }
         }
+    }
+
+    /**
+     * Book page, regular side (owner, Dec 27): puts this book in the Private Library and stays right here, so you can
+     * read on without switching. Putting a book IN shows nothing private, so it doesn't ask for your PIN. The flag goes
+     * on before the book is saved: it never shows on the regular side, not even for a moment.
+     */
+    fun savePrivately() {
+        if (busy || favorite == null) return
+        // already private and closed: it's you first, then this book opens again
+        if (Vault.isHidden(mangaId)) return openAgain()
+        busy = true
+        note = null
+        scope.launch {
+            val wasPrivate = Vault.isPrivate(mangaId)
+            if (!wasPrivate && !Vault.addNow(listOf(mangaId))) return@launch fail("Couldn't save. Nothing changed. Try again.")
+            // stays open on this page only; leaving it closes the book like any other private one
+            Vault.givePass(mangaId, eu.kanade.tachiyomi.vault.BookPass.From.PAGE)
+            // text recognised from its pages, and any background work on it, goes too
+            if (!wasPrivate) runCatching { eu.kanade.presentation.more.MugiCompanionBackfill.onMadePrivate(setOf(mangaId)) }
+            val ok = favorite == true || MugiAddToLibrary.save(mangaId, listOfNotNull(auto?.id))
+            if (!ok || !committed(toSecret = true, saved = true)) {
+                if (!wasPrivate) {
+                    Vault.leavePass(mangaId, eu.kanade.tachiyomi.vault.BookPass.From.PAGE)
+                    Vault.removeNow(listOf(mangaId))
+                }
+                reload()
+                return@launch fail("Couldn't save. Nothing changed. Try again.")
+            }
+            reload()
+            busy = false
+            android.widget.Toast.makeText(context, "Saved privately. You can keep reading here.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** A closed private book met on the regular side: checks it's you, then opens this one book on this page. */
+    fun openAgain() = eu.kanade.presentation.vault.withPrivateBook(context, mangaId) {}
+
+    fun pickShelf() {
+        if (shown == Membership.NONE) pickFor = eu.kanade.presentation.manga.MugiBook.secret.value else moveFolder = true
     }
 
     suspend fun add(toSecret: Boolean, cats: List<Long>) {
@@ -465,6 +608,7 @@ private class ShelfState(
     fun libraryTap() {
         when {
             favorite == null || busy -> Unit
+            Vault.isHidden(mangaId) -> openAgain()
             favorite == true -> { simpleRemove = true; confirmRemove = true }
             else -> choose(toSecret = eu.kanade.presentation.manga.MugiBook.secret.value)
         }
@@ -547,16 +691,19 @@ private class ShelfState(
 }
 
 @Composable
-private fun rememberShelfState(mangaId: Long, open: Boolean, close: () -> Unit): ShelfState {
+private fun rememberShelfState(mangaId: Long, open: Boolean, speaks: Boolean = false, close: () -> Unit): ShelfState {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val mover = rememberMugiPrivacyMover()
     val state = remember(mangaId) { ShelfState(mangaId, scope, context, close, mover) }
     val unlocked by Vault.unlocked.collectAsState()
     val privateIds by Vault.privateIds.collectAsState()
+    val pass by Vault.pass.collectAsState()
     val version by MugiAddToLibrary.version.collectAsState()
     state.unlocked = unlocked
+    state.speaks = speaks
     state.privateNow = mangaId in privateIds
+    state.passed = pass?.mangaId == mangaId
     // read on opening (and after any save), off the UI thread; never on scroll or composition
     LaunchedEffect(mangaId, open, version) { if (open || state.favorite == null) state.reload() }
     // a lock clears private indicators and abandons anything pending
@@ -643,7 +790,7 @@ private fun ShelfControlsBody(shelf: ShelfState, modern: Boolean, roomy: Boolean
         Canvas(Modifier.fillMaxWidth().height(12.dp)) {
             val cy = size.height / 2
             val cx = size.width / 2
-            val line = if (modern) Color(0xFF58636F) else Color(0x998A6526)
+            val line = if (modern) Color(0xFF5E5E60) else Color(0x998A6526)
             val gapX = if (modern) 6f else 9f
             drawLine(if (modern) Color(0x40FFFFFF) else line, Offset(size.width * (if (modern) 0.08f else 0.16f), cy), Offset(cx - gapX, cy), strokeWidth = if (modern) 1f else 1.2f)
             drawLine(if (modern) Color(0x40FFFFFF) else line, Offset(cx + gapX, cy), Offset(size.width * (if (modern) 0.92f else 0.84f), cy), strokeWidth = if (modern) 1f else 1.2f)

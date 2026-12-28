@@ -7,53 +7,52 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.draw.drawBehind
 
 /**
- * Owner Dec 18 ("match it with the home screen", regular and Private Library, Settings too): the colours every Modern
- * Library page uses so it looks like the Library home — the island's navy page lit teal and violet, and see-through
- * island-glass cards with a teal-to-violet rim. In the Private Library (open and showing private books) the same
- * look in the red island's plum, red and rose.
+ * The colours every Modern reading page uses (owner, Dec 27): near-black pages, dark gray cards and one red accent. In
+ * the Private Library (open and showing private books) the same pages in the red island's plum, red and rose.
  */
 object MugiIslandLook {
     fun secretNow(): Boolean = runCatching {
         eu.kanade.tachiyomi.vault.Vault.unlocked.value && eu.kanade.tachiyomi.vault.Vault.secretView.value
     }.getOrDefault(false)
 
-    fun base(secret: Boolean = secretNow()) = if (secret) Color(0xFF1A0A11) else Color(0xFF0B1324)
+    fun base(secret: Boolean = secretNow()) = if (secret) Color(0xFF1A0A11) else Color(0xFF0A0A0B)
 
-    /** Sheets, menus and dialogs (solid, so text over the page stays clear): the island's navy / private plum. */
-    val Sheet: Color get() = if (secretNow()) Color(0xFA24101A) else Color(0xFA122038)
+    /** Sheets, menus and dialogs (solid, so text over the page stays clear): dark gray / private plum. */
+    val Sheet: Color get() = if (secretNow()) Color(0xFA24101A) else Color(0xFF1D1E21)
 
     /** The page base for what's showing now. */
     val Base: Color get() = base()
 
-    /** A card or control body: see-through island navy (plum). */
-    val Surface: Color get() = if (secretNow()) Color(0xA62A0C16) else Color(0xA6132036)
+    /** A card or control body: dark gray (plum). */
+    val Surface: Color get() = if (secretNow()) Color(0xA62A0C16) else Color(0xFF19191B)
 
     /** A raised or selected-looking body, a little denser. */
-    val SurfaceHigh: Color get() = if (secretNow()) Color(0xC23A1220) else Color(0xC21A2742)
+    val SurfaceHigh: Color get() = if (secretNow()) Color(0xC23A1220) else Color(0xFF242427)
 
     /** The island's rim colour for borders. */
-    val Rim: Color get() = if (secretNow()) Color(0x66FF9AA4) else Color(0x5C83CADE)
+    val Rim: Color get() = if (secretNow()) Color(0x66FF9AA4) else Color(0x24FFFFFF)
 
-    /** Card body with the island's light: teal at the top, violet at the bottom (red and rose in private). */
+    /** Card body: dark gray (red and rose in private). */
     val Card: Brush get() = if (secretNow()) {
         Brush.verticalGradient(0f to Color(0xB83E1424), 0.5f to Color(0xA62A0C16), 1f to Color(0xB8401426))
     } else {
-        Brush.verticalGradient(0f to Color(0xB81A2E48), 0.5f to Color(0xA6132036), 1f to Color(0xB8231F44))
+        Brush.verticalGradient(0f to Color(0xFF1E1E20), 1f to Color(0xFF19191B))
     }
 
     /** Rim as a brush: bright at the top. */
     val Edge: Brush get() = if (secretNow()) {
         Brush.verticalGradient(0f to Color(0x99FF9AA4), 0.5f to Color(0x4DFF4D66), 1f to Color(0x40FF9AA4))
     } else {
-        Brush.verticalGradient(0f to Color(0x9983CADE), 0.5f to Color(0x4DA293FF), 1f to Color(0x406FEBFF))
+        Brush.verticalGradient(0f to Color(0x33FFFFFF), 1f to Color(0x1AFFFFFF))
     }
 }
 
-/** The island-lit page: navy base, teal light on the left, violet on the right (plum, red and rose in private). */
+/** The page behind everything: plain near-black; the Private Library keeps its red light. */
 fun DrawScope.drawMugiLibraryGlow(secret: Boolean) {
     drawRect(MugiIslandLook.base(secret))
-    val teal = if (secret) Color(0xFFFF9AA4) else Color(0xFF19F4FF)
-    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
+    if (!secret) return
+    val teal = Color(0xFFFF9AA4)
+    val violet = Color(0xFFFF4D66)
     fun glow(x: Float, y: Float, r: Float, c: Color, a: Float) {
         val p = Offset(size.width * x, size.height * y)
         val radius = size.width * r

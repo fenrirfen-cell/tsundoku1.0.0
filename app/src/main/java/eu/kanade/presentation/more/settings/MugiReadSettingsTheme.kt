@@ -16,15 +16,15 @@ val LocalMugiReadSettings = staticCompositionLocalOf { false }
 object MugiReadSettingsColors {
     // Voyage: walnut and gold; Modern: graphite with Read's amber
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val Gold get() = if (m) Color(0xFF8FA6BF) else Color(0xFFD4AF65)
-    val BrightGold get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF2D592)
-    val ReadGold get() = if (m) Color(0xFF19F4FF) else Color(0xFFEAB84D)
-    val Ivory get() = if (m) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
+    val Gold get() = if (m) Color(0xFFA3A3A6) else Color(0xFFD4AF65)
+    val BrightGold get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF2D592)
+    val ReadGold get() = if (m) Color(0xFFFF5C63) else Color(0xFFEAB84D)
+    val Ivory get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
     // Modern (owner-approved, Dec 24): the Library home's navy, so inside Settings looks like the rest
     private val secret get() = eu.kanade.presentation.components.MugiIslandLook.secretNow()
-    val Walnut get() = if (m) (if (secret) Color(0xFF1C0B13) else Color(0xFF0C1729)) else Color(0xFF140C07)
-    val Panel get() = if (m) (if (secret) Color(0xFF2A121D) else Color(0xFF16223A)) else Color(0xFF21140C)
-    val PanelRaised get() = if (m) (if (secret) Color(0xFF3A1A28) else Color(0xFF1E2B47)) else Color(0xFF2C1B10)
+    val Walnut get() = if (m) (if (secret) Color(0xFF1C0B13) else Color(0xFF1A1A1C)) else Color(0xFF140C07)
+    val Panel get() = if (m) (if (secret) Color(0xFF2A121D) else Color(0xFF262628)) else Color(0xFF21140C)
+    val PanelRaised get() = if (m) (if (secret) Color(0xFF3A1A28) else Color(0xFF303032)) else Color(0xFF2C1B10)
     val Muted get() = if (m) Color(0xFFC3D0DE) else Color(0xFFC4B08C)
 }
 

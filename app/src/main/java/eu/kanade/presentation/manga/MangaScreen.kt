@@ -1,5 +1,8 @@
 package eu.kanade.presentation.manga
 
+import tachiyomi.presentation.core.util.collectAsState as mugiAsState
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -165,11 +168,22 @@ fun MangaScreen(
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
 ) {
-    // the book's glass accents follow the Secret Library (red island) when this book is private
-    val mugiPrivateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsState()
     val mugiPrivateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
-    // red when the book is in the Secret Library or you're browsing in Private Library mode (owner, Dec 17)
-    androidx.compose.runtime.SideEffect { MugiBook.secret.value = state.manga.id in mugiPrivateIds || mugiPrivateMode }
+    // the private look only while the Private Library is open (owner, Dec 17). On the regular side a private book looks
+    // like any other, so the page never gives it away (Dec 27); one read on its own there keeps the regular look too.
+    androidx.compose.runtime.SideEffect { MugiBook.secret.value = mugiPrivateMode }
+    // the page in its cover's colors; put back when you leave, so nothing outside the book page takes them
+    val coverColors by androidx.compose.runtime.remember {
+        uy.kohesive.injekt.Injekt.get<eu.kanade.domain.ui.UiPreferences>().coverColors
+    }.mugiAsState()
+    val coverTint = eu.kanade.presentation.components.rememberCoverTint(
+        state.manga.asMangaCover(),
+        enabled = coverColors && MugiBook.modern,
+    )
+    androidx.lifecycle.compose.LifecycleStartEffect(coverTint) {
+        MugiBook.tint.value = coverTint
+        onStopOrDispose { if (MugiBook.tint.value === coverTint) MugiBook.tint.value = null }
+    }
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
         if (it.isNotEmpty()) {
@@ -504,6 +518,7 @@ private fun MangaScreenSmallImpl(
             indicatorPadding = PaddingValues(top = topPadding),
         ) {
             val layoutDirection = LocalLayoutDirection.current
+            chapterListState.withToTop()
             VerticalFastScroller(
                 listState = chapterListState,
                 topContentPadding = topPadding,
@@ -1069,6 +1084,7 @@ fun MangaScreenLargeImpl(
                     }
                 },
                 endContent = {
+                    chapterListState.withToTop()
                     VerticalFastScroller(
                         listState = chapterListState,
                         topContentPadding = contentPadding.calculateTopPadding(),

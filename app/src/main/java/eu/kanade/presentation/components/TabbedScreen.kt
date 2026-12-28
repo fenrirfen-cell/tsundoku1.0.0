@@ -44,6 +44,8 @@ fun TabbedScreen(
     onChangeSearchQuery: (String?) -> Unit = {},
     /** Fenrir: (section, kind) per tab, e.g. ("Sources", "Novel"); shown as a switch + small toggle. */
     sectionOf: ((Int) -> Pair<String, String>)? = null,
+    /** A page of its own, with a way back. */
+    navigateUp: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -70,6 +72,7 @@ fun TabbedScreen(
             SearchToolbar(
                 titleContent = { if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && mugi) MugiPageTitle(stringResource(titleRes), tab.line) else if (mugi) MugiBrowseTitle(stringResource(titleRes)) else AppBarTitle(stringResource(titleRes)) },
                 backgroundColor = if (mugi) androidx.compose.ui.graphics.Color.Transparent else null,
+                navigateUp = navigateUp,
                 searchEnabled = searchEnabled,
                 searchQuery = if (searchEnabled) searchQuery else null,
                 onChangeSearchQuery = onChangeSearchQuery,
@@ -108,11 +111,13 @@ fun TabbedScreen(
                 state = state,
                 verticalAlignment = Alignment.Top,
             ) { page ->
+                androidx.compose.runtime.CompositionLocalProvider(tachiyomi.presentation.core.components.LocalToTopActive provides androidx.compose.runtime.remember(page) { androidx.compose.runtime.derivedStateOf { page == state.settledPage } }.value) {
                 tabs[page].content(
                     // Fenrir: room under the last row so the island never covers it.
                     PaddingValues(bottom = contentPadding.calculateBottomPadding() + 112.dp),
                     snackbarHostState,
                 )
+                }
             }
         }
     }

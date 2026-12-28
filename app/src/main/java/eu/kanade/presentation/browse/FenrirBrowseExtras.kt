@@ -125,7 +125,7 @@ object FenrirPinPrefs {
 }
 
 private val CardBg = Color(0xFF17171D)
-private val CardBorderless = Color(0xFF1F1F27)
+private val CardBorderless = Color(0xFF1F1F21)
 private val MutedText = Color(0xFF8E8E99)
 
 // ---------------------------------------------------------------------------- continue browsing
@@ -287,7 +287,7 @@ fun FenrirPinOrderDialog(pinned: List<Source>, onDismiss: () -> Unit) {
                                 .graphicsLayer { translationY = if (dragging) dragY else 0f; scaleX = if (dragging) 1.03f else 1f; scaleY = scaleX }
                                 .onSizeChanged { rowPx = it.height.toFloat().coerceAtLeast(1f) }
                                 .padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (dragging) Color(0xFF2A2A34) else CardBg).padding(horizontal = 8.dp, vertical = 6.dp),
+                                .background(if (dragging) Color(0xFF2A2A2C) else CardBg).padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -700,7 +700,7 @@ private fun FenrirRepoVerdictCard(verdict: FenrirRepoVerdict, onAddAnyway: () ->
             "The link may be wrong, or the site is down right now.",
         )
         is FenrirRepoVerdict.Duplicate -> Triple(
-            Color(0xFF8FB4FF),
+            Color(0xFFB2B2B5),
             "You already have this repo",
             "It's listed as “${verdict.name}”.",
         )

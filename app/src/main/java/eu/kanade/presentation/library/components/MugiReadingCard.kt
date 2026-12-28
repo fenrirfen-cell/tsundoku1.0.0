@@ -177,14 +177,14 @@ internal fun MugiContinueReadingPager(
         if (showHeading) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (secret) "Secret Reading" else "Continue Reading",
-                color = if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7),
+                color = if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7),
                 fontFamily = if (modern) null else eu.kanade.presentation.components.MugiPlayfair,
                 fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
             // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
             if (!secret && !modern) MugiRediscoverLink(Color(0xFFE2BA72))
-            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72))
+            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72))
         }
         if (tabs != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
             MugiContinueFramed(
@@ -212,7 +212,7 @@ internal fun MugiContinueReadingPager(
         if (count == 0) {
             Text(
                 if (loading) "" else "No private books to continue yet",
-                color = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A), fontSize = 14.sp,
+                color = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8B48A), fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
             return@Column
@@ -340,8 +340,8 @@ private fun ReadingCard(
     onInfo: () -> Unit,
     modifier: Modifier,
 ) {
-    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF38200F).copy(alpha = 0.78f)
+    val ink = if (modern) Color(0xFFF5F6F8) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFF38200F).copy(alpha = 0.78f)
     val serif = if (modern) null else eu.kanade.presentation.components.MugiPlayfair
     val sourceName = remember(e.sourceId) {
         runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
@@ -358,7 +358,7 @@ private fun ReadingCard(
     Box(
         modifier
             .fillMaxWidth()
-            .then(if (modern) Modifier.clip(shape).background(Color(0xFF15181D)) else Modifier),
+            .then(if (modern) Modifier.clip(shape).background(Color(0xFF18181A)) else Modifier),
     ) {
         if (modern) {
             // adaptive Liquid Glass (shared material): this card's own cached cover, downsampled and
@@ -431,7 +431,7 @@ private fun ReadingCard(
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = muted, modifier = Modifier.padding(start = 2.dp).size(18.dp))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (modern) Color(0xFF3B4550) else Color(0xFF9C8460))) {
+                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (modern) Color(0xFF424244) else Color(0xFF9C8460))) {
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(if (modern || LocalContinueSecret.current) accent else Color(0xFFB02A30)))
                     }
                     Spacer(Modifier.width(8.dp))
@@ -472,7 +472,7 @@ private fun FoldReadingCard(
     val accent = if (secret) MugiLibraryAccent.Secret else MugiLibraryAccent.Normal
     val ink = Color(0xFFF7FBFF)
     val muted = Color(0xFFB5C5D4)
-    val line = Color(0x33B4DFFF)
+    val line = Color(0x33D8D8DB)
     val shape = RoundedCornerShape(15.dp)
     val sourceName = remember(e.sourceId) {
         runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source")
@@ -487,7 +487,7 @@ private fun FoldReadingCard(
         else -> "Chapters"
     }
     val ctx = LocalContext.current
-    Box(modifier.fillMaxWidth().clip(shape).background(Color(0xFF00111E)).border(1.dp, if (secret) accent.copy(alpha = 0.6f) else line, shape)) {
+    Box(modifier.fillMaxWidth().clip(shape).background(Color(0xFF121214)).border(1.dp, if (secret) accent.copy(alpha = 0.6f) else line, shape)) {
         // backdrop art: the book's own art (the cover, cropped), sharp, under the shade
         val req = remember(e.cover) { coil3.request.ImageRequest.Builder(ctx).data(e.cover).build() }
         coil3.compose.AsyncImage(
@@ -498,7 +498,7 @@ private fun FoldReadingCard(
         Box(
             Modifier.matchParentSize().background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    0f to Color(0xF500111E), 0.24f to Color(0xF500111E), 0.5f to Color(0xB000111E), 0.8f to Color(0x0000111E),
+                    0f to Color(0xF5121214), 0.24f to Color(0xF5121214), 0.5f to Color(0xB0121214), 0.8f to Color(0x00121214),
                 ),
             ),
         )
@@ -549,7 +549,7 @@ private fun FoldReadingCard(
                         )
                     }
                     Box(
-                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF53687D))
+                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF656568))
                             .semantics { contentDescription = "Book progress ${(progress * 100).toInt()} percent, ${e.read} of ${e.total} chapters read" },
                     ) {
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(accent))
@@ -559,7 +559,7 @@ private fun FoldReadingCard(
                 Column(horizontalAlignment = Alignment.End) {
                     // "▷ Resume" pill: white text, translucent white rim (prototype .reader .pill)
                     Row(
-                        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xD900101B))
+                        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xD9111113))
                             .border(1.dp, Color(0x77FFFFFF), RoundedCornerShape(22.dp))
                             .clickable(role = Role.Button, onClickLabel = "Resume reading") { onResume() }
                             .padding(horizontal = 12.dp, vertical = 5.dp),
@@ -579,7 +579,7 @@ private fun FoldReadingCard(
         Row(
             Modifier.align(Alignment.TopEnd)
                 .clip(RoundedCornerShape(bottomStart = 15.dp))
-                .background(Color(0xE8061522))
+                .background(Color(0xE8161618))
                 .clickable(role = Role.Button, onClickLabel = "Sources", onClick = onQuickSources)
                 .heightIn(min = 32.dp)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -610,7 +610,7 @@ private fun ResumeRow(modern: Boolean, ink: Color, picked: PickedChapter?, onRes
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            Modifier.size(38.dp).clip(CircleShape).border(1.dp, if (modern) Color(0xFF667582) else Color(0xFF8A6526), CircleShape),
+                            Modifier.size(38.dp).clip(CircleShape).border(1.dp, if (modern) Color(0xFF737376) else Color(0xFF8A6526), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Outlined.Info, null, tint = ink, modifier = Modifier.size(20.dp)) }
                     }
@@ -628,8 +628,8 @@ private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, 
             runCatching { Injekt.get<GetChaptersByMangaId>().await(e.mangaId, applyScanlatorFilter = true) }.getOrDefault(emptyList())
         }.sortedBy { it.sourceOrder }
     }
-    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
+    val ink = if (modern) Color(0xFFF5F6F8) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFF6B4A2A)
     val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFFF1E2C2)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -690,8 +690,8 @@ private fun MugiSourcePicker(e: ContinueEntry, modern: Boolean, onDismiss: () ->
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sm = remember { Injekt.get<SourceManager>() }
-    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFF38200F)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFF6B4A2A)
+    val ink = if (modern) Color(0xFFF5F6F8) else Color(0xFF38200F)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFF6B4A2A)
     val accent = MugiLibraryAccent.of(modern, LocalContinueSecret.current)
     var manga by remember { mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
     var found by remember { mutableStateOf<List<MugiAltSources.Alt>?>(null) }
@@ -834,8 +834,8 @@ private fun langOf(s: eu.kanade.tachiyomi.source.Source?): String =
  */
 @Composable
 internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
-    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
-    val text = Color(0xFFF5F7FA)
+    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val text = Color(0xFFF5F6F8)
     val divider = Color(0x33FFFFFF)
     // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380

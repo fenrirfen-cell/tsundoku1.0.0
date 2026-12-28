@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.atlas2
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +117,7 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
 
     if (width == Atlas2Rules.Width.EXPANDED) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(0.42f), state = model.list("paths.left"), contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(Modifier.weight(0.42f), state = model.list("paths.left").withToTop(), contentPadding = PaddingValues(vertical = 8.dp)) {
                 banner()
                 item("h") { A2Section("Your stories", "${books.size} identified books") { A2Button("Search", filled = false, icon = Icons.Outlined.Search) { picking = true } } }
                 items(ordered, key = { "pick-${it.mangaId}" }) { b ->
@@ -127,11 +128,11 @@ internal fun StoryPathsTab(model: Atlas2Model, width: Atlas2Rules.Width, refresh
                     )
                 }
             }
-            LazyColumn(Modifier.weight(0.58f), state = model.list("paths.book.${book.mangaId}"), contentPadding = PaddingValues(bottom = 24.dp)) { bookDetail(model, book, open) }
+            LazyColumn(Modifier.weight(0.58f), state = model.list("paths.book.${book.mangaId}").withToTop(), contentPadding = PaddingValues(bottom = 24.dp)) { bookDetail(model, book, open) }
         }
         return
     }
-    LazyColumn(state = model.pathsList, contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = model.pathsList.withToTop(), contentPadding = PaddingValues(bottom = 24.dp)) {
         banner()
         item("picker") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

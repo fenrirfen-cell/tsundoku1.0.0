@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -231,7 +232,7 @@ private fun SearchResult(
             else -> {
                 LazyColumn(
                     modifier = modifier.fillMaxSize(),
-                    state = listState,
+                    state = listState.withToTop(careful = true),
                     contentPadding = contentPadding,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

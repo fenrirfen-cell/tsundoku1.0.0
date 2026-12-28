@@ -45,7 +45,7 @@ internal object MugiCalendarColors {
     val BrightGold get() = mihon.feature.upcoming.MugiUpcoming.BrightGold
     val Ivory get() = mihon.feature.upcoming.MugiUpcoming.Ivory
     val Walnut get() = mihon.feature.upcoming.MugiUpcoming.Walnut
-    val Panel get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFF1B1E25) else androidx.compose.ui.graphics.Color(0xFF24160D)
+    val Panel get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) androidx.compose.ui.graphics.Color(0xFF1E1E20) else androidx.compose.ui.graphics.Color(0xFF24160D)
     val Muted get() = mihon.feature.upcoming.MugiUpcoming.Muted
 }
 
@@ -72,7 +72,7 @@ fun Calendar(
                         .then(
                             // Modern: the shared smoked glass panel; Voyage: walnut with a gold edge
                             if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-                                Modifier.background(androidx.compose.ui.graphics.Color(0x12FFFFFF)).border(1.dp, androidx.compose.ui.graphics.Color(0x3DA0DCF0), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(horizontal = 8.dp)
+                                Modifier.background(androidx.compose.ui.graphics.Color(0x12FFFFFF)).border(1.dp, androidx.compose.ui.graphics.Color(0x3DD1D1D4), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(horizontal = 8.dp)
                             } else {
                                 Modifier.background(MugiCalendarColors.Panel.copy(alpha = 0.85f))
                                     .border(1.dp, MugiCalendarColors.Gold.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))

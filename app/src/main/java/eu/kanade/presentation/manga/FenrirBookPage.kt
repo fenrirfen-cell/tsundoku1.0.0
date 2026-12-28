@@ -1,5 +1,8 @@
 package eu.kanade.presentation.manga
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import androidx.compose.material.icons.outlined.PlayArrow
 import dev.chrisbanes.haze.HazeState
 import eu.kanade.presentation.components.mugiDockGlow
@@ -35,6 +38,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
@@ -115,7 +120,7 @@ import uy.kohesive.injekt.api.get
 private val Red: Color get() = if (MugiBook.on) MugiBook.Amber else Color(0xFFFF4D57)
 private val Muted: Color get() = if (MugiBook.on) MugiBook.Muted else Color(0xFF9A9AA6)
 private val Card: Color get() = if (MugiBook.on) MugiBook.Card else Color(0xFF17171D)
-private val Rim: Color get() = if (MugiBook.on) MugiBook.Border else Color(0xFF2A2A34)
+private val Rim: Color get() = if (MugiBook.on) MugiBook.Border else Color(0xFF2A2A2C)
 private val Pink: Color get() = if (MugiBook.on) MugiBook.Amber else Pink
 /** Text on a Red (Modern: amber) fill. */
 private val OnRed: Color get() = if (MugiBook.on) MugiBook.OnAmber else Color.White
@@ -131,7 +136,11 @@ object FenrirPageBookmarks {
         Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("fenrir_page_bookmarks"), Context.MODE_PRIVATE)
     }
 
+    /** The marks to show: none for a private book that is closed right now. */
     fun list(mangaId: Long): List<Mark> =
+        if (eu.kanade.tachiyomi.vault.Vault.isHidden(mangaId)) emptyList() else saved(mangaId)
+
+    private fun saved(mangaId: Long): List<Mark> =
         prefs.getStringSet("m_$mangaId", emptySet()).orEmpty().mapNotNull { line ->
             val p = line.split('|', limit = 4)
             val ch = p.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
@@ -141,7 +150,8 @@ object FenrirPageBookmarks {
     fun has(mangaId: Long, chapterId: Long, page: Int) = list(mangaId).any { it.chapterId == chapterId && it.page == page }
 
     fun toggle(mangaId: Long, chapterId: Long, page: Int) {
-        val now = list(mangaId)
+        if (eu.kanade.tachiyomi.vault.Vault.isHidden(mangaId)) return
+        val now = saved(mangaId)
         val next = if (now.any { it.chapterId == chapterId && it.page == page }) {
             now.filterNot { it.chapterId == chapterId && it.page == page }
         } else {
@@ -439,10 +449,19 @@ private suspend fun loadPages(source: Source, manga: Manga, chapter: Chapter): L
 @Composable
 private fun PageImage(source: Source, page: Page, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
+    var gone by remember(page) { mutableStateOf(false) }
     val data by produceState<Any?>(initialValue = page.uri ?: page.imageUrl, page) {
         if (value == null && source is HttpSource) {
-            value = runCatching { withContext(Dispatchers.IO) { source.getImageUrl(page) } }.getOrNull()
+            value = try {
+                withTimeoutOrNull(20_000L) { withContext(Dispatchers.IO) { source.getImageUrl(page) } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
         }
+        // no picture to be had: say so instead of a spinner that never ends
+        gone = value == null
     }
     val model = remember(data) {
         val d = data ?: return@remember null
@@ -454,8 +473,10 @@ private fun PageImage(source: Source, page: Page, modifier: Modifier, contentSca
         }
         builder.build()
     }
-    Box(modifier.background(Color(0xFF22232C)), contentAlignment = Alignment.Center) {
-        if (model == null) {
+    Box(modifier.background(Color(0xFF232325)), contentAlignment = Alignment.Center) {
+        if (model == null && gone) {
+            Text("No preview", color = Muted, fontSize = 11.sp)
+        } else if (model == null) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Red)
         } else {
             AsyncImage(model = model, contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize())
@@ -509,7 +530,7 @@ fun FenrirPagesTab(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (on) Red.copy(alpha = 0.18f) else if (ch.read) Color(0xFF1A1A20) else Color(0xFF22222B))
+                    .background(if (on) Red.copy(alpha = 0.18f) else if (ch.read) Color(0xFF1A1A20) else Color(0xFF232325))
                     .border(1.dp, if (on) Red.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
                     .clickable { chosenId = ch.id; onPickChapter(ch) }
                     .padding(horizontal = 13.dp, vertical = 8.dp),
@@ -518,7 +539,7 @@ fun FenrirPagesTab(
     }
     val pages by produceState<List<Page>?>(initialValue = null, chosen.id) {
         value = null
-        value = loadPages(source, manga, chosen)
+        value = withTimeoutOrNull(30_000L) { loadPages(source, manga, chosen) }.orEmpty()
     }
     val marksVersion by FenrirPageBookmarks.version.collectAsState()
     var peekAt by remember { mutableStateOf<Int?>(null) }
@@ -784,7 +805,9 @@ object FenrirReaderJump {
 
 fun fenrirOpenAt(context: Context, mangaId: Long, chapter: Chapter, page: Int?) {
     if (page != null) FenrirReaderJump.set(chapter.id, page)
-    context.startActivity(eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(context, mangaId, chapter.id))
+    eu.kanade.presentation.vault.withPrivateBook(context, mangaId) {
+        context.startActivity(eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(context, mangaId, chapter.id))
+    }
 }
 
 /**
@@ -806,6 +829,7 @@ object FenrirSpot {
 
     /** chapter id to when. */
     fun last(mangaId: Long): Pair<Long, Long>? = runCatching {
+        if (eu.kanade.tachiyomi.vault.Vault.isHidden(mangaId)) return null
         val p = prefs.getString("last_$mangaId", null)?.split('|') ?: return null
         (p[0].toLongOrNull() ?: return null) to (p.getOrNull(1)?.toLongOrNull() ?: 0L)
     }.getOrNull()
@@ -930,37 +954,82 @@ private fun SpotOption(icon: String, title: String, sub: String, main: Boolean, 
 
 /* ---------------------------------------------------------------- novel chapter previews */
 
-/** Opening lines + word count of a novel chapter; loaded quietly, cached, never throws. */
+/** Opening lines + word count of a novel chapter, read the way the reader reads it; cached, never throws. */
 object FenrirNovelSnippets {
     data class Snip(val text: String, val words: Int)
     private val cache = java.util.concurrent.ConcurrentHashMap<Long, Snip>()
-    private val failed = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
-    private val gate = kotlinx.coroutines.sync.Semaphore(2)
+    /** When a chapter last failed: cards wait a minute before trying it again by themselves. */
+    private val failed = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    /** Plugins load one chapter at a time, so the cards do too, and they wait while you have a preview open. */
+    private val quiet = kotlinx.coroutines.sync.Semaphore(1)
+    private val open = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val running = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Deferred<Snip?>>()
 
     fun cached(id: Long): Snip? = cache[id]
 
-    suspend fun load(context: Context, source: Source, manga: Manga, chapter: Chapter): Snip? {
+    /** The preview you opened: loads right away, whatever happened before, and gives up after [WAIT_MS]. */
+    suspend fun open(context: Context, source: Source, manga: Manga, chapter: Chapter): Snip? {
         cache[chapter.id]?.let { return it }
-        if (chapter.id in failed) return null
-        gate.acquire()
+        open.update { it + 1 }
         try {
-            return withContext(Dispatchers.IO) {
-                runCatching {
-                    val page = loadPages(source, manga, chapter).firstOrNull() ?: return@runCatching null
-                    val raw = page.text?.takeIf { it.isNotBlank() }
-                        ?: page.uri?.let { u -> context.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } }
-                        ?: withTimeoutOrNull(20_000) { source.fetchPageText(page) }
-                        ?: return@runCatching null
-                    val text = org.jsoup.Jsoup.parse(raw).text().trim()
-                        .let { t -> if (t.startsWith(chapter.name, true)) t.substring(chapter.name.length).trim() else t }
-                    if (text.isBlank()) return@runCatching null
-                    val words = text.split(Regex("\\s+")).size
-                    Snip(text.take(1600), words).also { cache[chapter.id] = it }
-                }.getOrNull().also { if (it == null) failed += chapter.id }
-            }
+            return withTimeoutOrNull(WAIT_MS) { start(context, source, manga, chapter).await() }
         } finally {
-            gate.release()
+            open.update { it - 1 }
         }
+    }
+
+    /** A card on screen: one after another, never in the way of an open preview. */
+    suspend fun quietly(context: Context, source: Source, manga: Manga, chapter: Chapter): Snip? {
+        cache[chapter.id]?.let { return it }
+        if (!mayRetry(failed[chapter.id], System.currentTimeMillis())) return null
+        open.first { it == 0 }
+        quiet.acquire()
+        val job = try {
+            start(context, source, manga, chapter)
+        } catch (e: Throwable) {
+            quiet.release()
+            throw e
+        }
+        // the next card's turn comes when this chapter is really done, even if its card has left the screen
+        job.invokeOnCompletion { quiet.release() }
+        return job.await()
+    }
+
+    /** One load per chapter, shared by its card and its preview; it finishes on its own, so closing a preview loses nothing. */
+    private fun start(context: Context, source: Source, manga: Manga, chapter: Chapter): kotlinx.coroutines.Deferred<Snip?> {
+        val app = context.applicationContext
+        return running.computeIfAbsent(chapter.id) { id ->
+            scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    val raw = eu.kanade.presentation.library.components.MugiWheelTarget.novelText(app, manga, source, chapter, 60_000)?.first
+                    val snip = raw?.let { snipOf(it, chapter.name) }
+                    if (snip == null) failed[id] = System.currentTimeMillis() else { cache[id] = snip; failed.remove(id) }
+                    snip
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    failed[id] = System.currentTimeMillis()
+                    null
+                } finally {
+                    running.remove(id)
+                }
+            }
+        }.also { it.start() }
+    }
+
+    private const val WAIT_MS = 30_000L
+
+    /** Pure (unit-tested). */
+    internal fun mayRetry(failedAt: Long?, now: Long): Boolean = failedAt == null || now - failedAt > 60_000L
+
+    /** Pure (unit-tested): paragraphs kept, the chapter's own title at the start dropped. */
+    internal fun snipOf(raw: String, title: String): Snip? {
+        val text = eu.kanade.presentation.library.components.MugiWheelInfo.plainText(raw).trim()
+            .let { t -> if (title.isNotBlank() && t.startsWith(title.trim(), true)) t.drop(title.trim().length).trimStart(' ', '\n', ':', '-', '–', '—', '.') else t }
+        if (text.isBlank()) return null
+        val short = if (text.length <= 1600) text else text.take(1600).substringBeforeLast(' ') + "…"
+        return Snip(short, text.split(Regex("\\s+")).size)
     }
 }
 
@@ -989,29 +1058,36 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
                     color = if (on) OnRed else Color(0xFFD5D5DE),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).background(if (on) Red else Color(0xFF22222B)).clickable { group = i }
+                    modifier = Modifier.clip(CircleShape).background(if (on) Red else Color(0xFF232325)).clickable { group = i }
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                 )
             }
         }
     }
     val dm = remember { Injekt.get<DownloadManager>() }
+    val screenPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         groups.getOrNull(group).orEmpty().forEach { ch ->
             val idx = ordered.indexOf(ch)
             val current = ch.id == startChapterId
-            // Opening lines load for downloaded chapters and the ones around where you are.
-            val auto = remember(ch.id) {
-                kotlin.math.abs(idx - startIdx) <= 4 ||
-                    runCatching { dm.isChapterDownloaded(ch.name, ch.scanlator, ch.url, manga.title, manga.source) }.getOrDefault(false)
-            }
-            val snip by produceState(FenrirNovelSnippets.cached(ch.id), ch.id) {
-                if (value == null && auto) value = FenrirNovelSnippets.load(context, source, manga, ch)
+            // a card loads once it has been on screen for a moment, so only what you look at is fetched
+            var seen by remember(ch.id) { mutableStateOf(false) }
+            val snip by produceState(FenrirNovelSnippets.cached(ch.id), ch.id, seen, preview == null) {
+                value = FenrirNovelSnippets.cached(ch.id)
+                if (value == null && seen) {
+                    kotlinx.coroutines.delay(500)
+                    value = FenrirNovelSnippets.quietly(context, source, manga, ch)
+                }
             }
             val s = snip
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { at ->
+                        val top = at.positionInWindow().y
+                        val now = at.isAttached && top < screenPx && top + at.size.height > 0
+                        if (now != seen) seen = now
+                    }
                     .clip(RoundedCornerShape(16.dp))
                     .background(Card)
                     .border(1.dp, if (current) Red else Rim, RoundedCornerShape(16.dp))
@@ -1043,7 +1119,7 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
                 )
                 if (s != null) {
                     Text(
-                        s.text.take(240),
+                        s.text.take(240).replace('\n', ' '),
                         color = Color(0xFFC9C9D2),
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
@@ -1067,11 +1143,14 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
         }
     }
     preview?.let { ch ->
-        val snip by produceState(FenrirNovelSnippets.cached(ch.id), ch.id) {
-            if (value == null) value = FenrirNovelSnippets.load(context, source, manga, ch)
+        var attempt by remember(ch.id) { mutableStateOf(0) }
+        // null while loading; then the text, or that it didn't work
+        val result by produceState(FenrirNovelSnippets.cached(ch.id)?.let { Result.success(it) }, ch.id, attempt) {
+            if (value?.isSuccess == true) return@produceState
+            value = null
+            value = FenrirNovelSnippets.open(context, source, manga, ch)?.let { Result.success(it) } ?: Result.failure(IllegalStateException())
         }
-        var loadingDone by remember(ch.id) { mutableStateOf(false) }
-        LaunchedEffect(ch.id) { kotlinx.coroutines.delay(20_000); loadingDone = true }
+        val snip = result?.getOrNull()
         Dialog(onDismissRequest = { preview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).clickable { preview = null }.padding(horizontal = 22.dp, vertical = 60.dp),
@@ -1090,9 +1169,21 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
                     Text(ch.name, color = Color(0xFF2A2622), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
                     val s = snip
                     when {
-                        s != null -> Text(s.text + "…", color = Color(0xFF2A2622), fontSize = 15.sp, lineHeight = 25.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
-                        !loadingDone -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Red)
-                        else -> Text("Couldn't load a preview of this chapter.", color = Color(0xFF8A7F70), fontSize = 14.sp)
+                        s != null -> Text(s.text, color = Color(0xFF2A2622), fontSize = 15.sp, lineHeight = 25.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
+                        result == null -> {
+                            var slow by remember(attempt) { mutableStateOf(false) }
+                            LaunchedEffect(attempt) { kotlinx.coroutines.delay(7_000); slow = true }
+                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF8A7F70))
+                            if (slow) Text("This site is slow. Still trying…", color = Color(0xFF6E6355), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                        }
+                        else -> {
+                            Text("Couldn't load this chapter. The site may be slow or down.", color = Color(0xFF6E6355), fontSize = 15.sp, lineHeight = 21.sp)
+                            Text(
+                                "Try again", color = Color(0xFFF3EEE3), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 14.dp).heightIn(min = 44.dp).clip(CircleShape).background(Color(0xFF2A2622))
+                                    .clickable { attempt++ }.padding(horizontal = 20.dp, vertical = 11.dp),
+                            )
+                        }
                     }
                 }
                 Text(
@@ -1143,7 +1234,7 @@ fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, m
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(if (modern) MugiBook.Border else Color(0xFF22222B)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(if (modern) MugiBook.Border else Color(0xFF232325)))
     }
 }
 
@@ -1403,7 +1494,7 @@ private fun MugiReadingIsland(
             if (continueLabel != null) {
                 Row(
                     Modifier.weight(1f, fill = !voyage).heightIn(min = 48.dp).clip(CircleShape)
-                        .then(if (voyage) Modifier.background(MugiBook.Amber) else Modifier)
+                        .then(if (voyage) Modifier.background(eu.kanade.presentation.components.mugiMain(MugiBook.Amber)) else Modifier)
                         .clickable(onClick = onContinue).padding(horizontal = if (voyage) 22.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,

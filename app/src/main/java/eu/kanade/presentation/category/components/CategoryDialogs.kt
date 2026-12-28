@@ -421,10 +421,10 @@ private fun ModernAddToLibraryDialog(
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
-    val amber = androidx.compose.ui.graphics.Color(0xFF19F4FF)
-    val text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
-    val muted = androidx.compose.ui.graphics.Color(0xFFB9BEC9)
-    val line = androidx.compose.ui.graphics.Color(0xFF2E323D)
+    val amber = androidx.compose.ui.graphics.Color(0xFFFF5C63)
+    val text = androidx.compose.ui.graphics.Color(0xFFF5F6F8)
+    val muted = androidx.compose.ui.graphics.Color(0xFFB4B5BA)
+    val line = androidx.compose.ui.graphics.Color(0xFF313133)
     var ticked by remember {
         val start = initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
         val target = suggestion?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(initialSelection.map { c -> c.value }, it) }
@@ -433,7 +433,7 @@ private fun ModernAddToLibraryDialog(
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0xFF191D23))
+            Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0xFF1C1C1E))
                 .border(1.dp, line, shape).padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -462,8 +462,8 @@ private fun ModernAddToLibraryDialog(
                             Modifier.padding(top = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(amber).padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(suggestion.label, color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp)
-                            Text("  ✦", color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontSize = 13.sp)
+                            Text(suggestion.label, color = androidx.compose.ui.graphics.Color(0xFF0A0A0B), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp)
+                            Text("  ✦", color = androidx.compose.ui.graphics.Color(0xFF0A0A0B), fontSize = 13.sp)
                         }
                     }
                 }
@@ -497,14 +497,14 @@ private fun ModernAddToLibraryDialog(
                 }
             }
             androidx.compose.foundation.layout.Box(
-                Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).background(amber)
+                Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).background(eu.kanade.presentation.components.mugiMain(amber))
                     .clickable(onClickLabel = "Save") {
                         onDismissRequest()
                         val initial = initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
                         onConfirm((ticked - initial).toList(), (initial - ticked).toList())
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text("Save", color = androidx.compose.ui.graphics.Color(0xFF0D0F12), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 19.sp) }
+            ) { Text("Save", color = androidx.compose.ui.graphics.Color(0xFF0A0A0B), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 19.sp) }
         }
     }
 }

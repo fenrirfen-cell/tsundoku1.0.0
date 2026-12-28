@@ -142,6 +142,7 @@ fun LibraryPager(
         ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalFenrirPage provides page,
+            tachiyomi.presentation.core.components.LocalToTopActive provides androidx.compose.runtime.remember(page) { androidx.compose.runtime.derivedStateOf { page == state.settledPage } }.value,
             // books turn on their spines on top of the shelf drum (flat at rest, off with reduced motion)
             LocalInfinityShelf provides if (mugi) InfinityShelf(state, page, enabled = !reduceShelf) else null,
         ) pageBlock@{
@@ -359,22 +360,22 @@ private fun LibraryPagerEmptyScreen(
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.AutoStories, null,
-                        tint = androidx.compose.ui.graphics.Color(0xFF19F4FF), modifier = Modifier.width(52.dp).aspectRatio(1f),
+                        tint = androidx.compose.ui.graphics.Color(0xFFFF5C63), modifier = Modifier.width(52.dp).aspectRatio(1f),
                     )
                     androidx.compose.material3.Text(
                         if (filtered) "No ${MugiCollections.label} books here" else "No books in this category yet",
-                        color = androidx.compose.ui.graphics.Color(0xFFF5F7FA), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color(0xFFF5F6F8), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         fontSize = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
                     )
                     androidx.compose.material3.Text(
                         if (filtered) "Books only show under a collection when their source tags them clearly. The rest are in Uncategorized."
                         else "Find something in Browse and add it here.",
-                        color = androidx.compose.ui.graphics.Color(0xFFB9BEC9), fontSize = 14.sp, lineHeight = 20.sp,
+                        color = androidx.compose.ui.graphics.Color(0xFFB4B5BA), fontSize = 14.sp, lineHeight = 20.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
                     )
                     androidx.compose.material3.Button(
                         onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else openBrowse() },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF19F4FF), contentColor = androidx.compose.ui.graphics.Color(0xFF0D0F12)),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(androidx.compose.ui.graphics.Color(0xFFFF5C63)), contentColor = androidx.compose.ui.graphics.Color(0xFF0A0A0B)),
                         modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
                     ) {
                         androidx.compose.material3.Text(if (filtered) "Show all books" else "Browse", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)

@@ -1,9 +1,22 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
+import eu.kanade.presentation.browse.MugiSourceGenres
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +29,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -57,58 +69,58 @@ fun SourceFilterDialog(
     onSavePreset: (name: String, setAsDefault: Boolean) -> Unit,
     @Suppress("UNUSED_PARAMETER") onLoadPreset: (Long) -> Unit,
     @Suppress("UNUSED_PARAMETER") onDeletePreset: (Long) -> Unit,
+    /** The page's own buttons (view, translate, source settings), under the site's filters. */
+    extra: (@Composable () -> Unit)? = null,
 ) {
-    val updateFilters = { onUpdate(filters) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    // filters change in place: counting the taps redraws the genre buttons
+    var taps by remember { mutableIntStateOf(0) }
+    val updateFilters = {
+        taps++
+        onUpdate(filters)
+    }
+    val before = remember { MugiSourceGenres.choices(filters) }
+    val genres = remember(filters) { MugiSourceGenres(filters) }
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
-        LazyColumn {
-            stickyHeader {
-                Row(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onReset) {
-                        Text(
-                            text = stringResource(MR.strings.action_reset),
-                            style = LocalTextStyle.current.copy(
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
-
-                    // Save icon
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(MR.strings.action_filter),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (filters.isNotEmpty()) {
                     IconButton(onClick = { showSaveDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Save,
-                            contentDescription = "Save preset",
-                        )
+                        Icon(imageVector = Icons.Filled.Save, contentDescription = "Save these filters")
                     }
-
-                    // Open presets modal instead of dropdown
                     IconButton(onClick = onOpenPresets) {
-                        Icon(
-                            imageVector = Icons.Outlined.BookmarkBorder,
-                            contentDescription = "Presets",
-                        )
+                        Icon(imageVector = Icons.Outlined.BookmarkBorder, contentDescription = "Saved filters")
                     }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Button(onClick = {
-                        onFilter()
-                        onDismissRequest()
-                    }) {
-                        Text(stringResource(MR.strings.action_filter))
-                    }
+                    TextButton(onClick = onReset) { Text(stringResource(MR.strings.action_reset)) }
                 }
-                HorizontalDivider()
             }
-
-            items(filters) {
-                FilterItem(it, updateFilters)
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                if (genres.all.isNotEmpty()) {
+                    item(key = "mugi-genres") { GenreButtons(genres, taps, updateFilters) }
+                }
+                items(filters.filterNot { it === genres.from }) {
+                    FilterItem(it, updateFilters)
+                }
+                extra?.let { item(key = "mugi-extra") { it() } }
+            }
+            Button(
+                onClick = {
+                    // nothing changed: stay on the list you were on
+                    if (MugiSourceGenres.choices(filters) != before) onFilter()
+                    onDismissRequest()
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).heightIn(min = 50.dp),
+            ) {
+                Text(if (filters.isEmpty()) "Done" else "Show books")
             }
         }
     }
@@ -122,6 +134,77 @@ fun SourceFilterDialog(
             },
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GenreButtons(genres: MugiSourceGenres, taps: Int, onChange: () -> Unit) {
+    var all by remember { mutableStateOf(false) }
+    // the picked ones first when it opens; they keep their place while you tap
+    val order = remember(genres) { genres.all.sortedByDescending { it.on || it.left } }
+    val few = maxOf(8, order.count { it.on || it.left })
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+        PanelLabel("Genres")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            key(taps) {
+                (if (all) order else order.take(few)).forEach { g ->
+                    PanelChip(
+                        text = if (g.left) "− ${g.name}" else g.name,
+                        on = g.on,
+                        struck = g.left,
+                        onLong = if (g.canLeaveOut) ({ g.leaveOut(); onChange() }) else null,
+                    ) {
+                        g.tap()
+                        onChange()
+                    }
+                }
+            }
+            if (order.size > few) {
+                PanelChip(if (all) "Fewer" else "All ${order.size}", on = false, struck = false, onLong = null) { all = !all }
+            }
+        }
+        if (genres.all.any { it.canLeaveOut }) {
+            Text(
+                "Hold a genre to leave it out",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PanelLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PanelChip(text: String, on: Boolean, struck: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Text(
+        text,
+        color = when {
+            on -> accent
+            struck -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (on) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .border(1.dp, if (on) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), CircleShape)
+            .semantics { selected = on }
+            .combinedClickable(onLongClickLabel = if (onLong != null) "Leave out" else null, onLongClick = onLong, onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 11.dp),
+    )
 }
 
 @Composable

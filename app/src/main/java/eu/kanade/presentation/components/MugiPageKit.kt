@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.sp
 private val Pill = RoundedCornerShape(50)
 internal val MugiCardShape = RoundedCornerShape(20.dp)
 internal val MugiSoft = Color(0xFFC3D0DE)
-internal val MugiWhite = Color(0xFFF5F7FA)
-private val GlassLine = Color(0x47A0DCF0)
+internal val MugiWhite = Color(0xFFF5F6F8)
+private val GlassLine = Color(0x47D1D1D4)
 
 /** The big page name with a short line under it. */
 @Composable
@@ -171,8 +171,8 @@ fun MugiRoundButton(icon: ImageVector, description: String, filled: Boolean = fa
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) accent else if (lit) accent.copy(alpha = 0.2f) else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (filled) MugiScreenColors.OnAccent else if (lit) accent else MugiWhite, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) mugiMain(accent) else if (lit) accent.copy(alpha = 0.2f) else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (filled) Color(0xFF17171A) else if (lit) accent else MugiWhite, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -194,7 +194,7 @@ fun MugiGlowCard(
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(MugiCardShape).background(Color(0xCC14203A))
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(MugiCardShape).background(Color(0xCC252527))
             .border(if (selected) 2.dp else 1.dp, if (selected) MugiScreenColors.Accent else Color(0x29FFFFFF), MugiCardShape),
     ) {
         if (picture != null) {
@@ -209,7 +209,7 @@ fun MugiGlowCard(
                     content = picture,
                 )
             }
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0x700A1222), Color(0xD10A1222)))))
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0x70151517), Color(0xD1151517)))))
         }
         if (selected) Box(Modifier.matchParentSize().background(MugiScreenColors.Accent.copy(alpha = 0.12f)))
         Row(
@@ -253,7 +253,7 @@ fun MugiCardLine(text: String, dot: Color? = null, extra: String? = null) {
 /** A source's or extension's icon, rounded, as big as [size]. The icons come at 40 dp, so they're made bigger here. */
 @Composable
 fun MugiCardIcon(size: Dp = 50.dp, logo: @Composable () -> Unit) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(13.dp)).background(Color(0xFF15181E)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(13.dp)).background(Color(0xFF18181A)), contentAlignment = Alignment.Center) {
         val scale = size.value / 40f
         Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) { logo() }
     }

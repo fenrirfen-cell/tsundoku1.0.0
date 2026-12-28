@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -231,7 +232,7 @@ class FenrirWebnovelReviewsScreen(private val title: String, private val bookUrl
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        Column(Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base())) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { navigator.pop() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -293,7 +294,9 @@ fun FenrirWebnovelReviewList(
     LaunchedEffect(nearEnd) { if (nearEnd && head != null) more() }
 
     val shown = reviews.filter { r -> filter == 0 || (r.stars != null && kotlin.math.round(r.stars).toInt() == filter) }
-    LazyColumn(state = listState, modifier = modifier) {
+    // its own button: the list also opens in the book sheet, over the page
+    eu.kanade.presentation.components.MugiToTopHost(modifier) {
+    LazyColumn(state = listState.withToTop(), modifier = Modifier.fillMaxSize()) {
         if (header != null) item(key = "head") { header() }
         when {
             failed -> item(key = "failed") {
@@ -378,6 +381,7 @@ fun FenrirWebnovelReviewList(
             }
         }
         item(key = "pad") { Spacer(Modifier.height(bottomPad)) }
+    }
     }
 }
 

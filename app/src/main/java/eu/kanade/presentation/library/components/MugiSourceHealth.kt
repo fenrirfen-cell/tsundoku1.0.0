@@ -41,7 +41,7 @@ object MugiSourceHealth {
     fun color(h: Health): Long = when (h) {
         Health.ONLINE -> 0xFF4CC27A
         Health.SLOW -> 0xFFFFBE32
-        Health.CHECKING -> 0xFF19F4FF
+        Health.CHECKING -> 0xFFFF5C63
         Health.TIMED_OUT, Health.NO_CONNECTION, Health.RATE_LIMITED -> 0xFFB39DDB
         Health.AUTH_REQUIRED, Health.VERIFICATION_REQUIRED, Health.ACCESS_BLOCKED -> 0xFFFF9F43
         Health.UNAVAILABLE -> 0xFFE5484D

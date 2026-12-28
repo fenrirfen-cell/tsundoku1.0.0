@@ -65,7 +65,7 @@ private fun StatusLine(ui: MugiSourceStatusUi.Ui) {
     Box(Modifier.clip(RoundedCornerShape(8.dp)).then(if (ui.advice != null) Modifier.clickable(onClickLabel = "What this means") { open = true } else Modifier)) {
         MugiCardLine(ui.label, dot = ui.color, extra = extra)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(14.dp), containerColor = MugiIslandLook.Sheet) {
-            Text(listOfNotNull(ui.advice, ui.detail).joinToString("\n\n"), color = Color(0xFFF5F7FA), fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp, vertical = 10.dp))
+            Text(listOfNotNull(ui.advice, ui.detail).joinToString("\n\n"), color = Color(0xFFF5F6F8), fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }

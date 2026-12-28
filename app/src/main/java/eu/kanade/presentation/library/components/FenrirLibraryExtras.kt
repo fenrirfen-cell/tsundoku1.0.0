@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import eu.kanade.presentation.components.MugiCardWords
 import android.content.Context
@@ -78,7 +79,7 @@ import uy.kohesive.injekt.api.get
 private val Red = Color(0xFFFF4D57)
 private val Muted = Color(0xFF9A9AA6)
 private val CardBg = Color(0xFF17171D)
-private val Rim = Color(0xFF2A2A34)
+private val Rim = Color(0xFF2A2A2C)
 
 private const val LOCAL_MANGA_SOURCE = 0L
 private const val LOCAL_NOVEL_SOURCE = 1L
@@ -197,7 +198,7 @@ class FenrirMyBooksScreen : Screen() {
             "Authors" -> shown.groupBy { it.manga.author?.ifBlank { null } ?: "Unknown author" }.entries.sortedBy { it.key }.map { it.key to it.value }
             else -> shown.flatMap { m -> m.manga.genre.orEmpty().ifEmpty { listOf("Other") }.map { it to m } }.groupBy({ it.first }, { it.second }).entries.sortedByDescending { it.value.size }.map { it.key to it.value }
         }
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        Column(Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Header("My Books", "Your imports · ${all.size} books · offline") { navigator.pop() } }
                 Text(
@@ -226,6 +227,7 @@ class FenrirMyBooksScreen : Screen() {
                     Text("Use Import a book in Library ⋮ or Browse +.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
                 else -> LazyVerticalGrid(
+                    state = androidx.compose.foundation.lazy.grid.rememberLazyGridState().withToTop(),
                     columns = GridCells.Adaptive(110.dp),
                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -429,7 +431,7 @@ class FenrirStorageScreen : Screen() {
         }
         var cleaning by remember { mutableStateOf(false) }
         fun mb(b: Long) = if (b >= 1L shl 30) String.format(java.util.Locale.US, "%.1f GB", b / 1073741824.0) else "${b / 1048576} MB"
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        Column(Modifier.fillMaxSize().background(eu.kanade.presentation.components.MugiIslandLook.base())) {
             Header("Storage & backup", null) { navigator.pop() }
             val s = sizes
             Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).border(1.dp, Rim, RoundedCornerShape(20.dp)).padding(14.dp)) {
@@ -442,7 +444,7 @@ class FenrirStorageScreen : Screen() {
                     val total = s.values.sum().coerceAtLeast(1)
                     val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
                     Row { Text("Fenrir Read uses ${mb(s.values.sum())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
-                    val colors = listOf(Red, Color(0xFF8FB4FF), Color(0xFFFFB547))
+                    val colors = listOf(Red, Color(0xFFB2B2B5), Color(0xFFFFB547))
                     Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF26262E))) {
                         s.values.forEachIndexed { i, v -> if (v > 0) Box(Modifier.weight(v.toFloat() / total).height(10.dp).background(colors[i % 3])) }
                         val rest = 0.0001f; Box(Modifier.weight(rest))

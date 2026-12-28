@@ -151,6 +151,23 @@ private fun UpcomingToolbar(
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     val gold = mihon.feature.upcoming.MugiUpcoming.Gold
     val title = stringResource(MR.strings.label_upcoming)
+    if (!page) {
+        eu.kanade.presentation.components.MugiTopBar(
+            title = "Updates",
+            line = "When new chapters should come",
+            left = eu.kanade.presentation.components.MugiTopAction(Icons.Outlined.FilterList, stringResource(MR.strings.action_filter), onClickFilter),
+            menu = { close ->
+                eu.kanade.presentation.components.MugiMenuRow(
+                    if (spokenOn) "Stop saying chapters aloud" else "Say new chapters aloud",
+                    if (spokenOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff, on = spokenOn,
+                ) { close(); spokenPref.set(!spokenOn) }
+                eu.kanade.presentation.components.MugiMenuRow(stringResource(MR.strings.upcoming_guide), Icons.AutoMirrored.Outlined.HelpOutline) {
+                    close(); uriHandler.openUri(Constants.URL_HELP_UPCOMING)
+                }
+            },
+        )
+        return
+    }
     AppBar(
         titleContent = {
             if (!page) eu.kanade.presentation.components.MugiPageTitle("Updates", "When new chapters should come")

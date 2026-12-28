@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import eu.kanade.presentation.components.mugiReadGlassCover
 import eu.kanade.presentation.components.mugiReadGlassPanel
@@ -82,12 +83,12 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern || !eu.kanade.tachiyomi.EmbeddedHost.isMugi
-        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFD9A441)
-        val onAccent = if (modern) Color(0xFF06222E) else Color(0xFF2A1A08)
+        val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
+        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+        val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFD9A441)
+        val onAccent = if (modern) Color(0xFF2A0508) else Color(0xFF2A1A08)
 
         val changed by MugiBookIdentity.changed.collectAsState()
         val progress by MugiBookIdentity.progress.collectAsState()
@@ -134,7 +135,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
             val sourceOnly = list.filter { it.status == MugiBookIdentity.Status.SOURCE_ONLY }
             val order: (List<MugiBookIdentity.Match>) -> List<MugiBookIdentity.Match> = { l -> l.sortedBy { if (it.mangaId == focus) "" else it.title.lowercase() } }
 
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text(
                         "${c.matched} matched" + (if (c.sourceOnly > 0) " (${c.sourceOnly} source-only)" else "") +
@@ -174,7 +175,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
                             // bulk confirmation only for strong, unambiguous suggestions (authors match, nothing similar competes)
                             if (strong.isNotEmpty()) Text(
                                 "Confirm ${strong.size} strong", color = onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(end = 12.dp).clip(RoundedCornerShape(50)).background(accent)
+                                modifier = Modifier.padding(end = 12.dp).clip(RoundedCornerShape(50)).background(eu.kanade.presentation.components.mugiMain(accent))
                                     .clickable(role = Role.Button, onClickLabel = "Confirm ${strong.size} strong suggested matches") { MugiBookIdentity.confirmAll(context, strong) }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                             )
@@ -309,11 +310,11 @@ private fun ChoiceRow(c: MugiBookIdentity.Choice, text: Color, muted: Color, acc
 private fun MugiBookMatchesModern(focus: Long?) {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
-    val bg = Color(0xFF0D0F12)
-    val text = Color(0xFFF5F7FA)
-    val muted = Color(0xFFB9BEC9)
-    val accent = Color(0xFF19F4FF)
-    val onAccent = Color(0xFF06222E)
+    val bg = eu.kanade.presentation.components.MugiIslandLook.base()
+    val text = Color(0xFFF5F6F8)
+    val muted = Color(0xFFB4B5BA)
+    val accent = Color(0xFFFF5C63)
+    val onAccent = Color(0xFF2A0508)
     val changed by MugiBookIdentity.changed.collectAsState()
     val progress by MugiBookIdentity.progress.collectAsState()
     var all by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }
@@ -330,7 +331,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
     fun Btn(label: String, a11y: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
         Box(
             modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-                .then(if (primary) Modifier.background(accent) else Modifier.mugiReadGlassPanel(RoundedCornerShape(12.dp)))
+                .then(if (primary) Modifier.background(eu.kanade.presentation.components.mugiMain(accent)) else Modifier.mugiReadGlassPanel(RoundedCornerShape(12.dp)))
                 .clickable(role = Role.Button, onClickLabel = a11y, onClick = onClick).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) { Text(label, color = if (primary) onAccent else text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
@@ -407,13 +408,13 @@ private fun MugiBookMatchesModern(focus: Long?) {
             listOf("Suggested" to suggested.size + auto.size, "Ambiguous" to unsure.size, "Unmatched" to unmatched.size).forEachIndexed { i, (l, n) ->
                 val on = tab == i
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) accent else Color.Transparent)
+                    Modifier.weight(1f).fillMaxHeight().mugiPick(on, RoundedCornerShape(50), accent, Color.Transparent)
                         .clickable(role = Role.Tab, onClickLabel = l) { tab = i },
                     contentAlignment = Alignment.Center,
-                ) { Text("$l $n", color = if (on) onAccent else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+                ) { Text("$l $n", color = if (on) eu.kanade.presentation.components.mugiPickText(accent, onAccent) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
             }
         }
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = 24.dp)) {
             when (tab) {
                 0 -> {
                     val strong = suggested.filter { it.strong }
@@ -510,7 +511,7 @@ private fun ModernMatchCard(
             Column(Modifier.weight(1f)) {
                 Text("Your book", color = muted, fontSize = 11.sp)
                 Row(Modifier.padding(top = 4.dp)) {
-                    Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 8.dp)) {
+                    Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1D1D1F)).mugiReadGlassCover(true, 8.dp)) {
                         if (m.cover != null) AsyncImage(model = m.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                     Spacer(Modifier.width(8.dp))
@@ -525,7 +526,7 @@ private fun ModernMatchCard(
                 Column(Modifier.weight(1f)) {
                     Text("AniList", color = muted, fontSize = 11.sp)
                     Row(Modifier.padding(top = 4.dp)) {
-                        Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 8.dp)) {
+                        Box(Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1D1D1F)).mugiReadGlassCover(true, 8.dp)) {
                             if (cand.cover != null) AsyncImage(model = cand.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.width(8.dp))
@@ -561,7 +562,7 @@ private fun ModernChoice(c: MugiBookIdentity.Choice, text: Color, muted: Color, 
         Modifier.fillMaxWidth().padding(top = 8.dp).mugiReadGlassPanel(RoundedCornerShape(12.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1D24)).mugiReadGlassCover(true, 6.dp)) {
+        Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1D1D1F)).mugiReadGlassCover(true, 6.dp)) {
             if (c.cover != null) AsyncImage(model = c.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(10.dp))
@@ -571,7 +572,7 @@ private fun ModernChoice(c: MugiBookIdentity.Choice, text: Color, muted: Color, 
         }
         if (c.ids.isNotEmpty()) Text(
             "Choose", color = onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(accent)
+            modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(eu.kanade.presentation.components.mugiMain(accent))
                 .clickable(role = Role.Button, onClickLabel = "Choose ${c.title}", onClick = onChoose).padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }

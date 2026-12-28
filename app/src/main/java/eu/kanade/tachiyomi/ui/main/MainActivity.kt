@@ -225,12 +225,14 @@ class MainActivity : BaseActivity() {
                         val covered by eu.kanade.tachiyomi.vault.Vault.coveredFlow.collectAsState()
                         // Shows current screen
                         if (!readLocked && !covered) {
-                            DefaultNavigatorScreenTransition(
-                                navigator = navigator,
-                                modifier = Modifier
-                                    .padding(contentPadding)
-                                    .consumeWindowInsets(contentPadding),
-                            )
+                            eu.kanade.presentation.components.MugiToTopHost {
+                                DefaultNavigatorScreenTransition(
+                                    navigator = navigator,
+                                    modifier = Modifier
+                                        .padding(contentPadding)
+                                        .consumeWindowInsets(contentPadding),
+                                )
+                            }
                         }
 
                         // Draw navigation bar scrim when needed
@@ -612,6 +614,11 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_HISTORY -> HomeScreen.Tab.History
             Constants.SHORTCUT_SOURCES -> HomeScreen.Tab.Browse(false)
             Constants.SHORTCUT_EXTENSIONS -> HomeScreen.Tab.Browse(true)
+            // the island's Settings button on the Friends page
+            "eu.kanade.tachiyomi.SHOW_MORE" -> {
+                navigator.popUntilRoot()
+                HomeScreen.Tab.More(toDownloads = false)
+            }
             Constants.SHORTCUT_DOWNLOADS -> {
                 navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = true)

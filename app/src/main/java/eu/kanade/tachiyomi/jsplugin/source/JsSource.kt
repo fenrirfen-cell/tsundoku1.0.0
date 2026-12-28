@@ -893,6 +893,8 @@ class JsSource(
             val now = System.currentTimeMillis()
             chapterTextCache[path]?.takeIf { (now - it.second) < cacheTimeout }?.let { return@withLock it.first }
             val result = executePluginMethod("plugin.parseChapter('$path')")
+            // too slow or empty: never kept, or the chapter would read "null" for the next minute
+            if (result.isBlank() || result == "null") throw IllegalStateException("The site didn't send this chapter")
             chapterTextCache[path] = result to now
             trimRawCache(chapterTextCache)
             result

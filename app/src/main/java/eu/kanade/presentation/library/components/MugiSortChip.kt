@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.automirrored.outlined.Article
@@ -102,7 +103,7 @@ private fun firstIsAscending(t: LibrarySort.Type) = t == LibrarySort.Type.Alphab
 internal fun MugiSortChip(category: Category, modern: Boolean) {
     var open by remember { mutableStateOf(false) }
     val sort = category.sort
-    val accent = Color(0xFF19F4FF)
+    val accent = Color(0xFFFF5C63)
     val arrow = if (sort.type == LibrarySort.Type.Random) "" else if (sort.isAscending) " ↑" else " ↓"
     Row(
         Modifier
@@ -127,12 +128,12 @@ internal fun MugiSortChip(category: Category, modern: Boolean) {
 internal fun MugiCountSortRow(category: Category, books: Int, unread: Int, secret: Boolean, modifier: Modifier = Modifier) {
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val accent = if (secret) MugiLibraryAccent.Secret else if (modern) MugiLibraryAccent.Normal else Color(0xFFE2BA72)
-    val ink = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
+    val ink = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
     var open by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (books == 1) "1 book" else "$books books", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (unread > 0) {
-            Text("  ·  ", color = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A), fontSize = 14.sp)
+            Text("  ·  ", color = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8B48A), fontSize = 14.sp)
             Text("$unread unread", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
@@ -169,10 +170,10 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
     var ascending by remember { mutableStateOf(startSort.isAscending) }
     var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
     val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF2A1A0E)
-    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-    val accent = Color(0xFF19F4FF)
+    val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+    val accent = Color(0xFFFF5C63)
 
     fun apply() {
         val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
@@ -191,7 +192,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                 options.forEach { (t, name) ->
                     val on = t == type
                     Box(
-                        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) accent else chip)
+                        Modifier.heightIn(min = 40.dp).mugiPick(on, RoundedCornerShape(20.dp), accent, chip)
                             .clickable {
                                 if (t != type) {
                                     type = t
@@ -202,7 +203,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                             }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(if (on) "✓ $name" else name, color = if (on) Color(0xFF2A1C02) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                    ) { Text(if (on) "✓ $name" else name, color = if (on) eu.kanade.presentation.components.mugiPickText(accent, Color(0xFF2A1C02)) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                 }
             }
             if (type != LibrarySort.Type.Random) {
@@ -213,7 +214,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                         val on = firstOn == isFirst
                         Box(
                             Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (on) (if (modern) Color(0xFF3A3F4B) else Color(0xFF5A3A22)) else Color.Transparent)
+                                .background(if (on) (if (modern) Color(0xFF3E3E40) else Color(0xFF5A3A22)) else Color.Transparent)
                                 .clickable {
                                     ascending = if (isFirst) firstIsAscending(type) else !firstIsAscending(type)
                                     apply()
@@ -244,13 +245,13 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                     (listOf<Pair<String?, Int>>(null to 0) + genres.orEmpty()).forEach { (g, n) ->
                         val on = pickedGenre == g
                         Box(
-                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) accent else chip)
+                            Modifier.heightIn(min = 40.dp).mugiPick(on, RoundedCornerShape(20.dp), accent, chip)
                                 .clickable {
                                     if (g == null) MugiCollections.genreChip.remove(category.id) else MugiCollections.genreChip[category.id] = g
                                 }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text(if (g == null) "All genres" else "$g $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                        ) { Text(if (g == null) "All genres" else "$g $n", color = if (on) eu.kanade.presentation.components.mugiPickText(accent, Color(0xFF2A1C02)) else text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                     }
                 }
             }
@@ -262,7 +263,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                 Switch(
                     checked = MugiCollections.groupByType.value,
                     onCheckedChange = { MugiCollections.setGroupByType(it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF2A1C02)),
+                    colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(accent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color(0xFF2A1C02))),
                 )
             }
             Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -281,7 +282,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
                         // turning it off: this folder's sort becomes the sort for every folder
                         if (!it) apply()
                     },
-                    colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF2A1C02)),
+                    colors = SwitchDefaults.colors(checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(accent), checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(Color(0xFF2A1C02))),
                 )
             }
         }
@@ -302,9 +303,9 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     MugiNovelChips(category, books)
     if (counts.size < 2 && picked == null) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
+    val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -315,13 +316,13 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
             val (c, n) = all[i]
             val on = picked == c
             Box(
-                Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) accent else chip)
+                Modifier.heightIn(min = 36.dp).mugiPick(on, RoundedCornerShape(18.dp), accent, chip)
                     .clickable(onClickLabel = "Show ${c ?: "all"}") {
                         if (c == null) MugiCollections.countryChip.remove(category.id) else MugiCollections.countryChip[category.id] = c
                     }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("${c ?: "All"} $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+            ) { Text("${c ?: "All"} $n", color = if (on) eu.kanade.presentation.components.mugiPickText(accent, Color(0xFF2A1C02)) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
         }
     }
 }
@@ -341,9 +342,9 @@ private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.u
     val picked = MugiCollections.novelChip[category.id]
     if (counts.size < 2 && picked == null) return
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-    val chip = if (modern) Color(0xFF262A34) else Color(0xFF3A2616)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-    val accent = Color(0xFF19F4FF)
+    val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+    val accent = Color(0xFFFF5C63)
     val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -355,13 +356,13 @@ private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.u
             val (k, n) = all[i]
             val on = picked == k
             Box(
-                Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) accent else chip)
+                Modifier.heightIn(min = 36.dp).mugiPick(on, RoundedCornerShape(18.dp), accent, chip)
                     .clickable(onClickLabel = "Show ${k?.let { words[it] } ?: "all"}") {
                         if (k == null) MugiCollections.novelChip.remove(category.id) else MugiCollections.novelChip[category.id] = k
                     }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("${k?.let { words[it] } ?: "All"} $n", color = if (on) Color(0xFF2A1C02) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+            ) { Text("${k?.let { words[it] } ?: "All"} $n", color = if (on) eu.kanade.presentation.components.mugiPickText(accent, Color(0xFF2A1C02)) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
         }
     }
 }
@@ -401,7 +402,7 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
             .clickable(onClickLabel = "Is this right?") { asking = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFF19F4FF)).border(1.5.dp, Color(0xE6141419), CircleShape))
+        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFF5C63)).border(1.5.dp, Color(0xE6141419), CircleShape))
     }
     if (asking) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -465,9 +466,9 @@ internal fun MugiCompactLibraryBar(
         secretSorts.size // read so a Secret sort change recomposes this bar
         eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort)
     } else category.sort
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
-    val text = Color(0xFFF5F7FA)
-    val muted = Color(0xFFB9BEC9)
+    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val text = Color(0xFFF5F6F8)
+    val muted = Color(0xFFB4B5BA)
     val glassEdge = eu.kanade.presentation.components.MugiReadGlass.Edge
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
@@ -587,7 +588,7 @@ internal fun MugiModernFilterRow(
     chipsOnly: Boolean = false,
 ) {
     val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFF19F4FF)
+    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
     val novelKinds = listOf(
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL,
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL,
@@ -616,7 +617,7 @@ internal fun MugiModernFilterRow(
     }
     var sorting by remember { mutableStateOf(false) }
     val sort = mugiCurrentSort(category, secret)
-    val text = Color(0xFFF5F7FA)
+    val text = Color(0xFFF5F6F8)
     val pill = RoundedCornerShape(50)
     val countLine = (if (books == 1) "1 book" else "$books books") + (if (unread > 0) " · $unread unread" else "")
     // Chips are never clipped: they sit on one row with the sort when everything fits (measured from
@@ -650,7 +651,7 @@ internal fun MugiModernFilterRow(
             ) {
                 Text(
                     "${c.label} ${c.n}",
-                    color = if (c.on) Color(0xFF06222E) else text,
+                    color = if (c.on) Color(0xFF2A0508) else text,
                     fontSize = 13.sp, fontWeight = if (c.on) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1, softWrap = false,
                 )

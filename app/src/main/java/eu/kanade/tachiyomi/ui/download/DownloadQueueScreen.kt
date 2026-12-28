@@ -599,6 +599,7 @@ class DownloadQueueScreen(private val initialTab: Int = 0) : Screen() {
                             )
                         } else {
                             androidx.compose.foundation.lazy.LazyColumn(
+                                state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                     top = 8.dp,
                                     bottom = 80.dp,

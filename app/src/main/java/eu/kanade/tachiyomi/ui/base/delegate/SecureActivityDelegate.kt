@@ -95,8 +95,14 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
     private fun setSecureScreen() {
         val secureScreenFlow = securityPreferences.secureScreen.changes()
         val incognitoModeFlow = preferences.incognitoMode.changes()
-        combine(secureScreenFlow, incognitoModeFlow) { secureScreen, incognitoMode ->
-            secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
+        // private books on screen (the Private Library, or one book opened on its own) stay out of screenshots too
+        val vault = eu.kanade.tachiyomi.vault.Vault
+        vault.ensureLoaded()
+        val privateShown = combine(vault.unlocked, vault.pass, vault.allowRecording) { open, pass, record ->
+            (open || pass != null) && !record
+        }
+        combine(secureScreenFlow, incognitoModeFlow, privateShown) { secureScreen, incognitoMode, private ->
+            private || secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
                 (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode)
         }
             .onEach(activity.window::setSecureScreen)

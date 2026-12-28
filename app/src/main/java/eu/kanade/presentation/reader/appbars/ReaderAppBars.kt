@@ -1,5 +1,9 @@
 package eu.kanade.presentation.reader.appbars
 
+import eu.kanade.presentation.reader.components.MugiPageBar
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -59,6 +63,8 @@ fun ReaderAppBars(
 
     chapterNavigatorType: ChapterNavigatorType,
     verticalNavigatorHeight: Float,
+    pageBarPreview: Boolean,
+    pageOf: (Int) -> eu.kanade.tachiyomi.ui.reader.model.ReaderPage?,
     onNextChapter: () -> Unit,
     enabledNext: Boolean,
     onPreviousChapter: () -> Unit,
@@ -80,6 +86,15 @@ fun ReaderAppBars(
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
 
+    // page bar on the side: the top and bottom bars float, with every button they had
+    val side = !chapterNavigatorType.isHorizontal()
+    val pill = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    val floatBody = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.Sheet else backgroundColor
+    val floating = Modifier
+        .clip(pill)
+        .background(floatBody)
+        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f), pill)
+
     Column(modifier = Modifier.fillMaxHeight()) {
         AnimatedVisibility(
             visible = visible,
@@ -89,8 +104,10 @@ fun ReaderAppBars(
             ReaderTopBar(
                 modifier = Modifier
                     // Modern: the shared smoked glass with a hairline rim; Voyage/others unchanged
-                    .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = true) else Modifier.background(backgroundColor))
+                    .then(if (side) Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).then(floating) else Modifier)
+                    .then(if (side) Modifier else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = true) else Modifier.background(backgroundColor))
                     .clickable(onClick = onClickTopAppBar),
+                floating = side,
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
                 navigateUp = navigateUp,
@@ -121,18 +138,23 @@ fun ReaderAppBars(
                                 modifier = Modifier.fillMaxHeight(),
                                 contentAlignment = Alignment.BottomCenter,
                             ) {
-                                ChapterNavigator(
-                                    modifier = Modifier.fillMaxHeight(verticalNavigatorHeight),
-                                    type = chapterNavigatorType,
-                                    onNextChapter = onNextChapter,
-                                    enabledNext = enabledNext,
-                                    onPreviousChapter = onPreviousChapter,
-                                    enabledPrevious = enabledPrevious,
-                                    currentPage = currentPage,
-                                    totalPages = totalPages,
-                                    onPageIndexChange = onPageIndexChange,
-                                    onPageIndexChangeFinished = onPageIndexChangeFinished,
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    MugiPageBar(
+                                        currentPage = currentPage,
+                                        totalPages = totalPages,
+                                        onLeft = sliderOnLeft,
+                                        body = floatBody,
+                                        preview = pageBarPreview,
+                                        pageOf = pageOf,
+                                        onNextChapter = onNextChapter,
+                                        enabledNext = enabledNext,
+                                        onPreviousChapter = onPreviousChapter,
+                                        enabledPrevious = enabledPrevious,
+                                        onPageIndexChange = onPageIndexChange,
+                                        onPageIndexChangeFinished = onPageIndexChangeFinished,
+                                        modifier = Modifier.fillMaxHeight(verticalNavigatorHeight).padding(vertical = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -165,7 +187,14 @@ fun ReaderAppBars(
                 ReaderBottomBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = false) else Modifier.background(backgroundColor))
+                        .then(
+                            if (side) {
+                                Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp).then(floating)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(if (side) Modifier else if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.mugiReaderGlassBar(top = false) else Modifier.background(backgroundColor))
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
                     readingMode = readingMode,

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.aspectRatio
@@ -378,7 +379,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean, enabled: Boolean 
         }
     }
     val secretCard = LocalContinueSecret.current
-    val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFF19F4FF) else Color(0xFF7A2A16)
+    val accent = if (secretCard) MugiLibraryAccent.Secret else if (modern) Color(0xFFFF5C63) else Color(0xFF7A2A16)
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .clickable(enabled = enabled && !busy, role = Role.Button, onClickLabel = "Add to library") {
@@ -404,7 +405,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean, enabled: Boolean 
                 failed -> "Couldn't add · Retry"
                 else -> "+ Add to library"
             },
-            color = if (modern || secretCard) Color(0xFF0D0F12) else Color(0xFFF4E5C7),
+            color = if (modern || secretCard) Color(0xFF0A0A0B) else Color(0xFFF4E5C7),
             fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (failed) Color(0xFFE57373) else accent).padding(horizontal = 10.dp, vertical = 4.dp),
         )
@@ -434,7 +435,7 @@ private fun SavedBadge(saved: Boolean, modern: Boolean) {
     val label = if (saved) "✓ In library" else "Not saved"
     val (bg, fg) = when {
         modern && saved -> Color(0x3327A85A) to Color(0xFF7BD89C)
-        modern -> Color(0xFF2E323D) to Color(0xFFB9BEC9)
+        modern -> Color(0xFF313133) to Color(0xFFB4B5BA)
         saved -> Color(0x332E6B3A) to Color(0xFF2E5A2E)
         else -> Color(0x22000000) to Color(0xFF5A4330)
     }
@@ -455,8 +456,8 @@ internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mo
             .clip(shape)
             .then(
                 when {
-                    modern && primary -> Modifier.background(if (secretCard) MugiLibraryAccent.Secret else Color(0xFF19F4FF))
-                    modern -> Modifier.border(1.dp, Color(0xFF5A5F6B), shape)
+                    modern && primary -> Modifier.background(if (secretCard) MugiLibraryAccent.Secret else Color(0xFFF5F6F8))
+                    modern -> Modifier.border(1.dp, Color(0xFF5E5F64), shape)
                     primary -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF5A3418), Color(0xFF2E1A0B))))
                         .border(1.2.dp, if (secretCard) Brush.verticalGradient(listOf(MugiLibraryAccent.Secret, Color(0xFFB4555A))) else Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
                     else -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFF3DDA6), Color(0xFFD8B675))))
@@ -468,12 +469,12 @@ internal fun ContinueButton(label: String, primary: Boolean, modern: Boolean, mo
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) androidx.compose.material3.Icon(icon, contentDescription = null, tint = if (modern && primary) Color.Black else Color(0xFFF5F7FA), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+        if (icon != null) androidx.compose.material3.Icon(icon, contentDescription = null, tint = if (modern && primary) Color.Black else Color(0xFFF5F6F8), modifier = Modifier.padding(end = 8.dp).size(20.dp))
         Text(
             label,
             color = when {
                 modern && primary -> Color.Black
-                modern -> Color(0xFFF5F7FA)
+                modern -> Color(0xFFF5F6F8)
                 primary -> Color(0xFFF4E5C7)
                 else -> Color(0xFF38200F)
             },
@@ -497,10 +498,10 @@ private fun ContinueSeeAll(
 ) {
     var filter by remember { mutableStateOf(0) }
     var lastRemoved by remember { mutableStateOf<ContinueEntry?>(null) }
-    val bg = if (modern) Color(0xFF191D23) else Color(0xFF2A1A0E)
-    val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)
-    val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFD8C7A6)
-    val accent = if (modern) Color(0xFF19F4FF) else Color(0xFFE2BA72)
+    val bg = if (modern) Color(0xFF1C1C1E) else Color(0xFF2A1A0E)
+    val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
+    val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
+    val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72)
     val shown = entries.filter {
         when (filter) {
             1 -> it.saved
@@ -510,10 +511,12 @@ private fun ContinueSeeAll(
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(0.94f)) {
+            val tall = maxHeight * 0.8f
+            eu.kanade.presentation.components.MugiToTopHost {
             Column(
-                Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * 0.8f)
+                Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = tall)
                     .clip(RoundedCornerShape(18.dp)).background(bg)
-                    .border(1.dp, if (modern) Color(0xFF2E323D) else Color(0xFFC9954D), RoundedCornerShape(18.dp))
+                    .border(1.dp, if (modern) Color(0xFF313133) else Color(0xFFC9954D), RoundedCornerShape(18.dp))
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -524,9 +527,9 @@ private fun ContinueSeeAll(
                     listOf("All", "In Library", "Not in Library").forEachIndexed { i, l ->
                         val on = i == filter
                         Text(
-                            l, color = if (on) (if (modern) Color.Black else Color(0xFF2A1A0E)) else text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(50))
-                                .background(if (on) accent else Color.Transparent)
+                            l, color = if (on) eu.kanade.presentation.components.mugiPickText(accent, (if (modern) Color.Black else Color(0xFF2A1A0E))) else text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.heightIn(min = 36.dp)
+                                .mugiPick(on, RoundedCornerShape(50), accent, Color.Transparent)
                                 .border(1.dp, if (on) accent else muted.copy(alpha = 0.5f), RoundedCornerShape(50))
                                 .clickable { filter = i }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -548,7 +551,7 @@ private fun ContinueSeeAll(
                 if (shown.isEmpty()) {
                     Text("Nothing here yet.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 18.dp))
                 }
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                LazyColumn(Modifier.weight(1f, fill = false), state = tachiyomi.presentation.core.components.rememberToTopList()) {
                     items(shown, key = { it.mangaId }) { e ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             eu.kanade.presentation.manga.components.MangaCover.Book(
@@ -590,6 +593,7 @@ private fun ContinueSeeAll(
                         }
                     }
                 }
+            }
             }
         }
     }

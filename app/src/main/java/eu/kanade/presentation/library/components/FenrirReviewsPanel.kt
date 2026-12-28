@@ -214,7 +214,7 @@ fun FenrirReviewsCard(title: String, novel: Boolean, onAll: () -> Unit) {
     val five = r.score / 2
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF15151B)).border(1.dp, Color(0xFF24242C), RoundedCornerShape(18.dp))
+            .background(Color(0xFF15151B)).border(1.dp, Color(0xFF242426), RoundedCornerShape(18.dp))
             .clickable(onClick = onAll).padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

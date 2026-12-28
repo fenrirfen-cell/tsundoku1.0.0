@@ -40,6 +40,9 @@ class UiPreferences(
     val mangaScrollActionsInOverflow: Preference<Boolean> =
         preferenceStore.getBoolean("pref_manga_scroll_actions_in_overflow", false)
 
+    /** Book pages take their colors from the cover (Modern look). */
+    val coverColors: Preference<Boolean> = preferenceStore.getBoolean("mugi_cover_colors", true)
+
     companion object {
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

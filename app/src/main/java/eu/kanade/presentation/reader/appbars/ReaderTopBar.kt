@@ -22,12 +22,14 @@ fun ReaderTopBar(
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The rounded bar: chapter first, the book under it. */
+    floating: Boolean = false,
 ) {
     AppBar(
         modifier = modifier,
         backgroundColor = Color.Transparent,
-        title = mangaTitle,
-        subtitle = chapterTitle,
+        title = if (floating) chapterTitle ?: mangaTitle else mangaTitle,
+        subtitle = if (floating) mangaTitle.takeIf { chapterTitle != null } else chapterTitle,
         navigateUp = navigateUp,
         actions = {
             AppBarActions(

@@ -202,7 +202,7 @@ internal fun MugiShelfChips(books: List<LibraryManga>, accent: Color, modifier: 
                 listOf(MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->
                     val n = members[s]?.size ?: 0
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F7FA)) },
+                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F6F8)) },
                         enabled = n > 0,
                         onClick = { more = false; MugiShelves.picked.value = if (picked == s) null else s },
                     )
@@ -233,7 +233,7 @@ internal fun MugiGlassRail(modifier: Modifier = Modifier, secret: Boolean = fals
 
 @Composable
 internal fun RailDivider() {
-    Box(Modifier.width(1.dp).height(22.dp).background(Color(0x40B4DFFF)))
+    Box(Modifier.width(1.dp).height(22.dp).background(Color(0x40D8D8DB)))
 }
 
 @Composable
@@ -247,7 +247,7 @@ internal fun RailPart(label: String, selected: Boolean, accent: Color, modifier:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
+            androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(18.dp))
             androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         }
         Text(label, color = if (selected) accent else Color(0xFFE8EEF7), fontSize = 14.sp, maxLines = 1, softWrap = false)
@@ -275,9 +275,9 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = Color(0xFFF5F6F8), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (count != null) Text(
-            "  $count", color = if (selected) accent else Color(0xFFB9BEC9), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            "  $count", color = if (selected) accent else Color(0xFFB4B5BA), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
     }
 }
@@ -294,10 +294,10 @@ private fun ShortcutChip(label: String, icon: androidx.compose.ui.graphics.vecto
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA), modifier = Modifier.size(18.dp))
-        Text("  $label", color = Color(0xFFF5F7FA), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(18.dp))
+        Text("  $label", color = Color(0xFFF5F6F8), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (count != null) Text(
-            " $count", color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            " $count", color = Color(0xFF2A0508), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 7.dp, vertical = 1.dp),
         )
     }
@@ -308,7 +308,7 @@ private fun ShortcutChip(label: String, icon: androidx.compose.ui.graphics.vecto
  * island's navy (the book page's background), the Private Library the red island's dark plum.
  */
 object MugiLibraryBg {
-    val Normal = Color(0xFF0B1324)
+    val Normal = Color(0xFF0A0A0B)
     val Secret = Color(0xFF1A0A11)
     fun of(secret: Boolean) = if (secret) Secret else Normal
 }
@@ -368,13 +368,13 @@ internal fun MugiShelfTabs(books: List<LibraryManga>, accent: Color, secret: Boo
                 listOf(MugiShelf.READY_OFFLINE, MugiShelf.EXPECTED_SOON, MugiShelf.ALMOST_FINISHED).forEach { s ->
                     val n = members[s]?.size ?: 0
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F7FA)) },
+                        text = { Text(if (n > 0) "${s.label}  ·  $n" else s.label, color = if (picked == s) accent else Color(0xFFF5F6F8)) },
                         enabled = n > 0,
                         onClick = { more = false; MugiShelves.picked.value = if (picked == s) null else s },
                     )
                 }
                 if (onQuickSources != null) androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Sources", color = Color(0xFFF5F7FA)) },
+                    text = { Text("Sources", color = Color(0xFFF5F6F8)) },
                     onClick = { more = false; onQuickSources() },
                 )
                 if (picked != null) androidx.compose.material3.DropdownMenuItem(
@@ -419,9 +419,9 @@ fun Modifier.mugiLibraryGlow(secret: Boolean): Modifier = drawBehind { drawMugiL
  * Library.
  */
 internal fun Modifier.mugiIslandBubble(shape: androidx.compose.ui.graphics.Shape, secret: Boolean, glow: Boolean = true): Modifier {
-    val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFF6FEBFF)
-    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFFA293FF)
-    val body = if (secret) Color(0x8C2A0C16) else Color(0x80101C33)
+    val cyan = if (secret) Color(0xFFFF9AA4) else Color(0xFFFF8A8F)
+    val violet = if (secret) Color(0xFFFF4D66) else Color(0xFF8E9096)
+    val body = if (secret) Color(0x8C2A0C16) else Color(0x80212123)
     return this
         .then(if (glow) Modifier.mugiDockGlow(shape, secret) else Modifier)
         .drawWithContent {

@@ -572,7 +572,7 @@ private fun GlassDoor(modifier: Modifier, left: Boolean, open: Float, knobGlow: 
             .drawBehind {
                 val frame = 4.dp.toPx()
                 // glass
-                drawRect(Color(0x30101828))
+                drawRect(Color(0x3017171A))
                 val path = Path().apply {
                     val w = size.width; val h = size.height
                     moveTo(w * 0.52f, 0f); lineTo(w * 0.72f, 0f); lineTo(w * 0.40f, h); lineTo(w * 0.20f, h); close()

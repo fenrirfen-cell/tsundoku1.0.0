@@ -112,8 +112,8 @@ internal class EndInk(val light: Boolean, voyage: Boolean) {
     /** Ice blue (gold in Voyage), darkened on light pages so it stays readable. */
     val accent = when {
         voyage -> if (light) Color(0xFF8A5A12) else MugiBook.Amber
-        light -> Color(0xFF0369A1)
-        else -> Color(0xFF19F4FF)
+        light -> Color(0xFF57575A)
+        else -> Color(0xFFFF5C63)
     }
     val saved = if (light) Color(0xFF15803D) else Color(0xFF79D5AB)
     val error = if (light) Color(0xFFB42318) else MugiBook.Down

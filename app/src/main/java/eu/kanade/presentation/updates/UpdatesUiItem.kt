@@ -98,7 +98,7 @@ internal fun LazyListScope.updatesLastUpdatedItem(
                 fontStyle = if (modernNow) FontStyle.Normal else FontStyle.Italic,
                 fontFamily = if (modernNow) null else eu.kanade.presentation.components.MugiPlayfair,
                 fontSize = if (modernNow) 14.sp else 15.sp,
-                color = if (modernNow) androidx.compose.ui.graphics.Color(0xFFB9BEC9) else eu.kanade.presentation.components.MugiScreenColors.Ivory,
+                color = if (modernNow) androidx.compose.ui.graphics.Color(0xFFB4B5BA) else eu.kanade.presentation.components.MugiScreenColors.Ivory,
                 modifier = Modifier
                     .animateItem(fadeInSpec = null, fadeOutSpec = null)
                     .padding(horizontal = 18.dp, vertical = 6.dp),
@@ -411,7 +411,7 @@ private fun MugiUpdateRow(
                             else Modifier.clip(androidx.compose.foundation.shape.CircleShape).border(1.dp, c.Gold, androidx.compose.foundation.shape.CircleShape),
                         ),
                 )
-                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides if (modern) androidx.compose.ui.graphics.Color(0xFFF5F7FA) else c.Gold) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides if (modern) androidx.compose.ui.graphics.Color(0xFFF5F6F8) else c.Gold) {
                     ChapterDownloadIndicator(
                         enabled = onDownloadChapter != null,
                         downloadStateProvider = downloadStateProvider,

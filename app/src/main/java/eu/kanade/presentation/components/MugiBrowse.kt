@@ -66,8 +66,8 @@ object MugiBrowse {
     val OnIce get() = MugiScreenColors.OnAccent
     val GoldLight get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiScreenColors.Accent else Color(0xFFF5D891)
     val GoldDark get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiIslandLook.Rim else Color(0xFF8C602B)
-    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F7FA) else Color(0xFFF5E8CE)
-    val Secondary get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFAAA49A)
+    val Ivory get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFF5F6F8) else Color(0xFFF5E8CE)
+    val Secondary get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB4B5BA) else Color(0xFFAAA49A)
     val MutedBorder get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiIslandLook.Rim else Color(0xFF796343)
     val GoldGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Brush.verticalGradient(listOf(MugiScreenColors.Accent, MugiScreenColors.Accent)) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
     val WarmGradient get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) MugiIslandLook.Card else Brush.verticalGradient(listOf(Color(0xFF5A3A1C), Color(0xFF34210F)))
@@ -455,7 +455,7 @@ private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: (
 @Composable
 fun MugiSourceIconGlass(logo: @Composable () -> Unit, size: androidx.compose.ui.unit.Dp = 48.dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(Color(0xFF15181E))
+        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(Color(0xFF18181A))
             .mugiReadGlassCover(enabled = true, radius = 12.dp),
         contentAlignment = Alignment.Center,
     ) { logo() }

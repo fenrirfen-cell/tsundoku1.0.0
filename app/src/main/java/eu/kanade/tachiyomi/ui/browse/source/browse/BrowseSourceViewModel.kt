@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
+import mihon.domain.manga.model.toDomainManga
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.async
 import android.content.res.Configuration
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.runtime.Immutable
@@ -277,6 +280,47 @@ class BrowseSourceViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyFlow())
 
+    // ---- the source's Home (owner, Dec 27). Its banner and Popular row use the popular list above; only the newest is extra.
+
+    private val _homeLatest = MutableStateFlow<List<StateFlow<Manga>>?>(null)
+    val homeLatest: StateFlow<List<StateFlow<Manga>>?> = _homeLatest.asStateFlow()
+    private var homeLatestJob: kotlinx.coroutines.Job? = null
+
+    /** Called once the popular list is in, so a slow site isn't asked for two lists at the same time. */
+    fun loadHomeLatest() {
+        if (homeLatestJob != null) return
+        homeLatestJob = viewModelScope.launchIO {
+            // on its own: a source's request can't always be stopped, and the row shouldn't wait for it forever
+            val request = async {
+                runCatching {
+                    if (!source.supportsLatest) return@runCatching emptyList()
+                    val seen = hashSetOf<String>()
+                    source.getLatestUpdates(1).mangas
+                        .map { it.toDomainManga(source.id, source.isNovelSource()) }
+                        .filter { seen.add(it.url) }
+                        .take(20)
+                        .let { Injekt.get<tachiyomi.domain.manga.interactor.NetworkToLocalManga>()(it) }
+                        .distinctBy { it.id }
+                        .filter { !hideInLibraryItems || !it.favorite }
+                        .map { manga ->
+                            getManga.subscribe(manga.url, sourceId).map { it ?: manga }
+                                .stateIn(viewModelScope, SharingStarted.Eagerly, manga)
+                        }
+                }.getOrDefault(emptyList())
+            }
+            _homeLatest.value = kotlinx.coroutines.withTimeoutOrNull(30_000L) { request.await() }.orEmpty()
+            // it came late: show it after all
+            if (request.isActive) _homeLatest.value = request.await()
+        }
+    }
+
+    /** Picked genres and filters off, back to the popular list. */
+    fun clearFilters() {
+        resetFilters()
+        mutableState.update { it.copy(filters = it.pendingFilters) }
+        setListing(Listing.Popular)
+    }
+
     fun getColumnsPreference(orientation: Int): GridCells {
         val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
         val columns = if (isLandscape) {
@@ -330,7 +374,11 @@ class BrowseSourceViewModel(
      * Creates a fresh FilterList with copied state to avoid reference sharing issues.
      */
     fun openFilterDialog() {
-        if (source !is CatalogueSource) return
+        if (source !is CatalogueSource) {
+            // no filters of its own, but the panel still has the view and source buttons
+            setDialog(Dialog.Filter)
+            return
+        }
         // Get fresh filters to avoid reference sharing
         val freshFilters = source.getFilterList()
         // Copy state from current filters to fresh filters

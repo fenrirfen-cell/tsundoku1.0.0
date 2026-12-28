@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
@@ -147,7 +148,7 @@ object SettingsMainScreen : Screen() {
                     )
                 }
                 LazyColumn(
-                    state = state,
+                    state = state.withToTop(careful = true),
                     contentPadding = contentPadding,
                 ) {
                     if (fenrirUpdates != null) {

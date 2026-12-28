@@ -150,6 +150,12 @@ object SettingsAppearanceScreen : SearchableSettings {
                     ),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.coverColors,
+                    title = "Cover colors on book pages",
+                    subtitle = "Off: every book page is navy",
+                    enabled = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),
                 ),

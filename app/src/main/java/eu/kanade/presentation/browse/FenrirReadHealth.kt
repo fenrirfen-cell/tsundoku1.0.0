@@ -363,7 +363,7 @@ fun FenrirCheckSourcesCard(sources: List<Source>) {
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.horizontalGradient(0f to accent.copy(alpha = 0.18f), 0.6f to Color(0xFF15151B)))
-            .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFF2A2A2C), RoundedCornerShape(18.dp))
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

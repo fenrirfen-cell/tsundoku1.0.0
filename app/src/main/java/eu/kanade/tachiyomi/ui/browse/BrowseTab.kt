@@ -55,7 +55,14 @@ data object BrowseTab : Tab {
             )
         }
 
+    /** Home, tapped while you're on it: from a source back to the front of Home. False when you're there already. */
+    fun toFront(): Boolean = MugiHomeState.toFront()
+
     override suspend fun onReselect(navigator: Navigator) {
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            MugiHomeState.searching.value = true
+            return
+        }
         val hideMangaUi = Injekt.get<BasePreferences>().hideMangaUi.get()
         navigator.push(if (hideMangaUi) NovelGlobalSearchScreen() else GlobalSearchScreen())
     }
@@ -67,100 +74,145 @@ data object BrowseTab : Tab {
         switchToExtensionTabChannel.trySend(Unit)
     }
 
-    /** MugiVerse: open Browse on Sources (not Discover). */
+    /** MugiVerse: open the Sources page (on top of Home in Modern). */
     fun showSources() {
         switchToSourcesChannel.trySend(Unit)
     }
 
     @Composable
     override fun Content() {
+        if (!eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            BrowsePages(switchToExtensionTabChannel, switchToSourcesChannel)
+            return
+        }
+        // Modern (owner, Dec 27): Home. Sources, Extensions and Migrate open on top of it, with a way back
+        val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
         val context = LocalContext.current
-        val basePreferences = remember { Injekt.get<BasePreferences>() }
-        val hideMangaUi by basePreferences.hideMangaUi.collectAsState()
-        val hideMangaBrowseTabs = hideMangaUi
-
-        // Hoisted for extensions tab's search bar
-        val extensionsViewModel = viewModel<ExtensionsViewModel>()
-        val extensionsState by extensionsViewModel.state.collectAsState()
-
-        val novelExtensionsViewModel = viewModel<NovelExtensionsViewModel>()
-        val novelExtensionsState by novelExtensionsViewModel.state.collectAsState()
-
-        // MugiVerse: Discover first (search, recent searches, your sources), then Sources, Extensions, Migrate
-        val discover = eu.kanade.tachiyomi.EmbeddedHost.isMugi
-        val discoverScope = androidx.compose.runtime.rememberCoroutineScope()
-        var sourcesPage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
-        val baseTabs = if (hideMangaBrowseTabs) {
-            listOf(
-                novelSourcesTab(),
-                novelExtensionsTab(novelExtensionsViewModel),
-                novelMigrateSourceTab(),
-            )
-        } else {
-            listOf(
-                novelSourcesTab(),
-                sourcesTab(),
-                novelExtensionsTab(novelExtensionsViewModel),
-                extensionsTab(extensionsViewModel),
-                novelMigrateSourceTab(),
-                migrateSourceTab(),
-            )
+        MugiReadHome()
+        LaunchedEffect(Unit) {
+            switchToExtensionTabChannel.receiveAsFlow().collectLatest { navigator?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }
         }
-        val shift = if (discover) 1 else 0
-        val tabs = if (discover) listOf(mugiDiscoverTab(onAllSources = { sourcesPage?.invoke() })) + baseTabs else baseTabs
-
-        val novelExtensionsTabIndex = (if (hideMangaBrowseTabs) 1 else 2) + shift
-        val mangaExtensionsTabIndex = if (hideMangaBrowseTabs) null else 3 + shift
-
-        val state = rememberPagerState { tabs.size }
-        // the Sources page that matches Discover's Manga / Novels choice
-        sourcesPage = {
-            val novelSide = eu.kanade.presentation.library.components.MugiRecentSources.novels.value || hideMangaBrowseTabs
-            discoverScope.launch { state.animateScrollToPage(if (novelSide) shift else shift + 1) }
+        LaunchedEffect(Unit) {
+            switchToSourcesChannel.receiveAsFlow().collectLatest { navigator?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
         }
+        LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
+    }
+}
 
-        TabbedScreen(
-            titleRes = MR.strings.browse,
-            tabs = tabs,
-            state = state,
-            sectionOf = { rawIndex ->
-                // Fenrir: Sources / Extensions / Migrate, each with Novel and Manga (MugiVerse: Discover first).
-                if (discover && rawIndex == 0) {
-                    "Discover" to ""
-                } else {
-                    val index = rawIndex - shift
-                    if (hideMangaBrowseTabs) {
-                        listOf("Sources", "Extensions", "Migrate")[index.coerceIn(0, 2)] to "Novel"
-                    } else {
-                        listOf("Sources", "Sources", "Extensions", "Extensions", "Migrate", "Migrate")[index.coerceIn(0, 5)] to
-                            (if (index % 2 == 0) "Novel" else "Manga")
-                    }
-                }
-            },
-            searchQuery = when (state.currentPage) {
-                novelExtensionsTabIndex -> novelExtensionsState.searchQuery
-                mangaExtensionsTabIndex -> extensionsState.searchQuery
-                else -> null
-            },
-            onChangeSearchQuery = { query ->
-                when (state.currentPage) {
-                    novelExtensionsTabIndex -> novelExtensionsViewModel.search(query)
-                    mangaExtensionsTabIndex -> extensionsViewModel.search(query)
-                }
-            },
+/** Sources, Extensions and Migrate on one page (Modern), opened from Home's ⋯. */
+class MugiSourcesScreen(private val page: Page) : eu.kanade.presentation.util.Screen() {
+    enum class Page { SOURCES, EXTENSIONS, MIGRATE }
+
+    @Composable
+    override fun Content() {
+        val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+        BrowsePages(null, null, start = page, navigateUp = { navigator?.pop() })
+    }
+}
+
+@Composable
+private fun cafe.adriel.voyager.core.screen.Screen.BrowsePages(
+    toExtensions: Channel<Unit>?,
+    toSources: Channel<Unit>?,
+    /** Its own page, opened there; null = the Browse tab, Discover first. */
+    start: MugiSourcesScreen.Page? = null,
+    navigateUp: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val basePreferences = remember { Injekt.get<BasePreferences>() }
+    val hideMangaUi by basePreferences.hideMangaUi.collectAsState()
+    val hideMangaBrowseTabs = hideMangaUi
+
+    // Hoisted for extensions tab's search bar
+    val extensionsViewModel = viewModel<ExtensionsViewModel>()
+    val extensionsState by extensionsViewModel.state.collectAsState()
+
+    val novelExtensionsViewModel = viewModel<NovelExtensionsViewModel>()
+    val novelExtensionsState by novelExtensionsViewModel.state.collectAsState()
+
+    // MugiVerse: Discover first (search, recent searches, your sources), then Sources, Extensions, Migrate
+    val discover = eu.kanade.tachiyomi.EmbeddedHost.isMugi && start == null
+    val discoverScope = androidx.compose.runtime.rememberCoroutineScope()
+    var sourcesPage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
+    val baseTabs = if (hideMangaBrowseTabs) {
+        listOf(
+            novelSourcesTab(),
+            novelExtensionsTab(novelExtensionsViewModel),
+            novelMigrateSourceTab(),
         )
-        LaunchedEffect(Unit) {
-            switchToExtensionTabChannel.receiveAsFlow()
-                .collectLatest {
-                    state.scrollToPage(if (hideMangaBrowseTabs) novelExtensionsTabIndex else 3 + shift)
-                }
-        }
-        LaunchedEffect(Unit) {
-            switchToSourcesChannel.receiveAsFlow().collectLatest { sourcesPage?.invoke() }
-        }
+    } else {
+        listOf(
+            novelSourcesTab(),
+            sourcesTab(),
+            novelExtensionsTab(novelExtensionsViewModel),
+            extensionsTab(extensionsViewModel),
+            novelMigrateSourceTab(),
+            migrateSourceTab(),
+        )
+    }
+    val shift = if (discover) 1 else 0
+    val tabs = if (discover) listOf(mugiDiscoverTab(onAllSources = { sourcesPage?.invoke() })) + baseTabs else baseTabs
 
-        LaunchedEffect(Unit) {
-            (context as? MainActivity)?.ready = true
-        }
+    val novelExtensionsTabIndex = (if (hideMangaBrowseTabs) 1 else 2) + shift
+    val mangaExtensionsTabIndex = if (hideMangaBrowseTabs) null else 3 + shift
+
+    val novelSideNow = hideMangaBrowseTabs || eu.kanade.presentation.library.components.MugiRecentSources.novels.value
+    val state = rememberPagerState(
+        // the page asked for, on the side (manga or novels) Home is on
+        initialPage = when {
+            start == null -> 0
+            hideMangaBrowseTabs -> start.ordinal
+            else -> start.ordinal * 2 + if (novelSideNow) 0 else 1
+        },
+    ) { tabs.size }
+    // the Sources page that matches Discover's Manga / Novels choice
+    sourcesPage = {
+        val novelSide = eu.kanade.presentation.library.components.MugiRecentSources.novels.value || hideMangaBrowseTabs
+        discoverScope.launch { state.animateScrollToPage(if (novelSide) shift else shift + 1) }
+    }
+
+    TabbedScreen(
+        titleRes = if (start == null) MR.strings.browse else MR.strings.label_sources,
+        navigateUp = navigateUp,
+        tabs = tabs,
+        state = state,
+        sectionOf = { rawIndex ->
+            // Fenrir: Sources / Extensions / Migrate, each with Novel and Manga (MugiVerse: Discover first).
+            if (discover && rawIndex == 0) {
+                "Discover" to ""
+            } else {
+                val index = rawIndex - shift
+                if (hideMangaBrowseTabs) {
+                    listOf("Sources", "Extensions", "Migrate")[index.coerceIn(0, 2)] to "Novel"
+                } else {
+                    listOf("Sources", "Sources", "Extensions", "Extensions", "Migrate", "Migrate")[index.coerceIn(0, 5)] to
+                        (if (index % 2 == 0) "Novel" else "Manga")
+                }
+            }
+        },
+        searchQuery = when (state.currentPage) {
+            novelExtensionsTabIndex -> novelExtensionsState.searchQuery
+            mangaExtensionsTabIndex -> extensionsState.searchQuery
+            else -> null
+        },
+        onChangeSearchQuery = { query ->
+            when (state.currentPage) {
+                novelExtensionsTabIndex -> novelExtensionsViewModel.search(query)
+                mangaExtensionsTabIndex -> extensionsViewModel.search(query)
+            }
+        },
+    )
+    LaunchedEffect(Unit) {
+        (toExtensions ?: return@LaunchedEffect).receiveAsFlow()
+            .collectLatest {
+                state.scrollToPage(if (hideMangaBrowseTabs) novelExtensionsTabIndex else 3 + shift)
+            }
+    }
+    LaunchedEffect(Unit) {
+        (toSources ?: return@LaunchedEffect).receiveAsFlow().collectLatest { sourcesPage?.invoke() }
+    }
+
+    LaunchedEffect(Unit) {
+        (context as? MainActivity)?.ready = true
     }
 }

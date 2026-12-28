@@ -36,6 +36,7 @@ import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.manga.SimilarNovelsDialog
+import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.RemoveChaptersFromDbDialog
@@ -45,6 +46,7 @@ import eu.kanade.presentation.manga.components.SourceUnavailableDialog
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.presentation.vault.asNeverSaved
 import eu.kanade.tachiyomi.jsplugin.source.JsSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
@@ -130,18 +132,30 @@ class MangaScreen(
             }
         }
 
+        // A private book met on the regular side while the Private Library is closed looks like one you never saved.
+        // Anything that would show or change your copy checks it's you first, and then opens this book only.
+        val privateIds by eu.kanade.tachiyomi.vault.Vault.privateIds.collectAsStateWithLifecycle()
+        val privateOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsStateWithLifecycle()
+        val privatePass by eu.kanade.tachiyomi.vault.Vault.pass.collectAsStateWithLifecycle()
+        val closedHere = eu.kanade.tachiyomi.vault.BookPassRule.hidden(mangaId, privateIds, privateOpen, privatePass)
+        val shown = remember(successState, closedHere) { if (closedHere) successState.asNeverSaved() else successState }
+        fun gate(then: () -> Unit) = eu.kanade.presentation.vault.withPrivateBook(context, mangaId, then)
+
         MangaScreen(
-            state = successState,
+            state = shown,
             snackbarHostState = viewModel.snackbarHostState,
-            nextUpdate = successState.manga.expectedNextUpdate,
+            nextUpdate = shown.manga.expectedNextUpdate,
             isTabletUi = isTabletUi(),
             chapterSwipeStartAction = viewModel.chapterSwipeStartAction,
             chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
             navigateUp = navigator::pop,
-            onChapterClicked = { openChapter(context, it) },
-            onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
+            onChapterClicked = { gate { openChapter(context, it) } },
+            onDownloadChapter = { items: List<ChapterList.Item>, action: ChapterDownloadAction ->
+                gate { viewModel.runChapterDownloadActions(items, action) }
+            }.takeIf { !shown.source.isLocalOrStub() },
             onAddToLibraryClicked = {
-                viewModel.toggleFavorite()
+                // on a closed private book the tap only opens it again; it never removes or shows it
+                if (closedHere) gate {} else viewModel.toggleFavorite()
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             },
             onWebViewClicked = {
@@ -158,20 +172,20 @@ class MangaScreen(
                     viewModel.source,
                 )
             }.takeIf { hasWebViewSupport },
-            onTrackingClicked = {
-                if (!successState.hasLoggedInTrackers) {
+            onTrackingClicked = { gate {
+                if (!shown.hasLoggedInTrackers) {
                     navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))
                 } else {
                     viewModel.showTrackDialog()
                 }
-            },
+            } },
             onTagSearch = { scope.launch { performGenreSearch(navigator, it, viewModel.source!!) } },
             onFilterButtonClicked = viewModel::showSettingsDialog,
-            onToggleChapterOrder = { viewModel.setSorting(successState.manga.sorting) },
+            onToggleChapterOrder = { viewModel.setSorting(shown.manga.sorting) },
             onChapterOrderForAll = { viewModel.setCurrentSettingsAsDefault(applyToExisting = true) },
             onRefresh = viewModel::fetchAllFromSource,
             onForceRefresh = { viewModel.fetchAllFromSource(forceRefresh = true) },
-            onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
+            onContinueReading = { gate { continueReading(context, viewModel.getNextUnreadChapter()) } },
             onSearch = { query, global ->
                 scope.launch {
                     val source = viewModel.source
@@ -179,7 +193,7 @@ class MangaScreen(
                     if (!global && source != null && query == source.getNameForMangaInfo()) {
                         navigator.push(BrowseSourceScreen(source.id, null))
                     } else {
-                        performSearch(navigator, query, global, successState.isNovel)
+                        performSearch(navigator, query, global, shown.isNovel)
                     }
                 }
             },
@@ -187,24 +201,24 @@ class MangaScreen(
             onShareClicked = {
                 shareManga(context, viewModel.manga, viewModel.source)
             }.takeIf { hasWebViewSupport },
-            onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
-            onEditCategoryClicked = viewModel::showChangeCategoryDialog.takeIf { successState.manga.favorite },
+            onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !shown.source.isLocalOrStub() },
+            onEditCategoryClicked = viewModel::showChangeCategoryDialog.takeIf { shown.manga.favorite },
             onEditFetchIntervalClicked = viewModel::showSetFetchIntervalDialog.takeIf {
-                successState.manga.favorite
+                shown.manga.favorite
             },
             onMigrateClicked = {
-                navigator.push(MigrationConfigScreen(successState.manga.id))
-            }.takeIf { successState.manga.favorite },
+                navigator.push(MigrationConfigScreen(shown.manga.id))
+            }.takeIf { shown.manga.favorite },
             onSimilarNovelsClicked = viewModel::showSimilarNovelsDialog.takeIf {
-                successState.manga.favorite && successState.similarNovels.isNotEmpty()
+                shown.manga.favorite && shown.similarNovels.isNotEmpty()
             },
             onFindDuplicatesClicked = viewModel::showFindDuplicatesDialog.takeIf {
-                successState.manga.favorite
+                shown.manga.favorite
             },
-            onEditNotesClicked = { navigator.push(MangaNotesScreen(manga = successState.manga)) },
-            onEditClicked = viewModel::showEditDialog,
+            onEditNotesClicked = { gate { navigator.push(MangaNotesScreen(manga = successState.manga)) } },
+            onEditClicked = { gate { viewModel.showEditDialog() } },
             onClearCustomInfoClicked = if (
-                successState.manga.favorite && CustomMangaInfo.from(successState.manga.memo) != null
+                shown.manga.favorite && CustomMangaInfo.from(shown.manga.memo) != null
             ) {
                 viewModel::showClearCustomInfoDialog
             } else {
@@ -212,16 +226,16 @@ class MangaScreen(
             },
             onTranslateClicked = viewModel::translateMangaDetails,
             onTranslateDownloadedClicked = viewModel::translateDownloadedChapters,
-            onExportEpubClicked = viewModel::showExportEpubDialog.takeIf { successState.isNovel },
+            onExportEpubClicked = viewModel::showExportEpubDialog.takeIf { shown.isNovel },
             onSearchChaptersClicked = {
-                navigator.push(ChapterSearchScreen(successState.manga.id))
-            }.takeIf { successState.isNovel || successState.manga.isLocalNovel() },
-            onWordCountClicked = viewModel::showWordCountDialog.takeIf { successState.isNovel },
-            showSourceName = successState.showSourceName,
+                gate { navigator.push(ChapterSearchScreen(shown.manga.id)) }
+            }.takeIf { shown.isNovel || shown.manga.isLocalNovel() },
+            onWordCountClicked = viewModel::showWordCountDialog.takeIf { shown.isNovel },
+            showSourceName = shown.showSourceName,
             onToggleSourceNameVisibility = viewModel::toggleSourceNameVisibility,
-            onMultiBookmarkClicked = viewModel::bookmarkChapters,
-            onMultiMarkAsReadClicked = viewModel::markChaptersRead,
-            onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
+            onMultiBookmarkClicked = { list, on -> gate { viewModel.bookmarkChapters(list, on) } },
+            onMultiMarkAsReadClicked = { list, on -> gate { viewModel.markChaptersRead(list, on) } },
+            onMarkPreviousAsReadClicked = { ch -> gate { viewModel.markPreviousChapterRead(ch) } },
             onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
             onMultiRemoveFromDbClicked = viewModel::showRemoveChaptersFromDbDialog,
             onMultiDeleteTranslationClicked = viewModel::deleteTranslations,
@@ -231,7 +245,7 @@ class MangaScreen(
             onRetranslateSelectedClicked = { chapters ->
                 viewModel.translateSelectedChapters(chapters, forceRetranslate = true)
             },
-            onChapterSwipe = viewModel::chapterSwipe,
+            onChapterSwipe = { item, action -> gate { viewModel.chapterSwipe(item, action) } },
             onChapterSelected = viewModel::toggleSelection,
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,

@@ -64,11 +64,11 @@ class MugiOrganizeLibraryScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-        val bg = if (modern) Color(0xFF0D0F12) else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF191D23) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB9BEC9) else Color(0xFFC8BAA5)
-        val accent = Color(0xFF19F4FF)
+        val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
+        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
+        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
+        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+        val accent = Color(0xFFFF5C63)
         var rows by remember { mutableStateOf<List<Row>?>(null) }
         var unclear by remember { mutableStateOf(0) }
         val picked = remember { mutableStateMapOf<Long, Boolean>() }
@@ -120,7 +120,7 @@ class MugiOrganizeLibraryScreen : Screen() {
                 )
                 else -> {
                     if (unclear > 0) Text("$unclear books have no clear format and are left as they are.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
-                    LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(list, key = { it.id }) { r ->
                             val on = picked[r.id] == true
                             Row(
@@ -199,6 +199,6 @@ class MugiOrganizeLibraryScreen : Screen() {
         Box(
             modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(color.copy(alpha = 0.18f)).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(label, color = if (color == Color(0xFF19F4FF)) color else color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+        ) { Text(label, color = if (color == Color(0xFFFF5C63)) color else color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
     }
 }

@@ -531,6 +531,7 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
             // Fenrir: swipe the top down to close, up for full screen.
             var dragY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             var full by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            eu.kanade.presentation.components.MugiToTopHost(Modifier.fillMaxWidth()) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -580,7 +581,7 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
                         fontSize = 14.sp,
                         modifier = Modifier.padding(18.dp),
                     )
-                    else -> LazyColumn(contentPadding = PaddingValues(bottom = bottom + 20.dp)) {
+                    else -> LazyColumn(state = tachiyomi.presentation.core.components.rememberToTopList(), contentPadding = PaddingValues(bottom = bottom + 20.dp)) {
                         items(rows, key = { it.title + it.accent }) { row ->
                             FenrirRecRowView(row) { rec ->
                                 if (rec.sourceId == FenrirRecs.SEARCH_EVERYWHERE) {
@@ -597,6 +598,7 @@ fun FenrirReadForYouHost(onOpenManga: (Long) -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -626,7 +628,7 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
             .clip(RoundedCornerShape(if (modern) 16.dp else 18.dp))
             .background(if (voyage) eu.kanade.presentation.manga.MugiBook.Walnut else if (modern) eu.kanade.presentation.manga.MugiBook.Card else Color(0xFF15151B))
             .mugiWalnut()
-            .border(if (voyage) 1.5.dp else 1.dp, if (voyage) eu.kanade.presentation.manga.MugiBook.Brass else if (modern) eu.kanade.presentation.manga.MugiBook.Border else Color(0xFF24242C), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
+            .border(if (voyage) 1.5.dp else 1.dp, if (voyage) eu.kanade.presentation.manga.MugiBook.Brass else if (modern) eu.kanade.presentation.manga.MugiBook.Border else Color(0xFF242426), RoundedCornerShape(if (modern) 16.dp else 18.dp)),
     ) {
         Row(
             Modifier

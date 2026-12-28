@@ -110,6 +110,9 @@ class SourcePreferences(
 
     val showPageNumber: Preference<Boolean> = preferenceStore.getBoolean("show_page_number", false)
 
+    /** A source's list as wide cards in their covers' colors, instead of the grid or list picked above. */
+    val sourceCards: Preference<Boolean> = preferenceStore.getBoolean("mugi_source_cards", false)
+
     val skipCoverLoading: Preference<Boolean> = preferenceStore.getBoolean("skip_cover_loading", false)
 
     val confirmBackAfterPages: Preference<Int> = preferenceStore.getInt("confirm_back_after_pages", 0)

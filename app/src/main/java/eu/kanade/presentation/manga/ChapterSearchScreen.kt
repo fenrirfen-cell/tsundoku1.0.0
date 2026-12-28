@@ -150,6 +150,7 @@ private fun SearchResults(
     onResultClick: (Chapter) -> Unit,
 ) {
     LazyColumn(
+        state = tachiyomi.presentation.core.components.rememberToTopList(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {

@@ -212,6 +212,7 @@ class CustomSourcesScreen : Screen {
                 )
             } else {
                 LazyColumn(
+                    state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
                     modifier = Modifier.padding(paddingValues),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

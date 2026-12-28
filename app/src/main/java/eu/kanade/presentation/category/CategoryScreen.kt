@@ -1,5 +1,6 @@
 package eu.kanade.presentation.category
 
+import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,7 +99,7 @@ private fun CategoryContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        state = lazyListState,
+        state = lazyListState.withToTop(careful = true),
         contentPadding = paddingValues +
             topSmallPaddingValues +
             PaddingValues(horizontal = MaterialTheme.padding.medium),

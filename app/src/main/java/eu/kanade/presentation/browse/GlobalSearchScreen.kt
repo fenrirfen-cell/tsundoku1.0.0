@@ -144,6 +144,7 @@ internal fun GlobalSearchContent(
     header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
+        state = tachiyomi.presentation.core.components.rememberToTopList(),
         contentPadding = contentPadding,
     ) {
         if (header != null) item(key = "fenrir-kind") { header() }

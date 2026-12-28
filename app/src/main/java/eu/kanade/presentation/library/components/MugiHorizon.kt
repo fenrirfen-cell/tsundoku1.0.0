@@ -259,7 +259,7 @@ internal fun MugiHorizon(
                         ) {
                             Text(
                                 c.visualName,
-                                color = if (isCenter) (if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7)) else (if (modern) Color(0xFFB9BEC9) else Color(0xFFC8B48A)),
+                                color = if (isCenter) (if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)) else (if (modern) Color(0xFFB4B5BA) else Color(0xFFC8B48A)),
                                 fontFamily = if (modern) null else eu.kanade.presentation.components.MugiCinzel,
                                 fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 18.sp,
@@ -268,7 +268,7 @@ internal fun MugiHorizon(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                             if (isCenter) {
-                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = if (modern) Color(0xFFF5F7FA) else Color(0xFFF4E5C7), modifier = Modifier.size(22.dp))
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7), modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -406,7 +406,7 @@ internal fun MugiLibraryCategorySection(
     MugiCollections.label?.let {
         Text(
             it,
-            color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB9BEC9) else Color(0xFFF4E5C7),
+            color = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFB4B5BA) else Color(0xFFF4E5C7),
             fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -450,7 +450,7 @@ internal fun MugiFoldCategoryTabs(
     onManage: () -> Unit = {},
 ) {
     if (categories.isEmpty()) return
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
     val muted = Color(0xFFB5C5D4)
     var shelvesOpen by remember { mutableStateOf(false) }
     val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
@@ -520,7 +520,7 @@ internal fun MugiFoldCategoryTabs(
                                 )
                                 if (on && withCount) Text("$n", color = accent, fontSize = (SHELF_COUNT * scale).sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
                                 if (new > 0) Text(
-                                    "$new new", color = if (secret) Color(0xFF2A0508) else Color(0xFF04202A), fontSize = (SHELF_NEW * scale).sp, lineHeight = (SHELF_NEW * scale + 3f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
+                                    "$new new", color = if (secret) Color(0xFF2A0508) else Color(0xFF2A0508), fontSize = (SHELF_NEW * scale).sp, lineHeight = (SHELF_NEW * scale + 3f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
                                     maxLines = 1, softWrap = false, modifier = Modifier.clip(pill).background(accent).padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
@@ -572,8 +572,8 @@ private const val SHELF_NEW = 11f
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val core = if (secret) Color(0x40FF4D66) else Color(0x4019F4FF)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val core = if (secret) Color(0x40FF4D66) else Color(0x40FF5C63)
     val circle = androidx.compose.foundation.shape.CircleShape
     Box(
         Modifier.size(48.dp)
@@ -595,7 +595,7 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
                     drawContent()
                 }
                 .clip(circle)
-                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(core, Color(0xE602101A))))
+                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(core, Color(0xE6111113))))
                 .border(1.dp, accent.copy(alpha = 0.55f), circle),
             contentAlignment = Alignment.Center,
         ) {
@@ -615,7 +615,7 @@ private fun MugiShelvesStar(total: Int, secret: Boolean, onClick: () -> Unit, on
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(accent).padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$total", color = if (secret) Color(0xFF2A0508) else Color(0xFF06222E), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("$total", color = if (secret) Color(0xFF2A0508) else Color(0xFF2A0508), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -637,8 +637,8 @@ private fun MugiShelvesPanel(
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFF19F4FF)
-    val text = Color(0xFFF5F7FA)
+    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val text = Color(0xFFF5F6F8)
     val muted = Color(0xFF8A93A6)
     var query by remember { mutableStateOf("") }
     val sheet = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
@@ -660,10 +660,10 @@ private fun MugiShelvesPanel(
                             if (secret) {
                                 androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF82A0D14), Color(0xFA12060A)))
                             } else {
-                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF8101828), Color(0xFA080C14)))
+                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF817171A), Color(0xFA0D0D0F)))
                             },
                         )
-                        .border(1.dp, if (secret) Color(0x40FF9AA4) else Color(0x38B4DFFF), sheet)
+                        .border(1.dp, if (secret) Color(0x40FF9AA4) else Color(0x38D8D8DB), sheet)
                         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                         .padding(16.dp)
                         .heightIn(max = 560.dp)
