@@ -283,9 +283,16 @@ private fun ExtUpdateRow(ext: MugiExtUpdates, close: () -> Unit) {
     )
 }
 
+/** On while books are being picked: the Library's own title steps aside for [MugiPickedBar]. */
+object MugiPicking { val on = mutableStateOf(false) }
+
 /** While you pick things: ✕, how many, All, and ⋯ to swap the picked ones for the others. */
 @Composable
 fun MugiPickedBar(title: String, onClose: () -> Unit, onAll: () -> Unit, onInvert: () -> Unit) {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        MugiPicking.on.value = true
+        onDispose { MugiPicking.on.value = false }
+    }
     var more by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().background(MugiIslandLook.base()).windowInsetsPadding(WindowInsets.statusBars)

@@ -23,7 +23,7 @@ fun PreferenceGroupHeader(title: String) {
         val mugi = eu.kanade.presentation.more.settings.LocalMugiReadSettings.current
         if (mugi && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
             Text(
-                text = title, color = eu.kanade.presentation.more.settings.MugiReadSettingsColors.ReadGold,
+                text = title, color = eu.kanade.presentation.more.settings.MugiReadSettingsColors.Ivory,
                 modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
             )

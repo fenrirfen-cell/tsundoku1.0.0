@@ -1,5 +1,8 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -145,7 +148,18 @@ fun AppBar(
                     }
                 } else {
                     navigateUp?.let {
-                        IconButton(onClick = it) {
+                        // Modern: the same round back button on every page (the book page draws its own over the cover)
+                        val round = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !LocalFenrirPlainIcons.current
+                        IconButton(
+                            onClick = it,
+                            modifier = if (round) {
+                                Modifier.padding(start = 8.dp, end = 4.dp)
+                                    .background(MugiIslandLook.Surface, androidx.compose.foundation.shape.CircleShape)
+                                    .border(1.dp, MugiIslandLook.Rim, androidx.compose.foundation.shape.CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ) {
                             UpIcon(navigationIcon = navigationIcon)
                         }
                     }

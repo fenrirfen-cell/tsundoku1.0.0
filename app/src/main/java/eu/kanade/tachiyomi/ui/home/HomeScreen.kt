@@ -182,7 +182,7 @@ object HomeScreen : Screen() {
                         // Fenrir: the crown (with the Watch / Read switch) only on the library; the other
                         // pages keep their own plain tops.
                         val onLibrary = tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab
-                        if (onLibrary || !eu.kanade.tachiyomi.EmbeddedHost.isFenrirStyle) {
+                        if ((onLibrary && !eu.kanade.presentation.components.MugiPicking.on.value) || !eu.kanade.tachiyomi.EmbeddedHost.isFenrirStyle) {
                             androidx.compose.foundation.layout.Box(Modifier.then(followBar.modifier)) {
                                 EmbeddedModeSwitchBar()
                             }

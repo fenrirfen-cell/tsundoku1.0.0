@@ -792,11 +792,11 @@ class ReadPrivacySettingsScreen : Screen() {
                 MPSection("Reveal controls")
                 MPCard {
                     val silentOn by Vault.silentRevealEnabled.collectAsState()
-                    MPSwitch("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                    MPSwitch("Silent Reveal", "On: hold Library to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
                     val recOn by Vault.allowRecording.collectAsState()
                     MPSwitch("Allow screen recording", "Off: in Private Library mode every Read page stays out of screenshots and recordings. On: you can record the screen (to show a problem).", recOn) { on -> Vault.setAllowRecording(on) }
                     MPDivider()
-                    MPSwitch("Hold the compass", "Hold 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                    MPSwitch("Hold Library", "Hold 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                     MPDivider()
                     Box {
                         MPValue("Reveal animation", "Shown after your fingerprint or face is verified, and around the app PIN", animation.label, chevron = true) { animationMenu = true }
@@ -934,11 +934,11 @@ class ReadPrivacySettingsScreen : Screen() {
                 }
                 Divider()
                 val silentOn by Vault.silentRevealEnabled.collectAsState()
-                SettingRow("Silent Reveal", "On: hold the compass to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
+                SettingRow("Silent Reveal", "On: hold Library to show or hide private books. Off: the hold can't show them; if they're showing, one more hold hides them.", silentOn) { on -> Vault.setSilentRevealEnabled(on) }
                 val recOn by Vault.allowRecording.collectAsState()
                 SettingRow("Allow screen recording", "Off: in Private Library mode every Read page stays out of screenshots and recordings. On: you can record the screen (to show a problem).", recOn) { on -> Vault.setAllowRecording(on) }
                 Divider()
-                SettingRow("Hold the compass", "In the Read library, hold the compass 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
+                SettingRow("Hold Library", "On the Library page, hold the Library button 0.48 s (about half a second) to show or hide private books", gestureOn) { on -> Vault.setRevealGesture(on) }
                 Divider()
                 Box {
                     Row(
@@ -1061,7 +1061,7 @@ private fun RevealPinSettings(title: Color, body: Color, accent: Color) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Verify with", color = title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("Your phone's fingerprint / face / PIN, or a MugiVerse PIN typed in the hologram (no phone pop-up)", color = body, fontSize = 13.sp, lineHeight = 18.sp)
+                Text("Your phone's fingerprint / face / PIN, or a MugiVerse PIN typed in the app (no phone pop-up)", color = body, fontSize = 13.sp, lineHeight = 18.sp)
             }
             Spacer(Modifier.width(12.dp))
             Text(
@@ -1141,7 +1141,7 @@ private fun RevealPinSettings(title: Color, body: Color, accent: Color) {
                             Vault.setVerifyMethod(Vault.VerifyMethod.APP_PIN)
                             hasPin = true
                             settingPin = false
-                            note = "PIN saved. Hold the compass and type it in the hologram."
+                            note = "PIN saved. Hold Library and type it."
                         }
                     }
                 }) { Text("Save") }

@@ -1,5 +1,14 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +75,26 @@ fun TabbedDialog(
 
         Column {
             Row {
-                PrimaryTabRow(
+                if (tachiyomi.presentation.core.components.LocalMugiLook.current && tabTitles.all { it is TabTitle.Text }) {
+                    // Modern: every word fits, however many tabs there are
+                    Row(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        tabTitles.fastForEachIndexed { index, tab ->
+                            val on = pagerState.currentPage == index
+                            val accent = MaterialTheme.colorScheme.primary
+                            Box(
+                                Modifier.weight(1f).clickable(role = androidx.compose.ui.semantics.Role.Tab) { scope.launch { pagerState.animateScrollToPage(index) } }
+                                    .semantics { selected = on }.heightIn(min = 56.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Text(
+                                    (tab as TabTitle.Text).value, color = if (on) accent else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
+                                    fontSize = if (tabTitles.size > 4) 14.sp else 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                )
+                                if (on) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.72f).height(3.dp).background(accent, androidx.compose.foundation.shape.CircleShape))
+                            }
+                        }
+                    }
+                } else PrimaryTabRow(
                     modifier = Modifier.weight(1f),
                     selectedTabIndex = pagerState.currentPage,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
