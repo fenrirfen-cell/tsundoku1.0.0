@@ -972,7 +972,8 @@ fun MangaScreenLargeImpl(
                 val selectedChapters = remember(chapters) {
                     chapters.filter { it.selected }
                 }
-                if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu")) {
+                // Modern: Continue is beside the cover, which is always on screen here
+                if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu") && (!MugiBook.modern || (fenrirTab == FenrirBookTab.Pages && fenrirPicked != null))) {
                     val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } } // a page saved (Ch 187 · page 3) is Continue, not Start
                     Box(Modifier.fillMaxWidth(0.5f)) {
                         FenrirBookBar(

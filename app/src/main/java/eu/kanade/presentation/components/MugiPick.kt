@@ -26,9 +26,9 @@ internal fun Modifier.mugiPick(on: Boolean, shape: Shape, accent: Color, off: Co
 /** The word on a picked button: [accent] in Modern (nothing is behind it), [filled] on Voyage's gold. */
 internal fun mugiPickText(accent: Color, filled: Color): Color = if (modernLook) accent else filled
 
-/** The main button's body: white in Modern, the private red in the Private Library, [accent] in Voyage. */
-internal fun mugiMain(accent: Color): Color = if (modernLook && !MugiIslandLook.secretNow()) Color(0xFFF5F6F8) else accent
+/** The main button's body: white in Modern (the Private Library too, as approved), [accent] in Voyage. */
+internal fun mugiMain(accent: Color): Color = if (modernLook) Color(0xFFF5F6F8) else accent
 
-/** What a switch that is on looks like: white track, dark thumb (the private red in the Private Library). */
+/** What a switch that is on looks like: white track, dark thumb. */
 internal fun mugiSwitchTrack(accent: Color): Color = mugiMain(accent)
 internal fun mugiSwitchThumb(other: Color): Color = if (modernLook) Color(0xFF17171A) else other

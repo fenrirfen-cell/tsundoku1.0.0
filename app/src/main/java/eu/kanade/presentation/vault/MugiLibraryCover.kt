@@ -159,10 +159,12 @@ private fun HiddenShelf(modifier: Modifier) {
     }
     BoxWithConstraints(modifier.clipToBounds()) {
         val across = if (maxWidth > 600.dp) 5 else 3
+        // enough rows to reach the bottom of any screen
+        val rows = (maxHeight / (maxWidth / across * 1.5f)).toInt() + 1
         if (covers.isNotEmpty()) Column(
             Modifier.fillMaxSize().blur(22.dp).padding(top = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            repeat(if (across == 5) 3 else 5) { r ->
+            repeat(rows) { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(across) { c ->
                         val cover = covers[(r * across + c) % covers.size]
