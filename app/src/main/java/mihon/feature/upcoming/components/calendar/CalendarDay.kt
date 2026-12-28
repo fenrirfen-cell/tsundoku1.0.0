@@ -46,6 +46,9 @@ fun CalendarDay(
         modifier = modifier
             .then(
                 when {
+                    // Modern: the chosen day outlined in red, today in white; nothing is filled
+                    eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && selected -> Modifier.border(BorderStroke(1.5.dp, gold), CircleShape)
+                    eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && today == date -> Modifier.border(BorderStroke(1.dp, ivory.copy(alpha = 0.6f)), CircleShape)
                     // MugiVerse: the chosen day filled gold, today ringed in gold
                     mugi && selected -> Modifier
                         .clip(CircleShape)
@@ -69,7 +72,7 @@ fun CalendarDay(
             .circleLayout(),
         contentAlignment = Alignment.Center,
     ) {
-        val base = if (mugi) (if (selected) mihon.feature.upcoming.MugiUpcoming.OnGold else ivory) else MaterialTheme.colorScheme.onBackground
+        val base = if (mugi) (if (selected) eu.kanade.presentation.components.mugiPickText(gold, mihon.feature.upcoming.MugiUpcoming.OnGold) else ivory) else MaterialTheme.colorScheme.onBackground
         Text(
             text = date.day.toString(),
             textAlign = TextAlign.Center,

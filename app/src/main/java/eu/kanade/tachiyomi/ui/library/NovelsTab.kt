@@ -317,7 +317,7 @@ data object NovelsTab : Tab {
                     val emptyScope = androidx.compose.runtime.rememberCoroutineScope()
                     eu.kanade.presentation.components.MugiReadEmpty(
                         title = "Your library awaits",
-                        message = "Find manga and novels in Browse and add them to your shelves.",
+                        message = "Find manga and novels on Home and add them to your shelves.",
                         modifier = Modifier.padding(contentPadding).then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Modifier.padding(top = androidx.compose.ui.unit.Dp(48f)) else Modifier),
                         actionLabel = "Add a book",
                         showBookTile = true,

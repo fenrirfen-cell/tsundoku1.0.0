@@ -472,7 +472,7 @@ private fun FenrirModeItem(label: String, icon: ImageVector, selected: Boolean, 
             .padding(vertical = 2.dp)
             .height(48.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent),
+            .background(if (selected) androidx.compose.ui.graphics.Color(0x17FFFFFF) else androidx.compose.ui.graphics.Color.Transparent),
     )
 }
 
@@ -508,7 +508,7 @@ private fun FenrirUpdateMenuItem(u: eu.kanade.tachiyomi.EmbeddedHost.AppUpdateIn
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(accent.copy(alpha = 0.14f))
+            .background(androidx.compose.ui.graphics.Color(0x17FFFFFF))
             .clickable(enabled = !u.downloading) {
                 eu.kanade.tachiyomi.EmbeddedHost.startAppUpdate?.invoke()
                 if (u.ready) onDone()

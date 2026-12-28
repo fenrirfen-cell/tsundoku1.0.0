@@ -85,7 +85,7 @@ internal fun MugiSetupFoldersCard(modifier: Modifier = Modifier) {
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(accent.copy(alpha = 0.18f))
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x17FFFFFF))
                     .clickable(enabled = !busy, onClickLabel = "Set up folders") {
                         busy = true
                         scope.launch {

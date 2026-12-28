@@ -641,7 +641,7 @@ fun MugiAppStyleCard(description: String, modifier: Modifier = Modifier) {
                         )
                         Text(
                             if (value) "Modern" else "Voyage", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            color = if (on) Color(0xFF2A0508) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8),
+                            color = if (on) Color(0xFFFF5C63) else if (disabled) Color(0xFFB4B5BA) else Color(0xFFF5F6F8),
                         )
                         if (disabled) Text("Coming soon", color = Color(0xFFB4B5BA), fontSize = 12.sp, maxLines = 1)
                     }

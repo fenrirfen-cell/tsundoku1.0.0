@@ -1210,7 +1210,8 @@ fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, m
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (modern) MugiBook.Bg else Color(0xFF140E0A))
+            // see-through while it sits in the page; the pinned copy brings its own background
+            .background(if (MugiBook.modern) Color.Transparent else if (modern) MugiBook.Bg else Color(0xFF140E0A))
             .padding(horizontal = if (modern) 16.dp else 8.dp),
     ) {
         // Modern calls the page preview tab "Preview" (same tab, same behaviour)
@@ -1223,7 +1224,7 @@ fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, m
             ) {
                 Text(
                     label,
-                    color = if (on) (if (modern) MugiBook.Text else Color.White) else (if (modern) MugiBook.Muted else Color(0xFF8E8E99)),
+                    color = if (on) (if (MugiBook.modern) MugiBook.glassAccent else if (modern) MugiBook.Text else Color.White) else (if (modern) MugiBook.Muted else Color(0xFF8E8E99)),
                     fontSize = if (modern) (if (MugiBook.voyage) 17.sp else 15.sp) else 14.sp,
                     fontWeight = if (modern) (if (on) FontWeight.SemiBold else FontWeight.Medium) else FontWeight.Bold,
                     fontFamily = if (modern) MugiBook.Heading else null,
@@ -1460,7 +1461,7 @@ private fun MugiReadingIsland(
     backdrop: HazeState?,
 ) {
     val voyage = MugiBook.voyage
-    val continueColor = if (voyage) MugiBook.OnAmber else MugiBook.glassAccent // red on a Secret Library book
+    val continueColor = if (voyage) MugiBook.OnAmber else Color(0xFF17171A) // dark on the white button
     val surface = if (voyage) {
         Modifier.clip(CircleShape).background(MugiBook.Walnut).mugiWalnut()
             .border(1.5.dp, MugiBook.Brass, CircleShape)
@@ -1493,8 +1494,8 @@ private fun MugiReadingIsland(
             Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(if (MugiBook.voyage) MugiBook.Brass.copy(alpha = 0.6f) else MugiBook.Border))
             if (continueLabel != null) {
                 Row(
-                    Modifier.weight(1f, fill = !voyage).heightIn(min = 48.dp).clip(CircleShape)
-                        .then(if (voyage) Modifier.background(eu.kanade.presentation.components.mugiMain(MugiBook.Amber)) else Modifier)
+                    Modifier.weight(1f, fill = !voyage).heightIn(min = 46.dp).clip(CircleShape)
+                        .background(eu.kanade.presentation.components.mugiMain(if (voyage) MugiBook.Amber else MugiBook.glassAccent))
                         .clickable(onClick = onContinue).padding(horizontal = if (voyage) 22.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,

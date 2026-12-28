@@ -240,7 +240,7 @@ internal fun RailDivider() {
 internal fun RailPart(label: String, selected: Boolean, accent: Color, modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, count: Int? = null, onClick: () -> Unit) {
     Row(
         modifier.fillMaxHeight()
-            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+            .background(if (selected) Color(0x17FFFFFF) else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected; contentDescription = if (count != null) "$label, $count" else label },
         horizontalArrangement = Arrangement.Center,
@@ -263,7 +263,7 @@ private fun ShelfChip(label: String, count: Int?, selected: Boolean, accent: Col
             .heightIn(min = 40.dp)
             .clip(shape)
             .then(
-                if (selected) Modifier.background(accent.copy(alpha = 0.22f)).border(1.dp, accent, shape)
+                if (selected) Modifier.background(Color(0x17FFFFFF)).border(1.dp, accent, shape)
                 else Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
                     .border(1.dp, eu.kanade.presentation.components.MugiReadGlass.Edge, shape),
             )

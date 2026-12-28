@@ -52,29 +52,28 @@ internal object MugiBook {
     val voyage: Boolean get() = on && !modern
     /** The open book is in the Secret Library: its glass accents (Resume row, source pick) turn red like that island. */
     val secret = androidx.compose.runtime.mutableStateOf(false)
-    /** Modern (owner, Dec 27): the open book's colors, from its cover. Null: the navy below. Private books stay red. */
+    /** Modern (owner, Dec 27): a faint color from the open book's cover, behind the top of the page only (none: plain black). */
     val tint = androidx.compose.runtime.mutableStateOf<eu.kanade.presentation.components.MugiTint?>(null)
     private val t get() = if (modern && !secret.value) tint.value else null
-    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else t?.accent ?: Color(0xFFFF5C63)
-    // Modern (owner-approved Dec 18, "background matched to the island"): the island's night navy under a teal-to-purple glow
-    val Bg: Color get() = if (voyage) Color(0xFF071521) else t?.bg ?: Color(0xFF0A0A0B)
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    // Modern (owner-approved Dec 27): black like every other page; buttons are always the app's red, never the cover's color
+    val Bg: Color get() = if (voyage) Color(0xFF071521) else if (secret.value) Color(0xFF12070A) else Color(0xFF0A0A0B)
     /** The Cinema/Library island's body colour: the book page's top bar in Modern. */
-    val IslandNavy: Color get() = t?.bg ?: Color(0xFF17171A)
-    val GlowTeal = Color(0xFFFF5C63)
-    val GlowViolet: Color get() = t?.glow ?: Color(0xFF8E9096)
+    val IslandNavy: Color get() = Bg
+    val GlowViolet: Color get() = Color(0xFF8E9096)
     /** Secret Library: the same page in the red of its island (owner, Dec 18: "make it look like the first picture"). */
     val GlowRed = Color(0xFFFF797D)
-    /** Top glow and line start: teal, or red on a Secret Library book (read while drawing, so it follows the book). */
-    val glowTop: Color get() = if (secret.value) GlowRed else t?.glow ?: GlowTeal
-    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else t?.card ?: Color(0xFF1E1E20)
-    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else t?.card ?: Color(0xFF17181C)
+    /** The light behind the top of the page: the cover's color, red in the Private Library, none for a gray cover. */
+    val glowTop: Color get() = if (secret.value) GlowRed else t?.glow ?: Color.Transparent
+    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF241014) else Color(0xFF19191B)
+    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF1B0D10) else Color(0xFF1D1E21)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
-    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else t?.accent ?: Color(0xFFFF5C63)
+    val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else glassAccent
     /** Text / icons drawn on the accent: dark ink on ice blue, dark brown on gold. */
-    val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else t?.onAccent ?: Color(0xFF2A0508)
+    val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else Color(0xFF2A0508)
     val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else Color(0xFFF4F4F5)
     val Muted: Color get() = if (voyage) Color(0xFFC9C0AE) else Color(0xFFA1A1AA)
-    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else t?.border ?: Color(0xFF303139)
+    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else Color(0xFF2B2C30)
     val Brass = Color(0xFFD9A64F)
     val Walnut = Color(0xFF392217)
     // status colours follow the real state, not the theme
@@ -126,6 +125,7 @@ internal fun MugiBookActionRow(
             kotlin.time.Clock.System.now().daysUntil(it, kotlinx.datetime.TimeZone.currentSystemDefault()).coerceAtLeast(0)
         }
     }
+    val m = MugiBook.modern
     val update = when (days) {
         null -> "Unknown"
         0 -> "Soon"
@@ -134,10 +134,6 @@ internal fun MugiBookActionRow(
     }
     androidx.compose.foundation.layout.Row(
         androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            // Modern (book page handoff p.1): one hairline above the row, compact two-line cells
-            .then(if (MugiBook.modern) androidx.compose.ui.Modifier.drawBehind {
-                drawLine(MugiBook.Border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
-            } else androidx.compose.ui.Modifier)
             .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
@@ -149,20 +145,20 @@ internal fun MugiBookActionRow(
         CellDivider()
         ActionCell(
             if (trackingCount == 0) Icons.Outlined.Sync else Icons.Outlined.Done,
-            null, if (trackingCount == 0) "Tracking" else if (trackingCount == 1) "1 tracker" else "$trackingCount trackers",
-            tint = if (trackingCount == 0) MugiBook.Text else MugiBook.Amber,
+            if (m) (if (trackingCount == 0) "Add" else "Tracking") else null, if (trackingCount == 0) (if (m) "Tracker" else "Tracking") else if (trackingCount == 1) "1 tracker" else "$trackingCount trackers",
+            tint = if (trackingCount == 0 || m) MugiBook.Text else MugiBook.Amber,
             onClick = onTracking, onLongClick = null,
         )
         if (onWebView != null) {
             CellDivider()
-            ActionCell(Icons.Outlined.Public, null, "WebView", MugiBook.Text, onWebView, onWebViewLong)
+            ActionCell(Icons.Outlined.Public, if (m) "Open" else null, if (m) "Website" else "WebView", MugiBook.Text, onWebView, onWebViewLong)
         } else if (onSearchChapters != null) {
             CellDivider()
-            ActionCell(Icons.Outlined.Search, null, "Search", MugiBook.Text, onSearchChapters, null)
+            ActionCell(Icons.Outlined.Search, if (m) "Chapters" else null, if (m) "Find" else "Search", MugiBook.Text, onSearchChapters, null)
         }
         if (friendsOn) {
             CellDivider()
-            ActionCell(Icons.Outlined.Groups, null, "Friends", MugiBook.Amber, { friendsSheet = true }, null)
+            ActionCell(Icons.Outlined.Groups, if (m) "Share" else null, "Friends", if (m) MugiBook.Text else MugiBook.Amber, { friendsSheet = true }, null)
         }
     }
     if (friendsSheet && manga != null) MugiBookFriendsSheet(manga) { friendsSheet = false }
@@ -271,6 +267,8 @@ private fun androidx.compose.foundation.layout.RowScope.ActionCell(
 
 @androidx.compose.runtime.Composable
 private fun CellDivider() {
+    // Modern: plain items, no lines between them
+    if (MugiBook.modern) return
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.padding(vertical = 12.dp).width(1.dp).fillMaxHeight().background(MugiBook.Border),
     )
@@ -329,7 +327,19 @@ internal fun MugiBookDescription(
                 androidx.compose.material3.Text(notes, color = MugiBook.Text, fontSize = 14.sp)
             }
         }
-        if (!tags.isNullOrEmpty()) {
+        if (!tags.isNullOrEmpty() && MugiBook.modern) {
+            // plain words: tap searches, hold copies
+            androidx.compose.foundation.layout.FlowRow(verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+                tags.forEachIndexed { i, tag ->
+                    androidx.compose.material3.Text(
+                        if (i < tags.lastIndex) "$tag  ·  " else tag, color = Color(0xFFB4B5BA), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
+                        modifier = androidx.compose.ui.Modifier.clip(RoundedCornerShape(8.dp))
+                            .combinedClickable(onClickLabel = "Search $tag", onLongClickLabel = "Copy", onClick = { onTagSearch(tag) }, onLongClick = { onCopyTag(tag) })
+                            .heightIn(min = 44.dp).padding(vertical = 12.dp),
+                    )
+                }
+            }
+        } else if (!tags.isNullOrEmpty()) {
             androidx.compose.foundation.layout.FlowRow(
                 androidx.compose.ui.Modifier.padding(top = 2.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
@@ -352,34 +362,35 @@ internal fun MugiBookDescription(
 }
 
 /**
- * Modern book page background (owner-approved Dec 18): the island's navy with a soft teal glow at the top that fades to
- * purple toward the bottom. Cover, text and cards keep their own colours.
+ * Modern book page background (owner-approved Dec 27): black, with a faint dark tint of the cover behind the top that is
+ * gone by the time the chapters start. [strength] takes it away while you're down in the chapters.
  */
-internal fun androidx.compose.ui.Modifier.mugiBookGlow(): androidx.compose.ui.Modifier =
+internal fun androidx.compose.ui.Modifier.mugiBookGlow(strength: () -> Float = { 1f }): androidx.compose.ui.Modifier =
     if (!MugiBook.modern) this else drawBehind {
         drawRect(MugiBook.Bg)
         drawRect(
-            androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(MugiBook.glowTop.copy(alpha = 0.16f), Color.Transparent),
-                center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f),
-                radius = size.width * 0.95f,
-            ),
-        )
-        drawRect(
             androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.Transparent, 0.55f to Color.Transparent, 1f to MugiBook.GlowViolet.copy(alpha = 0.16f),
+                0f to MugiBook.glowTop, 0.4f to MugiBook.glowTop.copy(alpha = MugiBook.glowTop.alpha * 0.8f), 0.85f to Color.Transparent,
             ),
+            alpha = 0.2f * strength().coerceIn(0f, 1f),
         )
     }
 
-/** Modern book page top bar: the island's navy with a thin teal-to-purple line under it. */
-internal fun androidx.compose.ui.Modifier.mugiBookTopBarLine(): androidx.compose.ui.Modifier =
-    if (!MugiBook.modern) this else drawWithContent {
-        drawContent()
-        val h = 1.dp.toPx()
-        drawRect(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MugiBook.glowTop.copy(alpha = 0.85f), MugiBook.GlowViolet.copy(alpha = 0.85f))),
-            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
-            size = androidx.compose.ui.geometry.Size(size.width, h),
-        )
+/** Modern book page top bar: dark rounds behind the arrow and the [right] buttons, so they read on any cover. */
+internal fun androidx.compose.ui.Modifier.mugiBookTopButtons(right: Int, strength: () -> Float): androidx.compose.ui.Modifier =
+    if (!MugiBook.modern) this else drawBehind {
+        val a = strength().coerceIn(0f, 1f)
+        if (a > 0f) {
+            val c = Color(0xFF0A0A0B).copy(alpha = 0.66f * a)
+            val h = 40.dp.toPx()
+            val y = size.height - 32.dp.toPx() - h / 2
+            val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+            val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+            val wide = 48.dp.toPx() * right
+            val edge = 4.dp.toPx()
+            val back = if (rtl) size.width - edge - h - edge else edge + edge
+            val rest = if (rtl) edge else size.width - edge - wide
+            drawRoundRect(c, androidx.compose.ui.geometry.Offset(back, y), androidx.compose.ui.geometry.Size(h, h), r)
+            drawRoundRect(c, androidx.compose.ui.geometry.Offset(rest, y), androidx.compose.ui.geometry.Size(wide, h), r)
+        }
     }

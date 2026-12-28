@@ -651,7 +651,7 @@ private fun MugiChapterPicker(e: ContinueEntry, current: Long, modern: Boolean, 
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                                     .clickable(role = Role.Button) { onPick(c) }
-                                    .then(if (isCurrent) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
+                                    .then(if (isCurrent) Modifier.background(Color(0x17FFFFFF)) else Modifier)
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

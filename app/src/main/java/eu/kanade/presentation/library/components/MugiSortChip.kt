@@ -521,7 +521,7 @@ internal fun MugiCompactLibraryBar(
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                 .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (on) accent.copy(alpha = 0.16f) else Color.Transparent)
+                                .background(if (on) Color(0x17FFFFFF) else Color.Transparent)
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { menu = false; if (!on) onPick(i) }
                                 .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,

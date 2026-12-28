@@ -17,7 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import eu.kanade.presentation.manga.mugiBookTopBarLine
+import eu.kanade.presentation.manga.mugiBookTopButtons
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
@@ -91,10 +91,10 @@ fun MangaToolbar(
                 AppBarTitle(title, modifier = Modifier.alpha(titleAlphaProvider()))
             }
         },
-        modifier = modifier.then(if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) Modifier.mugiBookTopBarLine() else Modifier),
-        // Modern (owner-approved Dec 18): the island's navy, always (the cover backdrop shows below it)
+        modifier = modifier.then(if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) Modifier.mugiBookTopButtons((if (onClickDownload != null) 2 else 1)) { 1f - backgroundAlphaProvider() } else Modifier),
+        // Modern (owner-approved Dec 27): see-through over the cover, black once you scroll
         backgroundColor = if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) {
-            eu.kanade.presentation.manga.MugiBook.IslandNavy
+            eu.kanade.presentation.manga.MugiBook.Bg.copy(alpha = backgroundAlphaProvider())
         } else {
             MaterialTheme.colorScheme
                 .surfaceColorAtElevation(3.dp)

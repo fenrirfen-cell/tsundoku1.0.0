@@ -288,7 +288,7 @@ private fun ChoiceRow(c: MugiBookIdentity.Choice, text: Color, muted: Color, acc
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (c.format.isNotBlank()) Text(
                     c.format, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x17FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
                 Text(listOfNotNull(c.year?.toString(), c.authors.takeIf { it.isNotBlank() }, c.providers.takeIf { it.isNotEmpty() }?.joinToString(" + ")).joinToString(" · "), color = muted, fontSize = 11.sp,
                     modifier = Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -548,7 +548,7 @@ private fun FormatLine(c: MugiBookIdentity.Choice, muted: Color, accent: Color) 
     Column {
         if (c.format.isNotBlank()) Text(
             c.format, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(Color(0x17FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
         val facts = listOfNotNull(c.authors.takeIf { it.isNotBlank() }, c.year?.toString(), c.providers.takeIf { it.isNotEmpty() }?.joinToString(" + ")).joinToString(" · ")
         if (facts.isNotBlank()) Text(facts, color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -57,7 +57,13 @@ import uy.kohesive.injekt.api.get
  */
 @Composable
 internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
-    if (!manga.favorite) return
+    if (!manga.favorite) {
+        // not saved yet: only says where it comes from (backups belong to books in your library)
+        if (MugiBook.modern) {
+            MugiSourceChips(listOf(sourceChip(manga.source, mainSourceName)), manga.source, null, onPick = {}, onHold = {}, onPlus = null)
+        }
+        return
+    }
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
     val backups = remember(manga.id, version) { MugiAltSources.backups(manga.id) }
@@ -126,7 +132,17 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     var managing by remember { mutableStateOf(false) }
     if (MugiBook.on) {
         // MugiVerse: compact "Reading source" selector; managing backups lives in its own sheet
-        MugiReadingSourceCard(
+        if (MugiBook.modern) {
+            MugiSourceRow(
+                manga = manga,
+                mainSourceName = mainSourceName,
+                backups = backups.map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") },
+                version = version,
+                onManage = { managing = true },
+                onAdd = { adding = true },
+                onAdded = { version++ },
+            )
+        } else MugiReadingSourceCard(
             manga = manga,
             mainSourceName = mainSourceName,
             backups = backups.map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") },
@@ -438,6 +454,143 @@ private fun sourceHealth(sourceId: Long): Pair<String, Color>? {
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.UNAVAILABLE -> MugiBook.Down
                 eu.kanade.presentation.library.components.MugiSourceHealth.Health.AUTH_REQUIRED, eu.kanade.presentation.library.components.MugiSourceHealth.Health.VERIFICATION_REQUIRED, eu.kanade.presentation.library.components.MugiSourceHealth.Health.ACCESS_BLOCKED -> MugiBook.Warn // login / refused, not broken
                 else -> Color(eu.kanade.presentation.library.components.MugiSourceHealth.color(it.health))
+            }
+        }
+    }
+}
+
+@Composable
+private fun sourceChip(id: Long, name: String): MugiSourceChip {
+    val health = sourceHealth(id)
+    val source = remember(id, name) {
+        val s = Injekt.get<SourceManager>().get(id)
+        tachiyomi.domain.source.model.Source(id = id, lang = s?.lang ?: "", name = name, supportsLatest = false, isStub = s == null)
+    }
+    return MugiSourceChip(id, name, source, health?.second, health?.first)
+}
+
+/** Auto, the main source and every backup that works for this book. A flagged backup stays in Manage sources. */
+@Composable
+private fun sourceChips(manga: Manga, mainSourceName: String, backups: List<Pair<Long, String>>): List<MugiSourceChip> {
+    val main = sourceChip(manga.source, mainSourceName)
+    if (backups.isEmpty()) return listOf(main)
+    val usable = backups.filterNot { MugiAltSources.isBroken(manga.id, it.first) }
+    return listOf(MugiSourceChip(null, "Auto", null, null, "opens the first working source"), main) + usable.map { (id, name) -> sourceChip(id, name) }
+}
+
+private fun readFrom(context: android.content.Context, manga: Manga, id: Long?, name: String) {
+    MugiAltSources.setReadFrom(manga.id, id)
+    android.widget.Toast.makeText(
+        context, if (id == null) "Auto picks a working source. Your place is kept." else "Reading from $name. Your place is kept.",
+        android.widget.Toast.LENGTH_SHORT,
+    ).show()
+}
+
+/** The same row while the chapters scroll under it: only for switching. Nothing to switch, nothing shown. */
+@Composable
+internal fun MugiPinnedSources(manga: Manga, mainSourceName: String) {
+    if (!manga.favorite) return
+    val sm = remember { Injekt.get<SourceManager>() }
+    val backups = remember(manga.id) { MugiAltSources.backups(manga.id).map { b -> b.sourceId to (sm.get(b.sourceId)?.name ?: "Backup") } }
+    if (backups.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var picked by remember(manga.id) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
+    val chips = sourceChips(manga, mainSourceName, backups)
+    MugiSourceChips(
+        chips, picked, MugiAltSources.servedFrom(manga.id) ?: manga.source,
+        onPick = { id -> if (id != picked) { picked = id; readFrom(context, manga, id, chips.first { it.id == id }.name) } },
+        onHold = {}, onPlus = null,
+    )
+}
+
+/** Modern: where the chapters come from, right above them (owner-approved Dec 27). One tap switches. */
+@Composable
+private fun MugiSourceRow(
+    manga: Manga,
+    mainSourceName: String,
+    backups: List<Pair<Long, String>>,
+    version: Int,
+    onManage: () -> Unit,
+    onAdd: () -> Unit,
+    onAdded: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var picked by remember(manga.id, version) { mutableStateOf(MugiAltSources.readFrom(manga.id)) }
+    val served = if (backups.isEmpty()) null else MugiAltSources.servedFrom(manga.id)
+    val chips = sourceChips(manga, mainSourceName, backups)
+    val day = remember { java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()) }
+    Column(Modifier.fillMaxWidth()) {
+        MugiSourceChips(
+            chips, if (backups.isEmpty()) manga.source else picked, served ?: manga.source,
+            onPick = { id ->
+                if (backups.isNotEmpty() && id != picked) {
+                    picked = id
+                    readFrom(context, manga, id, chips.first { it.id == id }.name)
+                }
+            },
+            onHold = if (backups.isEmpty()) onAdd else onManage,
+            onPlus = if (backups.isEmpty()) onAdd else onManage,
+        )
+        // one line under it, only when there's something to say
+        val suggestion = remember(manga.id, version) {
+            if (backups.isEmpty()) eu.kanade.tachiyomi.data.library.MugiBackupLookahead.suggestion(context, manga.id) else null
+        }
+        val autoFound = remember(manga.id, version, backups) {
+            backups.firstNotNullOfOrNull { (id, name) -> MugiAltSources.autoAddedAt(manga.id, id)?.let { name to it } }
+        }
+        var searching by remember(manga.id) { mutableStateOf(false) }
+        var result by remember(manga.id) { mutableStateOf<String?>(null) }
+        val tried = remember(manga.id, version, searching) { MugiAltSources.lastTried(manga.id) }
+        val next = remember(manga.id, version, searching) { MugiAltSources.nextTry(manga.id) }
+        val flagged = backups.filter { MugiAltSources.isBroken(manga.id, it.first) }
+        val servedName = backups.firstOrNull { it.first == served }?.second
+        val line = when {
+            suggestion != null -> "Suggested backup: ${suggestion.sourceName}" + (suggestion.latest?.let { " · up to Ch. ${if (it % 1.0 == 0.0) it.toLong() else it}" } ?: "")
+            backups.isEmpty() && searching -> "Searching your sources…"
+            backups.isEmpty() && result != null -> result
+            backups.isEmpty() && tried != null -> "No backup found yet · searched ${day.format(java.util.Date(tried))}" + (next?.let { " · next try ${day.format(java.util.Date(it))}" } ?: "")
+            backups.isEmpty() -> "No backup yet. The app looks for one by itself on Wi-Fi."
+            picked == null && servedName != null && sourceHealth(manga.source)?.first == "Not loading" -> "$mainSourceName is down, so Auto is using $servedName."
+            picked == null && servedName != null -> "Last read from $servedName (backup)."
+            autoFound != null -> "Backup found for you: ${autoFound.first} · ${day.format(java.util.Date(autoFound.second))}"
+            flagged.size == 1 -> "${flagged[0].second} isn't working for this book. It's under +."
+            flagged.isNotEmpty() -> "${flagged.size} backups aren't working for this book. They're under +."
+            else -> null
+        }
+        val action: Pair<String, () -> Unit>? = when {
+            suggestion != null -> "Add" to {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        MugiAltSources.add(manga.id, suggestion.sourceId, suggestion.url, suggestion.title)
+                        eu.kanade.tachiyomi.data.library.MugiBackupLookahead.clear(context, manga.id)
+                    }
+                    onAdded()
+                }
+                Unit
+            }
+            backups.isEmpty() && !searching -> "Search now" to {
+                searching = true
+                result = null
+                scope.launch {
+                    val found = withContext(Dispatchers.IO) { MugiAltSources.searchNow(manga) }
+                    searching = false
+                    result = if (found != null) null else "Not found in your sources yet. It tries again in 3 days, or right after you add a source."
+                    if (found != null) onAdded()
+                }
+                Unit
+            }
+            else -> null
+        }
+        if (line != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(line, color = MugiBook.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+                action?.let { (label, go) ->
+                    Text(
+                        label, color = MugiBook.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = go).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+                }
             }
         }
     }

@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.sp
 
 private val Pill = RoundedCornerShape(50)
 internal val MugiCardShape = RoundedCornerShape(20.dp)
-internal val MugiSoft = Color(0xFFC3D0DE)
+internal val MugiSoft = Color(0xFFB4B5BA)
 internal val MugiWhite = Color(0xFFF5F6F8)
 private val GlassLine = Color(0x47D1D1D4)
 
@@ -71,18 +71,18 @@ fun MugiPageTitle(title: String, line: String? = null) {
     }
 }
 
-/** The tabs under a page's name: all the same width, the one you're on in a soft blue shape. */
+/** The tabs under a page's name: the same chips as Home's, all one width, the one you're on outlined in red. */
 @Composable
 fun MugiTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, badges: List<Int?> = emptyList()) {
     val accent = MugiScreenColors.Accent
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp).height(48.dp).clip(Pill).background(Color(0x12FFFFFF)).border(1.dp, GlassLine, Pill).padding(4.dp),
+        modifier.fillMaxWidth().padding(horizontal = 12.dp).height(44.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(Pill)
-                    .then(if (on) Modifier.background(accent.copy(alpha = 0.18f)).border(1.dp, accent.copy(alpha = 0.6f), Pill) else Modifier)
+                Modifier.weight(1f).fillMaxHeight().mugiPick(on, Pill, accent, Color(0xCC19191B))
+                    .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Tab, onClickLabel = label) { onSelect(i) }.semantics { this.selected = on },
                 contentAlignment = Alignment.Center,
             ) {
@@ -90,7 +90,7 @@ fun MugiTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
                 // shrinks to fit with large text sizes, so a word is never cut off
                 BasicText(
                     label,
-                    style = TextStyle(color = if (on) MugiWhite else MugiSoft, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                    style = TextStyle(color = if (on) accent else MugiWhite, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                     maxLines = 1, softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = if (labels.size > 3) 15.sp else 16.sp),
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = if (n != null) 20.dp else 4.dp),
@@ -112,14 +112,14 @@ fun MugiPills(labels: List<String>, on: (Int) -> Boolean, onSelect: (Int) -> Uni
         labels.forEachIndexed { i, label ->
             val lit = on(i)
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(Pill).background(if (lit) accent.copy(alpha = 0.14f) else Color(0x0FFFFFFF))
-                    .then(if (lit) Modifier.border(1.dp, accent.copy(alpha = 0.65f), Pill) else Modifier)
+                Modifier.weight(1f).heightIn(min = 40.dp).mugiPick(lit, Pill, accent, Color(0xCC19191B))
+                    .then(if (lit) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Button, onClickLabel = label) { onSelect(i) }.semantics { selected = lit },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
                     label,
-                    style = TextStyle(color = if (lit) accent else Color(0xFFD5DEE8), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                    style = TextStyle(color = if (lit) accent else Color(0xFFD6D7DB), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                     maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 )
@@ -135,13 +135,13 @@ fun MugiPart(text: String, modifier: Modifier = Modifier, count: Int? = null, en
     Row(modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 17.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text, color = MugiWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
-            if (count != null) Text("$count", color = MugiScreenColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(Pill).background(MugiScreenColors.Accent.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 1.dp))
+            if (count != null) Text("$count", color = MugiScreenColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(Pill).background(Color(0x14FFFFFF)).padding(horizontal = 8.dp, vertical = 1.dp))
         }
         end()
     }
 }
 
-/** Blue words you can tap, at the end of a [MugiPart]. */
+/** Red words you can tap, at the end of a [MugiPart]. */
 @Composable
 fun MugiWordButton(text: String, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 44.dp).clip(Pill).clickable(role = Role.Button, onClickLabel = text, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
@@ -149,7 +149,7 @@ fun MugiWordButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** A short word in a soft blue shape at the end of a card ("Latest", "12 books"). Without [onClick] it only tells. */
+/** A short word outlined at the end of a card ("Latest", "12 books"). Without [onClick] it only tells. */
 @Composable
 fun MugiWordPill(text: String, onClick: (() -> Unit)? = null) {
     Box(
@@ -158,7 +158,7 @@ fun MugiWordPill(text: String, onClick: (() -> Unit)? = null) {
     ) {
         Text(
             text, color = MugiScreenColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.clip(Pill).background(MugiScreenColors.Accent.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.clip(Pill).background(Color(0x14FFFFFF)).padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }
@@ -171,7 +171,7 @@ fun MugiRoundButton(icon: ImageVector, description: String, filled: Boolean = fa
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) mugiMain(accent) else if (lit) accent.copy(alpha = 0.2f) else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) mugiMain(accent) else if (lit) Color(0x33FFFFFF) else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (filled) Color(0xFF17171A) else if (lit) accent else MugiWhite, modifier = Modifier.size(22.dp))
         }
     }
