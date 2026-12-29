@@ -1,0 +1,9 @@
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiFrontRows
+import java.io.File
+fun main(a: Array<String>) {
+    File(a[0]).listFiles()!!.filter { it.extension == "txt" }.sorted().forEach { m ->
+        val l = m.readLines(); val h = File(l[0]).readText()
+        val t = System.nanoTime(); val r = MugiFrontRows.read(h, l[1], l.drop(2)); val ms = (System.nanoTime() - t) / 1_000_000
+        println(m.nameWithoutExtension + "\t" + ms + "\t" + r.joinToString("|") { x -> x.name + "~" + x.books.size + "~" + x.books.count { it.chapter != null } + "~" + (if (x.more != null) 1 else 0) + "~" + x.books.joinToString("^") { it.key + "¤" + it.title.replace("|", "") } })
+    }
+}

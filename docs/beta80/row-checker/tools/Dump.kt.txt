@@ -1,0 +1,4 @@
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiFrontRows
+import java.io.File
+fun main(a: Array<String>) { File(a[0]).listFiles()!!.filter { it.extension == "txt" }.sorted().forEach { m -> val l = m.readLines()
+  for (r in MugiFrontRows.read(File(l[0]).readText(), l[1], l.drop(2))) for (b in r.books) println(listOf(m.nameWithoutExtension, r.name, b.key, b.title, b.cover, b.chapter ?: "", b.ago ?: "", b.url).joinToString("\t") { it.replace('\t',' ').replace('\n',' ') }) } }

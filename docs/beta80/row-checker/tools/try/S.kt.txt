@@ -1,0 +1,5 @@
+package org.junit.jupiter.api
+annotation class Test
+object Assertions { @JvmStatic fun assertEquals(a: Any?, b: Any?) { if (a != b) throw AssertionError("wanted $a\n   got $b") }
+ @JvmStatic fun assertFalse(b: Boolean) { if (b) throw AssertionError("not false") }
+ @JvmStatic fun assertTrue(b: Boolean) { if (!b) throw AssertionError("not true") } }

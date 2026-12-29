@@ -1,0 +1,12 @@
+src=open('/tmp/m2/y.py').read(); exec(src[:src.index("one=h(")])
+css=css.replace('</style>','''.h em{color:#FF5C63!important}.rw .h{padding:20px 22px 11px;font-size:26px}.rw .row{gap:14px;padding-left:22px}.rw .bk{width:176px}.rw .bk b{white-space:normal;height:auto;max-height:50px;line-height:25px;font-size:19.5px;font-weight:500;color:#d5d6da;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.rw small{font-size:16.5px;color:#9b9ea6;display:block;margin-top:3px}</style>''')
+def chips(on): return '<div class="cs">'+''.join(f'<span class="{"y" if t==on else ""}"><i>{g}</i>{t}</span>' for g,t in (("⌂","Home"),("A","AniList"),("N",'NovelBuddy'),("S","Small site")))+'</div>'
+N=["The Hollow Crown War","Iron Orchard","My Sword Drinks Moonlight","Garden of Rust","Second Moon Over Us","The Quiet Blade Returns","Tea at Midnight","Clockwork Hart","A Saint in Low Tide","Fog Harbor","Winter Vow","Paper Lanterns Online","The Last Ferryman","Neon Shrine","Red Kite Run","Dust Parade","Bone Compass Saga","Stray Comet","Violet Hour","Glass Ronin","Sleepless Mage Academy","Moth and Ember","The Ninth Bell","Borrowed Sky"]
+def cr(t,o,sub=None): return h(t)+'<div class="row">'+''.join(f'<div class="bk">{cover(o+j,176,250,14)}<b>{N[(o+j)%24]}</b>{f"<small>{sub[j]}</small>" if sub else ""}</div>' for j in range(4))+'</div>'
+def pg(b,o=206): return f'<div class="rw" style="position:absolute;top:{o}px;left:0;right:0">{b}</div><div style="position:absolute;top:0;left:0;right:0;height:214px;background:linear-gradient(#0A0A0B 88%,#0A0A0B00)"></div><img class="tp" src="hl.png" style="left:14px"><img class="tp" src="hrr.png" style="left:456px"><div class="ti" style="background:none">NovelBuddy<small>Online ⌄</small></div>{chips("NovelBuddy")}<div class="fade"></div><img class="hi" src="hi.png">'
+a=cr("Trending today",1)+cr("Trending this week",7)+cr("Popular updates today",13)
+b=cr("Popular updates this week",3)+cr("Latest updates",9,["Chapter 68","Chapter 103","Chapter 87","Chapter 951"])+cr("New novels",17)
+open('nb.html','w').write(css+ph("Top of the page",pg(a))+ph("Scroll down",pg(b))+ph("The end: nothing hidden",pg(b,-96)))
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    br=p.chromium.launch(); g=br.new_page(viewport={'width':2004,'height':1272}); g.goto('file:///tmp/m2/nb.html'); g.screenshot(path='/home/claude/beta79/source-page-matched.png'); br.close()

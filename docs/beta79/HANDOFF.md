@@ -1,9 +1,31 @@
-# Handoff: MugiVerse beta 79 (reading side new look)
-Read this, then `beta80-home-keep-list.md` (the plan; approved designs, what must not be lost, progress at the end).
+# HANDOFF: MugiVerse beta 80 (reading side) - written Dec 28 2026, ~20:10 ET
+Read this first, then `beta80-home-keep-list.md` (every decision with its time; search for OWNER). In the Library repo both are in `docs/beta79/`, mockups in `docs/beta80/mockups/`.
 
-- Owner: phone app user, wants short simple replies, mockup before NEW designs, nothing released without a clear yes. Watch their usage.
-- Code: branch `beta79-test` in fenrirfen-cell/tsundoku1.0.0 (Library) and `feature/beta79-test` in fenrirfen-cell/Mugiverse (main app; includes all of beta 78, submodule `tsundoku` pinned to the Library branch). The release branches are `friends-reading` and `feature/atlas-4`: do NOT push there without a yes for a release.
-- Test build (never published): run workflow `fenrir-build.yml` on `feature/beta79-test` with force=true, beta=true, publish=false. Pictures: workflow `mugi-screens.yml` with run_id=<that build>, only=new79 → branch `mugi-screens-beta79-test-new79` (phone/n*.png, feature_results.txt).
-- Release later (after a clear yes): merge Library to `friends-reading`, submodule pointer + code to `feature/atlas-4`, add a line to `.github/beta-request.txt`.
-- Private saving: vault/BookPass.kt, Vault.pass; presentation/vault/MugiOnePrivateBook.kt, MugiQuickPrivate.kt; MugiCoverShelf.kt (MugiBookLibraryButton). Must be tested on a device/emulator before any release.
-- Colors: components/MugiPick.kt (picked = red outline, main button = white), MugiIslandLook.kt.
+## The owner
+Phone user (Claude Android app, New York). Short, simple replies. Mockup before new designs. NO build without a clear yes; NO release without another clear yes. Watch their usage and time. Look: background 0A0A0B, picked = red outline FF5C63 + red word (never filled red), main button white. Never mention "hold Library" (Private Library) in tips. Don't lose features.
+
+## What the owner said yes to (Dec 28, 20:06 ET)
+Save everything on the GitHub test branch and build the LOCK and SPEED fixes as an UNRELEASED test. NOT a release.
+
+## Where the code is
+- Library: repo `fenrirfen-cell/tsundoku1.0.0`, branch `beta79-test`. Main app: `fenrirfen-cell/Mugiverse`, branch `feature/beta79-test` (submodule `tsundoku`).
+- RELEASE branches, don't push without a clear release yes: `friends-reading` (Library), `feature/atlas-4` (main). Beta 79 = r965, tag fenrir-1.1.0-beta.3-r965, on the beta updater only.
+- Test build, never published: workflow `fenrir-build.yml` on `feature/beta79-test`, inputs force=true beta=true publish=false quick=true (~14 min). Pictures: `mugi-screens.yml` with run_id of that build, only=pop79 or new79.
+- Release recipe (after a yes): Library commit -> `friends-reading`; main commit with the new submodule pointer + a new line in `.github/beta-request.txt` -> `feature/atlas-4`; `whats-new.md` max 4 points.
+
+## Done in code (never run on a phone; see "Status" at the end for the compile)
+1. Speed: FirstPages.kt, SourcePagingSource.kt, BrowseSourceViewModel.kt, MugiDiscoverBooks.kt, MugiSourceHealth.kt, FenrirRecs.kt, JsSource.kt, JsPluginManager.kt.
+2. Lock: names no longer in notifications/spoken alerts/morning summary/reminders while locked (LibraryUpdateNotifier, MugiQuietHours, UpcomingReminders); phone widget obeys the lock and Private Library (WidgetPrivacy.kt, App.kt); wrong PIN tries survive closing the app (PinRule.kt, Vault.kt).
+3. Not used by any screen yet: KeepClosed.kt (rules + tests); `ui/browse/frontpage/`: MugiFrontRows (reads a site's front page), MugiRowPlan (names, looks, Home mix), MugiBookAddress (how a source saves books), MugiFrontLoad (loader). Tests: MugiFrontRowsTest, MugiBookAddressTest, KeepClosedTest, FirstPagesTest.
+
+## Next, in this order (split into small betas)
+A. First beta: 1 + 2 + tabs (34 dp, hold and drag, the owner's order wins over pins; move-tabs) + Welcome back only on Library with the real island usable (draw it in HomeScreen's Library tab, not in MainActivity) + Keep closed with One tap / PIN (keep-closed-with-pin; also Downloads, statistics, duplicates, sorting, tracking, recent searches; lock settings ask for the PIN; first PIN must not need a phone screen lock; a way back for a forgotten PIN when the phone has no screen lock). Reading side always opens on Library.
+B. Source pages (tap-an-extension, rows-everywhere), front-page rows, new Home (home-mixed; existing users keep theirs until they pick Together).
+C. Extensions (extensions-final-look, extensions-delete, teach-sliding, extension-page).
+D. AniList tab, first-time setup (setup-shelves). home-edit-rows, anilist-tab, setup-and-extensions: shown, no clear yes.
+
+## To test on a device
+Opening a novel plugin from Home, a site without pages (list must end), filter panel right after opening, default filter preset, Slow label, new chapter notification with the lock on, the Updates widget with lock/Private Library, 5 wrong PINs then closing the app.
+
+## Trying the pure parts without a build
+kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty org.jspecify annotations): see `docs/beta80/row-checker/tools`.
