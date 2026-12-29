@@ -94,7 +94,7 @@ private fun BrowseSourceListItem(
         ),
         coverAlpha = if (mugiShownFavorite(manga.id, manga.favorite)) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
         badge = {
-            InLibraryBadge(enabled = mugiShownFavorite(manga.id, manga.favorite), mangaId = manga.id)
+            InLibraryBadge(enabled = mugiShownFavorite(manga.id, manga.favorite), mangaId = manga.id, book = manga)
         },
         onLongClick = onLongClick,
         onClick = onClick,

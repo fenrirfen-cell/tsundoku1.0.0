@@ -46,6 +46,7 @@ fun GlobalSearchCardRow(
                 cover = title.asMangaCover(),
                 isFavorite = mugiShownFavorite(title.id, title.favorite),
                 mangaId = title.id,
+                book = title,
                 onClick = { onClick(title) },
                 onLongClick = { onLongClick(title) },
             )
@@ -59,6 +60,7 @@ private fun MangaItem(
     cover: MangaCover,
     isFavorite: Boolean,
     mangaId: Long? = null,
+    book: Manga? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -68,7 +70,7 @@ private fun MangaItem(
             titleMaxLines = 3,
             coverData = cover,
             coverBadgeStart = {
-                InLibraryBadge(enabled = isFavorite, mangaId = mangaId)
+                InLibraryBadge(enabled = isFavorite, mangaId = mangaId, book = book)
             },
             coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
             onClick = onClick,

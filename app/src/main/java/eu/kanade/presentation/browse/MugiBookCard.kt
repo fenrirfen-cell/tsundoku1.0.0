@@ -108,7 +108,7 @@ fun MugiBookCard(
         Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))) {
             if (showCover) AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.TopStart).padding(4.dp)) {
-                InLibraryBadge(enabled = mugiShownFavorite(book.id, book.favorite), mangaId = book.id)
+                InLibraryBadge(enabled = mugiShownFavorite(book.id, book.favorite), mangaId = book.id, book = book)
             }
         }
     }

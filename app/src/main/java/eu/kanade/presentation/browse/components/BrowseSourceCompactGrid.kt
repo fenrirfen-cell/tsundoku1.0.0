@@ -102,7 +102,7 @@ private fun BrowseSourceCompactGridItem(
         ),
         coverAlpha = if (mugiShownFavorite(manga.id, manga.favorite)) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
         coverBadgeStart = {
-            InLibraryBadge(enabled = mugiShownFavorite(manga.id, manga.favorite), mangaId = manga.id)
+            InLibraryBadge(enabled = mugiShownFavorite(manga.id, manga.favorite), mangaId = manga.id, book = manga)
         },
         onLongClick = onLongClick,
         onClick = onClick,

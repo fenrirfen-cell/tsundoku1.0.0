@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.transformations
 import eu.kanade.presentation.browse.components.InLibraryBadge
+import eu.kanade.presentation.browse.components.MugiLineMark
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.components.mugiShownFavorite
 import eu.kanade.presentation.components.MugiIslandLook
@@ -333,7 +334,7 @@ private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.width(90.dp).aspectRatio(0.7f).shadow(12.dp, CoverShape).clip(CoverShape).background(Color(0xFF232326))) {
                 AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id) }
+                Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
             }
             var lines by remember { mutableIntStateOf(1) }
             Column(Modifier.weight(1f).heightIn(min = 128.5.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -407,7 +408,7 @@ private fun PanelLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
             } else {
                 (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Text(it, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
             }
-            if (marked(book)) Text("In Library", color = MugiScreenColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+            MugiLineMark(marked(book), book, Modifier.padding(top = 3.dp))
         }
         val second = if (shelved.chapter != null) shelved.ago else facts?.status ?: shelved.ago
         if (shelved.chapter != null || facts?.score != null || second != null) {
@@ -527,7 +528,7 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
         }
         Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))) {
             AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id) }
+            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
         }
     }
 }
@@ -560,9 +561,7 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
                 if (from != null) SourceIcon(source = from, modifier = Modifier.padding(end = 6.dp).size(15.dp).clip(RoundedCornerShape(4.dp)))
                 val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago).joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (marked(book)) {
-                    Text("In Library", color = MugiScreenColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = if (line.isEmpty()) 0.dp else 8.dp))
-                }
+                MugiLineMark(marked(book), book, Modifier.padding(start = if (line.isEmpty()) 0.dp else 8.dp))
             }
         }
     }
@@ -600,7 +599,7 @@ internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverShape).background(Empty)) {
             AsyncImage(book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopStart).padding(5.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id) }
+            Box(Modifier.align(Alignment.TopStart).padding(5.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
             if (score != null) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
                 Score(score, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, bottom = 7.dp))

@@ -97,3 +97,5 @@ Not done on purpose: marks for the same book in another source, telling AniList 
 - Full build with unit tests: run 52603073050 passed. Phone: new81 25/25, Fold 24/25, src80 14/15 (both misses are the test's scrolling), logo82 10/10 and its films show no logo.
 - Seen, not fixed: after Android closed the app, opening Read shows "Loading your voyage" for a moment with white bars (light-mode test phone).
 - To release: needs the owner's clear yes. Then the usual recipe (library -> friends-reading, main -> feature/atlas-4, line "82: ..." in .github/beta-request.txt). whats-new.md is written on feature/beta79-test.
+- Dec 29 16:44 owner: "Release it" -> beta 82 pushed (main 7e8374cd, library cba63be5, run 52620362924).
+- Dec 29 16:47 owner: where are the approved tags (Caught up, Finished)? They were on covers only. Beta 83 (in progress, `beta79-test`): marks with their icon like `finished-marks.webp`, on the small books of a list too, and on the same book in another source (`MugiCoverMarks.ofOther`: same name, same kind, never private).

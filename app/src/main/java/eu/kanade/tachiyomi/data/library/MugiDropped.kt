@@ -108,8 +108,27 @@ object MugiCoverMarks {
     }
 
     private val words = mutableStateOf<Map<Long, String>>(emptyMap())
+    private val elsewhere = mutableStateOf<Map<String, String>>(emptyMap())
     private var job: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun key(book: Manga): String? = Injekt.get<tachiyomi.domain.source.service.SourceManager>().get(book.source)
+        ?.let { (if (it.isNovelSource) "n|" else "m|") + eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.same(book.title) }
+
+    /**
+     * The same book, saved from another source of yours (in the picture the owner approved): exactly the same name, and a
+     * novel never counts for a manga. Private books are never in here, and nothing is said while the Library is closed.
+     */
+    fun ofOther(book: Manga): String? {
+        if (!on || eu.kanade.tachiyomi.vault.Vault.hidesLibraryMarks()) return null
+        watch()
+        if (elsewhere.value.isEmpty()) return null
+        return key(book)?.let { elsewhere.value[it] }
+    }
+
+    /** Pure (tested): when the same book is saved twice, the copy you read the most speaks for it. */
+    fun byName(books: List<Triple<String, Long, String>>): Map<String, String> =
+        books.groupBy { it.first }.mapValues { (_, same) -> same.maxBy { it.second }.third }
 
     /** Pure (tested): the first that fits. "Finished" only when the story really ended, not when it was cancelled. */
     fun decide(mark: MugiDropped.Mark?, total: Long, read: Long, ended: Boolean, newSinceRead: Boolean): String = when {
@@ -140,7 +159,11 @@ object MugiCoverMarks {
         job = scope.launch {
             runCatching {
                 kotlinx.coroutines.flow.combine(Injekt.get<GetLibraryManga>().subscribe(), androidx.compose.runtime.snapshotFlow { MugiDropped.version }) { all, _ -> all }
-                    .debounce(300).collect { all -> all.associate { it.id to word(it) }.let { withContext(Dispatchers.Main) { words.value = it } } }
+                    .debounce(300).collect { all ->
+                        val mine = all.associate { it.id to word(it) }
+                        val names = byName(all.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }.mapNotNull { b -> key(b.manga)?.let { Triple(it, b.readCount, mine.getValue(b.id)) } })
+                        withContext(Dispatchers.Main) { words.value = mine; elsewhere.value = names }
+                    }
             }
             job = null
         }

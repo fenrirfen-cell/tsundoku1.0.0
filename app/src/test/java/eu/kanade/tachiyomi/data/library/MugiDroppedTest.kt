@@ -19,6 +19,11 @@ class MugiDroppedTest {
         word(null, 0, 0) shouldBe "In Library"
     }
 
+    @Test fun `the same book in another source, the copy you read speaks`() {
+        MugiCoverMarks.byName(listOf(Triple("m|solo", 0L, "In Library"), Triple("m|solo", 12L, "Caught up"), Triple("n|solo", 3L, "Finished"))) shouldBe
+            mapOf("m|solo" to "Caught up", "n|solo" to "Finished")
+    }
+
     @Test fun `your Home is in the backup, your reasons travel with the book`() {
         ("mugi_home" in MugiBackupData.SETTINGS_STORES) shouldBe true
         MugiBackupData.SETTINGS_STORES.any { "dropped" in it } shouldBe false
