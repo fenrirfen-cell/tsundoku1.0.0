@@ -26,3 +26,5 @@ Replaces "Together / By source" and the automatic mixed Home of beta 80. Rows to
 - Dec 29 07:32, owner: "Almost there but need improving and tags for the second one" -> tags added to both pictures (13 drop tags in 3 groups + own tag; Add to Home: filter tags, a row per genre, quick tags on the empty page). Waiting for the answer.
 - Dec 29 07:44, owner: confused by "Pick what goes in" -> replaced by two questions, what then from where (`home-you-pick-simple.webp`), waiting for the answer. Also confirmed to the owner: tapping a dropped book anywhere shows the why card first; the book opens only with Open book.
 - Dec 29 07:48, owner asked what tapping a source does: a preview with real books, the look (Big cards / Covers / List), then Add to Home; the red tags go back (`home-row-preview.webp`), waiting for the answer.
+- Dec 29 08:10, OWNER DECIDED: Home starts empty only for new people and for people who restore a Tsundoku backup. Everyone else keeps their Home. (A MugiVerse backup that has Home rows brings them back.)
+- Dec 29 08:10, owner asked how List looks: `home-list-look.webp` (preview, on Home, behind the arrow by day). Waiting for the yes to build.
