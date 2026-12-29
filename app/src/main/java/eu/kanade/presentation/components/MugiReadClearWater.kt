@@ -462,7 +462,8 @@ fun ClearWaterReadBar(
             .drawBehind {
                 // design handoff (prototype `.dock:before`): covers and titles fade out behind the Fold dock instead
                 // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
-                if (modern && sideSwitch && !cover) {
+                // (not under clear glass: what is behind it is there to be seen)
+                if (modern && sideSwitch && !cover && !mugiClearIsland()) {
                     val bg = MugiModernRead.Background
                     val top = -40.dp.toPx()
                     drawRect(
@@ -477,7 +478,7 @@ fun ClearWaterReadBar(
                 val nav = navBottomPx
                 if (nav > 0f && !cover) {
                     val bg = if (modern) MugiModernRead.Background else Color(0xFF140C07)
-                    val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
+                    val fadeTop = (size.height - nav - (if (modern && sideSwitch && mugiClearIsland()) 6.dp else 40.dp).toPx()).coerceAtLeast(0f)
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             0f to Color.Transparent, 1f to bg,
@@ -1313,6 +1314,9 @@ object MugiReadWheelRow {
     }
 }
 
+/** The island can be clear: it has the page to look at, and the phone can draw it (Android 12 and up). Older ones keep the dark bar. */
+internal fun mugiClearIsland(): Boolean = android.os.Build.VERSION.SDK_INT >= 31 && MugiReadHaze.state.value != null
+
 /** The Library's colors in the bar, over its frosted glass: teal to violet, red in the Private Library. */
 private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
     Brush.linearGradient(
@@ -1360,6 +1364,7 @@ private fun ReadFoldDock(
     val closed = MugiReadWheelRow.libraryClosed()
     val wheelOn = onLibrary && MugiReadWheelRow.shown(context) && !closed
     val wheel by androidx.compose.animation.core.animateFloatAsState(if (wheelOn) 1f else 0f, tween(260), label = "readWheel")
+    val clear = !cover && backdropReady && mugiClearIsland()
     Column(
         Modifier.widthIn(max = 560.dp)
             .fillMaxWidth()
@@ -1367,6 +1372,8 @@ private fun ReadFoldDock(
             .then(
                 // the closed Library's bar is the same dark bar (owner-approved Dec 27)
                 if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
+                // the wheel's fine lines need a little more behind them
+                else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (if (secret) 0.34f else 0.17f) + 0.22f * wheel)
                 else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).readBarColor(secret),
             ),
     ) {
@@ -1404,13 +1411,13 @@ private fun ReadFoldDock(
                         Text("Unlock Library", color = Color(0xFFF5F6F8), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                     }
                 }
-                pages != null -> ReadBarPages(pages, accent, wheelOn, onHoldLibrary = if (holdReveal) onHold else null)
+                pages != null -> ReadBarPages(pages, accent, wheelOn, onHoldLibrary = if (holdReveal) onHold else null, shadow = clear)
                 else -> Spacer(Modifier.weight(4f))
             }
             Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
             ReadBarButton(
                 label = if (worlds) "Worlds" else "Watch", icon = if (worlds) Icons.Filled.ViewCarousel else Icons.Outlined.SmartDisplay,
-                selected = false, accent = accent, modifier = Modifier.weight(1f), enabled = switchEnabled, shadow = cover,
+                selected = false, accent = accent, modifier = Modifier.weight(1f), enabled = switchEnabled, shadow = cover || clear,
                 action = if (worlds) "Open worlds" else "Switch to Watch", onClick = onSwitch,
             )
         }
@@ -1445,6 +1452,7 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
     pages: MugiReadPages, accent: Color, wheelOn: Boolean,
     /** Holding Library while you're on it: your private books (the wheel above does the same). */
     onHoldLibrary: (() -> Unit)? = null,
+    shadow: Boolean = false,
 ) {
     val context = LocalContext.current
     pages.shown.forEach { p ->
@@ -1459,7 +1467,7 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
                 MugiReadPages.Page.UPDATES -> Icons.Filled.Notifications
                 MugiReadPages.Page.FRIENDS -> Icons.Outlined.Groups
             },
-            selected = here, accent = accent, modifier = Modifier.weight(1f),
+            selected = here, accent = accent, modifier = Modifier.weight(1f), shadow = shadow,
             count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
             // the wheel is in here
             star = library && here && !wheelOn && !MugiReadWheelRow.libraryClosed(),
@@ -1504,6 +1512,8 @@ fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, m
     }
 }
 
+private val IslandGlassText = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xE6000000), Offset(0f, 1f), 9f))
+
 @Composable
 private fun ReadBarButton(
     label: String,
@@ -1528,7 +1538,7 @@ private fun ReadBarButton(
     androidx.compose.runtime.LaunchedEffect(pressed, onHold != null) {
         if (pressed && onHold != null) ring.animateTo(1f, tween(holdMs, easing = androidx.compose.animation.core.LinearEasing)) else ring.snapTo(0f)
     }
-    val color = if (selected) Color.White else Color(0xD1FFFFFF)
+    val color = if (selected) Color.White else if (shadow) Color(0xF2FFFFFF) else Color(0xD1FFFFFF)
     Column(
         modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp))
             .combinedClickable(
@@ -1542,6 +1552,11 @@ private fun ReadBarButton(
     ) {
         Box(
             Modifier.drawBehind {
+                // over a bright cover a white icon needs something dark behind it
+                if (shadow) {
+                    val soft = 25.dp.toPx()
+                    drawCircle(Brush.radialGradient(0f to Color(0x7A000000), 0.45f to Color(0x4D000000), 1f to Color.Transparent, center = center, radius = soft), soft, center)
+                }
                 // a plain tap is over before this shows
                 val t = ((ring.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
                 if (t > 0f) {
@@ -1562,7 +1577,7 @@ private fun ReadBarButton(
         }
         Text(
             label, color = color, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
-            style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow) it.merge(CoverGlassText) else it },
+            style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow) it.merge(IslandGlassText) else it },
         )
         Box(Modifier.padding(top = 2.dp).width(18.dp).height(3.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
     }
@@ -1856,14 +1871,20 @@ internal fun Modifier.mugiFrostedGlass(
     secret: Boolean,
     blur: Boolean = true,
     backdrop: dev.chrisbanes.haze.HazeState? = MugiReadHaze.state.value,
+    /** Clear glass (owner, Dec 29): you see what's behind it, only a touch soft. Above 0 = how dark its tint is. */
+    clear: Float = 0f,
 ): Modifier {
     // Never sample the shelf behind the lock screen.
     val haze = backdrop.takeIf { blur }
-    val tint = if (secret) Color(0x852A0C16) else Color(0x8C1B1B1E)
+    val tint = when {
+        clear > 0f -> (if (secret) Color(0xFF2A0C16) else Color(0xFF0E0E11)).copy(alpha = clear)
+        secret -> Color(0x852A0C16)
+        else -> Color(0x8C1B1B1E)
+    }
     val fallback = if (secret) Color(0xF51E0A12) else Color(0xF517171A)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
-            blurRadius = 22.dp
+            blurRadius = if (clear > 0f) 1.5.dp else 22.dp
             backgroundColor = Color(0xFF0F0F11)
             tints = listOf(dev.chrisbanes.haze.HazeTint(tint))
             fallbackTint = dev.chrisbanes.haze.HazeTint(fallback)
