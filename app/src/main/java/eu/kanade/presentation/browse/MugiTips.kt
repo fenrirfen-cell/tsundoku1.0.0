@@ -14,7 +14,7 @@ object MugiTips {
     const val SLIDE = "ext_slide"
 
     private fun prefs() = runCatching {
-        Injekt.get<android.app.Application>().getSharedPreferences("mugi_tips", Context.MODE_PRIVATE)
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_tips"), Context.MODE_PRIVATE)
     }.getOrNull()
 
     private val seen = mutableStateOf(prefs()?.getStringSet("seen", emptySet()).orEmpty().toSet())
