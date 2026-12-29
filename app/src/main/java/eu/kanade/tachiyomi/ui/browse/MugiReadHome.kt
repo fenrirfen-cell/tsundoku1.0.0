@@ -71,6 +71,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -93,7 +94,6 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.browse.MugiSourceStatusUi
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.rememberMugiSourceStatus
-import eu.kanade.presentation.components.FenrirBars
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiMenuLine
 import eu.kanade.presentation.components.MugiMenuRow
@@ -335,8 +335,10 @@ internal fun MugiReadHome() {
         }
     }
 
+    // the name row and the tabs go away while you scroll down (owner, Dec 29)
+    val follow = eu.kanade.presentation.browse.rememberMugiFollowTop(openId, novels, searching)
     BackHandler(enabled = searching) { searching = false }
-    Box(Modifier.fillMaxSize().mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier())) {
+    Box(Modifier.fillMaxSize().mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier()).nestedScroll(follow.connection)) {
         if (searching) {
             HomeSearch(novels, "Search AniList".takeIf { onAniList }, onClose = { searching = false }) { q ->
                 MugiRecentSearches.add(q)
@@ -349,8 +351,8 @@ internal fun MugiReadHome() {
                 top = { bar ->
                     val status = rememberMugiSourceStatus()(open.id)
                     var details by remember { mutableStateOf(false) }
-                    Column {
-                        HideOnScroll {
+                    Column(follow.modifier) {
+                        NameRow {
                             MugiTopBar(
                                 title = open.name,
                                 line = status.label + " ⌄",
@@ -374,18 +376,21 @@ internal fun MugiReadHome() {
         } else if (onAniList) {
             BackHandler { openId = null }
             Column(Modifier.fillMaxSize()) {
-                HideOnScroll {
+                Column(follow.modifier) {
+                NameRow {
                     MugiTopBar(
                         title = "AniList", line = if (novels) "Find novels" else "Find manga",
                         left = MugiTopAction(Icons.Outlined.Search, "Search AniList") { searching = true }, insets = false, menu = menu,
                     )
                 }
                 HomeTabs(mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                }
                 MugiAniListFront(novels) { nav?.push(it) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                HideOnScroll {
+                Column(follow.modifier) {
+                NameRow {
                     MugiTopBar(
                         title = if (hideManga) "Home" else if (novels) "Novels" else "Manga",
                         left = MugiTopAction(Icons.Outlined.Search, "Search all sources") { searching = true },
@@ -404,6 +409,7 @@ internal fun MugiReadHome() {
                     )
                 }
                 if (sources.isNotEmpty() || aniListOn) HomeTabs(mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                }
                 if (MugiHomeRows.own.value && (sources.isNotEmpty() || aniListOn)) {
                     HomeMine(mixed, novels) { nav?.push(it) }
                 } else if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
@@ -418,18 +424,12 @@ internal fun MugiReadHome() {
     if (checks) CheckSheet(mine) { checks = false }
 }
 
-/** The name row leaves while you scroll down and comes back when you scroll up; the tabs under it stay. */
+/** The name row, under the clock. */
 @Composable
-private fun HideOnScroll(content: @Composable () -> Unit) {
-    val shown by FenrirBars.shown.collectAsState()
+private fun NameRow(content: @Composable () -> Unit) {
     Column {
-        // the tabs never slide under the clock
         Spacer(Modifier.statusBarsPadding())
-        androidx.compose.animation.AnimatedVisibility(
-            shown,
-            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
-        ) { content() }
+        content()
     }
 }
 

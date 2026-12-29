@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
@@ -370,10 +371,7 @@ data class BrowseSourceScreen(
             }
         }
 
-        Scaffold(
-            containerColor = if (glows) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            topBar = {
+        val bar: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier
                         .drawBehind { drawRect(barColor) }
@@ -542,9 +540,19 @@ data class BrowseSourceScreen(
 
                     if (!onHome) HorizontalDivider()
                 }
-            },
+        }
+        // on Home the bar stands above the books, not over them: when it goes away only places move, nothing is built again
+        val above = tab != null && state.toolbarQuery == null && !state.selectionMode
+        Scaffold(
+            containerColor = if (glows) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = { if (!above) bar() },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { paddingValues ->
+            val inner = if (above) androidx.compose.foundation.layout.PaddingValues(bottom = paddingValues.calculateBottomPadding()) else paddingValues
+            Column(Modifier.fillMaxSize()) {
+            if (above) bar()
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
             if (showHome) {
                 val actions = remember(source.id, state.translateTitles, state.translatedTitles) {
                     eu.kanade.presentation.browse.MugiShelfActions(
@@ -556,7 +564,7 @@ data class BrowseSourceScreen(
                 eu.kanade.presentation.browse.MugiSourceHome(
                     source = source as eu.kanade.tachiyomi.source.CatalogueSource,
                     listState = homeList,
-                    contentPadding = paddingValues,
+                    contentPadding = inner,
                     actions = actions,
                     onShelves = { shelves ->
                         if (state.translateTitles) shelves.forEach { s -> s.books.orEmpty().take(12).forEach { viewModel.translateManga(it.manga) } }
@@ -568,7 +576,7 @@ data class BrowseSourceScreen(
                         navigator.push(screen)
                     },
                 )
-                return@Scaffold
+                return@Box
             }
             BrowseSourceContent(
                 source = viewModel.source,
@@ -576,7 +584,7 @@ data class BrowseSourceScreen(
                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
                 displayMode = viewModel.displayMode,
                 snackbarHostState = snackbarHostState,
-                contentPadding = paddingValues,
+                contentPadding = inner,
                 onWebViewClick = onWebViewClick,
                 onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
                 onLocalSourceHelpClick = onHelpClick,
@@ -604,6 +612,8 @@ data class BrowseSourceScreen(
                     }
                 },
             )
+            }
+            }
         }
 
         val onDismissRequest = { viewModel.setDialog(null) }

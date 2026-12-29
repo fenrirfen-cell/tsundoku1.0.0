@@ -33,6 +33,11 @@ class ToTopHost {
     /** Pages with their own round button in that corner: this one sits above it. */
     internal val corners = mutableIntStateOf(0)
     val raised: Boolean get() = corners.intValue > 0
+
+    companion object {
+        /** Counts every time the button brought a page to its top: a header that went away comes back then. */
+        val arrived = kotlinx.coroutines.flow.MutableStateFlow(0)
+    }
 }
 
 val LocalToTopHost = staticCompositionLocalOf<ToTopHost?> { null }
@@ -94,7 +99,7 @@ fun rememberToTopList(careful: Boolean = false): LazyListState = rememberLazyLis
 private fun WayUp(state: ScrollableState, careful: Boolean, far: () -> Boolean, go: suspend () -> Unit) {
     val host = LocalToTopHost.current ?: return
     val active = LocalToTopActive.current
-    val way = remember(state) { ToTopHost.Way(go) }
+    val way = remember(state) { ToTopHost.Way { go(); ToTopHost.arrived.value += 1 } }
     LaunchedEffect(way, host, active) {
         if (!active) {
             host.ways.remove(way)

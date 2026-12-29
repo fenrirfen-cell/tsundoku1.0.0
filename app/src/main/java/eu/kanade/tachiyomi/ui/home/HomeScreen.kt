@@ -206,7 +206,8 @@ object HomeScreen : Screen() {
                             .consumeWindowInsets(contentPadding)
                             .nestedScroll(barsScroll)
                             // MugiVerse: the header scrolls away and only comes back at the very top
-                            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) Modifier.nestedScroll(followBar.connection) else Modifier)
+                            // (only on the Library: elsewhere its hidden height swallowed the start of a scroll)
+                            .then(if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab)) Modifier.nestedScroll(followBar.connection) else Modifier)
                             // MugiVerse: scrolling here briefly stops the island taking swipes
                             .nestedScroll(eu.kanade.presentation.components.MugiReadScrollGuard.connection),
                     ) {
