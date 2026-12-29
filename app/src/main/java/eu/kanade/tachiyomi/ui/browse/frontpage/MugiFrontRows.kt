@@ -187,7 +187,10 @@ object MugiFrontRows {
             it.length in 2..160 && !it.all(Char::isDigit) && !Skip.containsMatchIn(it) && !Junk.matches(it)
         }.toList()
         // a site that cuts long names off often has the whole one somewhere else in the box
-        val title = good.firstOrNull { !it.endsWith("...") && !it.endsWith("…") } ?.let { t -> good.firstOrNull { shorter(it, t) } ?: t } ?: good.firstOrNull()
+        val title = good.firstOrNull()?.let { first ->
+            val start = first.removeSuffix("...").removeSuffix("…").trim()
+            if (start.length == first.length) first else good.firstOrNull { it.length > first.length && it.startsWith(start, true) } ?: first
+        } ?.let { t -> good.firstOrNull { shorter(it, t) } ?: t } ?: good.firstOrNull()
         // not from the title: "186 Days to ..." isn't when it came out
         val rest = title?.let { text.replace(it, " ") } ?: text
         val url = own.firstNotNullOfOrNull { a -> absolute(a.attr("href"), base)?.let(::sendable) } ?: (base.substringBefore("://") + "://" + base.substringAfter("://").substringBefore('/') + "/" + key)
