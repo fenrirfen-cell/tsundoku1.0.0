@@ -39,7 +39,7 @@ fun MugiAppPinDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
             TextButton(onClick = {
                 val wait = Vault.pinWaitSeconds()
                 when {
-                    wait > 0 -> error = "Too many tries. Wait $wait s."
+                    wait > 0 -> error = "Too many tries. Wait ${eu.kanade.tachiyomi.vault.PinRule.words(wait)}."
                     Vault.checkAppPin(pin) -> onOk()
                     else -> { error = "Wrong PIN."; pin = "" }
                 }

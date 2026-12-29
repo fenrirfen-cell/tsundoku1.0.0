@@ -98,13 +98,13 @@ object MugiReveal {
     /** Called by the PIN pad: checks the PIN (wrong → message, stays open). */
     fun submitPin(pin: String) {
         val wait = Vault.pinWaitSeconds()
-        if (wait > 0) { pinError.value = "Too many tries. Wait $wait s"; return }
+        if (wait > 0) { pinError.value = "Too many tries. Wait ${eu.kanade.tachiyomi.vault.PinRule.words(wait)}"; return }
         if (Vault.checkAppPin(pin)) {
             pinError.value = null
             pinAnswer?.complete(PinAnswer.OK)
         } else {
             val w = Vault.pinWaitSeconds()
-            pinError.value = if (w > 0) "Too many tries. Wait $w s" else "Wrong PIN"
+            pinError.value = if (w > 0) "Too many tries. Wait ${eu.kanade.tachiyomi.vault.PinRule.words(w)}" else "Wrong PIN"
         }
     }
 

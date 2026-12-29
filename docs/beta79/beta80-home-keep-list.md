@@ -296,3 +296,10 @@ Measured on 2,669 books from 68 saved pages, all fixed in MugiFrontRows.kt / Mug
 - Phone widget "Updates": ignored the lock, the cover AND the Private Library (private books could be on it). FIXED: WidgetPrivacy.kt, filled in by App.kt; redraws when it changes. While Keep closed is on it shows no books at all, even when open in the app.
 - KEEP CLOSED must also cover (the island stays usable now, so these become reachable; today the lock covers everything): Downloads, Statistics / Reading Atlas, duplicate finder, Organize / Smart sorter, Tracking lists, reading assistant, categories, export; Home's last searches, "In Library" marks and rows made from what you read (FenrirRecs), "Continue" on a book's page. Simple rule for the build: any page made from your library or history shows the closed page first.
 - Listening (TTS) keeps the book's name in its player while it plays: you started it yourself.
+
+## Lock, second hunt (Dec 28 ~20:20) - code, committed locally only, NOT built
+- REAL HOLE, also in beta 79: the wait after 5 wrong MugiVerse PINs was only in memory: closing the app gave 5 new tries. FIXED: tries kept on the phone (app_pin_fails), waits 30 s, 1, 5, 15 min, then 1 hour each (PinRule.kt); starts over when the app or phone restarts, so the clock can't be cheated. Right PIN = back to 0.
+- KEEP CLOSED rules written and tested (KeepClosed.kt, KeepClosedTest.kt, 6 tests): what / how / which pages / notifications (only with PIN) / widget (always) / asks before changing / beta 79 settings carried over. NOT wired into Vault or the screens yet.
+- TO DO when wiring: Settings is reachable while closed now, so "Verify with", "Set MugiVerse PIN" and every lock setting must ask first when a PIN is on (today switching back to Phone asks nothing).
+- "Use fingerprint instead" also takes the PHONE's own PIN: someone who knows it gets past the MugiVerse PIN. It's also the only way back after forgetting it. Told the owner; keep unless they say otherwise.
+- Making a PIN today needs a screen lock on the phone. In Keep closed the first PIN shouldn't.

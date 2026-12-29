@@ -93,10 +93,12 @@ object Vault {
 
     /* ── MugiVerse PIN (optional): stored only as a salted PBKDF2 hash, per profile ── */
     private const val PIN_ITER = 120_000
-    private const val PIN_MAX_TRIES = 5
-    private const val PIN_LOCKOUT_MS = 30_000L
-    @Volatile private var pinFails = 0
     @Volatile private var pinLockedUntil = 0L
+    @Volatile private var pinWaitChecked = false
+
+    /** Wrong tries since the last right one. Kept on the phone: closing the app must not give new tries. */
+    private fun pinFails(): Int = prefs.getInt("app_pin_fails", 0)
+    private fun setPinFails(n: Int) { prefs.edit().putInt("app_pin_fails", n).commit() }
 
     /** How many digits the PIN has (the keypad shows that many dots and checks at the last one). */
     fun appPinLength(): Int = prefs.getInt("app_pin_len", 0)
@@ -110,20 +112,29 @@ object Vault {
             .putString("app_pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
             .putString("app_pin_hash", android.util.Base64.encodeToString(pinHash(pin, salt), android.util.Base64.NO_WRAP))
             .putInt("app_pin_len", pin.length)
+            .remove("app_pin_fails")
             .apply()
-        pinFails = 0
+        pinLockedUntil = 0L
         return true
     }
 
     fun clearAppPin() {
-        prefs.edit().remove("app_pin_hash").remove("app_pin_salt").remove("app_pin_len").apply()
+        prefs.edit().remove("app_pin_hash").remove("app_pin_salt").remove("app_pin_len").remove("app_pin_fails").apply()
+        pinLockedUntil = 0L
         if (verifyMethod.value == VerifyMethod.APP_PIN) setVerifyMethod(VerifyMethod.PHONE)
     }
 
     /** Seconds left before another PIN try is allowed (0 = allowed). */
-    fun pinWaitSeconds(): Int = ((pinLockedUntil - now()).coerceAtLeast(0L) / 1000L).toInt()
+    fun pinWaitSeconds(): Int {
+        if (!pinWaitChecked) {
+            // the app was closed or the phone restarted in between: the wait starts over, whatever the clock says
+            pinWaitChecked = true
+            PinRule.waitAfterStart(pinFails()).let { if (it > 0) pinLockedUntil = maxOf(pinLockedUntil, now() + it) }
+        }
+        return ((pinLockedUntil - now()).coerceAtLeast(0L) + 999L).div(1000L).toInt()
+    }
 
-    /** Checks a typed PIN (constant-time compare; 5 wrong tries pause it for 30 s). */
+    /** Checks a typed PIN (constant-time compare; after 5 wrong tries every next one has to wait, longer each time). */
     fun checkAppPin(pin: String): Boolean {
         if (pinWaitSeconds() > 0) return false
         val hash = prefs.getString("app_pin_hash", null) ?: return false
@@ -135,10 +146,11 @@ object Vault {
             )
         }.getOrDefault(false)
         if (ok) {
-            pinFails = 0
-        } else if (++pinFails >= PIN_MAX_TRIES) {
-            pinFails = 0
-            pinLockedUntil = now() + PIN_LOCKOUT_MS
+            if (pinFails() > 0) setPinFails(0)
+        } else {
+            val fails = pinFails() + 1
+            setPinFails(fails)
+            pinLockedUntil = now() + PinRule.wait(fails)
         }
         return ok
     }

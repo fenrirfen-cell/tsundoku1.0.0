@@ -1473,12 +1473,12 @@ fun CaptainsQuartersGate() {
                     onSubmit = { pin ->
                         val wait = Vault.pinWaitSeconds()
                         when {
-                            wait > 0 -> pinError = "Too many tries. Wait ${wait}s"
+                            wait > 0 -> pinError = "Too many tries. Wait ${eu.kanade.tachiyomi.vault.PinRule.words(wait)}"
                             Vault.checkAppPin(pin) -> {
                                 pinFor = null
                                 context.findFragmentActivity()?.let { finish(it, true, then) }
                             }
-                            else -> pinError = if (Vault.pinWaitSeconds() > 0) "Too many tries. Wait ${Vault.pinWaitSeconds()}s" else "Wrong PIN"
+                            else -> pinError = if (Vault.pinWaitSeconds() > 0) "Too many tries. Wait ${eu.kanade.tachiyomi.vault.PinRule.words(Vault.pinWaitSeconds())}" else "Wrong PIN"
                         }
                     },
                 )
