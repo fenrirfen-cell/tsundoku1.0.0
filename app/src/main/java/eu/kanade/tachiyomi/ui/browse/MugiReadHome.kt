@@ -755,7 +755,11 @@ private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier?,
         }
         Switch(
             checked = on, onCheckedChange = onSwitch,
-            colors = SwitchDefaults.colors(checkedTrackColor = mugiSwitchTrack(MugiScreenColors.Accent), checkedThumbColor = mugiSwitchThumb(Color.White)),
+            // one that's off can be seen too
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = mugiSwitchTrack(MugiScreenColors.Accent), checkedThumbColor = mugiSwitchThumb(Color.White),
+                uncheckedTrackColor = Color(0x1FFFFFFF), uncheckedThumbColor = Color(0xFFB4B5BA), uncheckedBorderColor = Color(0x4DFFFFFF),
+            ),
         )
     }
 }

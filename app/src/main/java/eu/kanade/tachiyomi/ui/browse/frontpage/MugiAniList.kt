@@ -190,7 +190,7 @@ internal object MugiAniList {
             authors = (listOfNotNull(writer) + writers).distinct(), story = MugiBookFacts.plain(m.at("description").word()),
             score = m.at("averageScore").word()?.toIntOrNull(), status = MugiBookFacts.status(code), statusCode = code,
             chapters = m.at("chapters").word()?.toIntOrNull(), volumes = m.at("volumes").word()?.toIntOrNull(),
-            genres = m.at("genres").all().mapNotNull { it.word() }, cover = m.at("coverImage").let { it.at("extraLarge").word() ?: it.at("large").word() },
+            genres = m.at("genres").all().mapNotNull { it.word() }, cover = m.at("coverImage").let { it.at("large").word() ?: it.at("extraLarge").word() },
             novel = m.at("format").word() == "NOVEL", country = m.at("countryOfOrigin").word(),
         )
     }

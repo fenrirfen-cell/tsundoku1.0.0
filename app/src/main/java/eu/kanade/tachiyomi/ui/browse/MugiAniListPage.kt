@@ -145,8 +145,9 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
         done = true
     }
     // the best one of each source; sure ones first
-    val hits = result?.hits.orEmpty().sortedByDescending { it.verified }.distinctBy { it.sourceId }
-    val best = hits.firstOrNull { it.verified }
+    fun sure(h: MugiSourceFind.Hit) = h.verified || sameName(book, h.title)
+    val hits = result?.hits.orEmpty().sortedWith(compareByDescending<MugiSourceFind.Hit> { it.verified }.thenByDescending { sure(it) }).distinctBy { it.sourceId }
+    val best = hits.firstOrNull { sure(it) }
 
     fun open(hit: MugiSourceFind.Hit) {
         if (opening) return
@@ -182,7 +183,7 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
                 Part.FIND -> {
                     Label("AniList has no chapters. Read it from:")
                     hits.forEach { h ->
-                        Line({ HitIcon(h) }, h.sourceName, if (h.verified) "Found" else "Maybe: ${h.title}") { open(h) }
+                        Line({ HitIcon(h) }, h.sourceName, if (sure(h)) "Found" else "Maybe: ${h.title}") { open(h) }
                     }
                     when {
                         asked == 0 -> Line({ RowIcon(Icons.Outlined.Extension) }, "Get extensions", "You have no ${if (book.novel) "novel" else "manga"} source that can look for it") {
@@ -228,6 +229,12 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
             )
         }
     }
+}
+
+/** Pure (tested): lists of a source rarely say who wrote it, so a short name like "Overlord" is never checked twice; the same name is enough to offer it. */
+internal fun sameName(book: MugiAniListBook, title: String): Boolean {
+    fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    return plain(title).let { t -> t.isNotEmpty() && book.names.any { plain(it) == t } }
 }
 
 /** Pure (tested): what the look came to, in one line; null when every source has it. A source that didn't answer is never "not found". */

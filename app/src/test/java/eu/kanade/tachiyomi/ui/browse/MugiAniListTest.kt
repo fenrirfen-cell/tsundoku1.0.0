@@ -37,6 +37,7 @@ class MugiAniListTest {
         assertEquals("A bell rings.", b.story)
         assertEquals("232 ch · 24 vol", b.size)
         assertEquals("Finished", b.status)
+        assertTrue(sameName(b, "the ninth bell!") && sameName(b, "鐘") && !sameName(b, "Kane 2") && !sameName(b, "?"))
         assertTrue(MugiAniList.read("<html>busy</html>").isEmpty())
     }
 
