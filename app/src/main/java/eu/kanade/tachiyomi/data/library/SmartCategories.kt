@@ -167,6 +167,8 @@ object SmartCategories {
             else -> null
         }
         return s.subtype?.let { match(it) } ?: matchOrPartner(s.primary)
+            // no shelf of their own (owner, Dec 28): web novels go to Light Novels
+            ?: if (s.subtype == "Web Novels") match("Light Novels") else null
     }
 
     /** The category name to make when none of yours matches. */

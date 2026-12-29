@@ -275,6 +275,12 @@ class HistoryViewModel(
                 ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
 
             when {
+                // Modern shows the picked shelf first, and you can change it before Save
+                smart != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern -> {
+                    showChangeCategoryDialog(manga)
+                    meta.enqueue(manga, null)
+                }
+
                 smart != null -> {
                     val result = updateManga.awaitUpdateFavorite(manga.id, true)
                     if (!result) return@launchIO

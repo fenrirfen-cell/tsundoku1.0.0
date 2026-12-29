@@ -62,6 +62,7 @@ import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.mugiPick
 import eu.kanade.presentation.components.rememberCoverTint
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
@@ -101,7 +102,7 @@ private fun live(book: Manga): Manga {
     return now
 }
 
-private fun marked(book: Manga) = mugiShownFavorite(book.id, book.favorite)
+private fun marked(book: Manga) = if (book.source == MugiAniList.ID) MugiAniList.book(book)?.let { MugiAniList.mine(it) } != null else mugiShownFavorite(book.id, book.favorite)
 
 @Composable
 internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?) {

@@ -131,6 +131,8 @@ data object HistoryTab : Tab {
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
+                    suggestion = if (!dialog.manga.favorite) eu.kanade.tachiyomi.data.library.SmartCategories.suggest(dialog.manga) else null,
+                    addingManga = if (!dialog.manga.favorite) dialog.manga else null,
                     onEditCategories = { navigator.push(CategoryScreen()) },
                     onConfirm = { include, _ ->
                         viewModel.moveMangaToCategoriesAndAddToLibrary(dialog.manga, include)

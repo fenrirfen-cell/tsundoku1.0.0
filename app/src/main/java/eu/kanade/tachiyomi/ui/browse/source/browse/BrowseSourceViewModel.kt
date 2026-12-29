@@ -547,6 +547,12 @@ class BrowseSourceViewModel(
                 ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
 
             when {
+                // Modern shows the picked shelf first, and you can change it before Save
+                smart != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern -> {
+                    setDialog(Dialog.ChangeMangaCategory(manga, categories.mapAsCheckboxState { false }))
+                    meta.enqueue(manga, null)
+                }
+
                 smart != null -> {
                     val ids = listOfNotNull(smart, defaultCategory).map { it.id }.distinct()
                     moveMangaToCategories(manga, ids)

@@ -2,7 +2,7 @@ package eu.kanade.tachiyomi.ui.browse.frontpage
 
 /** Which look, name and place each row gets, on a source's page and on Home. The same thing is called the same everywhere. */
 object MugiRowPlan {
-    enum class Kind { FEATURED, POPULAR, LATEST, NEW, RECOMMENDED, FINISHED, GENRES, OTHER }
+    enum class Kind { FEATURED, POPULAR, LATEST, NEW, RECOMMENDED, FINISHED, GENRES, OTHER, AL_TRENDING, AL_POPULAR, AL_MANHWA, AL_TOP, AL_SEARCH }
 
     /** Big colored cards, a list with chapters, covers, or genre buttons with covers. */
     enum class Look { BIG, LIST, COVERS, GENRES }

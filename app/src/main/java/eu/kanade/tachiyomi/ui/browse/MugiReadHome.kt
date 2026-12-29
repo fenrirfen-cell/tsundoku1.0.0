@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -100,9 +101,11 @@ import eu.kanade.presentation.library.components.MugiRecentSources
 import eu.kanade.presentation.library.components.MugiSourceHealth
 import eu.kanade.presentation.library.components.MugiSourceOrder
 import eu.kanade.tachiyomi.EmbeddedHost
+import eu.kanade.tachiyomi.R
 import eu.kanade.presentation.browse.MugiGenreShelf
 import eu.kanade.presentation.browse.MugiShelfActions
 import eu.kanade.presentation.browse.MugiShelfRow
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
@@ -179,14 +182,29 @@ internal object MugiHomeRows {
         prefs()?.edit()?.putBoolean("together", on)?.apply()
     }
 
+    /** AniList's tab right after Home, for who wants it. */
+    val aniList = mutableStateOf(prefs()?.getBoolean("anilist_tab", true) ?: true)
+
+    fun setAniList(on: Boolean) {
+        aniList.value = on
+        prefs()?.edit()?.putBoolean("anilist_tab", on)?.apply()
+        if (!on && MugiHomeState.source.value == MugiAniList.ID) MugiHomeState.toFront()
+    }
+
     /** The rows of the mixed page in your order, and the ones you turned off. */
     val order = mutableStateOf(readOrder(prefs()?.getString("mix_order", null)))
-    val hidden = mutableStateOf(prefs()?.getStringSet("mix_off", emptySet()).orEmpty().mapNotNull { n -> MugiHomeMix.Kinds.firstOrNull { it.name == n } }.toSet())
+    val hidden = mutableStateOf(readHidden(prefs()?.getStringSet("mix_off", emptySet()).orEmpty(), prefs()?.getStringSet("mix_on", emptySet()).orEmpty()))
+
+    private val All get() = MugiHomeMix.Kinds + MugiAniList.Kinds
+
+    /** AniList's rows are off until you turn them on (tested). */
+    internal fun readHidden(off: Set<String>, on: Set<String>): Set<MugiRowPlan.Kind> =
+        MugiHomeMix.Kinds.filter { it.name in off }.toSet() + MugiAniList.Kinds.filter { it.name !in on }
 
     /** A row that came with a later version goes where it belongs: at the end. */
     internal fun readOrder(saved: String?): List<MugiRowPlan.Kind> {
-        val mine = saved?.split(",").orEmpty().mapNotNull { n -> MugiHomeMix.Kinds.firstOrNull { it.name == n } }.distinct()
-        return mine + (MugiHomeMix.Kinds - mine.toSet())
+        val mine = saved?.split(",").orEmpty().mapNotNull { n -> All.firstOrNull { it.name == n } }.distinct()
+        return mine + (All - mine.toSet())
     }
 
     fun move(from: MugiRowPlan.Kind, to: MugiRowPlan.Kind) {
@@ -200,7 +218,9 @@ internal object MugiHomeRows {
 
     fun showRow(kind: MugiRowPlan.Kind, on: Boolean) {
         hidden.value = if (on) hidden.value - kind else hidden.value + kind
-        prefs()?.edit()?.putStringSet("mix_off", hidden.value.map { it.name }.toSet())?.apply()
+        prefs()?.edit()
+            ?.putStringSet("mix_off", MugiHomeMix.Kinds.filter { it in hidden.value }.map { it.name }.toSet())
+            ?.putStringSet("mix_on", MugiAniList.Kinds.filter { it !in hidden.value }.map { it.name }.toSet())?.apply()
     }
 
     /** Behind a row's arrow: a list or covers, remembered. */
@@ -235,9 +255,11 @@ internal fun MugiReadHome() {
     var openId by MugiHomeState.source
     var searching by MugiHomeState.searching
     var choosing by remember { mutableStateOf(false) }
+    val aniListOn by MugiHomeRows.aniList
+    val onAniList = aniListOn && openId == MugiAniList.ID
     val open = sources.firstOrNull { it.id == openId }
     // removed, turned off, or on the other side: back to the front
-    LaunchedEffect(installed, openId) { if (installed != null && openId != null && open == null) openId = null }
+    LaunchedEffect(installed, openId, aniListOn) { if (installed != null && openId != null && open == null && !onAniList) openId = null }
 
     // files on this phone have no page of their own to mix in
     val mixed = MugiHomeRows.pick(sources.filter { it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, MugiHomeRows.off.value, MugiDiscoverBooks.SOURCES) { it.id }
@@ -246,7 +268,7 @@ internal fun MugiReadHome() {
         MugiRecentSources.setNovels(!MugiRecentSources.novels.value)
     }
     val onTab: (Long?) -> Unit = { id ->
-        if (id != null) MugiRecentSources.opened(id)
+        if (id != null && id != MugiAniList.ID) MugiRecentSources.opened(id)
         openId = if (openId == id) null else id
     }
     val menu: @Composable androidx.compose.foundation.layout.ColumnScope.(() -> Unit) -> Unit = { close ->
@@ -267,10 +289,10 @@ internal fun MugiReadHome() {
     BackHandler(enabled = searching) { searching = false }
     Box(Modifier.fillMaxSize().mugiIslandPage()) {
         if (searching) {
-            HomeSearch(novels, onClose = { searching = false }) { q ->
+            HomeSearch(novels, "Search AniList".takeIf { onAniList }, onClose = { searching = false }) { q ->
                 MugiRecentSearches.add(q)
                 searching = false
-                nav?.push(if (novels) NovelGlobalSearchScreen(q) else GlobalSearchScreen(q))
+                if (onAniList) nav?.push(mugiAniListScreen(MugiRowPlan.Kind.AL_SEARCH, novels, q)) else nav?.push(if (novels) NovelGlobalSearchScreen(q) else GlobalSearchScreen(q))
             }
         } else if (open != null) {
             // its own page, with this top in place of a back arrow
@@ -300,6 +322,18 @@ internal fun MugiReadHome() {
                 },
                 onBack = { openId = null },
             )
+        } else if (onAniList) {
+            BackHandler { openId = null }
+            Column(Modifier.fillMaxSize()) {
+                HideOnScroll {
+                    MugiTopBar(
+                        title = "AniList", line = if (novels) "Find novels" else "Find manga",
+                        left = MugiTopAction(Icons.Outlined.Search, "Search AniList") { searching = true }, insets = false, menu = menu,
+                    )
+                }
+                HomeTabs(sources, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                MugiAniListFront(novels) { nav?.push(it) }
+            }
         } else {
             Column(Modifier.fillMaxSize()) {
                 HideOnScroll {
@@ -320,7 +354,7 @@ internal fun MugiReadHome() {
                         menu = menu,
                     )
                 }
-                if (sources.isNotEmpty()) HomeTabs(sources, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                if (sources.isNotEmpty() || aniListOn) HomeTabs(sources, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
                     HomeMix(mixed, novels) { nav?.push(it) }
                 } else HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
@@ -355,11 +389,12 @@ private fun Dot(color: Color, modifier: Modifier = Modifier) = Box(modifier.size
 private fun HomeTabs(sources: List<Source>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
     val status = rememberMugiSourceStatus()
     val accent = MugiScreenColors.Accent
+    val aniListOn by MugiHomeRows.aniList
     val row = rememberLazyListState()
     val moved by remember { derivedStateOf { row.firstVisibleItemIndex > 0 || row.firstVisibleItemScrollOffset > 0 } }
     // the open one is always in view
     LaunchedEffect(open, sources.size) {
-        val at = sources.indexOfFirst { it.id == open }
+        val at = if (open == MugiAniList.ID) 0 else sources.indexOfFirst { it.id == open }.let { if (it >= 0 && aniListOn) it + 1 else it }
         if (at >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.animateScrollToItem(at)
     }
     // hold a tab and drag it where you want it; Home stays in front, + stays at the end
@@ -376,6 +411,13 @@ private fun HomeTabs(sources: List<Source>, open: Long?, onTab: (Long?) -> Unit,
             if (!moved) TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp))
         }
         LazyRow(state = row, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            if (aniListOn) item(key = "anilist") {
+                val on = open == MugiAniList.ID
+                HomeTab(on, accent, "AniList", { onTab(MugiAniList.ID) }) {
+                    Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                    TabWord("AniList", on, accent, Modifier.padding(start = 7.dp))
+                }
+            }
             items(sources, key = { it.id }) { s ->
                 val on = s.id == open
                 val ui = status(s.id)
@@ -442,7 +484,10 @@ private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.v
     val genres = mix?.genres.orEmpty()
     var picked by remember(novels) { mutableStateOf<String?>(null) }
     val byId = remember(sources) { sources.associateBy { it.id } }
-    val actions = remember(byId) { MugiShelfActions(onOpen = { push(MangaScreen(it.id, true)) }, sourceOf = { byId[it] }) }
+    val aniKinds = MugiAniList.kinds(novels).filter { it !in hidden }
+    LaunchedEffect(aniKinds.isNotEmpty(), novels, MugiDiscoverBooks.round.intValue) { if (aniKinds.isNotEmpty()) MugiAniList.load(novels) }
+    val onAniList = rememberMugiAniListTap(push)
+    val actions = remember(byId) { MugiShelfActions(onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else push(MangaScreen(it.id, true)) }, sourceOf = { byId[it] }) }
     fun all(shelf: MugiShelf, genre: String?, from: List<Long>) {
         val screen = MugiShelfScreen(genre ?: shelf.name, if (from.size == 1) byId[from[0]]?.name.orEmpty() else "From ${from.size} sources", shelf.kind.name, from, genre, novels)
         MugiShelfPage.open(screen, if (genre == null) shelf.books.orEmpty() else emptyList())
@@ -453,19 +498,19 @@ private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.v
             items(listOf(MugiRowPlan.Kind.POPULAR, MugiRowPlan.Kind.NEW).filter { it !in hidden }, key = { it.name }) { k ->
                 MugiShelfRow(MugiShelf(MugiHomeMix.name(k), k, MugiHomeMix.look(k), null, false), novels, actions) {}
             }
-        } else if (mix.shelves.isEmpty()) {
+        } else if (mix.shelves.isEmpty() && aniKinds.isEmpty()) {
             item(key = "none") { HomeNote("Nothing loaded", "Your sources didn't answer. Check your internet and try again.", "Try again") { MugiDiscoverBooks.again() } }
         } else if (order.all { it in hidden }) {
-            item(key = "off") { HomeNote("Every row is turned off", "Turn one back on, or pick a source above.", "Show all rows") { order.forEach { MugiHomeRows.showRow(it, true) } } }
+            item(key = "off") { HomeNote("Every row is turned off", "Turn one back on, or pick a source above.", "Show all rows") { MugiHomeMix.Kinds.forEach { MugiHomeRows.showRow(it, true) } } }
         } else {
-            items(order.filter { it !in hidden }.mapNotNull { k -> mix.shelves.firstOrNull { it.kind == k } }, key = { it.kind.name }, contentType = { it.look }) { shelf ->
+            items(order.filter { it !in hidden }.mapNotNull { k -> if (k in aniKinds) MugiAniList.shelf(k, novels) else mix.shelves.firstOrNull { it.kind == k } }, key = { it.kind.name }, contentType = { it.look }) { shelf ->
                 if (shelf.kind == MugiRowPlan.Kind.GENRES) {
                     val at = genres.firstOrNull { it.first == picked } ?: genres.firstOrNull()
                     if (at != null) {
                         MugiGenreShelf(shelf.name, genres.map { it.first }, at.first, { at.second }, novels, actions, { picked = it }) { all(shelf, at.first, at.second) }
                     }
                 } else {
-                    MugiShelfRow(shelf, novels, actions) { all(shelf, null, ids) }
+                    MugiShelfRow(shelf, novels, actions) { if (MugiAniList.isMine(shelf.kind)) openMugiAniListRow(shelf.kind, novels, push) else all(shelf, null, ids) }
                 }
             }
         }
@@ -502,7 +547,7 @@ private fun HomeFront(ready: Boolean, sources: List<Source>, novels: Boolean, on
 }
 
 @Composable
-private fun HomeNote(title: String, text: String, action: String, onClick: () -> Unit) {
+internal fun HomeNote(title: String, text: String, action: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(text, color = Soft, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
@@ -517,7 +562,7 @@ private fun HomeNote(title: String, text: String, action: String, onClick: () ->
 /** Search over Home: type, or tap one of your last searches. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeSearch(novels: Boolean, onClose: () -> Unit, onSearch: (String) -> Unit) {
+private fun HomeSearch(novels: Boolean, hint: String?, onClose: () -> Unit, onSearch: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -533,7 +578,7 @@ private fun HomeSearch(novels: Boolean, onClose: () -> Unit, onSearch: (String) 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(if (novels) "Search novels" else "Search manga", color = Soft, fontSize = 16.sp)
+                    if (query.isEmpty()) Text(hint ?: if (novels) "Search novels" else "Search manga", color = Soft, fontSize = 16.sp)
                     BasicTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         textStyle = TextStyle(color = White, fontSize = 16.sp), cursorBrush = SolidColor(MugiScreenColors.Accent),
@@ -640,6 +685,9 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+            EditRow("AniList tab", "Finds books. No sign-in", MugiHomeRows.aniList.value, null) { MugiHomeRows.setAniList(it) }
+        }
         Text("Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
@@ -653,7 +701,7 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
                             MugiRowPlan.Look.LIST -> "List"
                             MugiRowPlan.Look.GENRES -> "Buttons and covers"
                             else -> "Covers"
-                        }, k !in hidden, Modifier.draggableHandle()) { MugiHomeRows.showRow(k, it) }
+                        }.let { if (MugiAniList.isMine(k)) "AniList · $it" else it }, k !in hidden, Modifier.draggableHandle()) { MugiHomeRows.showRow(k, it) }
                     }
                 }
             } else {
@@ -689,12 +737,18 @@ private fun HomeKind(name: String, line: String, colors: List<Long>, on: Boolean
 }
 
 @Composable
-private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier, onSwitch: (Boolean) -> Unit) {
+private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier?, onSwitch: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF26272B)).padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(handle.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move $name", tint = Soft) }
+        Box((handle ?: Modifier).size(48.dp), contentAlignment = Alignment.Center) {
+            if (handle != null) {
+                Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move $name", tint = Soft)
+            } else {
+                Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)))
+            }
+        }
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(name, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line != null) Text(line, color = Soft, fontSize = 12.5.sp)

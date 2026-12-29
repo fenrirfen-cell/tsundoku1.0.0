@@ -533,6 +533,13 @@ class MangaViewModel(
                 // Smart Categories: when the book clearly belongs in one of your categories, put it there
                 val smart = eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
                     ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(categories, it) }
+                // Modern shows the picked shelf first, and you can change it before Save
+                if (smart != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                    showChangeCategoryDialog()
+                    eu.kanade.tachiyomi.data.library.MugiMetadata.enqueue(manga, null)
+                    addTracks.bindEnhancedTrackers(manga, state.source)
+                    return@launchIO
+                }
                 if (smart != null) {
                     val result = updateManga.awaitUpdateFavorite(manga.id, true)
                     if (!result) return@launchIO

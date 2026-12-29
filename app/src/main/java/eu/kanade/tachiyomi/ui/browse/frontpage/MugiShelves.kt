@@ -128,6 +128,8 @@ internal object MugiShelfFill {
     class Page(val books: List<MugiShelfBook>, val next: Boolean, val ok: Boolean = true)
 
     suspend fun list(id: Long, kind: Kind, genre: String? = null, n: Int = 1): Page = withContext(Dispatchers.IO) {
+        // "n" or "m", then what was searched for
+        if (id == MugiAniList.ID) return@withContext MugiAniList.more(kind, genre?.startsWith("n") == true, genre?.drop(1)?.ifEmpty { null }, n)
         val source = source(id) ?: return@withContext Page(emptyList(), false, false)
         try {
             withTimeout(WAIT_MS) {
@@ -236,6 +238,7 @@ internal object MugiHomeMix {
     /** In the order they start with; the switch and the place of each one are yours ([MugiHomeRows]). */
     val Kinds = listOf(Kind.POPULAR, Kind.LATEST, Kind.NEW, Kind.GENRES, Kind.RECOMMENDED)
     fun name(kind: Kind) = when (kind) {
+        in MugiAniList.Kinds -> MugiAniList.name(kind)
         Kind.POPULAR -> "Popular now"
         Kind.LATEST -> "Just updated"
         Kind.NEW -> "New series"
@@ -243,6 +246,7 @@ internal object MugiHomeMix {
         else -> "Recommended"
     }
     fun look(kind: Kind) = when (kind) {
+        in MugiAniList.Kinds -> MugiAniList.look(kind)
         Kind.POPULAR -> Look.BIG
         Kind.LATEST -> Look.LIST
         Kind.GENRES -> Look.GENRES

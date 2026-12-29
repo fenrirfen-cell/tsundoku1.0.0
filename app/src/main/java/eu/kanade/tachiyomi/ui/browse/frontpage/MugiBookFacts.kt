@@ -73,6 +73,11 @@ internal object MugiBookFacts {
 
     fun of(title: String, novel: Boolean): Facts? = known[key(title, novel)]
 
+    /** Something that came with the book already: not asked again. */
+    fun tell(title: String, novel: Boolean, facts: Facts) {
+        known[key(title, novel)] = facts
+    }
+
     /** Still on its way: gray lines until it's here. */
     fun waiting(title: String, novel: Boolean): Boolean = key(title, novel) !in known
 
@@ -129,7 +134,7 @@ internal object MugiBookFacts {
         }.toMap()
     }
 
-    private fun status(s: String?) = when (s) {
+    internal fun status(s: String?) = when (s) {
         "RELEASING" -> "Ongoing"
         "FINISHED" -> "Finished"
         "HIATUS" -> "On hiatus"
@@ -139,7 +144,7 @@ internal object MugiBookFacts {
     }
 
     /** No tags, and nothing after "(Source: ...)". */
-    private fun plain(s: String?): String? = s?.replace(Regex("<[^>]*>"), " ")?.replace(Regex("""\(\s*Source\s*:.*""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
+    internal fun plain(s: String?): String? = s?.replace(Regex("<[^>]*>"), " ")?.replace(Regex("""\(\s*Source\s*:.*""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
         ?.replace("&amp;", "&")?.replace("&quot;", "\"")?.replace("&#039;", "'")?.replace("&lt;", "<")?.replace("&gt;", ">")
         ?.replace(Regex("""\s+"""), " ")?.trim()?.ifEmpty { null }
 

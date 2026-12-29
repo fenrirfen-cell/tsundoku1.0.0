@@ -58,6 +58,7 @@ import eu.kanade.presentation.components.MugiTopCircle
 import eu.kanade.presentation.components.MugiWordButton
 import eu.kanade.presentation.util.OpenWhileClosed
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
@@ -116,7 +117,7 @@ internal class MugiShelfPage(val kind: Kind, val ids: List<Long>, val genre: Str
     }
 
     companion object {
-        val Lists = setOf(Kind.POPULAR, Kind.LATEST, Kind.GENRES, Kind.FINISHED)
+        val Lists = setOf(Kind.POPULAR, Kind.LATEST, Kind.GENRES, Kind.FINISHED, Kind.AL_SEARCH) + MugiAniList.Kinds
 
         /** The last few, so going into a book and back finds the page as you left it. */
         private val kept = object : LinkedHashMap<String, MugiShelfPage>(8, 0.75f, true) {
@@ -170,9 +171,10 @@ internal data class MugiShelfScreen(
         var list by remember { mutableStateOf(MugiHomeRows.asList(kind)) }
         val shown = remember { if (ids.size > 1) Injekt.get<SourceManager>() else null }
         val names = remember(ids) { HashMap<Long, tachiyomi.domain.source.model.Source?>() }
+        val onAniList = rememberMugiAniListTap { nav.push(it) }
         val actions = remember(id) {
             MugiShelfActions(
-                onOpen = { nav.push(MangaScreen(it.id, true)) },
+                onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else nav.push(MangaScreen(it.id, true)) },
                 sourceOf = shown?.let { all ->
                     { sid ->
                         names.getOrPut(sid) {
