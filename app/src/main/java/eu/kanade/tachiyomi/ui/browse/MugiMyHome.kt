@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -84,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -218,7 +220,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     if (mine.isEmpty()) {
         Empty(sources.isEmpty(), { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 196.dp)) {
             items(mine, key = { it.id }) { r ->
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
                 val shelf = MugiMyRows.shelf(r)
@@ -333,10 +335,15 @@ private fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDismi
         if (kind == Kind.AL_TOP) from = MugiAniList.ID to "AniList"
         if (kind == Kind.NEW || first != null && kind == first && kind != Kind.AL_TOP) from = null to "All my sources"
     }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val step = when { kind == null -> 0; kind == Kind.GENRES && genre == null -> 1; from == null -> 2; else -> 3 }
     ModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MugiIslandLook.Sheet, contentColor = Ink,
+        onDismissRequest = onDismiss, sheetState = sheet, containerColor = MugiIslandLook.Sheet, contentColor = Ink,
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        // one size for every question, each one from its top; what you do next is always in the same place
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(androidx.compose.runtime.key(step) { rememberScrollState() }).padding(bottom = 16.dp)) {
             val side = Modifier.padding(horizontal = 16.dp)
             val k = kind
             val place = from
@@ -394,21 +401,33 @@ private fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDismi
                     }
                 }
             } else {
-                val shape = look ?: when (k) { Kind.POPULAR, Kind.AL_POPULAR -> Look.BIG; Kind.LATEST -> Look.LIST; else -> Look.COVERS }
+                val shape = look ?: firstLook(k)
                 val row = MugiMyRows.Row(id, k, genre, place.first, shape, novels)
                 LaunchedEffect(k, genre, place) { MugiMyRows.load(row, ids, again = false) }
                 val byId = remember(sources) { sources.associateBy { it.id } }
                 Column(side) { Ask("This is your row") }
                 MugiShelfRow(MugiMyRows.shelf(row), novels, MugiShelfActions(onOpen = {}, sourceOf = { i: Long -> byId[i] }.takeIf { place.first == null }), line = place.second) {}
                 if (MugiMyRows.shelf(row).books?.isEmpty() == true) Text("Nothing came back. You can still add it; it's asked again on Home.", color = Soft, fontSize = 14.sp, modifier = side)
-                Row(side.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Looks.forEach { (l, w) -> Chip(w, l == shape) { look = l } }
-                }
-                Main("Add to Home", side.fillMaxWidth().padding(top = 16.dp)) { MugiMyRows.add(row); onDismiss() }
             }
+        }
+        val k = kind
+        val place = from
+        if (step == 3 && k != null && place != null) {
+            val shape = look ?: firstLook(k)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 20.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Looks.forEach { (l, w) -> Chip(w, l == shape) { look = l } } }
+                Main("Add to Home", Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    MugiMyRows.add(MugiMyRows.Row(id, k, genre, place.first, shape, novels))
+                    // it slides away, it doesn't just vanish
+                    scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
+                }
+            }
+        }
         }
     }
 }
+
+private fun firstLook(k: Kind) = when (k) { Kind.POPULAR, Kind.AL_POPULAR -> Look.BIG; Kind.LATEST -> Look.LIST; else -> Look.COVERS }
 
 private val Looks = listOf(Look.BIG to "Big cards", Look.COVERS to "Covers", Look.LIST to "List")
 

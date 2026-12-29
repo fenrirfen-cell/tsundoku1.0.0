@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -457,46 +458,38 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
     val status = rememberMugiSourceStatus()
     val accent = MugiScreenColors.Accent
     val aniListOn by MugiHomeRows.aniList
-    val row = rememberLazyListState()
-    val moved by remember { derivedStateOf { row.firstVisibleItemIndex > 0 || row.firstVisibleItemScrollOffset > 0 } }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val moved by remember { derivedStateOf { scroll.value > 0 } }
     val byId = remember(sources) { sources.associateBy { it.id } }
     // AniList is a tab like the others: first until you move something before it
     val ids = MugiSourceOrder.all(listOfNotNull(MugiAniList.ID.takeIf { aniListOn }) + sources.map { it.id }, { it == MugiAniList.ID }) { it }
     val (working, waiting) = eu.kanade.presentation.library.components.MugiSourceOrderRule.brokenLast(ids, open, broken) { it }
-    // the open one is always in view
-    LaunchedEffect(open, sources.size) {
-        val at = (working + waiting).indexOf(open).let { if (it >= working.size) it + 1 else it }
-        if (at >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.animateScrollToItem(at)
-    }
-    // sources that came in (or went back to their place) before the first tab pushed it out of sight
-    LaunchedEffect(working.size) { if (working.none { it == open } && row.firstVisibleItemIndex <= 2) row.scrollToItem(0) }
-    val haptic = LocalHapticFeedback.current
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // the strip always starts after "Home" written out; only the house stays when it's slid away, and tabs pass under it
+    var full by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(0) }
-    val start = with(density) { home.toDp() } + 8.dp
-    val reorder = rememberReorderableLazyListState(row, scrollThresholdPadding = PaddingValues(start = start)) { from, to ->
-        val f = from.key as? Long ?: return@rememberReorderableLazyListState
-        val t = to.key as? Long ?: return@rememberReorderableLazyListState
-        // the ones that wait at the end keep their own place: nothing is put among them
-        if (f !in working || t !in working) return@rememberReorderableLazyListState
-        MugiSourceOrder.moveTo(ids, f, t)
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    var view by remember { mutableStateOf(0) }
+    val between = with(density) { 8.dp.roundToPx() }
+    // the open one is always in view
+    val spots = remember { HashMap<Long, IntRange>() }
+    LaunchedEffect(open, sources.size) {
+        val at = spots[open ?: return@LaunchedEffect] ?: return@LaunchedEffect
+        if (at.first < scroll.value + home || at.last > scroll.value + view) scroll.animateScrollTo((at.first - home - between).coerceAtLeast(0))
     }
-    // where the strip starts: the tab in your hand stops there, whole, and never slides under Home
-    var edge by remember { mutableStateOf(0f) }
     @Composable
-    fun Tab(id: Long, held: Boolean, modifier: Modifier) {
+    fun Tab(id: Long, held: Boolean) {
         val on = id == open
         val s = byId[id]
+        val where = Modifier.onGloballyPositioned { c -> spots[id] = (c.positionInRoot().x.toInt() + scroll.value).let { it..it + c.size.width } }
         if (s == null) {
-            HomeTab(on, accent, "AniList", { onTab(id) }, held = held, edge = { edge }, modifier = modifier) {
+            HomeTab(on, accent, "AniList", { onTab(id) }, held = held, modifier = where) {
                 Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
                 TabWord("AniList", on, accent, Modifier.padding(start = 7.dp))
             }
             return
         }
         val ui = status(id)
-        HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(id) }, held = held, edge = { edge }, modifier = modifier) {
+        HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(id) }, held = held, modifier = where) {
             Box {
                 Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
                 // only when there's something to know; a working source needs no dot
@@ -505,34 +498,30 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
             TabWord(s.name, on, accent, Modifier.padding(start = 7.dp).widthIn(max = 150.dp))
         }
     }
-    Box(Modifier.fillMaxWidth()) {
-        LazyRow(
-            state = row, contentPadding = PaddingValues(start = start, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(working, key = { it }) { id ->
-                ReorderableItem(reorder, key = id) { held ->
-                    Tab(id, held, Modifier.longPressDraggableHandle(onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }))
-                }
-            }
+    Box(Modifier.fillMaxWidth().onSizeChanged { view = it.width }) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(with(density) { full.toDp() }))
+            MugiTabStrip(
+                working, scroll, start = full + between, from = { home + between }, view = { view },
+                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) },
+            ) { id, held -> Tab(id, held) }
             if (waiting.isNotEmpty()) {
-                item(key = "line") { Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF))) } }
-                items(waiting, key = { it }) { id -> Box(Modifier.graphicsLayer { alpha = 0.55f }) { Tab(id, false, Modifier) } }
+                Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))
+                waiting.forEach { id -> androidx.compose.runtime.key(id) { Box(Modifier.graphicsLayer { alpha = 0.55f }) { Tab(id, false) } } }
             }
-            item(key = "all") {
-                HomeTab(false, accent, "All sources", onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = White, modifier = Modifier.size(18.dp)) }
-            }
+            HomeTab(false, accent, "All sources", onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = White, modifier = Modifier.size(18.dp)) }
+            Spacer(Modifier.width(4.dp))
         }
-        Row(
-            Modifier.onGloballyPositioned { edge = it.positionInRoot().x + it.size.width }, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.onSizeChanged { home = it.width }.background(PageColor).padding(start = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.onSizeChanged { home = it.width; full = maxOf(full, it.width) }.background(PageColor).padding(start = 12.dp)) {
                 HomeTab(open == null, accent, "Home", { onTab(null) }) {
                     Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
-                    if (!moved) TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp))
+                    androidx.compose.animation.AnimatedVisibility(
+                        !moved, enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut(),
+                    ) { TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp)) }
                 }
             }
-            if (moved) Box(Modifier.size(18.dp, 48.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(PageColor, PageColor.copy(alpha = 0f)))))
+            if (moved) Box(Modifier.size(12.dp, 48.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(PageColor, PageColor.copy(alpha = 0f)))))
         }
     }
 }
@@ -595,22 +584,17 @@ private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier
 
 @Composable
 private fun HomeTab(
-    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, edge: () -> Float = { 0f },
+    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(50)
     val lift by animateFloatAsState(if (held) 1f else 0f, label = "tabLift")
-    var left by remember { mutableStateOf(0f) }
     // looks small, but the whole height can be touched
     Box(
         modifier.heightIn(min = 48.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label; selected = on }
-            .onGloballyPositioned { left = it.positionInRoot().x }
-            .graphicsLayer {
-                scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift; translationY = -5.dp.toPx() * lift
-                if (held) translationX = (edge() + 6.dp.toPx() - left).coerceAtLeast(0f)
-            },
+            .graphicsLayer { scaleX = 1f + 0.06f * lift; scaleY = 1f + 0.06f * lift; translationY = -4.dp.toPx() * lift },
         contentAlignment = Alignment.Center,
     ) {
         Row(

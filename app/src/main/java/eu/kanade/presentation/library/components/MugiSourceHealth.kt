@@ -601,6 +601,13 @@ object MugiSourceOrder {
         p.edit().putString("order", next.joinToString(",")).putBoolean("front80_$kind", true).apply()
     }
 
+    /** A whole new order of the tabs you see (what isn't among them keeps following). */
+    fun set(list: List<Long>) {
+        val next = list + order.value.filterNot { it in list }
+        order.value = next
+        prefs()?.edit()?.putString("order", next.joinToString(","))?.apply()
+    }
+
     /** Drag and drop: puts [fromId] where [toId] is within [visible] (the list you're looking at). */
     fun moveTo(visible: List<Long>, fromId: Long, toId: Long) {
         val list = visible.toMutableList()

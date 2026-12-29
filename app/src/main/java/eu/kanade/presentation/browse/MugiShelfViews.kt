@@ -134,7 +134,7 @@ internal fun MugiShelfRow(shelf: MugiShelf, novel: Boolean, actions: MugiShelfAc
         MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, onHoldTitle)
         when (shelf.look) {
             Look.BIG -> BigCards(shelf.books, novel, actions)
-            Look.LIST -> SlidingList(shelf.books, actions, onAll.takeIf { shelf.more })
+            Look.LIST -> SlidingList(shelf.books, novel, actions, onAll.takeIf { shelf.more })
             else -> Covers(shelf.books, novel, actions)
         }
     }
@@ -151,12 +151,13 @@ private const val SLIDE_TIP = "shelf_slide"
  * After four pages one more that opens the whole list. On a wide screen two columns stand side by side.
  */
 @Composable
-private fun SlidingList(books: List<MugiShelfBook>?, actions: MugiShelfActions, onAll: (() -> Unit)?) {
+private fun SlidingList(books: List<MugiShelfBook>?, novel: Boolean, actions: MugiShelfActions, onAll: (() -> Unit)?) {
     if (books == null) {
         Column { repeat(AtOnce) { WaitingLine() } }
         return
     }
     if (books.isEmpty()) return
+    LaunchedEffect(books, novel) { MugiBookFacts.ask(books.take(AtOnce * MostPages).map { it.manga.title }, novel) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 600.dp) 2 else 1
         val parts = remember(books, columns) { books.take(AtOnce * MostPages).chunked(AtOnce * columns) }
@@ -183,7 +184,7 @@ private fun SlidingList(books: List<MugiShelfBook>?, actions: MugiShelfActions, 
                     Box(Modifier.fillMaxWidth().padding(horizontal = Side).height(LineHeight * AtOnce), contentAlignment = Alignment.Center) { Everything(books, onAll ?: {}) }
                 } else {
                     Row(Modifier.fillMaxWidth()) {
-                        part.chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col -> Column(Modifier.weight(1f)) { col.forEach { MugiShelfLine(it, actions) } } }
+                        part.chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col -> Column(Modifier.weight(1f)) { col.forEach { MugiShelfLine(it, actions, novel) } } }
                     }
                 }
             }
@@ -342,7 +343,7 @@ private fun Small(text: String, modifier: Modifier = Modifier, alpha: Float = 1f
 /** A small cover, the name, and what's new about it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
+internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions, novel: Boolean? = null) {
     val book = live(shelved.manga)
     Row(
         Modifier.fillMaxWidth()
@@ -356,10 +357,16 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(actions.titleOf(book), color = Ink, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // who made it, how good it is and whether it's done: a name alone left the line empty
+            val facts = novel?.let { MugiBookFacts.of(book.title, it) }
+            if (novel != null) {
+                (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Text(it, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
+            }
+            val about = if (novel == null || shelved.chapter != null) null else listOfNotNull(facts?.score?.let { "☆ $it%" }, facts?.status).joinToString(" · ").ifEmpty { null }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 val from = actions.sourceOf?.invoke(book.source)
                 if (from != null) SourceIcon(source = from, modifier = Modifier.padding(end = 6.dp).size(15.dp).clip(RoundedCornerShape(4.dp)))
-                val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago).joinToString(" · ")
+                val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago, about).joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (marked(book)) {
                     Text("In Library", color = MugiScreenColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = if (line.isEmpty()) 0.dp else 8.dp))
