@@ -79,6 +79,8 @@ fun MugiBookMenu(
                 Label("Jump to")
                 Tiles(jump, onDismiss)
             }
+            // above the list: a novel has so many choices that these were out of sight below it
+            if (last.isNotEmpty()) Tiles(last, onDismiss, Modifier.padding(top = 10.dp))
             if (rest.isNotEmpty()) {
                 Label("This book")
                 Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x0AFFFFFF))) {
@@ -94,7 +96,6 @@ fun MugiBookMenu(
                     }
                 }
             }
-            if (last.isNotEmpty()) Tiles(last, onDismiss, Modifier.padding(top = 10.dp))
         }
     }
 }

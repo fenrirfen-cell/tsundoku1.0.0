@@ -468,6 +468,8 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
         val at = (working + waiting).indexOf(open).let { if (it >= working.size) it + 1 else it }
         if (at >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.animateScrollToItem(at)
     }
+    // sources that came in (or went back to their place) before the first tab pushed it out of sight
+    LaunchedEffect(working.size) { if (working.none { it == open } && row.firstVisibleItemIndex <= 2) row.scrollToItem(0) }
     val haptic = LocalHapticFeedback.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     var home by remember { mutableStateOf(0) }
