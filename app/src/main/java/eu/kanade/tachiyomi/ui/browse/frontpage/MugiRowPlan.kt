@@ -62,6 +62,12 @@ object MugiRowPlan {
         Kind.NEW to "New series", Kind.RECOMMENDED to "Recommended", Kind.FEATURED to "Featured", Kind.OTHER to "More",
     )
 
+    /** "3 hours ago" is "3h" next to a chapter. */
+    fun short(ago: String?): String? {
+        val m = re("""(\d+)\s*(min|m|h|d|w)""").find(ago ?: return null) ?: return ago
+        return m.groupValues[1] + m.groupValues[2].lowercase().take(1)
+    }
+
     // ---- Home, all sources together ----
 
     /** Small words and marks don't make it another book. */

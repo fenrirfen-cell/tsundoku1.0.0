@@ -218,7 +218,7 @@ internal object MugiSourceShelves {
         val books = HashMap<MugiFrontRows.Row, List<MugiShelfBook>>()
         val rows = front.map { r ->
             val row = MugiFrontRows.Row(r.name, r.books.map { MugiFrontRows.Book("${it.manga.id}", it.manga.url, it.manga.title, "", it.chapter, it.ago) }, r.more)
-            books[row] = MugiShelfFill.shown(r.books.map { MugiShelfBook(it.manga, it.chapter, it.ago) })
+            books[row] = MugiShelfFill.shown(r.books.map { MugiShelfBook(it.manga, it.chapter, MugiRowPlan.short(it.ago)) })
             row
         }
         return MugiRowPlan.page(rows, has).mapNotNull { p ->
@@ -312,7 +312,7 @@ internal object MugiHomeMix {
         for (r in front) {
             val k = MugiRowPlan.kind(r.name).let { if (it == Kind.FEATURED) Kind.RECOMMENDED else it }
             if (k !in Kinds || k in kinds) continue
-            kinds[k] = MugiShelfFill.shown(r.books.map { MugiShelfBook(it.manga, it.chapter, it.ago) })
+            kinds[k] = MugiShelfFill.shown(r.books.map { MugiShelfBook(it.manga, it.chapter, MugiRowPlan.short(it.ago)) })
         }
         if (Kind.POPULAR !in kinds) kinds[Kind.POPULAR] = popular.books.take(30)
         if (Kind.LATEST !in kinds && source.supportsLatest) kinds[Kind.LATEST] = MugiShelfFill.list(id, Kind.LATEST).books.take(30)

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse
 
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -14,6 +15,11 @@ class MugiShelfPageTest {
         )
         assertNull(MugiShelfPage.day(null))
         assertNull(MugiShelfPage.day("soon"))
+    }
+
+    @Test
+    fun `times are short`() {
+        assertEquals(listOf("3h", "5m", "2d", "1w", null), listOf("3 hours ago", "5 mins ago", "2d", "1 week ago", null).map { MugiRowPlan.short(it) })
     }
 
     @Test
