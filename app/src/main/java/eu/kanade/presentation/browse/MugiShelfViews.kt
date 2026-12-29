@@ -283,12 +283,16 @@ private fun told(book: Manga, novel: Boolean): Told {
     }
     return Told(
         book.author?.takeIf { it.isNotBlank() } ?: facts?.author,
-        book.description?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: facts?.story,
+        storyOf(book.description) ?: facts?.story,
         facts, state, MugiBookFacts.waiting(book.title, novel) || (ask && MugiBookFacts.ownWaiting(book)),
     )
 }
 
 private val Gold = Color(0xFFF5C45E)
+
+/** The story itself: some sites start with a line of stars, votes and bookmarks (seen on Comix, Dec 29). */
+internal fun storyOf(text: String?): String? = text?.trim()?.lines()
+    ?.dropWhile { it.isBlank() || it.trim().first() in "★☆⭐✩✪" }?.joinToString(" ") { it.trim() }?.trim()?.takeIf { it.isNotEmpty() }
 
 /** "Chapter 120" takes the room the name needs. */
 internal fun brief(chapter: String) = chapter.replace(Regex("""^chapter\s+(?=\d)""", RegexOption.IGNORE_CASE), "Ch. ")

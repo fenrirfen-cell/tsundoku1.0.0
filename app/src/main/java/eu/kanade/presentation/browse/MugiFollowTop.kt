@@ -3,6 +3,7 @@ package eu.kanade.presentation.browse
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +22,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.presentation.core.components.ToTopHost
 
 /**
@@ -33,6 +38,9 @@ internal class MugiFollowTop {
     private var away by mutableFloatStateOf(0f)
     internal var keep by mutableIntStateOf(0)
     private val most get() = (height - keep).coerceAtLeast(0).toFloat()
+
+    /** All of it is there: only then a pull refreshes the page. */
+    val whole: Boolean get() = away == 0f
 
     fun show() { away = 0f }
 
@@ -87,4 +95,35 @@ internal fun rememberMugiFollowTop(vararg page: Any?): MugiFollowTop {
         ToTopHost.going.collect { if (!first) top.easeTo(shown = true); first = false }
     }
     return top
+}
+
+internal val LocalMugiFollowTop = androidx.compose.runtime.compositionLocalOf<MugiFollowTop?> { null }
+
+/** Pull the page down to load it again (owner, Dec 29: nothing on Home could be refreshed that way). The ring goes when [refresh] is done. */
+@Composable
+internal fun MugiPull(enabled: Boolean = true, refresh: suspend () -> Unit, content: @Composable () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val top = LocalMugiFollowTop.current
+    val whole by remember(top) { androidx.compose.runtime.derivedStateOf { top?.whole ?: true } }
+    tachiyomi.presentation.core.components.material.PullRefresh(
+        refreshing = busy, enabled = enabled && whole, modifier = Modifier.fillMaxSize(),
+        onRefresh = {
+            if (!busy) {
+                scope.launch {
+                    busy = true
+                    try {
+                        coroutineScope {
+                            // long enough to see that it heard you, never longer than a slow site is worth
+                            launch { delay(800) }
+                            launch { withTimeoutOrNull(25_000) { refresh() } }
+                        }
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        },
+        content = content,
+    )
 }

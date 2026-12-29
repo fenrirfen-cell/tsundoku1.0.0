@@ -55,11 +55,16 @@ internal object MugiDiscoverBooks {
     /** Goes up when you ask for a refresh; the page then loads what it shows. */
     val round = mutableIntStateOf(0)
 
-    fun again() {
+    /** Everything that was kept counts as old; what is on screen stays until the new books are here. */
+    fun fresh() {
         FirstPages.forget()
         eu.kanade.tachiyomi.ui.browse.frontpage.MugiFrontLoad.old()
         eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves.old()
         eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix.forget()
+    }
+
+    fun again() {
+        fresh()
         rows.clear()
         round.intValue++
     }

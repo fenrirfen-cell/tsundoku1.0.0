@@ -115,7 +115,7 @@ internal fun MugiAniListFront(novels: Boolean, push: (Screen) -> Unit) {
     val tap = rememberMugiAniListTap(push)
     val actions = MugiShelfActions(onOpen = tap)
     eu.kanade.presentation.browse.MugiHomeGlow.Of(MugiAniList.kinds(novels).firstNotNullOfOrNull { MugiAniList.shelf(it, novels)?.books?.ifEmpty { null } })
-    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
+    eu.kanade.presentation.browse.MugiPull(refresh = { MugiAniList.load(novels, again = true) }) { LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
         if (!MugiAniList.any(novels) && MugiAniList.failed.value && !loading) {
             item(key = "none") { HomeNote("AniList didn't answer", "It may be busy. Your sources still work.", "Try again") { again++ } }
         } else {
@@ -123,7 +123,7 @@ internal fun MugiAniListFront(novels: Boolean, push: (Screen) -> Unit) {
                 MugiAniList.shelf(kind, novels)?.let { MugiShelfRow(it, novels, actions) { openMugiAniListRow(kind, novels, push) } }
             }
         }
-    }
+    } }
 }
 
 // ---- where to read it ----

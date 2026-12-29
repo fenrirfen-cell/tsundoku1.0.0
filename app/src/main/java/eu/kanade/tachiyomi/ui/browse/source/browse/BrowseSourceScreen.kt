@@ -2,6 +2,7 @@
 
 import androidx.compose.ui.draw.drawBehind
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
@@ -561,7 +562,11 @@ data class BrowseSourceScreen(
                         titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
                     )
                 }
-                eu.kanade.presentation.browse.MugiSourceHome(
+                val mine = source as eu.kanade.tachiyomi.source.CatalogueSource
+                eu.kanade.presentation.browse.MugiPull(refresh = {
+                    eu.kanade.tachiyomi.ui.browse.MugiDiscoverBooks.fresh()
+                    eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves.load(mine)
+                }) { eu.kanade.presentation.browse.MugiSourceHome(
                     source = source as eu.kanade.tachiyomi.source.CatalogueSource,
                     listState = homeList,
                     contentPadding = inner,
@@ -575,10 +580,14 @@ data class BrowseSourceScreen(
                         eu.kanade.tachiyomi.ui.browse.MugiShelfPage.open(screen, first)
                         navigator.push(screen)
                     },
-                )
+                ) }
                 return@Box
             }
-            BrowseSourceContent(
+            eu.kanade.presentation.browse.MugiPull(enabled = !state.selectionMode, refresh = {
+                mangaList.refresh()
+                kotlinx.coroutines.delay(400)
+                androidx.compose.runtime.snapshotFlow { mangaList.loadState.refresh is androidx.paging.LoadState.Loading }.first { !it }
+            }) { BrowseSourceContent(
                 source = viewModel.source,
                 mangaList = mangaList,
                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
@@ -611,7 +620,7 @@ data class BrowseSourceScreen(
                         onMangaLong(manga)
                     }
                 },
-            )
+            ) }
             }
             }
         }

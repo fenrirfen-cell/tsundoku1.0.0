@@ -110,6 +110,7 @@ import eu.kanade.presentation.library.components.MugiSourceOrder
 import eu.kanade.tachiyomi.EmbeddedHost
 import eu.kanade.tachiyomi.R
 import eu.kanade.presentation.browse.MugiGenreShelf
+import eu.kanade.presentation.browse.MugiPull
 import eu.kanade.presentation.browse.MugiShelfActions
 import eu.kanade.presentation.browse.MugiShelfRow
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
@@ -338,6 +339,7 @@ internal fun MugiReadHome() {
     // the name row and the tabs go away while you scroll down (owner, Dec 29)
     val follow = eu.kanade.presentation.browse.rememberMugiFollowTop(openId, novels, searching)
     BackHandler(enabled = searching) { searching = false }
+    androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.browse.LocalMugiFollowTop provides follow) {
     Box(Modifier.fillMaxSize().mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier()).nestedScroll(follow.connection)) {
         if (searching) {
             HomeSearch(novels, "Search AniList".takeIf { onAniList }, onClose = { searching = false }) { q ->
@@ -355,7 +357,8 @@ internal fun MugiReadHome() {
                         NameRow {
                             MugiTopBar(
                                 title = open.name,
-                                line = status.label + " ⌄",
+                                // the dot already says it works: words only when something is wrong
+                                line = status.label.takeIf { trouble(status) },
                                 left = MugiTopAction(Icons.Outlined.Search, "Search ${open.name}", bar.search),
                                 onTitle = { details = true },
                                 titleEnd = { Dot(status.color, Modifier.padding(start = 7.dp)) },
@@ -411,14 +414,21 @@ internal fun MugiReadHome() {
                 if (sources.isNotEmpty() || aniListOn) HomeTabs(mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 }
                 if (MugiHomeRows.own.value && (sources.isNotEmpty() || aniListOn)) {
-                    HomeMine(mixed, novels) { nav?.push(it) }
+                    val ids = mixed.map { it.id }
+                    MugiPull(refresh = { MugiMyRows.refresh(novels, ids) }) { HomeMine(mixed, novels) { nav?.push(it) } }
                 } else if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
-                    HomeMix(mixed, novels) { nav?.push(it) }
-                } else HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
+                    val ids = mixed.map { it.id }
+                    MugiPull(refresh = {
+                        MugiDiscoverBooks.fresh()
+                        MugiHomeMix.load(ids, novels)
+                        if (MugiAniList.kinds(novels).any { it !in MugiHomeRows.hidden.value }) MugiAniList.load(novels, again = true)
+                    }) { HomeMix(mixed, novels) { nav?.push(it) } }
+                } else MugiPull(refresh = { MugiDiscoverBooks.again(); kotlinx.coroutines.delay(1_500) }) { HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
                     nav?.push(MangaScreen(it, true))
-                }
+                } }
             }
         }
+    }
     }
     if (choosing) EditHome(mine) { choosing = false }
     if (checks) CheckSheet(mine) { checks = false }

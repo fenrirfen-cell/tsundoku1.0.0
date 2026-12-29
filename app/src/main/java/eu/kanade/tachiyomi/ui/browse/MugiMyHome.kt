@@ -167,6 +167,15 @@ internal object MugiMyRows {
     private val at = HashMap<Long, Long>()
     private const val KEEP_MS = 15 * 60_000L
 
+    /** Pulled down: all rows of this side at once; AniList is asked one time for all of its rows. */
+    suspend fun refresh(novels: Boolean, ids: List<Long>) = coroutineScope {
+        MugiDiscoverBooks.fresh()
+        val mine = rows.value.filter { it.novels == novels }
+        (mine.filter { it.from != MugiAniList.ID } + listOfNotNull(mine.firstOrNull { it.from == MugiAniList.ID }))
+            .map { async { runCatching { load(it, ids, again = true) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } } }.awaitAll()
+        Unit
+    }
+
     suspend fun load(r: Row, ids: List<Long>, again: Boolean) {
         if (r.from == MugiAniList.ID) return MugiAniList.load(r.novels, again)
         if (r.id !in books) remembered(r.id)?.let { books[r.id] = it }

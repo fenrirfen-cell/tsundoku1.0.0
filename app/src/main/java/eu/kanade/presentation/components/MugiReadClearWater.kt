@@ -9,6 +9,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
 import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import tachiyomi.domain.manga.model.asMangaCover
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -1315,7 +1317,7 @@ object MugiReadWheelRow {
 }
 
 /** The island can be clear: it has the page to look at, and the phone can draw it (Android 12 and up). Older ones keep the dark bar. */
-internal fun mugiClearIsland(): Boolean = android.os.Build.VERSION.SDK_INT >= 31 && MugiReadHaze.state.value != null
+internal fun mugiClearIsland(): Boolean = android.os.Build.VERSION.SDK_INT >= 31 && MugiReadHaze.state.value != null && !MugiIslandGlass.dark
 
 /** The Library's colors in the bar, over its frosted glass: teal to violet, red in the Private Library. */
 private fun Modifier.readBarColor(secret: Boolean): Modifier = background(
@@ -1373,7 +1375,7 @@ private fun ReadFoldDock(
                 // the closed Library's bar is the same dark bar (owner-approved Dec 27)
                 if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
                 // the wheel's fine lines need a little more behind them
-                else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (if (secret) 0.34f else 0.17f) + 0.22f * wheel)
+                else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (MugiIslandGlass.tint + (if (secret) 0.17f else 0f) + 0.22f * wheel).coerceAtMost(0.92f), soft = MugiIslandGlass.blur)
                 else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).readBarColor(secret),
             ),
     ) {
@@ -1444,6 +1446,36 @@ private fun ReadFoldDock(
                 MugiRevealCapsule(modern = true, reduce = revealReduce, showBeam = false)
             }
         }
+    }
+}
+
+/** The island over [covers], as it looks with the slider where it is now. Nothing in it can be tapped. */
+@Composable
+internal fun MugiIslandPreview(covers: List<tachiyomi.domain.manga.model.Manga>, modifier: Modifier = Modifier) {
+    val haze = dev.chrisbanes.haze.rememberHazeState()
+    val shape = RoundedCornerShape(36.dp)
+    val glass = !MugiIslandGlass.dark
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF0A0A0B)), contentAlignment = Alignment.BottomCenter) {
+        Row(Modifier.matchParentSize().hazeSource(haze).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val plain = listOf(0xFF58A4A0 to 0xFF0F3D3E, 0xFFE07A5F to 0xFF1C2B4A, 0xFFD1495B to 0xFF3D1F47)
+            repeat(3) { i ->
+                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(plain[i].first), Color(plain[i].second))))) {
+                    covers.getOrNull(i)?.let { eu.kanade.presentation.manga.components.MangaCover.Book(data = it.asMangaCover(), modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(14.dp)) }
+                }
+            }
+        }
+        Row(
+            Modifier.padding(horizontal = 6.dp, vertical = 8.dp).fillMaxWidth().height(ReadFoldDockHeight)
+                .then(if (glass) Modifier.mugiFrostedGlass(shape, false, backdrop = haze, clear = MugiIslandGlass.tint, soft = MugiIslandGlass.blur) else Modifier.mugiFrostedGlass(shape, false, backdrop = haze).readBarColor(false))
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReadBarPages(MugiReadPages(current = MugiReadPages.Page.LIBRARY, updates = 0, home = true, open = {}), Color(0xFFFF5C63), wheelOn = false, shadow = glass)
+            Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
+            ReadBarButton(label = "Worlds", icon = Icons.Filled.ViewCarousel, selected = false, accent = Color(0xFFFF5C63), modifier = Modifier.weight(1f), action = "", shadow = glass) {}
+        }
+        // only a picture
+        Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {})
     }
 }
 
@@ -1873,6 +1905,7 @@ internal fun Modifier.mugiFrostedGlass(
     backdrop: dev.chrisbanes.haze.HazeState? = MugiReadHaze.state.value,
     /** Clear glass (owner, Dec 29): you see what's behind it, only a touch soft. Above 0 = how dark its tint is. */
     clear: Float = 0f,
+    soft: androidx.compose.ui.unit.Dp = 1.5.dp,
 ): Modifier {
     // Never sample the shelf behind the lock screen.
     val haze = backdrop.takeIf { blur }
@@ -1884,7 +1917,7 @@ internal fun Modifier.mugiFrostedGlass(
     val fallback = if (secret) Color(0xF51E0A12) else Color(0xF517171A)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
-            blurRadius = if (clear > 0f) 1.5.dp else 22.dp
+            blurRadius = if (clear > 0f) soft else 22.dp
             backgroundColor = Color(0xFF0F0F11)
             tints = listOf(dev.chrisbanes.haze.HazeTint(tint))
             fallbackTint = dev.chrisbanes.haze.HazeTint(fallback)

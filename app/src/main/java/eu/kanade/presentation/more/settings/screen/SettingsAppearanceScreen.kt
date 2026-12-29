@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -114,9 +115,18 @@ object SettingsAppearanceScreen : SearchableSettings {
             UiPreferences.dateFormat(dateFormat).format(now)
         }
 
+        var glass by remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (glass) eu.kanade.presentation.more.settings.MugiIslandGlassSheet { glass = false }
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_display),
             preferenceItems = listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = "Island glass",
+                    subtitle = if (android.os.Build.VERSION.SDK_INT >= 31) "How clear the bottom bar is: ${eu.kanade.presentation.components.MugiIslandGlass.let { it.step(it.value).name }}" else "Needs Android 12 or newer",
+                    enabled = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && android.os.Build.VERSION.SDK_INT >= 31,
+                    onClick = { glass = true },
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_app_language),
                     onClick = { navigator.push(AppLanguageScreen()) },
