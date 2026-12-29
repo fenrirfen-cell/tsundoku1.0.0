@@ -65,3 +65,12 @@ Read in keiyoushi/extensions-source: MangaPill has only `getMangaUpdate`. Of 487
 - Health check: short tries, two failures in a row = not working, one success = back (usual rule for health checks). Checks spread out, never all at the same second.
 - Moving tabs: the library we use (Reorderable 3.1.0) supports items of different sizes, moving the first visible item, and `scrollThresholdPadding` for where edge scrolling starts: no own drag code needed. AniList becomes a normal ReorderableItem.
 - SAME MISTAKE FOR CHAPTERS: `MugiAltSources.kt` ~626 and ~800 ask a backup source with the old `getChapterList` (~182 does it right). With current extensions that gives no chapters, so finding / filling in from a backup source quietly fails. Fix together: one helper for details and chapters, used everywhere. Read in the code, not yet seen on a phone.
+
+## Last round before building (Dec 29 08:53): risks of part 1
+- THE QUICK SITE CHECK MUST NOT USE THE SOURCE'S OWN CLIENT: `CloudflareInterceptor` answers a Cloudflare page by opening a hidden WebView, slow, and one per site. Use a plain client without it, short time limits; a challenge / 403 / 429 = "the site is there" (human check or busy), never "down". Only no answer, DNS, refused or 5xx twice = not working.
+- The quick check alone never says Online: a site can be up while its extension is broken. Online = its list came. Until then the old status stays with "Checking".
+- Old and new way: use ONLY `getMangaUpdate` (its default in CatalogueSource calls the old ones for older extensions and novel plugins, so both work). Callers: MugiBookFacts 56, MugiCatalogs 672, MugiMetadata 633, MugiAltSources 626 + 800. A guard test that fails when somebody calls the old ones again.
+- `MugiCatalogs` 672: answers without a description are kept two weeks: use a new cache key.
+- One question per book at a time (KeiSource throws otherwise): shared by card, book page, backup search, library update.
+- Mihon 0.21.3 says its next version drops the old .tachibk backup format and 1.4 extensions. Not our problem now: keep both. Extensions-lib 1.7 is on its way (callbacks in SMangaUpdate, related books): KeiSource falls back by itself for older apps. Watch it.
+BUILD ORDER part 1: helper + guard test -> stories -> backups -> tabs -> end of the row -> check -> book menu. Test phone: a fake source with only getMangaUpdate, one that hangs, one that dies and comes back, dragging before AniList.
