@@ -1,5 +1,5 @@
 # HANDOFF: Extensions (beta 80, part C), Dec 28 2026
-READY TO JOIN (after part A). Branch `beta80-extensions` has all of `beta79-test` up to 171f2f0 in it. Two unpublished test builds passed, checked on a test phone (emulator). NOT released. Voyage looks the way it did.
+READY, and its code (864ddbb, with every fix below) is ALREADY JOINED into `beta79-test` by the first Claude. Only this page is newer here. Two unpublished test builds passed, checked on a test phone (emulator). NOT released. Voyage looks the way it did.
 
 ## Done
 - Extensions = one page, manga and novels together, cards as in `extensions-final-look`: slide left Delete + Add back, slide right Turn off + Undo, top line, Update, sheet behind ⋯, hold to pick several.
