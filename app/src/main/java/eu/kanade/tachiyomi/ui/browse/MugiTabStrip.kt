@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -27,6 +28,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -125,11 +131,30 @@ internal fun MugiTabStrip(
 
     val at = MugiTabRule.places(order, widths, gap)
     // stopped with half a tab beside Home: line it up, so the first one is whole
-    LaunchedEffect(scroll.isScrollInProgress, held) {
-        if (scroll.isScrollInProgress || held != null || scroll.value == 0 || scroll.value >= scroll.maxValue) return@LaunchedEffect
-        val room = start - from()
-        val to = (listOf(0) + at.values.map { it + room }).minBy { kotlin.math.abs(it - scroll.value) }.coerceIn(0, scroll.maxValue)
-        if (to != scroll.value) scroll.animateScrollTo(to, spring(stiffness = Spring.StiffnessMediumLow))
+    // (one job that waits: started again on every stop it also stopped its own movement, and could cut off a fling)
+    val spotsNow by rememberUpdatedState(at)
+    val startNow by rememberUpdatedState(start)
+    LaunchedEffect(Unit) {
+        fun busy() = scroll.isScrollInProgress || held != null
+        while (true) {
+            snapshotFlow { busy() }.first { !it }
+            // until "Home" is done getting shorter or longer
+            var was: Int
+            do { was = from(); delay(90) } while (was != from() && !busy())
+            if (busy()) continue
+            if (scroll.value > 0 && scroll.value < scroll.maxValue) {
+                val room = startNow - from()
+                val to = (listOf(0) + spotsNow.values.map { it + room }).minBy { kotlin.math.abs(it - scroll.value) }.coerceIn(0, scroll.maxValue)
+                try {
+                    if (to != scroll.value) scroll.animateScrollTo(to, spring(stiffness = Spring.StiffnessMediumLow))
+                } catch (e: CancellationException) {
+                    // a finger took over
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+            }
+            snapshotFlow { busy() }.first { it }
+        }
     }
     Layout(
         content = {
