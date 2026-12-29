@@ -72,13 +72,16 @@ class UpdateMangaFromRemote(
                     // a source that just failed or was too slow is skipped for a while (books with a backup)
                     if (hasBackups && alts.isDown(source.id)) throw Exception("${source.name} isn't loading right now")
                     val call: suspend () -> eu.kanade.tachiyomi.source.model.SMangaUpdate = {
-                        source.getMangaUpdate(
-                            manga = manga.toSManga(),
-                            // the main source only ever sees its own chapters
-                            chapters = existing.filterNot { alts.isAlt(it.url) },
-                            fetchDetails = fetchDetails,
-                            fetchChapters = fetchChapters,
-                        )
+                        // one question at a time for a book, and this one goes before a card's
+                        eu.kanade.tachiyomi.source.MugiAskBook.one(source.id, manga.url, front = true) {
+                            source.getMangaUpdate(
+                                manga = manga.toSManga(),
+                                // the main source only ever sees its own chapters
+                                chapters = existing.filterNot { alts.isAlt(it.url) },
+                                fetchDetails = fetchDetails,
+                                fetchChapters = fetchChapters,
+                            )
+                        }
                     }
                     // with a backup, don't wait forever for a slow main source
                     val u = if (hasBackups) {

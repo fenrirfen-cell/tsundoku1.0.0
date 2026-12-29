@@ -58,6 +58,7 @@ class AndroidSourceManager(
 
     init {
         tachiyomi.data.source.FirstPages.hostOf = { it.rateLimitHost() }
+        tachiyomi.data.source.FirstPages.heard = { id, ms, e -> eu.kanade.presentation.library.components.MugiSourceHealth.heard(id, ms, e) }
         scope.launch {
             combine(
                 extensionManager.installedExtensionsFlow,

@@ -438,6 +438,7 @@ private fun MangaScreenSmallImpl(
                 label = "Top Bar Background",
             )
             MangaToolbar(
+                book = state.manga,
                 title = state.manga.title,
                 vaultMangaId = state.manga.id.takeIf { state.manga.favorite },
                 hasFilters = state.filterActive,
@@ -933,6 +934,7 @@ fun MangaScreenLargeImpl(
                 chapters.count { it.selected }
             }
             MangaToolbar(
+                book = state.manga,
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
                 hasFilters = state.filterActive,

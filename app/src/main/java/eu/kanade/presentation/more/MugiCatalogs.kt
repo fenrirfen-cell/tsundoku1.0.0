@@ -661,7 +661,7 @@ object MugiCatalogs {
      */
     suspend fun novelPlugin(p: NovelPlugin, search: String): Outcome? {
         val src = installedPlugin(p) ?: return null
-        val (text, ok) = cached("plugin|${p.idKey}|${src.id}|$search", 14) {
+        val (text, ok) = cached("plugin2|${p.idKey}|${src.id}|$search", 14) {
             paced("plugin-${p.idKey}", 3_000) {
                 val page = src.getSearchManga(1, search, src.getFilterList())
                 val top = page.mangas.map { it to BookMatchRules.similarity(search, it.title) }.filter { it.second >= 0.6 }
@@ -669,7 +669,7 @@ object MugiCatalogs {
                 buildJsonArray {
                     top.forEachIndexed { i, (m, _) ->
                         // details only for the closest result (one more request)
-                        val d = if (i == 0) runCatching { src.getMangaDetails(m) }.getOrNull() else null
+                        val d = if (i == 0) runCatching { eu.kanade.tachiyomi.source.MugiAskBook.details(src, m) }.getOrNull() else null
                         add(
                             buildJsonObject {
                                 put("url", m.url); put("title", m.title)

@@ -38,6 +38,9 @@ object FirstPages {
     /** The site of a source, for the pause between requests (set once by the app). */
     @Volatile var hostOf: (Source) -> String? = { null }
 
+    /** Hears how opening a source went (its popular list): id, how long, and what went wrong. */
+    @Volatile var heard: (Long, Long, Throwable?) -> Unit = { _, _, _ -> }
+
     /** For tests. */
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -71,9 +74,11 @@ object FirstPages {
                         val page = InteractiveRateLimitBypass.bypassing(host) { ask() }
                         // an empty answer isn't kept
                         if (page.mangas.isEmpty()) drop(key, e) else e.came = clock()
+                        if (key.endsWith("P")) heard(source.id, clock() - now, null)
                         page
                     } catch (t: Throwable) {
                         drop(key, e)
+                        if (key.endsWith("P") && t !is kotlinx.coroutines.CancellationException) heard(source.id, clock() - now, t)
                         throw t
                     }
                 }

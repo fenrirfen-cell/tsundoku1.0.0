@@ -630,7 +630,7 @@ object MugiMetadata {
         gate("plugin-nu", 3_000).run {
             val page = src.getSearchManga(1, manga.title, src.getFilterList())
             val hit = page.mangas.map { it to match(manga.title, it.title) }.maxByOrNull { it.second }?.takeIf { it.second >= 0.85 }?.first ?: return@run
-            val details = src.getMangaDetails(hit)
+            val details = eu.kanade.tachiyomi.source.MugiAskBook.details(src, hit)
             Regex("""(?im)type\s*[:：]\s*([A-Za-z ]{3,20})""").find(details.description.orEmpty())?.groupValues?.get(1)?.let { w ->
                 kindOf(w.trim())?.takeIf { it.isNovel }?.let { v.add(it, 1.2, "Novel Updates plugin") }
             }

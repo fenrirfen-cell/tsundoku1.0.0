@@ -7,8 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
@@ -87,7 +85,7 @@ object MugiSourceHealth {
                 "updating the extension often fixes it."
         i.health == Health.RATE_LIMITED -> "The site asked to slow down. Nothing to do: it's tried again later."
         i.health == Health.TIMED_OUT || i.health == Health.NO_CONNECTION ->
-            "Couldn't reach it last time. Usually your connection or a short outage; it doesn't count against the source."
+            "The site didn't answer. It waits at the end of your tabs and goes back to its place as soon as it works; it's tried again by itself."
         else -> null
     }
 
@@ -297,12 +295,12 @@ object MugiSourceHealth {
         statuses.size >= 3 && statuses.count { it.temporary } * 10 >= statuses.size * 8
 
     /** Merges a new attempt into the saved result: the last success is kept separately, temporary never counts. */
-    internal fun merge(prev: Result?, status: Health, ms: Long, at: Long, error: String?): Result = when {
+    internal fun merge(prev: Result?, status: Health, ms: Long, at: Long, error: String?, tries: Int = 1): Result = when {
         status == Health.ONLINE || status == Health.SLOW -> Result(status, ms, at, null, 0, at, ms, 0)
-        status.temporary -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, (prev?.temp ?: 0) + 1)
+        status.temporary -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, (prev?.temp ?: 0) + tries)
         // needs a login: not a genuine failure, so the failure count is left as it was
         status == Health.AUTH_REQUIRED || status == Health.VERIFICATION_REQUIRED || status == Health.ACCESS_BLOCKED -> Result(status, ms, at, error, prev?.fails ?: 0, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, prev?.temp ?: 0)
-        else -> Result(status, ms, at, error, (prev?.fails ?: 0) + 1, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, 0)
+        else -> Result(status, ms, at, error, (prev?.fails ?: 0) + tries, prev?.lastOk ?: 0, prev?.lastOkMs ?: 0, 0)
     }
 
     private fun online(): Boolean = runCatching {
@@ -315,8 +313,13 @@ object MugiSourceHealth {
 
     /** Manual "Check sources". Leaving the screen doesn't stop it. */
     fun checkAll(ids: List<Long>) {
-        if (checking.value || ids.isEmpty()) return
-        job = scope.launch { run(ids.distinct(), background = false) }
+        // what you ask for goes before a quiet check
+        val quiet = job?.takeIf { it.isActive && progress.value.background }
+        if ((checking.value && quiet == null) || ids.isEmpty()) return
+        job = scope.launch {
+            quiet?.let { it.cancel(); it.join() }
+            run(ids.distinct(), background = false)
+        }
     }
 
     /** Kept for existing callers: starts the check and waits for it. */
@@ -362,6 +365,11 @@ object MugiSourceHealth {
         if (busy() || !online()) throw kotlinx.coroutines.CancellationException("not a quiet moment")
     }
 
+    /**
+     * Asks [ids], the ones you use first: the open source, your pinned ones, then your own order; the ones that already
+     * didn't work come last (owner, Dec 29). Every answer shows the moment it's in. A bad answer waits until another
+     * source answered, so an internet outage never marks them all.
+     */
     private suspend fun run(ids: List<Long>, background: Boolean) {
         if (checking.value) return
         if (!online()) {
@@ -371,74 +379,166 @@ object MugiSourceHealth {
         setProgress(Progress(true, 0, ids.size, background))
         setInFlight(ids.toSet())
         val done = java.util.concurrent.atomic.AtomicInteger(0)
-        val outcomes = java.util.concurrent.ConcurrentHashMap<Long, Pair<Triple<Health, Long, String?>, Throwable?>>()
+        val statuses = java.util.concurrent.ConcurrentLinkedQueue<Health>()
+        val held = java.util.concurrent.ConcurrentHashMap<Long, Answer>()
+        val works = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             val manager = Injekt.get<SourceManager>()
-            val gate = Semaphore(if (background) 1 else 3)
+            val line = java.util.concurrent.ConcurrentLinkedQueue(inOrder(ids))
             coroutineScope {
-                ids.map { id ->
+                List(if (background) 2 else 8) {
                     async(Dispatchers.IO) {
-                        gate.withPermit {
+                        while (true) {
+                            val id = line.poll() ?: break
                             // background work steps aside when you start reading or searching
-                            if (background && busy()) return@withPermit
+                            if (background && busy()) break
                             val source = manager.get(id) as? CatalogueSource
                             if (source != null) {
-                                // you just opened it and it worked: that's the answer, without asking the site again
                                 val took = if (background) tachiyomi.data.source.FirstPages.popularTook(id) else null
-                                val start = System.currentTimeMillis()
-                                var error: Throwable? = null
-                                var timedOut = false
-                                try {
-                                    if (took == null) {
-                                        // shared with a page that's asking right now: a second question waits in the site's line, and
-                                        // that wait made a good source look slow
-                                        if (tachiyomi.data.source.FirstPages.popularTook(id) != null) tachiyomi.data.source.FirstPages.forget(id)
-                                        withTimeout(20_000L) { tachiyomi.data.source.FirstPages.popular(source) }
-                                    }
-                                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                                    timedOut = true
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Throwable) {
-                                    error = e
+                                val answer = if (took != null) Answer(classify(took, null, false).first, took, null, null) else ask(source)
+                                statuses += answer.health
+                                if (answer.health.down && !works.get()) {
+                                    held[id] = answer
+                                } else {
+                                    if (!answer.health.down) works.set(true)
+                                    said(mapOf(id to answer))
+                                    if (works.get()) held.keys.toList().forEach { k -> held.remove(k)?.let { said(mapOf(k to it)) } }
                                 }
-                                val ms = took ?: (System.currentTimeMillis() - start)
-                                outcomes[id] = classify(ms, error, timedOut).let { Triple(it.first, ms, it.second) } to error
                                 if (background && took == null) kotlinx.coroutines.delay(1_000)
                             }
-                            setInFlight(inFlight.value - id)
-                            setProgress(Progress(true, done.incrementAndGet(), ids.size, background))
+                            withContext(Dispatchers.Main) {
+                                setInFlight(inFlight.value - id)
+                                setProgress(Progress(true, done.incrementAndGet(), ids.size, background))
+                            }
                         }
                     }
                 }.awaitAll()
             }
-            if (looksLikeOutage(outcomes.values.map { it.first.first })) {
+            if (!works.get() && looksLikeOutage(statuses.toList())) {
                 // your internet, not the sources: keep the previous results, change nothing
                 setOutage(true)
                 return
             }
             setOutage(false)
-            val now = System.currentTimeMillis()
-            val prev = results.value
-            val changed = outcomes.mapValues { (id, o) -> merge(prev[id], o.first.first, o.first.second, now, o.first.third) }
-            // feed automatic pausing / resuming (genuine faults only; the existing rule decides; never your own choices)
-            outcomes.forEach { (id, o) ->
-                when {
-                    o.first.first == Health.ONLINE || o.first.first == Health.SLOW -> MugiSourcePause.recordSuccess(id)
-                    o.first.first == Health.AUTH_REQUIRED || o.first.first == Health.VERIFICATION_REQUIRED ||
-                        o.first.first == Health.ACCESS_BLOCKED -> MugiSourcePause.recordNeedsLogin(id)
-                    !o.first.first.temporary -> o.second?.let { MugiSourcePause.recordFailure(id, it) }
-                }
-            }
-            withContext(Dispatchers.Main) { publish(prev + changed) }
-            persist(changed)
-            if (!background) {
+            if (held.isNotEmpty()) said(held.toMap())
+            if (!background && ids.size > 1) {
+                val now = System.currentTimeMillis()
                 lastFullCheck.value = now
                 prefs()?.edit()?.putLong("_last", now)?.apply()
             }
         } finally {
             setInFlight(emptySet())
             setProgress(Progress(false, done.get(), ids.size, background))
+        }
+    }
+
+    /** One source's answer; [tries]: how often in a row it was bad (a bad one is asked twice). */
+    private class Answer(val health: Health, val ms: Long, val error: String?, val cause: Throwable?, val tries: Int = 1)
+
+    /** No answer or a real error. Not: a login, a human check, "slow down". */
+    private val Health.down get() = this == Health.TIMED_OUT || this == Health.NO_CONNECTION || this == Health.UNAVAILABLE
+
+    /** Its Popular list. A site that isn't even there gets less time, and a bad answer a second chance. */
+    private suspend fun ask(source: CatalogueSource): Answer = coroutineScope {
+        val there = async { siteAnswers(source) }
+        var last: Answer? = null
+        for (n in 1..2) {
+            val gone = n == 2 && !there.await()
+            val start = System.currentTimeMillis()
+            var error: Throwable? = null
+            var timedOut = false
+            try {
+                if (tachiyomi.data.source.FirstPages.popularTook(source.id) != null) tachiyomi.data.source.FirstPages.forget(source.id)
+                // shared with a page that's asking right now: a second question waits in the site's line, and
+                // that wait made a good source look slow
+                withTimeout(if (n == 1) 15_000L else if (gone) 5_000L else 10_000L) { tachiyomi.data.source.FirstPages.popular(source) }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                timedOut = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = e
+            }
+            val ms = System.currentTimeMillis() - start
+            val (health, word) = classify(ms, error, timedOut)
+            last = Answer(health, ms, word, error, n)
+            if (!health.down) break
+            if (n == 1) kotlinx.coroutines.delay(1_500)
+        }
+        there.cancel()
+        last!!
+    }
+
+    /**
+     * Is the site there at all? A plain, short question: without the app's Cloudflare helper (that opens a hidden browser,
+     * slow), and any answer counts, also "are you human". Only used to wait less for a dead site, never as a result.
+     */
+    private suspend fun siteAnswers(source: CatalogueSource): Boolean = withContext(Dispatchers.IO) {
+        val host = runCatching { tachiyomi.data.source.FirstPages.hostOf(source) }.getOrNull() ?: return@withContext true
+        try {
+            plain.newCall(okhttp3.Request.Builder().url("https://$host/").head().build()).execute().use { true }
+        } catch (e: java.io.IOException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            true
+        }
+    }
+
+    private val plain by lazy {
+        Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client.newBuilder().apply { interceptors().clear(); networkInterceptors().clear() }
+            .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS).callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /** The order of a check: see [run]. */
+    private fun inOrder(ids: List<Long>): List<Long> {
+        val pinned = runCatching { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().pinnedSources.get().mapNotNull { it.toLongOrNull() }.toSet() }.getOrDefault(emptySet())
+        return MugiSourceOrderRule.checkFirst(ids, eu.kanade.tachiyomi.ui.browse.MugiHomeState.source.value, pinned, MugiSourceOrder.order.value, notWorkingIds())
+    }
+
+    private suspend fun said(answers: Map<Long, Answer>) = withContext(Dispatchers.Main) {
+        val now = System.currentTimeMillis()
+        // feed automatic pausing / resuming (genuine faults only; the existing rule decides; never your own choices)
+        answers.forEach { (id, o) ->
+            when {
+                o.health == Health.ONLINE || o.health == Health.SLOW -> MugiSourcePause.recordSuccess(id)
+                o.health == Health.AUTH_REQUIRED || o.health == Health.VERIFICATION_REQUIRED ||
+                    o.health == Health.ACCESS_BLOCKED -> MugiSourcePause.recordNeedsLogin(id)
+                !o.health.temporary -> o.cause?.let { MugiSourcePause.recordFailure(id, it) }
+            }
+        }
+        val prev = results.value
+        val changed = answers.mapValues { (id, o) -> merge(prev[id], o.health, o.ms, now, o.error, o.tries) }
+        publish(prev + changed)
+        persist(changed)
+    }
+
+    // ---------------------------------------------------------------- not working: to the end, and asked again
+
+    /** Bad twice in a row, or paused. One good answer and it's back. */
+    internal fun broken(r: Result?): Boolean = r != null && r.status.down && r.fails + r.temp >= 2
+
+    fun notWorking(id: Long): Boolean = broken(results.value[id]) || MugiSourcePause.isPaused(id)
+    fun notWorkingIds(): Set<Long> = results.value.filterValues { broken(it) }.keys + MugiSourcePause.pausedIds()
+
+    /** 3 minutes after it was found broken, then 6, 12, ... at most an hour. */
+    internal fun askAgainAt(r: Result): Long = r.at + (3L shl ((r.fails + r.temp) / 2 - 1).coerceIn(0, 5)).coerceAtMost(60L) * 60_000L
+
+    /** Home calls this every minute while you're looking at it. */
+    fun recheckBroken(ids: List<Long>) {
+        if (checking.value || busy() || !online()) return
+        val now = System.currentTimeMillis()
+        val due = ids.filter { id -> !manuallyDisabled(id) && notWorking(id) && (results.value[id]?.let { askAgainAt(it) <= now } ?: true) }
+        if (due.isNotEmpty()) job = scope.launch { run(due, background = true) }
+    }
+
+    /** You opened a source: that's a check too. A bad one is asked once more before anything is said. */
+    fun heard(id: Long, ms: Long, error: Throwable?) {
+        if (id in inFlight.value) return
+        scope.launch {
+            val (health, word) = classify(ms, error, false)
+            if (!health.down) return@launch said(mapOf(id to Answer(health, ms, word, error)))
+            kotlinx.coroutines.delay(1_000)
+            if (!checking.value && online()) run(listOf(id), background = false)
         }
     }
 }

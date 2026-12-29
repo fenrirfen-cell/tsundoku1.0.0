@@ -623,7 +623,7 @@ object MugiAltSources {
             val ok = runCatching {
                 withTimeoutOrNull(45_000) {
                     val sm = SManga.create().also { it.url = c.manga.url; it.title = c.manga.title }
-                    val chapters = c.source.getChapterList(sm)
+                    val chapters = eu.kanade.tachiyomi.source.MugiAskBook.chapters(c.source, sm)
                     if (chapters.isEmpty()) return@withTimeoutOrNull false
                     val newest = chapters.maxOf { number(manga, it) }
                     if (mine > 0 && newest >= 0 && newest < mine * 0.8) return@withTimeoutOrNull false
@@ -797,7 +797,7 @@ object MugiAltSources {
         val src = runCatching { Injekt.get<SourceManager>().get(sourceId) }.getOrNull() ?: return null
         val sm = SManga.create().also { it.url = url; it.title = title }
         // a failed or slow check isn't remembered (it showed "Chapters unknown" for a whole day)
-        val list = withTimeoutOrNull(20_000) { runCatching { src.getChapterList(sm) }.getOrNull() } ?: return null
+        val list = withTimeoutOrNull(20_000) { runCatching { eu.kanade.tachiyomi.source.MugiAskBook.chapters(src, sm) }.getOrNull() } ?: return null
         val nums = list.map { number(book, it) }.filter { it >= 0 }
         val v = if (nums.isEmpty()) null else Latest(nums.max(), list.maxOfOrNull { it.date_upload } ?: 0L)
         latestCache[key] = System.currentTimeMillis() to v

@@ -68,6 +68,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -245,7 +249,7 @@ internal fun MugiReadHome() {
     val novels = MugiRecentSources.novels.value || hideManga
     val installed = mugiInstalledSources(novels)
     @Suppress("UNUSED_VARIABLE") val order by MugiSourceOrder.order
-    val sources = run {
+    val mine = run {
         val byName = installed.orEmpty().sortedBy { it.name.lowercase() }
         MugiSourceOrder.all(byName, { Pin.Actual in it.pin }) { it.id }
     }
@@ -253,8 +257,15 @@ internal fun MugiReadHome() {
         installed?.let { all -> MugiSourceOrder.keepPinnedFirst(if (novels) "novels" else "manga", all.map { it.id to (Pin.Actual in it.pin) }) }
     }
     var openId by MugiHomeState.source
+    // one that doesn't work waits at the end and goes back to its place by itself; your order never changes
+    @Suppress("UNUSED_VARIABLE") val health by MugiSourceHealth.results
+    @Suppress("UNUSED_VARIABLE") val paused by eu.kanade.presentation.library.components.MugiSourcePause.version
+    val broken = MugiSourceHealth.notWorkingIds()
+    val sources = eu.kanade.presentation.library.components.MugiSourceOrderRule.brokenLast(mine, openId, broken) { it.id }.let { (a, b) -> a + b }
+    RecheckBroken(mine.map { it.id })
     var searching by MugiHomeState.searching
     var choosing by remember { mutableStateOf(false) }
+    var checks by remember { mutableStateOf(false) }
     val aniListOn by MugiHomeRows.aniList
     val onAniList = aniListOn && openId == MugiAniList.ID
     val open = sources.firstOrNull { it.id == openId }
@@ -262,7 +273,7 @@ internal fun MugiReadHome() {
     LaunchedEffect(installed, openId, aniListOn) { if (installed != null && openId != null && open == null && !onAniList) openId = null }
 
     // files on this phone have no page of their own to mix in
-    val mixed = MugiHomeRows.pick(sources.filter { it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, MugiHomeRows.off.value, MugiDiscoverBooks.SOURCES) { it.id }
+    val mixed = MugiHomeRows.pick(sources.filter { it.id !in broken && it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, MugiHomeRows.off.value, MugiDiscoverBooks.SOURCES) { it.id }
     val flip = {
         openId = null
         MugiRecentSources.setNovels(!MugiRecentSources.novels.value)
@@ -281,6 +292,7 @@ internal fun MugiReadHome() {
             close()
             MugiDiscoverBooks.again()
             MugiSourceHealth.checkAll(sources.map { it.id })
+            checks = true
             // a new version of the app too, like the Library's and Updates' refresh
             runCatching { EmbeddedHost.checkAppUpdate?.invoke { } }
         }
@@ -316,7 +328,7 @@ internal fun MugiReadHome() {
                                 },
                             )
                         }
-                        HomeTabs(sources, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                        HomeTabs(mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                     }
                     if (details) StatusSheet(open, status, bar.website) { details = false }
                 },
@@ -331,7 +343,7 @@ internal fun MugiReadHome() {
                         left = MugiTopAction(Icons.Outlined.Search, "Search AniList") { searching = true }, insets = false, menu = menu,
                     )
                 }
-                HomeTabs(sources, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                HomeTabs(mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 MugiAniListFront(novels) { nav?.push(it) }
             }
         } else {
@@ -354,7 +366,7 @@ internal fun MugiReadHome() {
                         menu = menu,
                     )
                 }
-                if (sources.isNotEmpty() || aniListOn) HomeTabs(sources, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                if (sources.isNotEmpty() || aniListOn) HomeTabs(mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
                     HomeMix(mixed, novels) { nav?.push(it) }
                 } else HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
@@ -363,7 +375,8 @@ internal fun MugiReadHome() {
             }
         }
     }
-    if (choosing) EditHome(sources) { choosing = false }
+    if (choosing) EditHome(mine) { choosing = false }
+    if (checks) CheckSheet(mine) { checks = false }
 }
 
 /** The name row leaves while you scroll down and comes back when you scroll up; the tabs under it stay. */
@@ -384,59 +397,151 @@ private fun HideOnScroll(content: @Composable () -> Unit) {
 @Composable
 private fun Dot(color: Color, modifier: Modifier = Modifier) = Box(modifier.size(8.dp).clip(CircleShape).background(color))
 
-/** Home first (always in reach, only its house once you scroll), then your sources; + opens the full list. */
+/** Every minute while Home is on screen: the broken ones that are due get another try. */
 @Composable
-private fun HomeTabs(sources: List<Source>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
+private fun RecheckBroken(ids: List<Long>) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(ids, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                MugiSourceHealth.recheckBroken(ids)
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
+    }
+}
+
+/**
+ * Home first (always in reach, only its house once you scroll), then AniList and your sources in your order; + opens the
+ * full list. Hold a tab and drag it anywhere. Tabs that scroll away fade out beside Home.
+ */
+@Composable
+private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
     val status = rememberMugiSourceStatus()
     val accent = MugiScreenColors.Accent
     val aniListOn by MugiHomeRows.aniList
     val row = rememberLazyListState()
     val moved by remember { derivedStateOf { row.firstVisibleItemIndex > 0 || row.firstVisibleItemScrollOffset > 0 } }
+    val byId = remember(sources) { sources.associateBy { it.id } }
+    // AniList is a tab like the others: first until you move something before it
+    val ids = MugiSourceOrder.all(listOfNotNull(MugiAniList.ID.takeIf { aniListOn }) + sources.map { it.id }, { it == MugiAniList.ID }) { it }
+    val (working, waiting) = eu.kanade.presentation.library.components.MugiSourceOrderRule.brokenLast(ids, open, broken) { it }
     // the open one is always in view
     LaunchedEffect(open, sources.size) {
-        val at = if (open == MugiAniList.ID) 0 else sources.indexOfFirst { it.id == open }.let { if (it >= 0 && aniListOn) it + 1 else it }
+        val at = (working + waiting).indexOf(open).let { if (it >= working.size) it + 1 else it }
         if (at >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.animateScrollToItem(at)
     }
-    // hold a tab and drag it where you want it; Home stays in front, + stays at the end
     val haptic = LocalHapticFeedback.current
-    val reorder = rememberReorderableLazyListState(row) { from, to ->
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var home by remember { mutableStateOf(0) }
+    val start = with(density) { home.toDp() } + 8.dp
+    val reorder = rememberReorderableLazyListState(row, scrollThresholdPadding = PaddingValues(start = start)) { from, to ->
         val f = from.key as? Long ?: return@rememberReorderableLazyListState
         val t = to.key as? Long ?: return@rememberReorderableLazyListState
-        MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
+        // the ones that wait at the end keep their own place: nothing is put among them
+        if (f !in working || t !in working) return@rememberReorderableLazyListState
+        MugiSourceOrder.moveTo(ids, f, t)
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        HomeTab(open == null, accent, "Home", { onTab(null) }) {
-            Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
-            if (!moved) TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp))
+    // where the strip starts: the tab in your hand stops there, whole, and never slides under Home
+    var edge by remember { mutableStateOf(0f) }
+    @Composable
+    fun Tab(id: Long, held: Boolean, modifier: Modifier) {
+        val on = id == open
+        val s = byId[id]
+        if (s == null) {
+            HomeTab(on, accent, "AniList", { onTab(id) }, held = held, edge = { edge }, modifier = modifier) {
+                Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                TabWord("AniList", on, accent, Modifier.padding(start = 7.dp))
+            }
+            return
         }
-        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-            if (aniListOn) item(key = "anilist") {
-                val on = open == MugiAniList.ID
-                HomeTab(on, accent, "AniList", { onTab(MugiAniList.ID) }) {
-                    Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
-                    TabWord("AniList", on, accent, Modifier.padding(start = 7.dp))
+        val ui = status(id)
+        HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(id) }, held = held, edge = { edge }, modifier = modifier) {
+            Box {
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
+                // only when there's something to know; a working source needs no dot
+                if (trouble(ui)) Dot(ui.color, Modifier.align(Alignment.BottomEnd))
+            }
+            TabWord(s.name, on, accent, Modifier.padding(start = 7.dp).widthIn(max = 150.dp))
+        }
+    }
+    Box(Modifier.fillMaxWidth()) {
+        LazyRow(
+            state = row, contentPadding = PaddingValues(start = start, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(working, key = { it }) { id ->
+                ReorderableItem(reorder, key = id) { held ->
+                    Tab(id, held, Modifier.longPressDraggableHandle(onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }))
                 }
             }
-            items(sources, key = { it.id }) { s ->
-                val on = s.id == open
-                val ui = status(s.id)
-                ReorderableItem(reorder, key = s.id) { held ->
-                HomeTab(
-                    on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(s.id) }, held = held,
-                    modifier = Modifier.longPressDraggableHandle(onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }),
-                ) {
-                    Box {
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
-                        // only when there's something to know; a working source needs no dot
-                        if (trouble(ui)) Dot(ui.color, Modifier.align(Alignment.BottomEnd))
-                    }
-                    TabWord(s.name, on, accent, Modifier.padding(start = 7.dp).widthIn(max = 150.dp))
-                }
-                }
+            if (waiting.isNotEmpty()) {
+                item(key = "line") { Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF))) } }
+                items(waiting, key = { it }) { id -> Box(Modifier.graphicsLayer { alpha = 0.55f }) { Tab(id, false, Modifier) } }
             }
             item(key = "all") {
                 HomeTab(false, accent, "All sources", onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = White, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        Row(
+            Modifier.onGloballyPositioned { edge = it.positionInRoot().x + it.size.width }, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.onSizeChanged { home = it.width }.background(PageColor).padding(start = 12.dp)) {
+                HomeTab(open == null, accent, "Home", { onTab(null) }) {
+                    Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
+                    if (!moved) TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp))
+                }
+            }
+            if (moved) Box(Modifier.size(18.dp, 48.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(PageColor, PageColor.copy(alpha = 0f)))))
+        }
+    }
+}
+
+private val PageColor = Color(0xFF0A0A0B)
+
+/** A check while it's going: each source moves to its place the moment it answers. Closing it doesn't stop the check. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CheckSheet(sources: List<Source>, onDismiss: () -> Unit) {
+    val status = rememberMugiSourceStatus()
+    val progress by MugiSourceHealth.progress
+    val outage by MugiSourceHealth.lastRunWasOutage
+    val inFlight by MugiSourceHealth.inFlight
+    val groups = sources.groupBy { s ->
+        when {
+            s.id in inFlight -> 3
+            MugiSourceHealth.notWorking(s.id) -> 0
+            status(s.id).kind == MugiSourceStatusUi.Kind.LOGIN -> 1
+            else -> 2
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MugiIslandLook.Sheet, contentColor = White,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (progress.running) "Checking sources" else if (outage) "No internet" else "Checked", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (progress.running) Text("${progress.done} of ${progress.total}", color = Soft, fontSize = 14.sp)
+        }
+        if (!progress.running && outage) Text("Nothing was changed. Try again when you're online.", color = Soft, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        val part by animateFloatAsState(if (progress.running && progress.total > 0) progress.done / progress.total.toFloat() else 1f, label = "checked")
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 4.dp).clip(CircleShape).background(Color(0x1AFFFFFF))) {
+            Box(Modifier.fillMaxWidth(part).size(width = androidx.compose.ui.unit.Dp.Infinity, height = 4.dp).clip(CircleShape).background(MugiScreenColors.Accent))
+        }
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 26.dp)) {
+            listOf(0 to "Not working", 1 to "Needs you", 2 to "Working", 3 to "Still checking").forEach { (n, name) ->
+                val some = groups[n].orEmpty()
+                if (some.isEmpty()) return@forEach
+                item(key = name) { Text(name, color = Soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp).animateItem()) }
+                items(some, key = { it.id }) { s ->
+                    val ui = status(s.id)
+                    Row(Modifier.fillMaxWidth().animateItem().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
+                        Text(s.name, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Dot(ui.color)
+                        Text(ui.label, color = Soft, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+                    }
+                }
             }
         }
     }
@@ -451,16 +556,22 @@ private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier
 
 @Composable
 private fun HomeTab(
-    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, content: @Composable () -> Unit,
+    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, edge: () -> Float = { 0f },
+    content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(50)
     val lift by animateFloatAsState(if (held) 1f else 0f, label = "tabLift")
+    var left by remember { mutableStateOf(0f) }
     // looks small, but the whole height can be touched
     Box(
         modifier.heightIn(min = 48.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label; selected = on }
-            .graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift; translationY = -5.dp.toPx() * lift },
+            .onGloballyPositioned { left = it.positionInRoot().x }
+            .graphicsLayer {
+                scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift; translationY = -5.dp.toPx() * lift
+                if (held) translationX = (edge() + 6.dp.toPx() - left).coerceAtLeast(0f)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Row(

@@ -85,4 +85,16 @@ class MugiSourceHealthTest {
         assertTrue(MugiSourceHealth.describe(i, 2_000).contains("skipped in searches"))
         assertNull(MugiSourceHealth.advice(MugiSourceHealth.infoFrom(9, auth, true, false, false, 2_000, needsLogin = true)))
     }
+
+    @org.junit.jupiter.api.Test
+    fun `bad twice in a row is not working, one good answer brings it back`() {
+        val once = MugiSourceHealth.merge(null, Health.TIMED_OUT, 1, 1_000, "Timed out")
+        assertEquals(false, MugiSourceHealth.broken(once))
+        val twice = MugiSourceHealth.merge(once, Health.NO_CONNECTION, 1, 2_000, "x")
+        assertEquals(true, MugiSourceHealth.broken(twice))
+        assertEquals(true, MugiSourceHealth.broken(MugiSourceHealth.merge(null, Health.UNAVAILABLE, 1, 1_000, "HTTP 500", tries = 2)))
+        assertEquals(false, MugiSourceHealth.broken(MugiSourceHealth.merge(twice, Health.SLOW, 1, 3_000, null)))
+        assertEquals(false, MugiSourceHealth.broken(MugiSourceHealth.merge(twice, Health.VERIFICATION_REQUIRED, 1, 3_000, null)))
+        assertEquals(2_000L + 3 * 60_000, MugiSourceHealth.askAgainAt(twice))
+    }
 }

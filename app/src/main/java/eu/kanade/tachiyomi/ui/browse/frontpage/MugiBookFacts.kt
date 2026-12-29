@@ -1,14 +1,19 @@
 package eu.kanade.tachiyomi.ui.browse.frontpage
 
 import androidx.compose.runtime.mutableStateMapOf
+import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.more.MugiCatalogs
+import eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass
+import eu.kanade.tachiyomi.source.MugiAskBook
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.domain.manga.model.toSManga
+import tachiyomi.data.source.FirstPages
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,36 +36,66 @@ import uy.kohesive.injekt.api.get
  * asked: one question for a whole row, and only a book with exactly the same name counts. Answers are kept for two weeks.
  */
 internal object MugiBookFacts {
-    data class Facts(val story: String?, val author: String?, val score: Int?, val status: String?)
+    data class Facts(val story: String?, val author: String?, val score: Int?, val status: String?, val genres: List<String> = emptyList())
 
-    /** By name; null = asked, and AniList doesn't have it. */
+    /** By name; null = asked, and AniList doesn't have it. A question that failed isn't an answer: it's in [missed]. */
     private val known = mutableStateMapOf<String, Facts?>()
+    private val missed = mutableStateMapOf<String, Boolean>()
     private val asking = HashSet<String>()
     private const val AT_ONCE = 10
 
+    /** A question that failed is asked again after this long, as long as the row is on screen. */
+    private val AGAIN_MS = longArrayOf(5_000, 20_000, 60_000)
+
     private fun key(title: String, novel: Boolean) = (if (novel) "n|" else "m|") + MugiRowPlan.same(title)
 
-    /** From the book's own page, for the ones AniList doesn't have. */
+    /** From the book's own page, for the ones AniList doesn't have. Also written down with the book, so it's there next time. */
     private val own = mutableStateMapOf<Long, Facts?>()
+    private val gaveUp = HashMap<Long, Long>()
+    private const val GAVE_UP_MS = 2 * 60_000L
 
     fun ownOf(book: Manga): Facts? = own[book.id]
     fun ownWaiting(book: Manga): Boolean = book.id !in own
 
-    /** Only for a card you're looking at, one at a time for each source. */
+    /** Only for a card you're looking at, one at a time for each source, and without the wait meant for background work. */
     suspend fun readOwn(book: Manga) {
-        if (book.id in own) return
-        kotlinx.coroutines.delay(700)
-        own[book.id] = try {
-            withContext(Dispatchers.IO) {
-                val source = MugiShelfFill.source(book.source) ?: return@withContext null
-                val page = MugiCatalogs.paced("card-${book.source}", 1_500) { source.getMangaDetails(book.toSManga()) }
-                page?.let { Facts(plain(it.description), it.author?.takeIf { a -> a.isNotBlank() }, null, statusOf(it.status)) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+        if (book.id in own && gaveUp[book.id].let { it == null || System.currentTimeMillis() - it < GAVE_UP_MS }) return
+        kotlinx.coroutines.delay(250)
+        val source = MugiShelfFill.source(book.source)
+        if (source == null) {
+            own[book.id] = null
+            return
         }
+        for (wait in longArrayOf(0, 5_000, 20_000)) {
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            val page = withContext(Dispatchers.IO) {
+                MugiCatalogs.paced("card-${book.source}", 400) {
+                    InteractiveRateLimitBypass.bypassing(FirstPages.hostOf(source)) { MugiAskBook.details(source, book.toSManga()) }
+                }
+            } ?: continue
+            val genres = page.getGenres().orEmpty()
+            own[book.id] = Facts(plain(page.description), page.author?.takeIf { a -> a.isNotBlank() }, null, statusOf(page.status), genres)
+            gaveUp -= book.id
+            keep(book, page, genres)
+            return
+        }
+        own[book.id] = null
+        gaveUp[book.id] = System.currentTimeMillis()
+    }
+
+    /** Only what the book doesn't have yet; its own page still loads everything when you open it. */
+    private suspend fun keep(book: Manga, page: SManga, genres: List<String>) = withContext(Dispatchers.IO) {
+        runCatching {
+            Injekt.get<UpdateManga>().await(
+                MangaUpdate(
+                    id = book.id,
+                    description = page.description?.takeIf { it.isNotBlank() && book.description.isNullOrBlank() },
+                    author = page.author?.takeIf { it.isNotBlank() && book.author.isNullOrBlank() },
+                    genre = genres.takeIf { it.isNotEmpty() && book.genre.isNullOrEmpty() },
+                    status = page.status.toLong().takeIf { it != 0L && book.status == 0L },
+                ),
+            )
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private fun statusOf(s: Int) = when (s) {
@@ -79,31 +114,47 @@ internal object MugiBookFacts {
     }
 
     /** Still on its way: gray lines until it's here. */
-    fun waiting(title: String, novel: Boolean): Boolean = key(title, novel) !in known
+    fun waiting(title: String, novel: Boolean): Boolean = key(title, novel).let { it !in known && it !in missed }
 
     suspend fun ask(titles: List<String>, novel: Boolean) {
         val new = synchronized(asking) {
             titles.distinctBy { key(it, novel) }.filter { t -> key(t, novel).let { it !in known && asking.add(it) } }
         }
-        for (some in new.chunked(AT_ONCE)) {
-            val found = try {
-                withContext(Dispatchers.IO) { look(some, novel) }
-            } catch (e: CancellationException) {
-                synchronized(asking) { new.forEach { asking.remove(key(it, novel)) } }
-                throw e
-            } catch (e: Exception) {
-                emptyMap()
+        try {
+            var left = new.chunked(AT_ONCE)
+            var turn = 0
+            while (left.isNotEmpty()) {
+                val failed = ArrayList<List<String>>()
+                for (some in left) {
+                    val found = try {
+                        withContext(Dispatchers.IO) { look(some, novel) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (found == null) {
+                        // the books' own pages can go ahead meanwhile
+                        some.forEach { missed[key(it, novel)] = true }
+                        failed += some
+                    } else {
+                        some.forEach { t -> known[key(t, novel)] = found[t]; missed -= key(t, novel) }
+                    }
+                }
+                left = failed
+                if (turn >= AGAIN_MS.size) break
+                if (left.isNotEmpty()) kotlinx.coroutines.delay(AGAIN_MS[turn++])
             }
-            some.forEach { t -> known[key(t, novel)] = found[t] }
+        } finally {
+            synchronized(asking) { new.forEach { asking.remove(key(it, novel)) } }
         }
-        synchronized(asking) { new.forEach { asking.remove(key(it, novel)) } }
     }
 
     private suspend fun look(titles: List<String>, novel: Boolean): Map<String, Facts> {
         val format = if (novel) "format_in:[NOVEL]" else "format_not_in:[NOVEL]"
         val query = titles.indices.joinToString(",", "query(", "){") { "\$s$it:String" } +
             titles.indices.joinToString(" ") { "a$it:Page(perPage:4){media(search:\$s$it,type:MANGA,$format){...F}}" } +
-            "} fragment F on Media{title{romaji english native} synonyms averageScore status description(asHtml:false) " +
+            "} fragment F on Media{title{romaji english native} synonyms averageScore status genres description(asHtml:false) " +
             "staff(perPage:3){edges{role node{name{full}}}}}"
         val body = buildJsonObject {
             put("query", query)
@@ -130,7 +181,7 @@ internal object MugiBookFacts {
             val staff = media.at("staff").at("edges").all()
             val author = (staff.firstOrNull { it.at("role").word().orEmpty().contains("story", true) } ?: staff.firstOrNull())
                 .at("node").at("name").at("full").word()
-            title to Facts(plain(media.at("description").word()), author, media.at("averageScore").word()?.toIntOrNull(), status(media.at("status").word()))
+            title to Facts(plain(media.at("description").word()), author, media.at("averageScore").word()?.toIntOrNull(), status(media.at("status").word()), media.at("genres").all().mapNotNull { it.word() })
         }.toMap()
     }
 

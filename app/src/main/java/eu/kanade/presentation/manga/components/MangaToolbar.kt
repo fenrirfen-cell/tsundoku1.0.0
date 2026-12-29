@@ -1,6 +1,24 @@
 package eu.kanade.presentation.manga.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.VerticalAlignTop
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Bookmark
@@ -61,6 +79,8 @@ fun MangaToolbar(
     onClickScrollToBottom: (() -> Unit)? = null,
     // MugiVerse: "Move to Private Library" / "Move to regular library" for a book in the library
     vaultMangaId: Long? = null,
+    // the book, for the cover in the ⋯ menu
+    book: tachiyomi.domain.manga.model.Manga? = null,
 
     // For action mode
     actionModeCounter: Int,
@@ -113,8 +133,8 @@ fun MangaToolbar(
             }
 
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
-            AppBarActions(
-                actions = buildList {
+            var menu by remember { mutableStateOf(false) }
+            val all: List<AppBar.AppBarAction> = buildList {
                     if (isActionMode) {
                         add(
                             AppBar.Action(
@@ -346,8 +366,50 @@ fun MangaToolbar(
                             )
                         }
                     }
-                },
-            )
+                }
+            if (!modern || isActionMode) {
+                AppBarActions(actions = all)
+            } else {
+                // MugiVerse: a sheet with big buttons in place of the long list
+                AppBarActions(
+                    actions = all.filterNot { it is AppBar.OverflowAction } +
+                        AppBar.Action(title = stringResource(MR.strings.action_menu_overflow_description), icon = Icons.Outlined.MoreVert, onClick = { menu = true }),
+                )
+                if (menu) {
+                    val rest = all.filterIsInstance<AppBar.OverflowAction>().toMutableList()
+                    fun take(name: String, short: String, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+                        rest.firstOrNull { it.title.startsWith(name) }?.let { a -> rest.remove(a); MugiBookChoice(short, icon, on = a.title != name) { a.onClick() } }
+                    val most = listOfNotNull(
+                        take(stringResource(MR.strings.action_filter), stringResource(MR.strings.action_filter), Icons.Outlined.FilterList),
+                        take(stringResource(MR.strings.action_webview_refresh), stringResource(MR.strings.action_webview_refresh), Icons.Outlined.Refresh),
+                        take(stringResource(MR.strings.action_share), stringResource(MR.strings.action_share), Icons.Outlined.Share),
+                        rest.firstOrNull { it.title == stringResource(MR.strings.action_edit) }?.let { a -> rest.remove(a); MugiBookChoice(a.title, Icons.Outlined.Edit) { a.onClick() } },
+                    )
+                    val jump = listOfNotNull(
+                        take(stringResource(TDMR.strings.action_scroll_to_top), "Top", Icons.Outlined.VerticalAlignTop),
+                        take(stringResource(TDMR.strings.action_scroll_to_next_unread), "Next unread", Icons.Outlined.Bookmark),
+                        take(stringResource(TDMR.strings.action_scroll_to_bottom), "Bottom", Icons.Outlined.VerticalAlignBottom),
+                    )
+                    val icons = mapOf(
+                        stringResource(MR.strings.action_notes) to Icons.AutoMirrored.Outlined.StickyNote2,
+                        stringResource(TDMR.strings.action_translate) to Icons.Outlined.Translate,
+                        stringResource(TDMR.strings.action_translate_downloaded) to Icons.Outlined.Download,
+                        stringResource(MR.strings.action_edit_categories) to Icons.AutoMirrored.Outlined.Label,
+                        stringResource(MR.strings.action_migrate) to Icons.Outlined.SwapHoriz,
+                        stringResource(TDMR.strings.action_search_chapters) to Icons.Outlined.Search,
+                        stringResource(TDMR.strings.action_export_epub) to Icons.Outlined.IosShare,
+                        stringResource(TDMR.strings.action_word_count) to Icons.Outlined.Numbers,
+                        "Similar Novels" to Icons.Outlined.AutoAwesome,
+                        "Find Duplicates" to Icons.Outlined.ContentCopy,
+                        "Move to Private Library" to Icons.Outlined.Lock,
+                        "Move to regular library" to Icons.Outlined.LockOpen,
+                    )
+                    MugiBookMenu(
+                        title, book, most, jump, rest.map { a -> MugiBookChoice(a.title, icons[a.title] ?: Icons.Outlined.MoreHoriz) { a.onClick() } }, emptyList(),
+                        onDismiss = { menu = false },
+                    )
+                }
+            }
         },
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
