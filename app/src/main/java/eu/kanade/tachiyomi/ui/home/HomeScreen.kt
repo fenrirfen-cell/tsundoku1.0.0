@@ -150,6 +150,11 @@ object HomeScreen : Screen() {
                 LaunchedEffect(followBar) {
                     eu.kanade.presentation.library.components.FenrirFollowBar.atTop.collect { if (it > 0) followBar.animateShow() }
                 }
+                // the up button: the title comes in on the way up, not after everything stopped
+                LaunchedEffect(followBar) {
+                    var first = true
+                    tachiyomi.presentation.core.components.ToTopHost.going.collect { if (!first) followBar.animateShow(); first = false }
+                }
                 // keep a solid strip behind the clock when the header tucks away
                 val statusTopPx = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
                 followBar.keepPx = statusTopPx

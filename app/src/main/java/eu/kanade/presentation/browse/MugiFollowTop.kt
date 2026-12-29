@@ -84,7 +84,7 @@ internal fun rememberMugiFollowTop(vararg page: Any?): MugiFollowTop {
     // the up button moves the page by itself, without a finger the header could follow
     LaunchedEffect(top) {
         var first = true
-        ToTopHost.arrived.collect { if (!first) top.easeTo(shown = true); first = false }
+        ToTopHost.going.collect { if (!first) top.easeTo(shown = true); first = false }
     }
     return top
 }
