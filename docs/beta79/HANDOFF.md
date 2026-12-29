@@ -32,3 +32,11 @@ Opening a novel plugin from Home, a site without pages (list must end), filter p
 
 ## Trying the pure parts without a build
 kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty org.jspecify annotations): see `docs/beta80/row-checker/tools`.
+
+## Status (Dec 28 2026, 20:40 ET)
+- Unreleased quick test build 52422530112 on `feature/beta79-test`: PASSED (compiles; quick builds skip the unit tests). App file: artifact MugiVerse-apk of that run.
+- Extensions: the other Claude's work is on `beta80-extensions` (compile not tested yet); doesn't clash with this branch.
+- Emulator run of that build (new79, phone): app opens, all 17 checks PASS, Home/source/closed Library/PIN page look the same as beta 79. The two or three blank covers on Home are in beta 79 too (test books without a cover until opened).
+- NOT tested yet: notifications and the widget with the lock on, wrong PINs then closing the app, real online sources (speed), the unit tests (a full build runs them).
+- Next: ask the owner about releasing these fixes as a small beta, then the rest of part A.
+- OWNER Dec 28 21:06: "Let's release everything together": NO small beta for the lock fixes. All parts (A lock/tabs, B sources/Home, C Extensions, D AniList/setup) go out as ONE beta 80. Order of joining: A, then C, then B, then D; full build + device test after each.
