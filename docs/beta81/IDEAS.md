@@ -81,3 +81,6 @@ Owner 09:20: build it, release BOTH PARTS TOGETHER (still needs his clear yes at
 Written and compiling on `beta79-test` / `feature/beta79-test`: MugiAskBook, MugiBookFacts, MugiSourceHealth (new run), MugiReadHome (tabs, CheckSheet), MugiBookMenu, too-new message; part 2: MugiDropped + MugiCoverMarks, MugiDropViews, MugiDroppedScreen, MugiMyHome, SlidingList in MugiShelfViews, mugi_home in the backup. Test phone flow: `new81`.
 Left: look at the pictures, fix, full build with unit tests, phone + Fold, old flows (new80, set80, ext80, new79) that hold a cover need a tap on Select, HANDOFF, then ask for the release.
 Not done on purpose: marks for the same book in another source, telling AniList about a drop.
+
+# BETA 82, small (owner, Dec 29 12:50)
+- No logo / logo animation when switching worlds; only when the app is opened from its icon. Written, not tested: `ReadModeController.withoutLogo()` (Android's splash style "solid color" for every switch inside the app). Unknown if that's the logo he sees: the other two places are MugiVerseIntro (FenrirSplash, skipped by MugiQuietStart) and MugiCompassSpinner (loading). Ask for a short video, and record a switch on the test phone.

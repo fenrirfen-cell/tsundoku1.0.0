@@ -83,3 +83,7 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Everything decided and why: library docs/beta81/IDEAS.md. New files: MugiAskBook, MugiBookMenu, MugiDropped, MugiDropViews, MugiDroppedScreen, MugiMyHome.
 - Release recipe as before; whats-new.md is written; beta-request.txt needs its new line.
 - Not tried on a device: real extensions and sites, a real Tsundoku backup, new81 with manga instead of novels.
+
+## RELEASED: beta 81 (Dec 29 2026, 13:16 ET), beta updater only. Owner's yes: Dec 29 12:50
+- Library `friends-reading` = 78eaf3e, main `feature/atlas-4` = 422ae582d, tag fenrir-1.1.0-beta.3-r992. Not promoted to everyone. ext80 34/34 and set80 34/34 before it went out.
+- Next: beta 82, small: no logo when switching worlds (end of docs/beta81/IDEAS.md). Written, test build only.
