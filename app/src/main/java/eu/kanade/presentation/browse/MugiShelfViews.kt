@@ -45,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -285,6 +284,9 @@ private fun told(book: Manga, novel: Boolean): Told {
 
 private val Gold = Color(0xFFF5C45E)
 
+/** "Chapter 120" takes the room the name needs. */
+internal fun brief(chapter: String) = chapter.replace(Regex("""^chapter\s+(?=\d)""", RegexOption.IGNORE_CASE), "Ch. ")
+
 @Composable
 private fun Score(score: Int, modifier: Modifier = Modifier, size: Float = 12.5f) = Text(
     androidx.compose.ui.text.buildAnnotatedString {
@@ -292,6 +294,16 @@ private fun Score(score: Int, modifier: Modifier = Modifier, size: Float = 12.5f
     },
     color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = modifier,
 )
+
+/** A cover as soft color: made very small, then big again in steps. */
+private object SoftCover : coil3.transform.Transformation() {
+    override val cacheKey = "mugi-soft-1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil3.size.Size): android.graphics.Bitmap {
+        var now = android.graphics.Bitmap.createScaledBitmap(input, 6, 8, true)
+        for (w in intArrayOf(12, 24, 48, 96, 192)) now = android.graphics.Bitmap.createScaledBitmap(now, w, w * 4 / 3, true)
+        return now
+    }
+}
 
 /** The first book of a panel: big, with its story, and its own cover blurred behind it. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -303,9 +315,9 @@ private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
     val told = told(book, novel)
     val from = actions.sourceOf?.invoke(book.source)
     val context = androidx.compose.ui.platform.LocalContext.current
-    // tiny on purpose: it's only color, and phones that can't blur still show it soft
+    // blurred once and kept: a live blur is drawn again on every frame while you slide, and older phones can't do it
     val behind = remember(book.id, cover.url, cover.lastModified) {
-        coil3.request.ImageRequest.Builder(context).data(cover).size(36).memoryCacheKey("lead-${book.id}-${cover.url}-${cover.lastModified}").build()
+        coil3.request.ImageRequest.Builder(context).data(cover).size(64).memoryCacheKey("lead-${book.id}-${cover.url}-${cover.lastModified}").transformations(SoftCover).build()
     }
     Box(
         Modifier.fillMaxWidth().background(tint?.bookCardEnd ?: PanelColor)
@@ -313,7 +325,7 @@ private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
     ) {
         AsyncImage(
             behind, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.75f,
-            modifier = Modifier.matchParentSize().blur(26.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+            modifier = Modifier.matchParentSize(),
         )
         // dark enough for white words on a white cover, and it runs into the panel at the bottom
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x8C0A0A0B), 0.55f to Color(0x9E0A0A0B), 1f to PanelColor)))
@@ -348,7 +360,7 @@ private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
                     val score = told.facts?.score
                     if (shelved.chapter != null) {
                         Text(
-                            shelved.chapter, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            brief(shelved.chapter), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
                         )
                         shelved.ago?.let { Small(it, alpha = 0.75f) }
@@ -400,7 +412,7 @@ private fun PanelLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
         if (shelved.chapter != null || facts?.score != null || second != null) {
             Column(Modifier.padding(start = 10.dp).widthIn(max = 116.dp), horizontalAlignment = Alignment.End) {
                 if (shelved.chapter != null) {
-                    Text(shelved.chapter, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(brief(shelved.chapter), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     facts?.score?.let { Score(it, size = 13f) }
                 }
@@ -599,7 +611,7 @@ internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
             }
         }
         Text(actions.titleOf(book), color = Ink, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 1.dp, end = 1.dp))
-        val line = from?.name ?: listOfNotNull(shelved.chapter, shelved.ago).joinToString(" · ").ifEmpty { null }
+        val line = from?.name ?: listOfNotNull(shelved.chapter?.let(::brief), shelved.ago).joinToString(" · ").ifEmpty { null }
         if (line != null) Text(line, color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp, start = 1.dp, bottom = 2.dp))
     }
 }
