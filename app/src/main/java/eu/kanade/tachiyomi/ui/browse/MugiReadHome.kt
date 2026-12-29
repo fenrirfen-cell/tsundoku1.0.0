@@ -473,8 +473,13 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
     val between = with(density) { 8.dp.roundToPx() }
     // the open one is always in view
     val spots = remember { HashMap<Long, IntRange>() }
+    // (once for each you open: after that the row stays where you slide it)
+    var brought by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(open, sources.size) {
-        val at = spots[open ?: return@LaunchedEffect] ?: return@LaunchedEffect
+        if (open == null) brought = null
+        if (open == null || brought == open) return@LaunchedEffect
+        val at = spots[open] ?: return@LaunchedEffect
+        brought = open
         if (at.first < scroll.value + home || at.last > scroll.value + view) scroll.animateScrollTo((at.first - home - between).coerceAtLeast(0))
     }
     @Composable

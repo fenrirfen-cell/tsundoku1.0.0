@@ -9,10 +9,8 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,22 +85,28 @@ private val MarkBack = androidx.compose.ui.graphics.Color(0xE6101012)
 
 /** [size] in dp: a cover doesn't grow with the phone's letter size, so the word on it can't either. */
 @Composable
-private fun Mark(word: String, size: Float, modifier: Modifier, arrangement: Arrangement.Horizontal = Arrangement.Start) {
+private fun Mark(word: String, size: Float, modifier: Modifier, gap: Float = 3f) {
     val letters = with(androidx.compose.ui.platform.LocalDensity.current) { size.dp.toSp() }
-    Row(modifier, horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Icon(markIcon(word), contentDescription = null, tint = markColor(word), modifier = Modifier.size((size + 1.5f).dp))
         androidx.compose.material3.Text(
             word, color = androidx.compose.ui.graphics.Color(0xFFF5F6F8), fontSize = letters, lineHeight = letters * 1.25f, letterSpacing = 0.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 3.dp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = gap.dp),
         )
     }
 }
 
-/** On the small cover of a line in a list: along the bottom, from edge to edge (owner, Dec 29). The box has to cut its corners. */
+/**
+ * On the small cover of a line in a list: inside its bottom edge, with the picture all around it. From edge to edge it
+ * melted into the dark panel and looked like it was under the cover (owner, Dec 29: "on the cover, not on the bottom").
+ */
 @Composable
 internal fun BoxScope.MugiCoverStrip(saved: Boolean, book: tachiyomi.domain.manga.model.Manga) {
     val marks = eu.kanade.tachiyomi.data.library.MugiCoverMarks
     val private = eu.kanade.tachiyomi.vault.Vault.isPrivate(book.id)
     val word = if (saved) (if (private || !marks.on) "In Library" else marks.of(book.id)) else marks.ofOther(book)
-    if (word != null) Mark(word, 9.5f, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MarkBack).padding(vertical = 3.dp), Arrangement.Center)
+    if (word != null) Mark(
+        word, 9f,
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).clip(RoundedCornerShape(50)).background(MarkBack).padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), 2f,
+    )
 }

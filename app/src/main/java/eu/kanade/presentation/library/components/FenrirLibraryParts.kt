@@ -1823,7 +1823,7 @@ private fun MugiFoldGridItem(
     val mark = eu.kanade.tachiyomi.data.library.MugiCoverMarks.inLibrary(item.libraryManga)
     val status = when {
         total > 0 && read > 0 -> "Chapter $read of $total"
-        total > 0 -> "$total chapters, new"
+        total > 0 -> if (total == 1L) "1 chapter, new" else "$total chapters, new"
         else -> "New"
     }
     Column(
