@@ -216,7 +216,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     val seenRound = remember { mutableStateOf(round) }
     val open: (tachiyomi.domain.manga.model.Manga) -> Unit = { if (it.source == MugiAniList.ID) onAniList(it) else MugiDropUi.open(it) { push(MangaScreen(it.id, true)) } }
     if (mine.isEmpty()) {
-        Empty({ asking = true }) { adding = it; asking = true }
+        Empty(sources.isEmpty(), { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
     } else {
         LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
             items(mine, key = { it.id }) { r ->
@@ -255,7 +255,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
 }
 
 @Composable
-private fun Empty(onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
+private fun Empty(none: Boolean, onSources: () -> Unit, onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 46.dp, bottom = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(210.dp, 128.dp)) {
             Card(-13f, -52, 0xFF0F3D3E, 0xFF58A4A0)
@@ -263,11 +263,11 @@ private fun Empty(onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
             Card(0f, 0, 0xFF1C2B4A, 0xFFE07A5F)
         }
         Text("Make it yours", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
-        Text("Nothing shows up here by itself.\nYou pick what goes in.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        Main("Add a row", Modifier.padding(top = 20.dp), onAdd)
+        Text(if (none) "First add a source, then pick what goes in here." else "Nothing shows up here by itself.\nYou pick what goes in.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Main(if (none) "Add sources" else "Add a row", Modifier.padding(top = 20.dp), if (none) onSources else onAdd)
         Text("Or tap one to start", color = Soft, fontSize = 13.5.sp, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Kind.POPULAR to "Popular", Kind.LATEST to "Updated", Kind.AL_TOP to "Top rated").forEach { (k, w) -> Chip(w, false) { onQuick(k) } }
+            (if (none) listOf(Kind.AL_TOP to "Top rated on AniList") else listOf(Kind.POPULAR to "Popular", Kind.LATEST to "Updated", Kind.AL_TOP to "Top rated")).forEach { (k, w) -> Chip(w, false) { onQuick(k) } }
         }
     }
 }

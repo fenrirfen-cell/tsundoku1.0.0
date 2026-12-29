@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Extension
@@ -818,9 +819,9 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
     ) {
         Text("Your Home", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeKind("Together", "All sources mixed", listOf(0xFF8B5CF6, 0xFF38A3C5, 0xFFDDA440, 0xFF4CB074), together && !own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(false); MugiHomeRows.setTogether(true) }
-            HomeKind("By source", "One row for each", List(4) { 0xFF5C6070 }, !together && !own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(false); MugiHomeRows.setTogether(false) }
-            HomeKind("Your own", "You pick each row", listOf(0xFFFF5C63, 0xFF5C6070, 0xFF5C6070, 0xFF5C6070), own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(true) }
+            HomeKind("Together", "All mixed", listOf(0xFF8B5CF6, 0xFF38A3C5, 0xFFDDA440, 0xFF4CB074), together && !own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(false); MugiHomeRows.setTogether(true) }
+            HomeKind("By source", "A row each", List(4) { 0xFF5C6070 }, !together && !own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(false); MugiHomeRows.setTogether(false) }
+            HomeKind("Your own", "You pick", listOf(0xFFFF5C63, 0xFF5C6070, 0xFF5C6070, 0xFF5C6070), own, accent, Modifier.weight(1f)) { MugiHomeRows.setOwn(true) }
         }
         if (!together && !own) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -838,7 +839,7 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
             EditRow("AniList tab", "Finds books. No sign-in", MugiHomeRows.aniList.value, null) { MugiHomeRows.setAniList(it) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-            EditRow("Marks on covers", "Finished, Caught up, Dropped and more", eu.kanade.tachiyomi.data.library.MugiCoverMarks.on, null) { eu.kanade.tachiyomi.data.library.MugiCoverMarks.turn(it) }
+            EditRow("Marks on covers", "Finished, Caught up, Dropped and more", eu.kanade.tachiyomi.data.library.MugiCoverMarks.on, null, Icons.Outlined.Bookmarks) { eu.kanade.tachiyomi.data.library.MugiCoverMarks.turn(it) }
         }
         Text(if (own) "Add rows on Home. Hold a row's name to move or remove it" else "Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         LazyColumn(
@@ -891,7 +892,7 @@ private fun HomeKind(name: String, line: String, colors: List<Long>, on: Boolean
 }
 
 @Composable
-private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier?, onSwitch: (Boolean) -> Unit) {
+private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier?, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onSwitch: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF26272B)).padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -899,6 +900,8 @@ private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier?,
         Box((handle ?: Modifier).size(48.dp), contentAlignment = Alignment.Center) {
             if (handle != null) {
                 Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move $name", tint = Soft)
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, tint = White, modifier = Modifier.size(23.dp))
             } else {
                 Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)))
             }

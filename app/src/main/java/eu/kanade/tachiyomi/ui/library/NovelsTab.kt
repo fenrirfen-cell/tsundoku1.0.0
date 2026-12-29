@@ -125,6 +125,20 @@ data object NovelsTab : Tab {
             },
         )
         val state by viewModel.state.collectAsState()
+        var held by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<Pair<tachiyomi.domain.category.model.Category, tachiyomi.domain.library.model.LibraryManga>?>(null)
+        }
+        held?.let { (category, book) ->
+            fun pick() = viewModel.toggleRangeSelection(category, book)
+            eu.kanade.presentation.library.components.MugiHoldBook(
+                book.manga,
+                place = if (book.totalChapters > 0) (if (book.readCount >= book.totalChapters) "Caught up" else "${book.readCount} of ${book.totalChapters} read") else null,
+                onSelect = { pick() },
+                onMove = { pick(); viewModel.openChangeCategoryDialog() },
+                onDownload = { pick(); viewModel.performDownloadAction(eu.kanade.presentation.manga.DownloadAction.NEXT_10_CHAPTERS); viewModel.clearSelection() }.takeIf { !book.manga.isLocal() },
+                onDismiss = { held = null },
+            )
+        }
         val mugiConfirmPublic = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Long>?>(null) }
         // every Make private / Make public goes through the same move (smart-sort folder, this book only)
         val mugiMover = eu.kanade.presentation.library.components.rememberMugiPrivacyMover()
@@ -378,8 +392,8 @@ data object NovelsTab : Tab {
                         },
                         onToggleSelection = viewModel::toggleSelection,
                         onToggleRangeSelection = { category, manga ->
-                            viewModel.toggleRangeSelection(category, manga)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !state.selectionMode) held = category to manga else viewModel.toggleRangeSelection(category, manga)
                         },
                         onRefresh = { onGlobalUpdate(state.activeCategory) },
                         onGlobalSearchClicked = {

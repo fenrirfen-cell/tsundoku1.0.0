@@ -74,7 +74,8 @@ object FirstPages {
                         val page = InteractiveRateLimitBypass.bypassing(host) { ask() }
                         // an empty answer isn't kept
                         if (page.mangas.isEmpty()) drop(key, e) else e.came = clock()
-                        if (key.endsWith("P")) heard(source.id, clock() - now, null)
+                        // an empty one says nothing about the source
+                        if (key.endsWith("P") && page.mangas.isNotEmpty()) heard(source.id, clock() - now, null)
                         page
                     } catch (t: Throwable) {
                         drop(key, e)

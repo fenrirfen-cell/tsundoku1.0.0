@@ -443,15 +443,17 @@ object MugiSourceHealth {
         val there = async { siteAnswers(source) }
         var last: Answer? = null
         for (n in 1..2) {
-            val gone = n == 2 && !there.await()
+            val gone = n == 2 && there.await() == Site.GONE
             val start = System.currentTimeMillis()
             var error: Throwable? = null
             var timedOut = false
+            var nothing = false
             try {
                 if (tachiyomi.data.source.FirstPages.popularTook(source.id) != null) tachiyomi.data.source.FirstPages.forget(source.id)
                 // shared with a page that's asking right now: a second question waits in the site's line, and
                 // that wait made a good source look slow
-                withTimeout(if (n == 1) 15_000L else if (gone) 5_000L else 10_000L) { tachiyomi.data.source.FirstPages.popular(source) }
+                val page = withTimeout(if (n == 1) 15_000L else if (gone) 5_000L else 10_000L) { tachiyomi.data.source.FirstPages.popular(source) }
+                if (page.mangas.isEmpty()) nothing = true
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 timedOut = true
             } catch (e: CancellationException) {
@@ -460,7 +462,8 @@ object MugiSourceHealth {
                 error = e
             }
             val ms = System.currentTimeMillis() - start
-            val (health, word) = classify(ms, error, timedOut)
+            // novel plugins give an empty list where others say what went wrong: ask the site itself
+            val (health, word) = if (nothing) empty(there.await(), (results.value[source.id]?.lastOk ?: 0L) > 0L) else classify(ms, error, timedOut)
             last = Answer(health, ms, word, error, n)
             if (!health.down) break
             if (n == 1) kotlinx.coroutines.delay(1_500)
@@ -471,17 +474,29 @@ object MugiSourceHealth {
 
     /**
      * Is the site there at all? A plain, short question: without the app's Cloudflare helper (that opens a hidden browser,
-     * slow), and any answer counts, also "are you human". Only used to wait less for a dead site, never as a result.
+     * slow), and any answer counts, also "are you human". Used to wait less for a dead site, and to understand an empty list.
      */
-    private suspend fun siteAnswers(source: CatalogueSource): Boolean = withContext(Dispatchers.IO) {
-        val host = runCatching { tachiyomi.data.source.FirstPages.hostOf(source) }.getOrNull() ?: return@withContext true
+    private suspend fun siteAnswers(source: CatalogueSource): Site = withContext(Dispatchers.IO) {
+        val host = runCatching { tachiyomi.data.source.FirstPages.hostOf(source) }.getOrNull() ?: return@withContext Site.THERE
         try {
-            plain.newCall(okhttp3.Request.Builder().url("https://$host/").head().build()).execute().use { true }
+            plain.newCall(okhttp3.Request.Builder().url("https://$host/").head().build()).execute().use {
+                if (it.header("cf-mitigated").equals("challenge", ignoreCase = true)) Site.HUMAN_CHECK else Site.THERE
+            }
         } catch (e: java.io.IOException) {
-            false
+            Site.GONE
         } catch (e: IllegalArgumentException) {
-            true
+            Site.THERE
         }
+    }
+
+    internal enum class Site { THERE, HUMAN_CHECK, GONE }
+
+    /** An empty list, no error (tested). A source that never had a list isn't blamed for not having one. */
+    internal fun empty(site: Site, workedBefore: Boolean): Pair<Health, String?> = when {
+        site == Site.HUMAN_CHECK -> Health.VERIFICATION_REQUIRED to "Needs verification in WebView"
+        site == Site.GONE && workedBefore -> Health.NO_CONNECTION to "No connection or site not found"
+        workedBefore -> Health.UNAVAILABLE to "Empty list"
+        else -> Health.ONLINE to null
     }
 
     private val plain by lazy {

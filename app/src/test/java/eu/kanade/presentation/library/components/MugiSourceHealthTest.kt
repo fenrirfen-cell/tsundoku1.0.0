@@ -97,4 +97,12 @@ class MugiSourceHealthTest {
         assertEquals(false, MugiSourceHealth.broken(MugiSourceHealth.merge(twice, Health.VERIFICATION_REQUIRED, 1, 3_000, null)))
         assertEquals(2_000L + 3 * 60_000, MugiSourceHealth.askAgainAt(twice))
     }
+
+    @org.junit.jupiter.api.Test
+    fun `an empty list is understood by asking the site`() {
+        assertEquals(Health.NO_CONNECTION, MugiSourceHealth.empty(MugiSourceHealth.Site.GONE, true).first)
+        assertEquals(Health.VERIFICATION_REQUIRED, MugiSourceHealth.empty(MugiSourceHealth.Site.HUMAN_CHECK, false).first)
+        assertEquals(Health.UNAVAILABLE, MugiSourceHealth.empty(MugiSourceHealth.Site.THERE, true).first)
+        assertEquals(Health.ONLINE, MugiSourceHealth.empty(MugiSourceHealth.Site.GONE, false).first)
+    }
 }
