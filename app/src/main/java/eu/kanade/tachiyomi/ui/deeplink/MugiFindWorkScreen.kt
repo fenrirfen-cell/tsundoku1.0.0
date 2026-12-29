@@ -168,7 +168,7 @@ object MugiFindBook {
         suspend fun check(batch: List<eu.kanade.tachiyomi.source.CatalogueSource>, isPinned: Boolean): Hit? = kotlinx.coroutines.coroutineScope {
             val jobs = batch.map { src ->
                 async {
-                    runCatching { src.getSearchManga(1, q, src.getFilterList()) }.getOrNull()?.mangas.orEmpty().take(8).map { m ->
+                    runCatching { eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(tachiyomi.data.source.FirstPages.hostOf(src)) { src.getSearchManga(1, q, src.getFilterList()) } }.getOrNull()?.mangas.orEmpty().take(8).map { m ->
                         Hit(m.title, src.name, src.id, m, isPinned)
                     }.onEach { hits += it }.firstOrNull { confident(it.title, names) }
                 }

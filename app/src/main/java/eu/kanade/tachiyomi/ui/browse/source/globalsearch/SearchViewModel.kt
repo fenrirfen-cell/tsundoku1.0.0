@@ -187,7 +187,7 @@ abstract class SearchViewModel(
 
                     try {
                         val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                            eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(tachiyomi.data.source.FirstPages.hostOf(source)) { source.getSearchManga(1, query, source.getFilterList()) }
                         }
 
                         val titles = page.mangas

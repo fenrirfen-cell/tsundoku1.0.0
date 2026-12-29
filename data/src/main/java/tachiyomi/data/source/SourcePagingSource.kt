@@ -1,6 +1,7 @@
 package tachiyomi.data.source
 
 import androidx.paging.PagingState
+import eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isNovelSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -72,7 +73,10 @@ abstract class BaseSourcePagingSource(
             }
 
             val startTime = System.currentTimeMillis()
-            val mangasPage = withIOContext { requestNextPage(page.toInt()) }
+            // someone is looking at this list: it doesn't stand in line with updates and downloads
+            val mangasPage = withIOContext {
+                InteractiveRateLimitBypass.bypassing(FirstPages.hostOf(source)) { requestNextPage(page.toInt()) }
+            }
             if (mangasPage.mangas.isEmpty()) {
                 // nothing further down is just the end of the list, not a problem to report
                 if (params is LoadParams.Append) return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)

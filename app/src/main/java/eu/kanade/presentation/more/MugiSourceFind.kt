@@ -308,7 +308,11 @@ object MugiSourceFind {
                         var problem = false
                         for (q in queries) {
                             try {
-                                val page = withTimeout(SEARCH_TIMEOUT) { source.getSearchManga(1, q, source.getFilterList()) }
+                                // you're looking at the answer: not behind the pace meant for updates and downloads
+                                val host = if (deep) tachiyomi.data.source.FirstPages.hostOf(source) else null
+                                val page = withTimeout(SEARCH_TIMEOUT) {
+                                    eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(host) { source.getSearchManga(1, q, source.getFilterList()) }
+                                }
                                 answered = true
                                 val found = page.mangas.take(20).mapNotNull { m ->
                                     judge(work, source.id, source.name, m.url, m.title, m.author, q)
