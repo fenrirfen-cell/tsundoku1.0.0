@@ -173,8 +173,8 @@ internal fun ExtIcon(item: MugiExtItem, size: Dp, dim: Boolean = false) {
 }
 
 /**
- * A cover that's only decoration here. It comes from the phone: with [ask] off a cover that isn't saved is left out instead
- * of being fetched ([onMissing]), so opening Extensions asks no site for anything.
+ * A cover that's only decoration here. With [ask] a picture that isn't on the phone yet is fetched once and kept (owner,
+ * Dec 28); without, it's left out. Which books they are always comes from remembered lists: no source is asked for one.
  */
 @Composable
 internal fun ExtCover(cover: MangaCover, modifier: Modifier, ask: Boolean = false, gray: Boolean = false, onMissing: () -> Unit = {}) {

@@ -113,7 +113,7 @@ internal fun MugiExtensionCard(
     shown: Boolean = false,
 ) {
     val colors = rememberMugiExtColors(item)
-    // covers that aren't saved on the phone are left out
+    // a cover that doesn't load is left out
     var missing by remember(covers) { mutableStateOf(emptySet<Long>()) }
     val books = covers.filterNot { it.mangaId in missing }
     val scope = rememberCoroutineScope()
@@ -249,7 +249,7 @@ private fun BoxScope.CardBooks(books: List<MangaCover>, colors: MugiExtColors, o
     ) {
         books.forEach { cover ->
             androidx.compose.runtime.key(cover.mangaId) {
-                ExtCover(cover, Modifier.requiredWidth(62.dp).height(86.dp).clip(RoundedCornerShape(9.dp)), gray = off) { onMissing(cover.mangaId) }
+                ExtCover(cover, Modifier.requiredWidth(62.dp).height(86.dp).clip(RoundedCornerShape(9.dp)), ask = true, gray = off) { onMissing(cover.mangaId) }
             }
         }
     }

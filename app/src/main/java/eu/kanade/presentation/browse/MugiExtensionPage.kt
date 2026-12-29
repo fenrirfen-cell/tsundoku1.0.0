@@ -325,7 +325,7 @@ private fun Hero(item: MugiExtItem, covers: List<tachiyomi.domain.manga.model.Ma
         ) {
             covers.filterNot { it.mangaId in missing }.forEach { c ->
                 androidx.compose.runtime.key(c.mangaId) {
-                    ExtCover(c, Modifier.width(100.dp).height(150.dp).clip(RoundedCornerShape(12.dp)), gray = item.off) { missing = missing + c.mangaId }
+                    ExtCover(c, Modifier.width(100.dp).height(150.dp).clip(RoundedCornerShape(12.dp)), ask = true, gray = item.off) { missing = missing + c.mangaId }
                 }
             }
         }

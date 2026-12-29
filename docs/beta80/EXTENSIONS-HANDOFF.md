@@ -19,7 +19,7 @@ Branch `beta80-extensions`, made from `beta79-test` (964233b). Code is done, NOT
 - Delete with no way back (its store doesn't have it) always asks first, also after sliding.
 - "Read without history" shows only for extensions, not novel plugins: `GetIncognitoState` doesn't know plugins, so the switch would do nothing.
 - "Comics" as a kind isn't there: extensions only say manga or novel.
-- Covers are only those already saved on the phone (no extra requests), so a card can have few or none; none = a lower card. To fetch the missing pictures: `ask = true` in `CardBooks`. Decision for the owner.
+- Covers: which books comes only from remembered lists, no source is asked. A missing cover picture is fetched once and saved (owner's OK, Dec 28 20:30). A card with nothing remembered has no covers and is lower.
 - The settings on its page show their value; tapping opens the settings page the app already has.
 - Get more had no picked look: it uses the cards from Dec 24. Show the owner a picture before changing it.
 - Not asked for but needed: unknown extensions get a card with Trust and a short warning.
