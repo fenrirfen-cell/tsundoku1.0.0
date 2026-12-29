@@ -57,6 +57,9 @@ internal object MugiFrontLoad {
     /** What we have right now, also when it's old: shown while new ones are on their way. */
     fun last(id: Long): List<Row> = kept[id]?.rows.orEmpty()
 
+    /** Nothing yet, but it's asked again soon: don't settle for a page without its rows. */
+    fun soon(id: Long): Boolean = kept[id] == null && (waitUntil[id] ?: 0L) - System.currentTimeMillis() < 60_000L
+
     fun forget(id: Long) {
         kept.remove(id)
         waitUntil.remove(id)
@@ -109,8 +112,24 @@ internal object MugiFrontLoad {
         val now = System.currentTimeMillis()
         kept[source.id]?.takeIf { now - it.at < KEEP_MS }?.let { return@withContext it.rows }
         if (now < (waitUntil[source.id] ?: 0L)) return@withContext last(source.id)
+        // the source's own list first, outside the time for the page: a plugin that starts up slowly isn't the site's fault
+        val known = try {
+            withTimeout(WAIT_MS + WAIT_MS) { FirstPages.popular(source).mangas }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        } catch (e: LinkageError) {
+            emptyList()
+        }
+        if (known.isEmpty()) {
+            waitUntil[source.id] = System.currentTimeMillis() + OFFLINE_MS
+            return@withContext last(source.id)
+        }
         try {
-            val new = withTimeout(WAIT_MS) { load(source) }
+            val new = withTimeout(WAIT_MS) { load(source, known) }
             if (new.isEmpty()) {
                 waitUntil[source.id] = now + EMPTY_MS
             } else {
@@ -135,7 +154,7 @@ internal object MugiFrontLoad {
         }
     }
 
-    private suspend fun load(source: CatalogueSource): List<Row> {
+    private suspend fun load(source: CatalogueSource, known: List<SManga>): List<Row> {
         val home = when (source) {
             is HttpSource -> source.getHomeUrl()
             is JsSource -> source.baseUrl
@@ -147,7 +166,6 @@ internal object MugiFrontLoad {
         if (source.lang == "all" || others.isNotEmpty()) return emptyList()
 
         // the books it gave us show what its links look like, and how it saves them
-        val known = FirstPages.popular(source).mangas
         // a few add-ons keep something extra with each book that a page can't tell us: those would open broken
         if (known.any { it.memo.isNotEmpty() }) return emptyList()
         val pairs = known.mapNotNull { m -> source.getMangaUrlOrNull(m)?.let { m.url to it } }

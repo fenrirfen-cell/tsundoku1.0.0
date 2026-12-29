@@ -52,3 +52,8 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - PART B is on screen and works on the test phone (flow `src80`, made-up sites): mixed Home, source rows, arrow page, by day, more pages, Filter in the menu, last time's books without internet. Fixed after the first look: cards that stayed gray, cards without a story, long times ("1 hours ago" -> "1h"), and the size wheel no longer shows (or shows books) while the Library is closed.
 - PART C (Extensions, 864ddbb) is JOINED into `beta79-test`; its pages are marked OpenWhileClosed, `mugi_ext_off` is per profile. The other Claude's test flow `ext80` is in the same script now. From here on work on `beta79-test`; `beta80-extensions` is finished unless something new comes.
 - Next: full build with unit tests, flows src80 + ext80 + new80 + new79 on that build, then part D (AniList tab, first-time setup: pictures to the owner first), then `whats-new.md`, then ask for the release.
+- PART D is offered to the OTHER Claude (branch `beta80-anilist-setup`, from the newest `beta79-test`), waiting for the owner's OK on D1-D3. The Claude who did A and B doesn't touch it: only testing, fixes, joining, what's new.
+
+## Status (Dec 29 2026, ~00:40 ET)
+- Full build 52449357899 (A+B+C, unit tests) passed. Test phone on it: new80 24/24, ext80 33 (the 4 "missed" slides were the test's mistake: sliding an open card back closes it), src80 15, new79 17 (old test looked for "Choose rows", now "Edit Home").
+- Found by src80 and fixed: a novel plugin that starts up slowly gave an empty list once, and then the site's own rows stayed away for up to 2 hours. Now the list is asked again and the page tries again after 20 s.

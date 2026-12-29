@@ -131,6 +131,15 @@ internal object MugiShelfFill {
         // "n" or "m", then what was searched for
         if (id == MugiAniList.ID) return@withContext MugiAniList.more(kind, genre?.startsWith("n") == true, genre?.drop(1)?.ifEmpty { null }, n)
         val source = source(id) ?: return@withContext Page(emptyList(), false, false)
+        val first = ask(source, kind, genre, n)
+        // novel plugins say "nothing" when something went wrong, often only because they were still starting
+        if (n > 1 || genre != null || first.books.isNotEmpty() || !first.ok) return@withContext first
+        kotlinx.coroutines.delay(1_500)
+        ask(source, kind, genre, n)
+    }
+
+    private suspend fun ask(source: CatalogueSource, kind: Kind, genre: String?, n: Int): Page = withContext(Dispatchers.IO) {
+        val id = source.id
         try {
             withTimeout(WAIT_MS) {
                 val p = page(source, kind, genre, n) ?: return@withTimeout Page(emptyList(), false)
@@ -212,7 +221,7 @@ internal object MugiSourceShelves {
             pages[id] = pages[id].orEmpty().mapNotNull { if (it.name != shelf.name) it else if (books.isEmpty()) null else it.copy(books = books) }
         }
         // nothing at all (site down): not kept, so trying again really tries
-        if (pages[id].orEmpty().none { !it.books.isNullOrEmpty() }) pages.remove(id) else synchronized(at) { at[id] = now }
+        if (pages[id].orEmpty().none { !it.books.isNullOrEmpty() }) pages.remove(id) else synchronized(at) { at[id] = if (MugiFrontLoad.soon(id)) now - KEEP_MS + 20_000 else now }
     }
 
     private fun plan(source: CatalogueSource, front: List<MugiFrontLoad.Row>, has: List<Kind>): List<MugiShelf> {
@@ -298,7 +307,7 @@ internal object MugiHomeMix {
                 val new = build(ids, parts.toList(), emptyList())
                 val none = new.none { it.books?.isNotEmpty() == true }
                 // nothing answered (no internet): last time's books stay, and a minute later it's tried again
-                if (none) set(novels, Mix(ids, mix(novels)?.shelves.orEmpty(), now - KEEP_MS + 60_000, mix(novels)?.genres.orEmpty(), true)) else set(novels, Mix(ids, new, now, genres(ids, parts.toList())))
+                if (none) set(novels, Mix(ids, mix(novels)?.shelves.orEmpty(), now - KEEP_MS + 60_000, mix(novels)?.genres.orEmpty(), true)) else set(novels, Mix(ids, new, if (parts.all { it?.ok == true }) now else now - KEEP_MS + 2 * 60_000, genres(ids, parts.toList())))
             }
         }
         mix(novels)?.takeIf { it.at > 0 && !it.failed }?.let { remember(novels, it) }
@@ -308,7 +317,7 @@ internal object MugiHomeMix {
         val source = MugiShelfFill.source(id)
         if (source == null || id in MugiSourcePause.pausedIds()) return@withContext Part(emptyMap(), emptyList(), false)
         val popular = MugiShelfFill.list(id, Kind.POPULAR)
-        if (!popular.ok) return@withContext Part(emptyMap(), emptyList(), false)
+        if (popular.books.isEmpty()) return@withContext Part(emptyMap(), emptyList(), false)
         MugiSourcePause.recordSuccess(id)
         val visit = scope.async { MugiFrontLoad.rows(source) }
         val front = (withTimeoutOrNull(FRONT_WAIT_MS) { visit.await() } ?: MugiFrontLoad.last(id)).ifEmpty { MugiFrontLoad.remembered(id) }
