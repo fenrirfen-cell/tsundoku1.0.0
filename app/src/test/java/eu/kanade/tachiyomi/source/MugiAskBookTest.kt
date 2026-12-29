@@ -29,7 +29,9 @@ class MugiAskBookTest {
 
     /** Extensions for 1.6 throw on the old questions: nothing in the app may ask them. */
     @Test fun `nobody asks the old way`() {
-        val root = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }
+        // run from the app's own folder, or from the one that puts it into MugiVerse
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.flatMap { sequenceOf(File(it, "app/src/main/java"), File(it, "src/main/java")) }
+            .first { File(it, "eu/kanade/tachiyomi/source/MugiAskBook.kt").isFile }
         val old = Regex("""\b(\w+)\.(getMangaDetails|getChapterList)\(""")
         root.walk().filter { it.extension == "kt" }.flatMap { f -> old.findAll(f.readText()).map { f.name to it.groupValues[1] } }
             .filter { it.second !in setOf("super", "api") }.toList() shouldBe emptyList()
