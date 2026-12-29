@@ -64,3 +64,4 @@ Read in keiyoushi/extensions-source: MangaPill has only `getMangaUpdate`. Of 487
 - Other callers of the old way: MugiCatalogs ~672, MugiMetadata ~633 (they silently get nothing from these extensions).
 - Health check: short tries, two failures in a row = not working, one success = back (usual rule for health checks). Checks spread out, never all at the same second.
 - Moving tabs: the library we use (Reorderable 3.1.0) supports items of different sizes, moving the first visible item, and `scrollThresholdPadding` for where edge scrolling starts: no own drag code needed. AniList becomes a normal ReorderableItem.
+- SAME MISTAKE FOR CHAPTERS: `MugiAltSources.kt` ~626 and ~800 ask a backup source with the old `getChapterList` (~182 does it right). With current extensions that gives no chapters, so finding / filling in from a backup source quietly fails. Fix together: one helper for details and chapters, used everywhere. Read in the code, not yet seen on a phone.
