@@ -34,6 +34,9 @@ object MugiCoverTint {
 
     private fun key(cover: MangaCover) = "${cover.mangaId}|${cover.url}|${cover.lastModified}"
 
+    /** Looked at already, also when it turned out to have no color. */
+    fun knows(cover: MangaCover) = known.containsKey(key(cover))
+
     fun cached(cover: MangaCover): MugiTint? = known[key(cover)]?.getOrNull()
 
     suspend fun of(context: Context, cover: MangaCover): MugiTint? {
@@ -101,6 +104,12 @@ fun rememberCoverTint(cover: MangaCover, enabled: Boolean = true): MugiTint? {
     val context = LocalContext.current.applicationContext
     val tint by produceState(if (enabled) MugiCoverTint.cached(cover) else null, cover.mangaId, cover.url, cover.lastModified, enabled) {
         value = if (enabled) MugiCoverTint.of(context, cover) else null
+        // the picture didn't come (a busy site): the card would stay gray although the cover shows up a moment later
+        for (wait in listOf(2_000L, 5_000L, 12_000L)) {
+            if (!enabled || MugiCoverTint.knows(cover)) break
+            kotlinx.coroutines.delay(wait)
+            value = MugiCoverTint.of(context, cover)
+        }
     }
     return tint
 }

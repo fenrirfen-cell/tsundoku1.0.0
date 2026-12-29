@@ -163,7 +163,10 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
     val cover = book.asMangaCover()
     val tint = rememberCoverTint(cover)
     val shape = RoundedCornerShape(20.dp)
-    val facts = MugiBookFacts.of(book.title, novel)
+    val bare = book.description.isNullOrBlank()
+    val ask = bare && !MugiBookFacts.waiting(book.title, novel) && MugiBookFacts.of(book.title, novel)?.story == null
+    LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
+    val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = a.story ?: o.story) ?: o } ?: a }
     Row(
         Modifier.width(wide).height(BigHeight).clip(shape)
             .background(Brush.linearGradient(listOf(tint?.bookCard ?: MugiIslandLook.Surface, tint?.bookCardEnd ?: MugiIslandLook.Surface)))
@@ -190,7 +193,7 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
                 if (story != null) {
                     Text(story, color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
-                } else if (MugiBookFacts.waiting(book.title, novel)) {
+                } else if (MugiBookFacts.waiting(book.title, novel) || (ask && MugiBookFacts.ownWaiting(book))) {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 4.dp)) {
                         listOf(0.95f, 0.88f, 0.6f).forEach { Box(Modifier.fillMaxWidth(it).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) }
                     }

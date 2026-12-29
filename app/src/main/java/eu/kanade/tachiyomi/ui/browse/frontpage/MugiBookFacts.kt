@@ -6,6 +6,9 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.domain.manga.model.toSManga
+import tachiyomi.domain.manga.model.Manga
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,6 +39,37 @@ internal object MugiBookFacts {
     private const val AT_ONCE = 10
 
     private fun key(title: String, novel: Boolean) = (if (novel) "n|" else "m|") + MugiRowPlan.same(title)
+
+    /** From the book's own page, for the ones AniList doesn't have. */
+    private val own = mutableStateMapOf<Long, Facts?>()
+
+    fun ownOf(book: Manga): Facts? = own[book.id]
+    fun ownWaiting(book: Manga): Boolean = book.id !in own
+
+    /** Only for a card you're looking at, one at a time for each source. */
+    suspend fun readOwn(book: Manga) {
+        if (book.id in own) return
+        kotlinx.coroutines.delay(700)
+        own[book.id] = try {
+            withContext(Dispatchers.IO) {
+                val source = MugiShelfFill.source(book.source) ?: return@withContext null
+                val page = MugiCatalogs.paced("card-${book.source}", 1_500) { source.getMangaDetails(book.toSManga()) }
+                page?.let { Facts(plain(it.description), it.author?.takeIf { a -> a.isNotBlank() }, null, statusOf(it.status)) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun statusOf(s: Int) = when (s) {
+        SManga.ONGOING -> "Ongoing"
+        SManga.COMPLETED, SManga.PUBLISHING_FINISHED -> "Finished"
+        SManga.ON_HIATUS -> "On hiatus"
+        SManga.CANCELLED -> "Cancelled"
+        else -> null
+    }
 
     fun of(title: String, novel: Boolean): Facts? = known[key(title, novel)]
 
