@@ -320,7 +320,7 @@ private fun ExtensionContent(
 }
 
 @Composable
-private fun ExtensionItem(
+internal fun ExtensionItem(
     item: ExtensionUiModel.Item,
     onClickItem: (Extension) -> Unit,
     onLongClickItem: (Extension) -> Unit,
@@ -755,7 +755,7 @@ private fun ExtensionTrustDialog(
 }
 
 /** "github.com/owner/repo" for GitHub links (raw / jsDelivr included), otherwise the website's address. */
-private fun fenrirStoreLabel(url: String?): String? {
+internal fun fenrirStoreLabel(url: String?): String? {
     val u = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
     val noScheme = u.substringAfter("://")
     val host = noScheme.substringBefore('/').substringBefore('?').lowercase()

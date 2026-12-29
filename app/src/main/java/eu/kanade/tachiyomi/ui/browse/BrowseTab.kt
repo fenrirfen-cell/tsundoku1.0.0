@@ -106,6 +106,11 @@ class MugiSourcesScreen(private val page: Page) : eu.kanade.presentation.util.Sc
     @Composable
     override fun Content() {
         val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+        // beta 80: Extensions is a page of its own, manga and novels in one list
+        if (page == Page.EXTENSIONS && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+            eu.kanade.tachiyomi.ui.browse.extension.MugiExtensionsAlone { navigator?.pop() }
+            return
+        }
         BrowsePages(null, null, start = page, navigateUp = { navigator?.pop() })
     }
 }
