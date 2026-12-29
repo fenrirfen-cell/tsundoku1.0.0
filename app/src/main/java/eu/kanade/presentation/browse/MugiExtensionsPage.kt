@@ -171,6 +171,13 @@ internal fun MugiExtensionsPage(
                             }
                             // Stop and Try again while updating, and sources that stopped working; nothing when all is well
                             FenrirRepoHealthCard()
+                            val tooNew by eu.kanade.tachiyomi.extension.util.ExtensionLoader.tooNew.collectAsState()
+                            if (tooNew.isNotEmpty()) {
+                                androidx.compose.material3.Text(
+                                    tooNew.sorted().joinToString(", ") + (if (tooNew.size == 1) " needs" else " need") + " a newer MugiVerse. It comes back when the app is updated.",
+                                    color = androidx.compose.ui.graphics.Color(0xFFFFBE32), fontSize = 13.5.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                     when {

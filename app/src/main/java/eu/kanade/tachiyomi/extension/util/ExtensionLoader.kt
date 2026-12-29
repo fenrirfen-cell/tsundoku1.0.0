@@ -57,6 +57,9 @@ internal object ExtensionLoader {
 
     private val SUPPORTED_LIB_VERSIONS = listOf(1.4, 1.6)
 
+    /** Names of extensions made for a later version than this app can run. */
+    val tooNew = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
     @Suppress("DEPRECATION")
     private val PACKAGE_FLAGS = PackageManager.GET_CONFIGURATIONS or
         PackageManager.GET_META_DATA or
@@ -277,6 +280,8 @@ internal object ExtensionLoader {
             ?.toDouble()
             ?: versionName.substringBeforeLast('.').toDoubleOrNull()
         if (libVersion == null || libVersion !in SUPPORTED_LIB_VERSIONS) {
+            // MugiVerse: the Extensions page says it, instead of the extension just not being there
+            if (libVersion != null && libVersion > SUPPORTED_LIB_VERSIONS.max()) tooNew.value = tooNew.value + appInfo.loadLabel(context.packageManager).toString().removePrefix("Tachiyomi: ")
             logcat(LogPriority.WARN) {
                 "Lib version is $libVersion, while only version(s) ${SUPPORTED_LIB_VERSIONS.joinToString()} are supported"
             }
