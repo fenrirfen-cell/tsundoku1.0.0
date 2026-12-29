@@ -63,16 +63,16 @@ private val Soft = Color(0xFFB4B5BA)
 @Composable
 internal fun MugiAddToLibrarySheet(
     initialSelection: List<CheckboxState<Category>>,
-    suggestion: SmartCategories.Suggestion?,
+    /** The shelf Smart Categories is sure about. */
+    picked: Category?,
     onDismissRequest: () -> Unit,
-    onEditCategories: () -> Unit,
+    onEditCategories: (() -> Unit)?,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
     val shelves = remember(initialSelection) { initialSelection.map { it.value } }
     val initial = remember(initialSelection) {
         initialSelection.filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }.map { it.value.id }.toSet()
     }
-    val picked = remember(shelves, suggestion) { suggestion?.let { SmartCategories.findCategory(shelves, it) } }
     var ticked by remember(initialSelection) {
         // the shelf you chose for every book stays checked next to the picked one
         val always = runCatching { Injekt.get<LibraryPreferences>().defaultCategory.get().toLong() }.getOrNull()?.takeIf { d -> d > 0 && shelves.any { it.id == d } }
@@ -85,7 +85,7 @@ internal fun MugiAddToLibrarySheet(
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Add to Library", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-            MugiWordButton("Edit shelves") { onDismissRequest(); onEditCategories() }
+            if (onEditCategories != null) MugiWordButton("Edit shelves") { onDismissRequest(); onEditCategories() }
         }
         Text(
             if (picked != null) "✦ Smart Categories picked ${picked.visualName}" else "Pick a shelf",

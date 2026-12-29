@@ -269,7 +269,8 @@ fun ChangeCategoryDialog(
     addingManga: tachiyomi.domain.manga.model.Manga? = null,
 ) {
     if (addingManga != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && initialSelection.isNotEmpty()) {
-        MugiAddToLibrarySheet(initialSelection, suggestion, onDismissRequest, onEditCategories, onConfirm)
+        val picked = remember(initialSelection, suggestion) { suggestion?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(initialSelection.map { c -> c.value }, it) } }
+        MugiAddToLibrarySheet(initialSelection, picked, onDismissRequest, onEditCategories, onConfirm)
         return
     }
     if (initialSelection.isEmpty()) {

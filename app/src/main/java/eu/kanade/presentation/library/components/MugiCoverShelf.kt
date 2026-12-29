@@ -524,6 +524,8 @@ private class ShelfState(
                 MugiReadingChoice.SaveStep.ADD -> {
                     val target = auto
                     when {
+                        // Modern shows the picked shelf first, and you can change it before Save
+                        folders.isNotEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern -> { busy = false; pickFor = toSecret }
                         target != null -> add(toSecret, listOf(target.id))
                         folders.isEmpty() -> add(toSecret, emptyList())
                         // smart sorting off or unsure: you pick the folder (reading isn't blocked)
@@ -645,8 +647,15 @@ private class ShelfState(
     @Composable
     fun Dialogs() {
         mover.Host()
+        val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
         pickFor?.let { toSecret ->
-            eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { pickFor = null }) { picked ->
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                val shelves = remember(folders) { folders.map { tachiyomi.core.common.preference.CheckboxState.State.None(it) } }
+                eu.kanade.presentation.category.components.MugiAddToLibrarySheet(
+                    shelves, auto, onDismissRequest = { pickFor = null },
+                    onEditCategories = nav?.let { { it.push(eu.kanade.tachiyomi.ui.category.CategoryScreen()) } },
+                ) { ids, _ -> scope.launch { add(toSecret, ids) } }
+            } else eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { pickFor = null }) { picked ->
                 pickFor = null
                 scope.launch { add(toSecret, listOf(picked.id)) }
             }
