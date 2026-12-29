@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -146,8 +147,9 @@ internal fun MugiExtensionPage(vm: MugiExtensionsViewModel, item: MugiExtItem, n
     var rating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState().withToTop()
-    // the name moves into the top once the big one is gone
-    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    // the name moves into the top as the big one goes under it; from there the top is solid, so nothing shows through
+    val under = with(LocalDensity.current) { 100.dp.toPx() }
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > under } }
 
     val delete: () -> Unit = {
         if (vm.howDeleted(item) == MugiExtDelete.ANDROID) {
@@ -274,7 +276,7 @@ internal fun MugiExtensionPage(vm: MugiExtensionsViewModel, item: MugiExtItem, n
             }
         }
 
-        Box(if (away) Modifier.background(Brush.verticalGradient(0.8f to MugiIslandLook.Base, 1f to Color.Transparent)) else Modifier) {
+        Box(if (away) Modifier.background(Brush.verticalGradient(0.88f to MugiIslandLook.Base, 1f to Color.Transparent)) else Modifier) {
             var open by remember { mutableStateOf(false) }
             ExtTop(if (away) item.name else "", MugiTopAction(Icons.AutoMirrored.Outlined.ArrowBack, "Back", nav.back), MugiTopAction(Icons.Outlined.MoreHoriz, "More") { open = true })
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 56.dp, end = 13.dp)) {

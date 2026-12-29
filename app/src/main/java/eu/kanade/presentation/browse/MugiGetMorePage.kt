@@ -100,7 +100,7 @@ internal fun MugiGetMorePage(state: ExtensionScreenState, novels: Boolean, sides
                         }
                     }
                 }
-                if (!mayInstall && state.installer?.requiresSystemPermission == true && groups.isNotEmpty()) {
+                if (!mayInstall && state.installer?.requiresSystemPermission == true && groups.values.any { g -> g.any { it.extension is Extension.Available } }) {
                     item(key = "permission") {
                         WarningBanner(textRes = MR.strings.ext_permission_install_apps_warning, modifier = Modifier.padding(top = 12.dp).clickable { context.launchRequestPackageInstallsPermission() })
                     }

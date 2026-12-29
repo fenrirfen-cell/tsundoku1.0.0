@@ -228,7 +228,7 @@ internal fun ExtBigButton(text: String, modifier: Modifier = Modifier, look: Ext
     }
 }
 
-/** The bar just above the island: what happened, and the way back. */
+/** The bar at the bottom: what happened, and the way back. */
 @Composable
 internal fun ExtBar(text: String, action: String?, modifier: Modifier = Modifier, onAction: () -> Unit) {
     Row(

@@ -1,6 +1,6 @@
 package eu.kanade.presentation.browse
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,7 @@ import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.tachiyomi.ui.browse.extension.MugiExtItem
 import eu.kanade.tachiyomi.ui.browse.extension.MugiExtSide
 import eu.kanade.tachiyomi.ui.browse.extension.MugiExtensionRules
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.MangaCover
 import kotlin.math.abs
@@ -119,27 +121,36 @@ internal fun MugiExtensionCard(
     val scope = rememberCoroutineScope()
     val reach = with(LocalDensity.current) { Reach.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val x = remember { Animatable(0f) }
+    // moved right here while a finger is on it: when it waited for a coroutine, a quick slide was judged before it had moved
+    val x = remember { mutableFloatStateOf(0f) }
+    var glide by remember { mutableStateOf<Job?>(null) }
     fun rest(s: MugiExtSide?) = when (s) {
         MugiExtSide.DELETE -> -reach
         MugiExtSide.SWITCH -> reach
         null -> 0f
     }
-    LaunchedEffect(side, reach) { x.animateTo(rest(side), spring(stiffness = if (shown) 120f else 500f)) }
-    val closed by remember { derivedStateOf { abs(x.value) < 1f } }
-    val left by remember { derivedStateOf { x.value < 0f } }
+    fun glideTo(s: MugiExtSide?) {
+        glide?.cancel()
+        glide = scope.launch { animate(x.floatValue, rest(s), animationSpec = spring(stiffness = if (shown) 120f else 500f)) { v, _ -> x.floatValue = v } }
+    }
+    LaunchedEffect(side, reach) { glideTo(side) }
+    val closed by remember { derivedStateOf { abs(x.floatValue) < 1f } }
+    val left by remember { derivedStateOf { x.floatValue < 0f } }
     val slides = !picking && !shown && !item.needsTrust
-    val drag = rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(-reach, reach)) } }
+    val drag = rememberDraggableState { d ->
+        glide?.cancel()
+        x.floatValue = (x.floatValue + d).coerceIn(-reach, reach)
+    }
     val switchWord = if (item.off) "Turn on" else "Turn off"
 
     Box(
         modifier.fillMaxWidth().height(if (books.isEmpty()) Short else Tall).draggable(
             state = drag, orientation = Orientation.Horizontal, enabled = slides, reverseDirection = rtl,
             onDragStopped = { velocity ->
-                val to = MugiExtensionRules.settle(x.value, if (rtl) -velocity else velocity, reach, side)
+                val to = MugiExtensionRules.settle(x.floatValue, if (rtl) -velocity else velocity, reach, side)
                 onSide(to)
                 // the side may be the same as before: then nothing else would bring it back
-                scope.launch { x.animateTo(rest(to), spring(stiffness = 500f)) }
+                glideTo(to)
             },
         ),
     ) {
@@ -147,7 +158,7 @@ internal fun MugiExtensionCard(
         Box(
             Modifier
                 .layout { measurable, constraints ->
-                    val d = x.value.roundToInt()
+                    val d = x.floatValue.roundToInt()
                     val w = (constraints.maxWidth - abs(d)).coerceAtLeast(0)
                     val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
                     layout(constraints.maxWidth, p.height) { p.placeRelative(d.coerceAtLeast(0), 0) }

@@ -2,7 +2,6 @@ package eu.kanade.presentation.browse
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -53,7 +52,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,7 +78,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.presentation.components.FenrirBars
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiTopAction
 import eu.kanade.presentation.components.MugiTopCircle
@@ -105,8 +102,8 @@ internal class MugiExtensionsNav(
     val settings: (MugiExtItem) -> Unit,
 )
 
-/** The room the island takes at the bottom. */
-internal val ExtIsland = 112.dp
+/** Room under the last row for the phone's own buttons and our bar. There's no island on pages opened on top of Home. */
+internal val ExtIsland = 88.dp
 
 /**
  * Extensions (owner, Dec 28): one list of what you added, manga and novels together, each a card with its books. With
@@ -152,11 +149,6 @@ internal fun MugiExtensionsPage(
     LaunchedEffect(teaching) { if (teaching) { step = 0; list.scrollToItem(0) } }
 
     val closeTip = { MugiTips.done(MugiTips.SLIDE) }
-    // the bar for what you picked takes the island's place
-    DisposableEffect(picking) {
-        if (picking) FenrirBars.shown.value = false
-        onDispose { if (picking) FenrirBars.shown.value = true }
-    }
 
     Box(if (alone) Modifier.fillMaxSize().mugiIslandPage() else Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().then(if (teaching) Modifier.pointerInput(Unit) { detectTapGestures { closeTip() } } else Modifier)) {
@@ -170,16 +162,17 @@ internal fun MugiExtensionsPage(
                     contentPadding = PaddingValues(start = 13.dp, end = 13.dp, bottom = ExtIsland + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp),
                 ) {
-                    if (items.isNotEmpty()) {
-                        item(key = "line") {
-                            Box(Modifier.asleep(teaching, onTap = closeTip)) {
+                    // one item that is always there: a line that came in later slid in above the screen
+                    item(key = "line") {
+                        Column(Modifier.asleep(teaching, onTap = closeTip)) {
+                            if (items.isNotEmpty()) {
                                 if (picking && !alone) PickedLine(chosen.size) { picked = emptySet() }
                                 else TopLine(items, health, updating = queue.any { it.state == FenrirUpdateQueue.State.Working }) { vm.update(items) }
                             }
+                            // Stop and Try again while updating, and sources that stopped working; nothing when all is well
+                            FenrirRepoHealthCard()
                         }
                     }
-                    // Stop and Try again while updating, and sources that stopped working; nothing when all is well
-                    item(key = "health") { Box(Modifier.asleep(teaching, onTap = closeTip)) { FenrirRepoHealthCard() } }
                     when {
                         state.loading -> item(key = "wait") {
                             Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = ExtSoft) }
@@ -318,10 +311,8 @@ internal fun BoxScope.ExtBottom(hidden: Boolean = false) {
     // kept while it slides away
     var last by remember { mutableStateOf(bar) }
     if (bar != null && last?.id != bar.id) last = bar
-    val island by FenrirBars.shown.collectAsState()
-    val lift by animateDpAsState(if (island) 84.dp else 12.dp, label = "extBar")
     AnimatedVisibility(
-        bar != null, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = lift),
+        bar != null, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 },
     ) {
         last?.let { b ->
@@ -330,14 +321,12 @@ internal fun BoxScope.ExtBottom(hidden: Boolean = false) {
     }
 }
 
-/** Update, Turn off and Delete for everything picked, where the island was. */
+/** Update, Turn off and Delete for everything picked. */
 @Composable
 private fun PickBar(chosen: List<MugiExtItem>, modifier: Modifier, onUpdate: () -> Unit, onSwitch: () -> Unit, onDelete: () -> Unit) {
     val updates = chosen.count { it.update != null }
-    val island by FenrirBars.shown.collectAsState()
-    val lift by animateDpAsState(if (island) 84.dp else 12.dp, label = "extPick")
     Row(
-        modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = lift).widthIn(max = 560.dp).fillMaxWidth()
+        modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
             .clip(RoundedCornerShape(35.dp)).background(Color(0xFF1B1B1E)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(35.dp)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
