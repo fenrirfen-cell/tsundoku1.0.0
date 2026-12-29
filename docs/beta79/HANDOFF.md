@@ -68,3 +68,8 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Found while looking at the pictures, fixed after that build: covers of novel plugins, picture servers and AniList loaded one by one (MangaCoverFetcher only skipped the pacing for the source's own address); an empty shelf now says which shelf has your books and opens it.
 - `whats-new.md` for beta 80 is written. After the next green build and flows: ask the owner for the release.
 - Build 52498711712 passed; covers now all load at once (pictures compared), Fold src80 16/16 and set80 34/34, phone src80/ext80/new80/new79 all pass. set80 on the phone size: the AniList sheet kept "Looking in your sources" for over a minute, because searches you tap also stood in the pace for background work. Fixed for the AniList sheet, normal search, global search, later pages of a list and "Find" (InteractiveRateLimitBypass; updates and downloads unchanged).
+
+## READY FOR RELEASE (Dec 29 2026, ~07:20 ET), waiting for the owner's yes
+- Build 52506545352 (full, unit tests): passed. Test phone on it: phone src80 16, set80 34, ext80 34, new80 24, new79 17 (second run; in the first one the test's tap missed) = 125 of 125. Fold inside: src80 16, set80 34 = 50 of 50.
+- Release = recipe above, with the Library's newest `beta79-test` (only notes changed since that build).
+- Beta 81 ideas with pictures: `docs/beta81/IDEAS.md` (Drop with reasons, marks on covers). Nothing built, waiting for the owner's answers.
