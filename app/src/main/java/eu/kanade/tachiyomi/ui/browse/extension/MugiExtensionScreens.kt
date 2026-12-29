@@ -31,6 +31,7 @@ import eu.kanade.presentation.browse.MugiGetMorePage
 import eu.kanade.presentation.components.mugiIslandPage
 import eu.kanade.presentation.library.components.MugiRecentSources
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.presentation.util.OpenWhileClosed
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.mugi.MugiSafety
@@ -75,7 +76,7 @@ private fun mugiExtensionsNav(vm: MugiExtensionsViewModel, navigator: Navigator,
 )
 
 /** An extension's or novel plugin's own page. [pkgName] is the same name both managers use. */
-internal class MugiExtensionScreen(private val pkgName: String) : Screen() {
+internal class MugiExtensionScreen(private val pkgName: String) : Screen(), OpenWhileClosed {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -123,7 +124,7 @@ internal class MugiExtensionBooksScreen(private val pkgName: String) : Screen() 
 }
 
 /** The + on Extensions: what your stores have, stores, a pasted link, languages and 18+. */
-internal class MugiGetMoreScreen : Screen() {
+internal class MugiGetMoreScreen : Screen(), OpenWhileClosed {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow

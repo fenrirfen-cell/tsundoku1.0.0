@@ -7,6 +7,7 @@ import eu.kanade.presentation.browse.FenrirMakeExtensionScreen
 import eu.kanade.presentation.library.components.FenrirWebnovelReviewsScreen
 import eu.kanade.presentation.more.MugiReadNotificationsScreen
 import eu.kanade.presentation.more.MugiReadSettingsGroupScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.presentation.util.OpenWhileClosed
 import eu.kanade.tachiyomi.ui.browse.MugiSourcesScreen
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionFilterScreen
@@ -46,7 +47,7 @@ internal object MugiClosedPages {
         is UpcomingScreen -> Page.UPDATES
         is ReadPrivacySettingsScreen -> Page.LOCKS
         is BrowseSourceScreen, is GlobalSearchScreen, is NovelGlobalSearchScreen, is MugiSourcesScreen, is CustomSourcesScreen, is WebViewScreen,
-        is ExtensionDetailsScreen, is ExtensionFilterScreen, is NovelExtensionReposScreen, is SourcePreferencesScreen,
+        is ExtensionDetailsScreen, is ExtensionFilterScreen, is NovelExtensionReposScreen, is ExtensionStoresScreen, is SourcePreferencesScreen,
         is FenrirMakeExtensionScreen, is FenrirCodeEditorScreen, is FenrirWebnovelReviewsScreen,
         is MugiReadSettingsGroupScreen, is MugiReadNotificationsScreen, is OnboardingScreen,
         -> Page.OPEN
