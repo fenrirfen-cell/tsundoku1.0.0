@@ -145,7 +145,7 @@ class BackupRestorer(
                 runCatching { eu.kanade.tachiyomi.data.backup.MugiBackupData.restoreSettings(context, summary.mugiStores) }
                 // your Home from the backup; one from Tsundoku or Mihon has none, then you start with an empty one
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) runCatching { eu.kanade.tachiyomi.ui.browse.MugiHomeRows.restored(plain = summary.mugiStores.isEmpty()) }
+                    if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) runCatching { eu.kanade.tachiyomi.ui.browse.MugiHomeRows.restored(plain = summary.mugiStores.isEmpty() && summary.backupPreferences.isNotEmpty()) }
                 }
             }
             if (options.sourceSettings) {
