@@ -30,3 +30,14 @@ Replaces "Together / By source" and the automatic mixed Home of beta 80. Rows to
 - Dec 29 08:10, owner asked how List looks: `home-list-look.webp` (preview, on Home, behind the arrow by day). Waiting for the yes to build.
 - Dec 29 08:21, owner: our list moves differently from his Paperback video. TRUE (video 39991: Weeb Central, Mangapill, NovelArchive): the list is COLUMNS OF 4, swipes SIDEWAYS, snaps to a column, and the edge of the next column's covers peeks in on the right. Beta 80 has 5 books standing still. `list-slides.gif` = ours doing the same, on Home and in sources (Look.LIST in MugiShelfViews: LazyRow of columns of 4, snap, up to 20 books). `home-list-look.webp` is replaced for the row itself; the page behind the arrow stays by day. Waiting for the yes.
 - Dec 29 08:32, owner: "Almost there", but the next covers must NOT show until you slide. `list-slides.gif` redone: a column fills the whole width (HorizontalPager style, 4 books), small dots under it (picked = red, a bit longer). Waiting for the yes.
+
+## Research before building (owner asked Dec 29 08:34), picture `better-after-research.webp`, waiting for the answer
+Changes to the plan:
+- Why sheet: 6 reasons + "All reasons and your own" + note; the reason can be skipped (StoryGraph's is optional too). 13 at once was a lot.
+- "Pick up again" asks: where you stopped, or chapter 1 (StoryGraph readers ask for this: roadmap "Try again feature for DNF books").
+- Sliding list: max 4 pages of 4 plus a "See everything" page (NN/g mobile carousels: last item within 3-4 swipes; dots alone are often missed, a peek is the strong cue, but the owner does not want the peek). So: the first time only, the list moves a little by itself and settles back. Off when the phone's animations are off. Fold inside: two columns side by side.
+FOUND IN OUR CODE, must be fixed in beta 81:
+1. `MugiBackupData.SETTINGS_STORES` (allow-list) has no `mugi_home`: Home rows are NOT in a MugiVerse backup. Add it (and the store for Dropped/Finished), with a test. An old backup without it must not empty anybody's Home.
+2. `SyncChaptersWithSource` ~line 200: a second group's copy of a chapter you already read comes in as unread unless the setting is on (the reader already treats it as on for MugiVerse, ReaderViewModel ~1124). Caught up / Finished / "3 new" would be wrong. Count by chapter NUMBER for the marks (no number: count normally) and don't change people's read marks.
+3. `LibraryUpdateJob` has no idea of Dropped / On a break: dropped books must be skipped (no checks, no notifications). On a break: still checked, no notification.
+4. `statusOf` calls a CANCELLED series Finished: show "Ended" thinking later; for the mark keep Finished only for completed ones.

@@ -1,0 +1,16 @@
+a=open('v1.py').read(); exec(a[:a.index("shoot('v1.html'")])
+sheet1=lib+'<div style="position:absolute;inset:0;background:#000000a8"></div>'+f'<div class="card" style="bottom:44px;{tint}">{top("Dropped. Your place is kept: ch. 34","<div style=font-size:21px;font-weight:700;color:#FF8A8E;align-self:flex-start;padding:8px>Undo</div>")}<div style="font-size:25px;font-weight:700;margin:26px 0 4px">What made you stop?</div><div style="font-size:18.5px;color:#ffffff99;margin-bottom:18px">You can skip this</div>'+tags([("slow","Slow",1),("heart","Lost interest",0),("loop","Repetitive",0),("face","Characters",0),("pen","Writing",0),("tr","Translation",0)])+f'<div style="display:flex;justify-content:space-between;align-items:center;margin:24px 4px 0;font-size:20.5px;font-weight:600"><span>All reasons and your own</span><span style="width:26px;height:26px">{ic("move","#fff0")}</span></div><div style="height:66px;border-radius:24px;background:#ffffff0f;border:1.5px solid #ffffff1a;margin-top:18px;display:flex;align-items:center;padding:0 22px;font-size:20px;color:#ffffff80">Add a note</div><div class="btn" style="margin-top:22px">Done</div></div>'
+sheet1=sheet1.replace(ic("move","#fff0"),S('<path d="M9 5l7 7-7 7"/>',"#FF5C63",2.4))
+opt=lambda t,s,y=0:f'<div style="border-radius:28px;padding:20px 24px;margin-top:14px;background:{"#F5F6F8;color:#17171A" if y else "#ffffff12"}"><b style="font-size:24px">{t}</b><div style="font-size:18.5px;margin-top:4px;opacity:.7">{s}</div></div>'
+sheet2=drops+'<div style="position:absolute;inset:0;background:#000000a0"></div>'+f'<div class="card" style="bottom:44px;{tint}">{top("You stopped here on Nov 12")}<div style="font-size:25px;font-weight:700;margin:26px 0 6px">Where do you want to start?</div>{opt("Chapter 34","Right where you stopped",1)}{opt("Chapter 1","Start over from the beginning")}</div>'
+b=open('v6.py').read(); s5=open('v5.py').read()
+import re
+ns={}; src=s5[:s5.index("D=[(3")]; exec(src,ns); 
+q=open('v7.py').read(); q=q[q.index("css+="):q.index("open('v7.html'")]
+exec(q,ns)
+ph=ns['ph'].replace('<div class="strip" id="s"','<div class="strip" id="s" style="transform:translateX(-1860px)"')
+seeall='<div class="col" style="padding:0 22px"><div style="height:452px;border-radius:34px;background:#19191B;border:1.5px solid #ffffff1f;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="display:flex">'+''.join(ns['cv'](i,N[i],104,149,f"margin-left:{-34 if k else 0}px;box-shadow:0 10px 30px #000,inset 0 0 0 1.5px #ffffff30") for k,i in enumerate((8,6,0,2)))+'</div><h3 style="margin-top:28px">See everything</h3><div style="font-size:19px;color:#b4b5ba;margin-top:6px">The full list, by day</div></div></div>'
+i=ph.index('</div></div><div class="dots"'); ph=ph[:i]+seeall+ph[i:]
+ph=ph.replace('<div class="dots" id="d"><i></i><i></i><i></i></div>','<div class="dots"><i></i><i></i><i></i><i style="width:22px;background:#FF5C63"></i></div>')
+css=ns['css']+css[css.index('.tags{'):]
+shoot('v8.html',f("1. Say why, but shorter","Six reasons first. The rest is one tap away",sheet1)+f("2. Pick up again","It asks where to start",sheet2)+f("3. End of the sliding list","The last page opens the full list",ph),'/home/claude/beta79/beta81-better.png')
