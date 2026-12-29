@@ -280,3 +280,13 @@ FIRST REAL SCREENS (Dec 27, run 52205834763): Library, Home, source tab, Updates
 - About 50 of 487 English manga add-ons keep something extra with a book (memo): skipped, filter rows.
 - MugiFrontLoad.kt (syntax checked only, NOT compiled): one visit with the source's own client; kept 30 min (NOT once a day: Latest would be old); site with nothing = asked again after 12 h; error = 10 min; old rows stay. Books already known from Popular are reused. Max 4 MB, 20 s. Remembering rows after the app is closed: still to do.
 - Still to do: wire into Home/source page/arrow page, first cover check, 18+ hidden, More page opening.
+
+## Problem hunt in the new rows (Dec 28 ~20:25) - code, committed locally only, NOT built
+Measured on 2,669 books from 68 saved pages, all fixed in MugiFrontRows.kt / MugiFrontLoad.kt:
+- Small covers: 1,254 books only had a small copy or could have a bigger one (38 sites) -> biggest of srcset; "-125x180" and "?resize=" removed, used only after the first two full-size ones really open.
+- "Loading" picture on many books = no cover. Vol. shown instead of the chapter. Time taken from the title. "- Update" glued to names. Names cut off with "...". Spaces in cover addresses.
+- One site in several languages (source.lang all, or another language on the same host) -> no front-page rows (could be the wrong language).
+- Site moved to another address -> no front-page rows. Books under 2-3 different words (/manga, /novel) handled.
+- Home + source page at the same time = one visit. No internet: tried again after 20 s, not 10 min. Robot checks/errors: 10 min. Nothing found: 2 h (was 12 h).
+- Changing a source's settings forgets its rows.
+- Two mistakes in the loader found by reading the app's own code (a function that doesn't exist, wrong error type). The loader is still only syntax-checked: needs a real compile.

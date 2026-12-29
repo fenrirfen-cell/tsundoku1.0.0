@@ -10,7 +10,17 @@ import org.jsoup.nodes.TextNode
  * takes the words above each group of books as the row's name. No network and no Android in here, so it can be tested.
  */
 object MugiFrontRows {
-    data class Book(val key: String, val url: String, val title: String, val cover: String, val chapter: String?, val ago: String?)
+    data class Book(
+        val key: String,
+        val url: String,
+        val title: String,
+        /** As it is on the page; many sites put a small one there. */
+        val cover: String,
+        val chapter: String?,
+        val ago: String?,
+        /** The full-size one, if the address says how to get it. It has to be tried first: see MugiFrontLoad. */
+        val bigCover: String = big(cover),
+    )
 
     /** [more] is the site's own page behind the row, if it has one. */
     data class Row(val name: String, val books: List<Book>, val more: String?)
@@ -21,11 +31,15 @@ object MugiFrontRows {
     private const val HERO = "Featured"
 
     private fun re(s: String) = Regex(s, RegexOption.IGNORE_CASE)
-    private val Chapter = re("""\b(?:chapter|episode|chap|ch|ep|vol)\.?\s*#?\d+(?:[.\-]\d+)?|#\d+(?:\.\d+)?""")
+    private val Chapter = re("""\b(?:chapter|episode|chap|ch|ep)\.?\s*#?\d+(?:[.\-]\d+)?|#\d+(?:\.\d+)?""")
+    private val Volume = re("""\b(?:volume|vol)\.?\s*\d+(?:\.\d+)?""")
+    private val UpdateLast = re("""\s+[-\u2013|]\s*updated?\s*$""")
+    private val SmallName = Regex("""-\d{2,4}x\d{2,4}(?=\.\w{3,4}$)""")
+    private val SizeOnly = re("""^(resize|fit|w|h|width|height|size)=[\dx,%C]+$""")
     private val Ago = re("""\b\d+\s*(?:m|h|d|w|min|mins|hours?|days?|weeks?)\b(?:\s*ago)?""")
     private val NotRows = re("""\breviews?\b|\bsaved\b|notificat|\bnews\b|genre|categor|tag|comment|discord|history|bookmark|partner|sponsor|advert|follow us|login|sign|order by|sort by|coins|purchase|premium|locked|donat|random""")
     private val Skip = re("""^(view|see|show|load|read)?\s*(all|more)\b.*$|^(daily|weekly|monthly|today|day|week|month|all[- ]?time|all|next|prev(ious)?|home|dark\??|switch mode|filter|search|page \d+|\d+)$""")
-    private val Junk = re("""^(new|hot|up|end|18\+|full|completed|ongoing|\d+ \w+ ago)$""")
+    private val Junk = re("""^(new|hot|up|end|18\+|full|completed|ongoing|popular|trending|latest|updated?|\d+ \w+ ago)$""")
     private val Says = re("""latest|recent|new|updat|popular|hot|top|trend|recommend|complet|rank|best|rising|most|pick|choice|series|novels?$|manga$|comics?$""")
     private val Menu = re("""^(latest|hot|new|popular|completed|most|top|genres?|search|login|register|contact|about|privacy|terms|dmca|random|history|home)\b.*""")
     private val TitleClass = re("""(^|[-_ ])(tt|title|name)($|[-_ ])""")
@@ -66,17 +80,38 @@ object MugiFrontRows {
         val lengths = all.map { it.size }.toSet()
         val shortest = lengths.minOrNull() ?: 0
         val longest = lengths.maxOrNull() ?: 0
+        /** Books under a few different words ("/manga/x" and "/novel/y"): those words, and no others. */
+        val firsts = all.map { it[0] }.toSet().takeIf { shortest > 1 && it.size in 2..3 && it.size * 2 <= all.size }
         val start = (0 until shortest).takeWhile { i -> all.map { it[i] }.toSet().size == 1 }.map { all[0][it] }
         val ending = all.map { ending(it.last()) }.toSet().singleOrNull().orEmpty()
 
         fun key(p: List<String>): String? {
             if (p.size <= start.size || p.subList(0, start.size) != start || p.size < shortest) return null
             if (start.isEmpty()) {
+                if (firsts != null && p[0] !in firsts) return null
                 if (p.size !in lengths) return null
                 if (p.size == 1 && (ending(p[0]) != ending || Menu.matches(p[0]))) return null
             }
             return (if (p.size > longest) p.take(shortest) else p).joinToString("/")
         }
+    }
+
+    /** "cover-125x180.jpg" is the small copy of "cover.jpg"; "?resize=165,225" asks for a small one. */
+    internal fun big(cover: String): String {
+        val ask = cover.substringAfter('?', "")
+        val left = ask.split('&').filterNot { SizeOnly.matches(it) }.joinToString("&")
+        return cover.substringBefore('?').replace(SmallName, "") + if (left.isEmpty()) "" else "?$left"
+    }
+
+    /** Spaces and letters outside plain English, the way a browser sends them. */
+    internal fun sendable(url: String): String {
+        if (url.all { it in '!'..'~' && it != '"' && it != '<' && it != '>' }) return url
+        val out = StringBuilder()
+        for (b in url.toByteArray()) {
+            val c = b.toInt() and 0xff
+            if (c in 0x21..0x7e && c.toChar() !in "\"<>") out.append(c.toChar()) else out.append('%').append("%02X".format(c))
+        }
+        return out.toString()
     }
 
     // ---- words ----
@@ -119,11 +154,18 @@ object MugiFrontRows {
 
     private fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
+    /** The biggest one the page offers. */
     private fun picture(e: Element, base: String): String? {
         for (img in e.select("img, source")) {
-            for (a in listOf("data-src", "data-lazy-src", "srcset", "src")) {
+            for (a in listOf("data-srcset", "srcset")) {
+                // "small.jpg 125w, large.jpg 500w"; only where every one says its size
+                val sizes = img.attr(a).split(Regex(""",\s+|,(?=https?:|/)""")).map { it.trim().split(Space) }.filter { it.size == 2 }
+                sizes.maxByOrNull { it[1].dropLast(1).toDoubleOrNull() ?: 0.0 }?.let { b -> absolute(b[0], base)?.let { return sendable(it) } }
+            }
+            for (a in listOf("data-src", "data-lazy-src", "data-original", "data-cfsrc", "data-lazy", "src", "srcset")) {
                 val v = img.attr(a).trim()
-                if (v.isNotEmpty() && !v.startsWith("data:")) return absolute(v.split(Space)[0].trimEnd(','), base) ?: continue
+                if (v.isEmpty() || v.startsWith("data:")) continue
+                return sendable(absolute(if (a == "srcset") v.split(Space)[0].trimEnd(',') else v, base) ?: continue)
             }
         }
         return null
@@ -141,15 +183,25 @@ object MugiFrontRows {
             e.select("[class]").asSequence().filter { TitleClass.containsMatchIn(it.className()) }.map(::words) +
             own.asSequence().map(::words) +
             e.select("img").asSequence().map { it.attr("alt").ifBlank { it.attr("title") } }
-        val title = names.map { clean(it, site) }.firstOrNull {
+        val good = names.map { clean(it, site) }.filter {
             it.length in 2..160 && !it.all(Char::isDigit) && !Skip.containsMatchIn(it) && !Junk.matches(it)
-        }
-        val url = own.firstNotNullOfOrNull { absolute(it.attr("href"), base) } ?: (base.substringBefore("://") + "://" + base.substringAfter("://").substringBefore('/') + "/" + key)
-        return Found(key, url, title, picture(e, base), Chapter.find(text)?.value, Ago.find(text)?.value)
+        }.toList()
+        // a site that cuts long names off often has the whole one somewhere else in the box
+        val title = good.firstOrNull { !it.endsWith("...") && !it.endsWith("…") } ?.let { t -> good.firstOrNull { shorter(it, t) } ?: t } ?: good.firstOrNull()
+        // not from the title: "186 Days to ..." isn't when it came out
+        val rest = title?.let { text.replace(it, " ") } ?: text
+        val url = own.firstNotNullOfOrNull { a -> absolute(a.attr("href"), base)?.let(::sendable) } ?: (base.substringBefore("://") + "://" + base.substringAfter("://").substringBefore('/') + "/" + key)
+        return Found(key, url, title, picture(e, base), (Chapter.find(rest) ?: Volume.find(rest))?.value, Ago.find(rest)?.value)
+    }
+
+    /** The name with more words glued on ("Darwin Jihen Darwin's Incident"); half a sentence is no name. */
+    private fun shorter(name: String, t: String): Boolean {
+        val at = t.indexOf(name)
+        return name.length >= 10 && name.length < t.length * .7 && at >= 0 && t.substring(at + name.length).trimStart().firstOrNull()?.isLowerCase() != true
     }
 
     private fun clean(name: String, site: String): String {
-        var n = (Chapter.find(name)?.let { name.substring(0, it.range.first) } ?: name).replace(PictureLast, "")
+        var n = ((Chapter.find(name) ?: Volume.find(name))?.let { name.substring(0, it.range.first) } ?: name).replace(PictureLast, "").replace(UpdateLast, "")
         // "Read it on SiteName"
         if (site.length > 3 && re("""\bon \W*""" + Regex.escape(site)).containsMatchIn(n)) n = n.replace(Regex("""\s+on \S+(\.\w+)?$"""), "")
         return n.replace(TypeFirst, "").trim(*Edge)
@@ -231,6 +283,10 @@ object MugiFrontRows {
 
     /** Rows with only names: the cover from elsewhere on the page, or worked out when every cover has its book's id in it. */
     private fun fillCovers(all: List<Found>, start: List<String>) {
+        // one picture on many different books is a "loading" picture
+        val same = HashMap<String, HashSet<String>>()
+        for (b in all) b.cover?.let { same.getOrPut(it) { HashSet() }.add(b.key) }
+        for (b in all) if (b.cover?.let { same.getValue(it).size >= 3 } == true) b.cover = null
         val seen = HashMap<String, String>()
         val ways = HashMap<Pair<Int, String>, HashSet<String>>()
         for (b in all) {

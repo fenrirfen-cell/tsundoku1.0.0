@@ -82,4 +82,21 @@ class MugiFrontRowsTest {
         assertEquals(listOf("Ninth Bell", "Fog Harbor", "Winter Vow", "Iron Orchard", "Neon Shrine"), MugiRowPlan.mix(listOf(a, b), used, 10, true) { it })
         assertEquals(emptyList<String>(), MugiRowPlan.mix(listOf(a, b), used, 10) { it })
     }
+
+    @Test
+    fun `covers, titles and chapters are the right ones`() {
+        fun one(inner: (Int) -> String) = read("<h2>Popular</h2><div>${many(100..105) { "<div><a href='${link(it)}'>${inner(it)}</a></div>" }}</div>").first().books[0]
+        // the biggest picture of the list, and the full-size one behind a small copy
+        assertEquals("https://c.x/b100-350x476.jpg", one { "<img src='/s.gif' data-srcset='https://c.x/b$it-110x150.jpg 110w, https://c.x/b$it-350x476.jpg 350w'>Book $it" }.cover)
+        assertEquals("https://c.x/b100.jpg", one { "<img src='https://c.x/b$it-125x180.jpg'>Book $it" }.bigCover)
+        assertEquals("https://c.x/b100.jpg?v=3", one { "<img src='https://c.x/b$it.jpg?resize=165,225&v=3'>Book $it" }.bigCover)
+        assertEquals("https://c.x/The%20Book%20100.jpg", one { "<img src='https://c.x/The Book $it.jpg'>Book $it" }.cover)
+        // the time isn't in the title, the chapter wins from the volume
+        val b = one { "<img src='https://c.x/$it.jpg'><h3>186 Days to Book $it</h3><span>Vol.6 Chapter 12</span><span>3 hours ago</span>" }
+        assertEquals(listOf("186 Days to Book 100", "Chapter 12", "3 hours ago"), listOf(b.title, b.chapter, b.ago))
+        // cut off by the site, whole on the picture
+        assertEquals("A Very Long Book Name 100", one { "<img src='https://c.x/$it.jpg' alt='A Very Long Book Name $it'><h3>A Very Lo...</h3>" }.title)
+        // the same "loading" picture on every book is no cover
+        assertTrue(read("<h2>Popular</h2><div>${many(100..105) { "<div><a href='${link(it)}'><img src='/loading.gif'>Book $it</a></div>" }}</div>").isEmpty())
+    }
 }
