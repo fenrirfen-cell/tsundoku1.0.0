@@ -323,9 +323,11 @@ fun MugiRevealPinPad(
     showBeam: Boolean = true,
     /** Modern's fingerprint key: the phone's own check instead of the PIN. Null: no such key. */
     onPhone: (() -> Unit)? = { MugiReveal.usePhoneInstead() },
+    /** Its own card, or nothing around it (inside a sheet). */
+    card: Boolean = true,
 ) {
     if (modern) {
-        CalmPinPad(modifier, onSubmit, onCancel, onPhone, errorText, onTyping)
+        CalmPinPad(modifier, onSubmit, onCancel, onPhone, errorText, onTyping, card)
         return
     }
     val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFE4BC77)

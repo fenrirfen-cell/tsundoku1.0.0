@@ -126,6 +126,7 @@ fun HistoryScreen(
                         MugiMenuRow(if (mugiGrid) "Show as list" else "Show as grid", if (mugiGrid) Icons.Outlined.ViewList else Icons.Outlined.GridView) { close(); flipGrid() }
                         MugiMenuRow(if (state.groupByNovel) "Every chapter" else "Last chapter only", Icons.Outlined.FilterList) { close(); onGroupByNovelChanged(!state.groupByNovel) }
                         MugiMenuRow(stringResource(MR.strings.pref_clear_history), Icons.Outlined.DeleteSweep) { close(); onDialogChange(HistoryViewModel.Dialog.DeleteAll) }
+                        eu.kanade.presentation.vault.MugiKeepClosedRows(close)
                     },
                 )
             } else SearchToolbar(

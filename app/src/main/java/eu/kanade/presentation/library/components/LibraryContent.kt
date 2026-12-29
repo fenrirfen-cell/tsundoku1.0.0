@@ -460,7 +460,9 @@ fun LibraryContent(
                 )
             }
             // Fenrir: "Continue reading" glass display case for the most recently read book.
-            if (searchQuery.isNullOrEmpty() && selection.isEmpty()) {
+            // (says the same as History, so it's closed together with it)
+            val closedNow by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+            if (searchQuery.isNullOrEmpty() && selection.isEmpty() && !closedNow) {
                 val shownBooks = categories.asSequence()
                     .flatMap { getItemsForCategory(it).asSequence() }
                     .map { it.libraryManga }

@@ -124,11 +124,11 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     val recentIds = MugiRecentSources.recent.value
     val sourceOrder by eu.kanade.presentation.library.components.MugiSourceOrder.order
     var editOrder by remember { mutableStateOf(false) }
-    // every installed source: pinned first, then the rest; both in your own order (Edit order)
+    // every installed source in your own order (Edit order), the same as the tabs on Home
     val shortlist = run {
         val order = eu.kanade.presentation.library.components.MugiSourceOrder
         val byName = sources.sortedBy { it.name.lowercase() }
-        order.sorted(byName.filter { Pin.Actual in it.pin }) { it.id } + order.sorted(byName.filterNot { Pin.Actual in it.pin }) { it.id }
+        order.all(byName, { Pin.Actual in it.pin }) { it.id }
     }
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
@@ -145,12 +145,10 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val pinnedIds = shortlist.filter { Pin.Actual in it.pin }.map { it.id }.toSet()
-    // drag and drop (Edit order): a source moves within its own group, pinned ones stay on top
+    // drag and drop (Edit order)
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val f = (from.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
         val t = (to.key as? String)?.removePrefix("s-")?.toLongOrNull() ?: return@rememberReorderableLazyListState
-        if ((f in pinnedIds) != (t in pinnedIds)) return@rememberReorderableLazyListState
         eu.kanade.presentation.library.components.MugiSourceOrder.moveTo(shortlist.map { it.id }.distinct(), f, t)
     }
 

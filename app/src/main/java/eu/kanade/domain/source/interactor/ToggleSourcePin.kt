@@ -13,5 +13,7 @@ class ToggleSourcePin(
         preferences.pinnedSources.getAndSet { pinned ->
             if (isPinned) pinned.minus("${source.id}") else pinned.plus("${source.id}")
         }
+        // pinned just now = to the front of the tabs; from there it moves like any other
+        if (!isPinned) eu.kanade.presentation.library.components.MugiSourceOrder.toFront(source.id)
     }
 }

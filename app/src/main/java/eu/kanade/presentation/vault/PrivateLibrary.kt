@@ -818,44 +818,30 @@ class ReadPrivacySettingsScreen : Screen() {
                 }
                 MPSection("Access protection")
                 MPCard {
-                    // owner Dec 23: nothing, a picture one tap opens, or the lock
-                    val coverOn by Vault.libraryCover.collectAsState()
-                    val door = if (lockAll) Vault.LibraryDoor.LOCK else if (coverOn) Vault.LibraryDoor.COVER else Vault.LibraryDoor.OFF
-                    var doorMenu by remember { mutableStateOf(false) }
-                    Box {
-                        MPValue(
-                            "In front of the Library",
-                            when (door) {
-                                Vault.LibraryDoor.OFF -> "The Library opens straight away"
-                                Vault.LibraryDoor.COVER -> "A picture that opens with one tap. It isn't a lock."
-                                Vault.LibraryDoor.LOCK -> "Asks for your fingerprint or PIN"
-                            },
-                            door.label, chevron = true,
-                        ) { doorMenu = true }
-                        Box(Modifier.align(Alignment.BottomEnd)) {
-                            DropdownMenu(expanded = doorMenu, onDismissRequest = { doorMenu = false }, containerColor = Color(0xFF1C1C1E)) {
-                                Vault.LibraryDoor.entries.forEach { d ->
-                                    DropdownMenuItem(
-                                        text = { Text((if (d == door) "✓ " else "") + when (d) { Vault.LibraryDoor.OFF -> "Off"; Vault.LibraryDoor.COVER -> "Cover: one tap"; Vault.LibraryDoor.LOCK -> "Lock: fingerprint or PIN" }, color = if (d == door) MP.Accent else MP.Text) },
-                                        // taking the lock away asks for it first
-                                        onClick = { doorMenu = false; if (d != door) guarded(door == Vault.LibraryDoor.LOCK) { Vault.setLibraryDoor(d) } },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (coverOn && !lockAll) {
+                    // owner Dec 28: what stays closed and how it opens, one sheet for here and the ⋯ on Updates
+                    val keep by Vault.keepClosed.collectAsState()
+                    MPValue(
+                        "Keep closed",
+                        when (keep.what) {
+                            eu.kanade.tachiyomi.vault.KeepClosed.What.OFF -> "Everything opens right away"
+                            eu.kanade.tachiyomi.vault.KeepClosed.What.UPDATES -> "New, History and Calendar"
+                            eu.kanade.tachiyomi.vault.KeepClosed.What.LIBRARY_AND_UPDATES -> "Your Library, Updates and pages about what you read"
+                        },
+                        when {
+                            keep.what == eu.kanade.tachiyomi.vault.KeepClosed.What.OFF -> "Off"
+                            keep.how == eu.kanade.tachiyomi.vault.KeepClosed.How.PIN -> "PIN"
+                            else -> "One tap"
+                        },
+                        chevron = true,
+                    ) { MugiKeepClosed.showing.value = true }
+                    if (keep.what != eu.kanade.tachiyomi.vault.KeepClosed.What.OFF) {
                         MPDivider()
-                        MPValue("Close the Library now", "Puts the cover back. It also closes by itself after a minute away from MugiVerse.", "", chevron = true) { Vault.closeCover() }
+                        MPValue("Close now", "It also closes by itself when you've been away from MugiVerse", "", chevron = true) { Vault.closeNow() }
                     }
                     MPDivider()
                     MPSwitch("Lock private books", "Verify separately before revealing private books", protectVault) { on -> guarded(!on) { Vault.setProtectPrivateLibrary(on) } }
                     MPDivider()
-                    MPSwitch("Hide private notifications", "No private titles in notifications (no Read titles at all while Read is locked)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
-                    if (lockAll) {
-                        MPDivider()
-                        MPValue("Lock Read now", "Locks Read straight away", "", chevron = true) { Vault.lockRead() }
-                    }
+                    MPSwitch("Hide private notifications", "No private titles in notifications (no titles at all when Keep closed uses a PIN)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
                 }
                 MPSection("Auto-lock")
                 MPCard {
@@ -1007,7 +993,7 @@ class ReadPrivacySettingsScreen : Screen() {
                     }
                 }
                 Divider()
-                SettingRow("Hide private notifications", "No private titles in notifications (no Read titles at all while Read is locked)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
+                SettingRow("Hide private notifications", "No private titles in notifications (no titles at all when Keep closed uses a PIN)", hideNotes) { on -> guarded(!on) { Vault.setHideNotifications(on) } }
             }
             if (lockAll) {
                 Spacer(Modifier.height(14.dp))

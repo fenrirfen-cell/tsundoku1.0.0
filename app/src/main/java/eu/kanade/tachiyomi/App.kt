@@ -217,13 +217,12 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
         // Updates widget update; it never shows more than the Library itself would
         eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
-        WidgetPrivacy.closed = { eu.kanade.tachiyomi.vault.Vault.libraryDoor() != eu.kanade.tachiyomi.vault.Vault.LibraryDoor.OFF }
+        WidgetPrivacy.closed = { eu.kanade.tachiyomi.vault.KeepClosed.hidesWidget(eu.kanade.tachiyomi.vault.Vault.keepClosed.value) }
         WidgetPrivacy.isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }
         combine(
-            eu.kanade.tachiyomi.vault.Vault.lockEntireRead,
-            eu.kanade.tachiyomi.vault.Vault.libraryCover,
+            eu.kanade.tachiyomi.vault.Vault.keepClosed,
             eu.kanade.tachiyomi.vault.Vault.privateIds,
-        ) { _, _, _ -> }.onEach { WidgetPrivacy.changed.value++ }.launchIn(scope)
+        ) { _, _ -> }.onEach { WidgetPrivacy.changed.value++ }.launchIn(scope)
         WidgetManager(Injekt.get(), Injekt.get()).apply { init(scope) }
 
         if (!LogcatLogger.isInstalled) {

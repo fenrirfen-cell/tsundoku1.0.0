@@ -40,3 +40,4 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - NOT tested yet: notifications and the widget with the lock on, wrong PINs then closing the app, real online sources (speed), the unit tests (a full build runs them).
 - Next: ask the owner about releasing these fixes as a small beta, then the rest of part A.
 - OWNER Dec 28 21:06: "Let's release everything together": NO small beta for the lock fixes. All parts (A lock/tabs, B sources/Home, C Extensions, D AniList/setup) go out as ONE beta 80. Order of joining: A, then C, then B, then D; full build + device test after each.
+- OWNER Dec 28 21:07: YES to the first Claude writing parts A and B and running UNRELEASED test builds whenever needed, without asking each time. Release still needs its own yes. The other Claude: C, then D (pictures first).

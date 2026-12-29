@@ -107,7 +107,7 @@ fun MugiLibraryCover() {
             // a tap anywhere opens it; nothing underneath can be touched
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Open Library") { open {} },
     ) {
-        HiddenShelf(Modifier.fillMaxSize().graphicsLayer { if (!still) { val k = 1.06f - 0.06f * light.value; scaleX = k; scaleY = k } })
+        MugiHiddenShelf(Modifier.fillMaxSize().graphicsLayer { if (!still) { val k = 1.06f - 0.06f * light.value; scaleX = k; scaleY = k } })
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
@@ -146,7 +146,7 @@ fun MugiLibraryCover() {
 
 /** Your newest covers, decoded only a few dots wide, so no title or face is ever there to see. Never a private book. */
 @Composable
-private fun HiddenShelf(modifier: Modifier) {
+internal fun MugiHiddenShelf(modifier: Modifier) {
     val context = LocalContext.current
     val covers by produceState(emptyList<MangaCover>()) {
         value = withContext(Dispatchers.IO) {

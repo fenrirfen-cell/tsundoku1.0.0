@@ -2,7 +2,9 @@ package eu.kanade.tachiyomi.ui.browse
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +66,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -162,7 +167,10 @@ internal fun MugiReadHome() {
     @Suppress("UNUSED_VARIABLE") val order by MugiSourceOrder.order
     val sources = run {
         val byName = installed.orEmpty().sortedBy { it.name.lowercase() }
-        MugiSourceOrder.sorted(byName.filter { Pin.Actual in it.pin }) { it.id } + MugiSourceOrder.sorted(byName.filterNot { Pin.Actual in it.pin }) { it.id }
+        MugiSourceOrder.all(byName, { Pin.Actual in it.pin }) { it.id }
+    }
+    LaunchedEffect(installed != null, novels) {
+        installed?.let { all -> MugiSourceOrder.keepPinnedFirst(if (novels) "novels" else "manga", all.map { it.id to (Pin.Actual in it.pin) }) }
     }
     var openId by MugiHomeState.source
     var searching by MugiHomeState.searching
@@ -285,26 +293,39 @@ private fun HomeTabs(sources: List<Source>, open: Long?, onTab: (Long?) -> Unit,
         val at = sources.indexOfFirst { it.id == open }
         if (at >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.animateScrollToItem(at)
     }
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // hold a tab and drag it where you want it; Home stays in front, + stays at the end
+    val haptic = LocalHapticFeedback.current
+    val reorder = rememberReorderableLazyListState(row) { from, to ->
+        val f = from.key as? Long ?: return@rememberReorderableLazyListState
+        val t = to.key as? Long ?: return@rememberReorderableLazyListState
+        MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         HomeTab(open == null, accent, "Home", { onTab(null) }) {
-            Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(19.dp))
+            Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
             if (!moved) TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp))
         }
         LazyRow(state = row, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             items(sources, key = { it.id }) { s ->
                 val on = s.id == open
                 val ui = status(s.id)
-                HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(s.id) }) {
+                ReorderableItem(reorder, key = s.id) { held ->
+                HomeTab(
+                    on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(s.id) }, held = held,
+                    modifier = Modifier.longPressDraggableHandle(onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }),
+                ) {
                     Box {
-                        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
                         // only when there's something to know; a working source needs no dot
                         if (trouble(ui)) Dot(ui.color, Modifier.align(Alignment.BottomEnd))
                     }
-                    TabWord(s.name, on, accent, Modifier.padding(start = 8.dp).widthIn(max = 150.dp))
+                    TabWord(s.name, on, accent, Modifier.padding(start = 7.dp).widthIn(max = 150.dp))
+                }
                 }
             }
             item(key = "all") {
-                HomeTab(false, accent, "All sources", onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = White, modifier = Modifier.size(20.dp)) }
+                HomeTab(false, accent, "All sources", onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = White, modifier = Modifier.size(18.dp)) }
             }
         }
     }
@@ -315,19 +336,29 @@ private fun trouble(ui: MugiSourceStatusUi.Ui) = ui.kind == MugiSourceStatusUi.K
 
 @Composable
 private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier) =
-    Text(text, color = if (on) accent else White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    Text(text, color = if (on) accent else White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 @Composable
-private fun HomeTab(on: Boolean, accent: Color, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun HomeTab(
+    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, content: @Composable () -> Unit,
+) {
     val shape = RoundedCornerShape(50)
-    Row(
-        Modifier.heightIn(min = 44.dp).mugiPick(on, shape, accent, MugiIslandLook.Chip)
-            .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
-            .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
+    val lift by animateFloatAsState(if (held) 1f else 0f, label = "tabLift")
+    // looks small, but the whole height can be touched
+    Box(
+        modifier.heightIn(min = 48.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label; selected = on }
-            .padding(horizontal = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
+            .graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift; translationY = -5.dp.toPx() * lift },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.heightIn(min = 34.dp).mugiPick(on, shape, accent, if (held) Color(0xFF2C2D33) else MugiIslandLook.Chip)
+                .then(if (held) Modifier.border(2.dp, White, shape) else if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+    }
 }
 
 /** The front of Home: a row of books from each source you left on. */
@@ -405,7 +436,8 @@ private fun HomeSearch(novels: Boolean, onClose: () -> Unit, onSearch: (String) 
             }
         }
         val recent = MugiRecentSearches.list.value
-        if (recent.isNotEmpty()) {
+        // what you searched for says what you read
+        if (recent.isNotEmpty() && !eu.kanade.tachiyomi.vault.Vault.hidesLibraryMarks()) {
             eu.kanade.presentation.components.MugiPart("Recent searches") { eu.kanade.presentation.components.MugiWordButton("Clear all") { MugiRecentSearches.clear() } }
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { q ->
@@ -462,12 +494,10 @@ private fun ChooseRows(sources: List<Source>, onDismiss: () -> Unit) {
     val off by MugiHomeRows.off
     val latest by MugiHomeRows.latest
     val list = rememberLazyListState()
-    val pinned = sources.filter { Pin.Actual in it.pin }.map { it.id }.toSet()
     val reorder = rememberReorderableLazyListState(list) { from, to ->
         val f = from.key as? Long ?: return@rememberReorderableLazyListState
         val t = to.key as? Long ?: return@rememberReorderableLazyListState
-        // pinned sources stay on top
-        if ((f in pinned) == (t in pinned)) MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
+        MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -484,7 +514,7 @@ private fun ChooseRows(sources: List<Source>, onDismiss: () -> Unit) {
                 ) { Text(word, color = if (on) accent else White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Text("Drag ≡ to move a source. Pinned ones stay on top.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+        Text("Drag ≡ to move a source, or hold its tab on Home.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
         LazyColumn(Modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 28.dp)) {
             items(sources, key = { it.id }) { s ->
                 ReorderableItem(reorder, key = s.id) {

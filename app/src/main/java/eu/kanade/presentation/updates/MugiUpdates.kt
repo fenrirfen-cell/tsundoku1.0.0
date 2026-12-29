@@ -156,6 +156,7 @@ internal fun MugiUpdateScreen(
                                 menu = { close ->
                                     MugiMenuRow(stringResource(MR.strings.action_filter), Icons.Outlined.FilterList, on = hasActiveFilters) { close(); onFilterClicked() }
                                     MugiMenuRow(if (state.groupByNovel) "Show day by day" else "One card per book", Icons.Outlined.ViewAgenda) { close(); onToggleGroupByNovel() }
+                                    eu.kanade.presentation.vault.MugiKeepClosedRows(close)
                                 },
                             )
                         } else AppBar(

@@ -29,4 +29,4 @@ internal fun InLibraryBadge(enabled: Boolean, mangaId: Long? = null) {
  * Private Library mode; anywhere else it looks like any book you haven't saved, so lists never reveal it.
  */
 internal fun mugiShownFavorite(mangaId: Long, favorite: Boolean): Boolean =
-    favorite && (!eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) || eu.kanade.tachiyomi.vault.Vault.currentView().secret)
+    favorite && !eu.kanade.tachiyomi.vault.Vault.hidesLibraryMarks() && (!eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) || eu.kanade.tachiyomi.vault.Vault.currentView().secret)

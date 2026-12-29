@@ -173,6 +173,13 @@ object HomeScreen : Screen() {
                     (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab)
                 val topSecret by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
                 val topOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+                // Keep closed: these pages show their closed side, the bar stays
+                val closedNow by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+                val keepClosed by eu.kanade.tachiyomi.vault.Vault.keepClosed.collectAsState()
+                val isShut: (cafe.adriel.voyager.navigator.tab.Tab) -> Boolean = { t ->
+                    eu.kanade.tachiyomi.EmbeddedHost.isMugiModern &&
+                        eu.kanade.tachiyomi.vault.KeepClosed.closed(keepClosed, !closedNow, eu.kanade.presentation.vault.MugiClosedPages.ofTab(t))
+                }
                 Scaffold(
                     modifier = if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
                     containerColor = if (libTop) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
@@ -182,7 +189,7 @@ object HomeScreen : Screen() {
                         // Fenrir: the crown (with the Watch / Read switch) only on the library; the other
                         // pages keep their own plain tops.
                         val onLibrary = tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab
-                        if ((onLibrary && !eu.kanade.presentation.components.MugiPicking.on.value) || !eu.kanade.tachiyomi.EmbeddedHost.isFenrirStyle) {
+                        if ((onLibrary && !isShut(tabNavigator.current) && !eu.kanade.presentation.components.MugiPicking.on.value) || !eu.kanade.tachiyomi.EmbeddedHost.isFenrirStyle) {
                             androidx.compose.foundation.layout.Box(Modifier.then(followBar.modifier)) {
                                 EmbeddedModeSwitchBar()
                             }
@@ -353,7 +360,15 @@ object HomeScreen : Screen() {
                                                 Modifier
                                             },
                                         ),
-                                    ) { it.Content() }
+                                    ) {
+                                        val shut = isShut(it)
+                                        if (!shut) it.Content()
+                                        // the page draws first, then the closed side lets go of it
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = shut, enter = androidx.compose.animation.EnterTransition.None,
+                                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(420)),
+                                        ) { eu.kanade.presentation.vault.MugiClosedTab(it) }
+                                    }
                                 }
                                 }
                             }
@@ -486,6 +501,7 @@ object HomeScreen : Screen() {
         val revealGestureOn by eu.kanade.tachiyomi.vault.Vault.revealGesture.collectAsState()
         val silentOn by eu.kanade.tachiyomi.vault.Vault.silentRevealEnabled.collectAsState()
         val revealedNow by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+        val closedBar by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
         // the last private books, after holding Library (the regular side stays where it is)
         eu.kanade.presentation.vault.MugiQuickPrivateSheet()
         eu.kanade.presentation.components.ClearWaterReadBar(
@@ -511,7 +527,7 @@ object HomeScreen : Screen() {
             right = { shown.drop(2).fastForEach { GlassNavItem(it, amber, plain = true, enabled = !menuOpen) } },
             // Silent Reveal: hold the compass in the Read library (setting in Privacy & Safety)
             // the hold reveals only with Silent Reveal on; while private books show, one hold always hides them
-            holdReveal = (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) &&
+            holdReveal = (tabNavigator.current == LibraryTab || tabNavigator.current == NovelsTab) && !closedBar &&
                 eu.kanade.presentation.components.silentHoldAllowed(revealGestureOn, silentOn, revealedNow) && !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
             onHold = {
                 eu.kanade.presentation.components.MugiReveal.toggle(activity, quick = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
@@ -530,7 +546,7 @@ object HomeScreen : Screen() {
                         UpdatesTab, HistoryTab, CalendarTab -> eu.kanade.presentation.components.MugiReadPages.Page.UPDATES
                         else -> null
                     },
-                    updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
+                    updates = if (closedBar) 0 else eu.kanade.presentation.library.components.MugiShelves.unseen,
                     home = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
                     open = { p ->
                         when (p) {

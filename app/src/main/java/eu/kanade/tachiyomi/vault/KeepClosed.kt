@@ -15,6 +15,8 @@ object KeepClosed {
         UPDATES,
         /** Made from what you read or follow: downloads, statistics, duplicates, sorting, tracking, recent searches. */
         ABOUT_YOU,
+        /** Where these locks are set: never open to someone who can't open the rest. */
+        LOCKS,
         /** Sources, settings, extensions, a book's page you opened yourself. */
         OPEN,
     }
@@ -23,7 +25,7 @@ object KeepClosed {
 
     fun closed(choice: Choice, opened: Boolean, page: Page): Boolean = !opened && when (choice.what) {
         What.OFF -> false
-        What.UPDATES -> page == Page.UPDATES
+        What.UPDATES -> page == Page.UPDATES || page == Page.LOCKS
         What.LIBRARY_AND_UPDATES -> page != Page.OPEN
     }
 

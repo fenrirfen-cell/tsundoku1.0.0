@@ -463,6 +463,29 @@ object MugiSourceOrder {
         return items.withIndex().sortedWith(compareBy({ idx[id(it.value)] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
     }
 
+    /**
+     * Every source in your order, pinned or not (owner, Dec 28: tabs in the order you want). One you never moved: a
+     * pinned one goes to the front, any other to the end.
+     */
+    fun <T> all(items: List<T>, pinned: (T) -> Boolean, id: (T) -> Long): List<T> = MugiSourceOrderRule.all(items, order.value, pinned, id)
+
+    /** Pinned just now: to the front, wherever it was. You can still drag it away from there. */
+    fun toFront(id: Long) {
+        val next = order.value - id
+        if (next == order.value) return
+        order.value = next
+        prefs()?.edit()?.putString("order", next.joinToString(","))?.apply()
+    }
+
+    /** Before beta 80 pinned ones were always shown first, whatever the saved order said: once, that becomes the order. */
+    fun keepPinnedFirst(kind: String, items: List<Pair<Long, Boolean>>) {
+        val p = prefs() ?: return
+        if (items.isEmpty() || p.getBoolean("front80_$kind", false)) return
+        val next = MugiSourceOrderRule.pinnedFirst(order.value, items.filter { it.second }.map { it.first }.toSet())
+        order.value = next
+        p.edit().putString("order", next.joinToString(",")).putBoolean("front80_$kind", true).apply()
+    }
+
     /** Drag and drop: puts [fromId] where [toId] is within [visible] (the list you're looking at). */
     fun moveTo(visible: List<Long>, fromId: Long, toId: Long) {
         val list = visible.toMutableList()

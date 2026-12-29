@@ -236,14 +236,52 @@ object Vault {
     /** The cover is closed right now: nothing of the Library may be on screen. */
     val coveredFlow: StateFlow<Boolean> = _covered.asStateFlow()
 
+    /* ── Keep closed (owner, Dec 28): what stays closed and how it opens; the rules are in [KeepClosed] ── */
+    val keepClosed = MutableStateFlow(KeepClosed.Choice())
+    private val _closed = MutableStateFlow(false)
+
+    /** Something is kept closed and hasn't been opened. Which pages: [KeepClosed.closed]. */
+    val closedFlow: StateFlow<Boolean> = _closed.asStateFlow()
+
+    fun isClosed(page: KeepClosed.Page): Boolean {
+        ensureLoaded()
+        return KeepClosed.closed(keepClosed.value, !_closed.value, page)
+    }
+
+    /** Chosen from inside: this visit stays open. */
+    fun setKeepClosed(c: KeepClosed.Choice) {
+        ensureLoaded()
+        applyChoice(c)
+        prefs.edit()
+            .putString("closed_what", c.what.name).putString("closed_how", c.how.name)
+            // what beta 79 reads, for anyone going back to it
+            .putBoolean("lock_entire_read", lockEntireRead.value).putBoolean("library_cover", libraryCover.value)
+            .apply()
+        coverOpened = true
+        _quartersGrant.value = true
+        refresh()
+    }
+
+    private fun applyChoice(c: KeepClosed.Choice) {
+        keepClosed.value = c
+        val all = c.what == KeepClosed.What.LIBRARY_AND_UPDATES
+        lockEntireRead.value = all && c.how == KeepClosed.How.PIN
+        libraryCover.value = all && c.how == KeepClosed.How.TAP
+    }
+
+    /** "In Library" marks and rows made from what you read are left out right now. */
+    fun hidesLibraryMarks(): Boolean {
+        ensureLoaded()
+        return KeepClosed.hidesLibraryMarks(keepClosed.value, !_closed.value)
+    }
+
+    /** Closes it right now. */
+    fun closeNow() { if (keepClosed.value.how == KeepClosed.How.PIN) lockRead() else closeCover() }
+
     fun libraryDoor(): LibraryDoor = if (lockEntireRead.value) LibraryDoor.LOCK else if (libraryCover.value) LibraryDoor.COVER else LibraryDoor.OFF
 
     fun setLibraryDoor(d: LibraryDoor) {
-        libraryCover.value = d == LibraryDoor.COVER
-        prefs.edit().putBoolean("library_cover", libraryCover.value).apply()
-        // chosen from inside the Library: this visit stays open
-        coverOpened = true
-        setLockEntireRead(d == LibraryDoor.LOCK)
+        setKeepClosed(KeepClosed.from(locked = d == LibraryDoor.LOCK, cover = d == LibraryDoor.COVER))
     }
 
     fun openCover() { coverOpened = true; refresh() }
@@ -252,7 +290,7 @@ object Vault {
     /** Reading stays out of Cinema and Worlds: the Library is locked or its cover is closed. */
     fun readHidden(): Boolean {
         ensureLoaded()
-        return _readLocked.value || _covered.value
+        return _closed.value
     }
 
     /** Leaving MugiVerse itself (another app, screen off); going to Cinema or Shorts doesn't count. */
@@ -307,6 +345,9 @@ object Vault {
             _privateIds.value = prefs.getStringSet("private_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
             lockEntireRead.value = prefs.getBoolean("lock_entire_read", false)
             libraryCover.value = prefs.getBoolean("library_cover", false)
+            val what = prefs.getString("closed_what", null)?.let { n -> KeepClosed.What.entries.firstOrNull { it.name == n } }
+            val how = prefs.getString("closed_how", null)?.let { n -> KeepClosed.How.entries.firstOrNull { it.name == n } }
+            applyChoice(if (what != null && how != null) KeepClosed.Choice(what, how) else KeepClosed.from(lockEntireRead.value, libraryCover.value))
             lockOnBackground.value = prefs.getBoolean("lock_on_background", true)
             hideNotifications.value = prefs.getBoolean("hide_notifications", true)
             // older installs only had "lock when leaving app" on / off
@@ -338,11 +379,13 @@ object Vault {
     private fun refresh() {
         val quartersLocked = lockEntireRead.value && !_quartersGrant.value
         val covered = libraryCover.value && !lockEntireRead.value && !coverOpened
-        val before = _readLocked.value || _covered.value
+        val choice = keepClosed.value
+        val closed = choice.what != KeepClosed.What.OFF && !(if (choice.how == KeepClosed.How.PIN) _quartersGrant.value else coverOpened)
+        val before = _closed.value
         _readLocked.value = quartersLocked
         _covered.value = covered
-        val hidden = quartersLocked || covered
-        if (before != hidden) runCatching { onReadLockChanged?.invoke(hidden) }
+        _closed.value = closed
+        if (before != closed) runCatching { onReadLockChanged?.invoke(closed) }
         // Silent Reveal: private books show only during a reveal session (public-only by default),
         // and never while the whole of Read is locked
         val open = !quartersLocked && _vaultGrant.value
@@ -524,11 +567,7 @@ object Vault {
     }
 
     fun setLockEntireRead(on: Boolean) {
-        lockEntireRead.value = on
-        prefs.edit().putBoolean("lock_entire_read", on).apply()
-        // switched on from inside Read: you're already in, so this session stays open
-        if (on) _quartersGrant.value = true
-        refresh()
+        setKeepClosed(KeepClosed.from(locked = on, cover = false))
     }
 
     fun setProtectPrivateLibrary(on: Boolean) {
@@ -637,7 +676,7 @@ object Vault {
     /** Whether notifications should leave out titles because Read itself is locked. */
     fun hideReadInNotifications(): Boolean {
         ensureLoaded()
-        return lockEntireRead.value && hideNotifications.value
+        return KeepClosed.hidesNames(keepClosed.value) && hideNotifications.value
     }
 
     @Volatile private var authenticating = false

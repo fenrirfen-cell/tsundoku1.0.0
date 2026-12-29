@@ -15,8 +15,8 @@ class KeepClosedTest {
     @Test
     fun `each choice closes the right pages`() {
         assertEquals(emptyList<Page>(), closedPages(What.OFF))
-        assertEquals(listOf(Page.UPDATES), closedPages(What.UPDATES))
-        assertEquals(listOf(Page.LIBRARY, Page.UPDATES, Page.ABOUT_YOU), closedPages(What.LIBRARY_AND_UPDATES))
+        assertEquals(listOf(Page.UPDATES, Page.LOCKS), closedPages(What.UPDATES))
+        assertEquals(listOf(Page.LIBRARY, Page.UPDATES, Page.ABOUT_YOU, Page.LOCKS), closedPages(What.LIBRARY_AND_UPDATES))
     }
 
     @Test

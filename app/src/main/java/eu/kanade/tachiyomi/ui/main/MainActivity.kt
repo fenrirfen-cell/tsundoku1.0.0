@@ -223,8 +223,16 @@ class MainActivity : BaseActivity() {
                         val readLocked by eu.kanade.tachiyomi.vault.Vault.readLockedFlow.collectAsState()
                         // the Library's cover: one tap opens it; nothing underneath is drawn until then
                         val covered by eu.kanade.tachiyomi.vault.Vault.coveredFlow.collectAsState()
+                        // Keep closed (Dec 28): the bar's pages close one by one inside HomeScreen; any other page that
+                        // shows your books isn't drawn until it's opened. The old look keeps its door over everything.
+                        val modernLook = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                        val closed by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+                        val keep by eu.kanade.tachiyomi.vault.Vault.keepClosed.collectAsState()
+                        val pageClosed = modernLook && eu.kanade.tachiyomi.vault.KeepClosed.closed(keep, !closed, eu.kanade.presentation.vault.MugiClosedPages.of(navigator.lastItem))
+                        val hideAll = !modernLook && (readLocked || covered)
+                        if (pageClosed) eu.kanade.presentation.vault.MugiClosedScreen(onBack = { navigator.pop() })
                         // Shows current screen
-                        if (!readLocked && !covered) {
+                        if (!hideAll && !pageClosed) {
                             eu.kanade.presentation.components.MugiToTopHost {
                                 DefaultNavigatorScreenTransition(
                                     navigator = navigator,
@@ -248,7 +256,7 @@ class MainActivity : BaseActivity() {
                         }
                         // Fenrir: a book flying off the shelf and opening, over everything (the
                         // library's top crown and the bottom island used to show on top of it).
-                        if (!readLocked && !covered) {
+                        if (!hideAll && !(closed && keep.what == eu.kanade.tachiyomi.vault.KeepClosed.What.LIBRARY_AND_UPDATES)) {
                             eu.kanade.presentation.library.components.FenrirBookFlightOverlay()
                         } else {
                             LaunchedEffect(Unit) {
@@ -256,11 +264,11 @@ class MainActivity : BaseActivity() {
                             }
                         }
                         // under the opening animation and the profile picker, unlike the lock
-                        eu.kanade.presentation.vault.MugiLibraryCover()
+                        if (modernLook) eu.kanade.presentation.vault.MugiKeepClosedSheet() else eu.kanade.presentation.vault.MugiLibraryCover()
                         // Fenrir Vault: the opening animation when the app starts on Read.
                         eu.kanade.tachiyomi.EmbeddedHost.splash?.invoke()
                         // the arched cabin door over everything while Read is locked
-                        eu.kanade.presentation.vault.CaptainsQuartersGate()
+                        if (!modernLook) eu.kanade.presentation.vault.CaptainsQuartersGate()
                     }
                 }
 

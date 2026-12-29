@@ -24,7 +24,7 @@ import eu.kanade.presentation.util.isTabletUi
 import tachiyomi.presentation.core.components.TwoPanelBox
 
 class SettingsScreen(
-    private val destination: Int? = null,
+    internal val place: Int? = null,
 ) : Screen() {
 
     constructor(destination: Destination) : this(destination.id)
@@ -34,7 +34,7 @@ class SettingsScreen(
         val parentNavigator = LocalNavigator.currentOrThrow
         if (!isTabletUi()) {
             Navigator(
-                screen = when (destination) {
+                screen = when (place) {
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
@@ -66,7 +66,7 @@ class SettingsScreen(
             }
         } else {
             Navigator(
-                screen = when (destination) {
+                screen = when (place) {
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Tracking.id -> SettingsTrackingScreen

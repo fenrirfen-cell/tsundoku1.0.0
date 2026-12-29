@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -272,7 +273,8 @@ private fun Tile(name: String, icon: ImageVector, on: Boolean, modifier: Modifie
 @Composable
 private fun LogCard(onClick: () -> Unit) {
     val private = MugiIslandLook.secretNow()
-    val week by produceState<MugiReadingWeek?>(null, private) {
+    val closed by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+    val week by produceState<MugiReadingWeek?>(null, private, closed) {
         value = if (private) null else withContext(Dispatchers.IO) {
             // private books are already left out here, and everything is while Read is locked
             runCatching { mugiReadingWeek(VoyageRead.snapshot().history.map { it.readAt to it.durationMs }, LocalDate.now(), ZoneId.systemDefault()) }.getOrNull()

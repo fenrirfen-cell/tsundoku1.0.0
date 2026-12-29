@@ -164,6 +164,7 @@ private fun UpcomingToolbar(
                 eu.kanade.presentation.components.MugiMenuRow(stringResource(MR.strings.upcoming_guide), Icons.AutoMirrored.Outlined.HelpOutline) {
                     close(); uriHandler.openUri(Constants.URL_HELP_UPCOMING)
                 }
+                eu.kanade.presentation.vault.MugiKeepClosedRows(close)
             },
         )
         return
