@@ -77,3 +77,9 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 ## RELEASED: beta 80 = r984 (Dec 29 2026, 07:57 ET), beta updater only. Owner's yes: Dec 29 07:23
 - Library `friends-reading` = 8606a10, main `feature/atlas-4` = ae13a91e2, tag fenrir-1.1.0-beta.3-r984. Not promoted to everyone.
 - Next: beta 81, `docs/beta81/IDEAS.md` with pictures. NOTHING built: the owner still has to say yes to the looks (Drop with tags, marks on covers, Home starts empty with "what / from where / your row") and answer: does Home go empty for people who update too?
+
+## BETA 81: BUILT, READY FOR THE RELEASE (Dec 29 2026), waiting for the owner's yes
+- Both parts go out together (owner, 09:20). Full build with unit tests: 52564738571 passed. Test phone on it: new81 25/25 on phone and on Fold inside, src80 16, new80 24. set80 and ext80 failed only where they count on the old mixed Home; switched to it and run again (52573497664, 52573552494).
+- Everything decided and why: library docs/beta81/IDEAS.md. New files: MugiAskBook, MugiBookMenu, MugiDropped, MugiDropViews, MugiDroppedScreen, MugiMyHome.
+- Release recipe as before; whats-new.md is written; beta-request.txt needs its new line.
+- Not tried on a device: real extensions and sites, a real Tsundoku backup, new81 with manga instead of novels.
