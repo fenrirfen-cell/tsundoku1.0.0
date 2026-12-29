@@ -303,3 +303,4 @@ Measured on 2,669 books from 68 saved pages, all fixed in MugiFrontRows.kt / Mug
 - TO DO when wiring: Settings is reachable while closed now, so "Verify with", "Set MugiVerse PIN" and every lock setting must ask first when a PIN is on (today switching back to Phone asks nothing).
 - "Use fingerprint instead" also takes the PHONE's own PIN: someone who knows it gets past the MugiVerse PIN. It's also the only way back after forgetting it. Told the owner; keep unless they say otherwise.
 - Making a PIN today needs a screen lock on the phone. In Keep closed the first PIN shouldn't.
+- OWNER Dec 28 21:06: "Let's release everything together": NO small beta for the lock fixes. All parts (A lock/tabs, B sources/Home, C Extensions, D AniList/setup) go out as ONE beta 80. Order of joining: A, then C, then B, then D; full build + device test after each.
