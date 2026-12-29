@@ -238,7 +238,7 @@ internal fun rememberContinueReading(
     // results are tagged with the queue they were built for, so a late result for another category
     // (or an older state) is never shown under the current one
     val tag = listOf(scope?.categoryId, privateOnly, kinds, membershipKey, view.secret, view.generation, view.privateIds.size)
-    val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, view, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag) {
+    val tagged by produceState<Pair<Any?, List<ContinueEntry>>?>(null, recent, kinds, view, removed, privateOnly, savedIn, allowUnsaved, savedVersion, unsavedFits, tag, eu.kanade.tachiyomi.data.library.MugiDropped.version) {
         val list = recent ?: return@produceState
         val result = runCatching {
             withContext(Dispatchers.IO) {
@@ -265,6 +265,9 @@ internal fun rememberContinueReading(
                     if (hiddenAt != null && readAt <= hiddenAt) continue
                     if (out.size >= CONTINUE_CAP) break
                     val manga = runCatching { getManga.await(h.mangaId) }.getOrNull() ?: continue
+                    // dropped, or on a break since you last read it
+                    val rest = eu.kanade.tachiyomi.data.library.MugiDropped.of(manga)
+                    if (rest != null && (!rest.broke || readAt <= rest.at)) continue
                     if (scope != null) {
                         // the selected category: the book's real category assignments only
                         val members = if (manga.favorite && scope.categoryId != null) {
@@ -563,7 +566,7 @@ private fun ContinueSeeAll(
                             Column(Modifier.weight(1f).clickable { onResume(e) }) {
                                 Text(e.title, color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    (if (e.saved) "In library" else "Not saved") + " · " + (if (e.total > 0) "Chapter ${(e.read + 1).coerceAtMost(e.total)} of ${e.total}" else "Keep reading"),
+                                    (if (e.saved) "In library" else "Not saved") + " · " + (if (e.total > 0) (if (e.read >= e.total) "Caught up" else "Chapter ${e.read + 1} of ${e.total}") else "Keep reading"),
                                     color = muted, fontSize = 12.sp, maxLines = 1,
                                 )
                             }

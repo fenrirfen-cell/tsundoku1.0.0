@@ -75,7 +75,7 @@ class GlobalSearchScreen(
                 onClickSource = {
                     navigator.push(BrowseSourceScreen(it.id, state.searchQuery))
                 },
-                onClickItem = { navigator.push(MangaScreen(it.id, true)) },
+                onClickItem = { eu.kanade.presentation.library.components.MugiDropUi.open(it) { navigator.push(MangaScreen(it.id, true)) } },
                 onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
                 searchKind = if (extensionFilter == null) eu.kanade.presentation.browse.FenrirSearchKind.Manga else null,
                 onSearchKind = { k ->

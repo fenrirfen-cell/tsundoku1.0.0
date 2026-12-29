@@ -5,6 +5,9 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Edit
@@ -405,7 +408,15 @@ fun MangaToolbar(
                         "Move to regular library" to Icons.Outlined.LockOpen,
                     )
                     MugiBookMenu(
-                        title, book, most, jump, rest.map { a -> MugiBookChoice(a.title, icons[a.title] ?: Icons.Outlined.MoreHoriz) { a.onClick() } }, emptyList(),
+                        title, book, most, jump, rest.map { a -> MugiBookChoice(a.title, icons[a.title] ?: Icons.Outlined.MoreHoriz) { a.onClick() } },
+                        last = book?.takeIf { it.favorite }?.let { b ->
+                            val dropped = eu.kanade.tachiyomi.data.library.MugiDropped
+                            listOf(
+                                if (dropped.isDropped(b)) MugiBookChoice("Pick up again", Icons.Outlined.PlayArrow) { dropped.set(b, null) }
+                                else MugiBookChoice(if (dropped.onBreak(b)) "End the break" else "Take a break", Icons.Outlined.Pause, on = dropped.onBreak(b)) { eu.kanade.presentation.library.components.mugiBreak(b, vaultContext) },
+                                MugiBookChoice(if (dropped.isDropped(b)) "Change why" else "Drop", Icons.Outlined.Block, red = true) { eu.kanade.presentation.library.components.mugiDrop(b) },
+                            )
+                        }.orEmpty(),
                         onDismiss = { menu = false },
                     )
                 }

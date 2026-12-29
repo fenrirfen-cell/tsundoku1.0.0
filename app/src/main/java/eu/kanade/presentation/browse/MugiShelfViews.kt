@@ -1,5 +1,7 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,10 +107,14 @@ private fun live(book: Manga): Manga {
 private fun marked(book: Manga) = if (book.source == MugiAniList.ID) MugiAniList.book(book)?.let { MugiAniList.mine(it) } != null else mugiShownFavorite(book.id, book.favorite)
 
 @Composable
-internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?) {
+@OptIn(ExperimentalFoundationApi::class)
+internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?, line: String? = null, onHold: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp)
-            .then(if (onAll != null) Modifier.clickable(role = Role.Button, onClickLabel = "See all", onClick = onAll) else Modifier)
+            .then(
+                if (onHold != null) Modifier.combinedClickable(role = Role.Button, onClickLabel = "See all", onLongClickLabel = "Change this row", onLongClick = onHold) { onAll?.invoke() }
+                else if (onAll != null) Modifier.clickable(role = Role.Button, onClickLabel = "See all", onClick = onAll) else Modifier,
+            )
             .heightIn(min = 48.dp).padding(start = Side + 1.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -116,20 +122,115 @@ internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?) {
             name, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
+        if (line != null) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
         if (onAll != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Accent, modifier = Modifier.size(26.dp))
     }
 }
 
 /** One row of a page in its own look. */
 @Composable
-internal fun MugiShelfRow(shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, onAll: () -> Unit) {
+internal fun MugiShelfRow(shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, onHoldTitle: (() -> Unit)? = null, onAll: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null })
+        MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, onHoldTitle)
         when (shelf.look) {
             Look.BIG -> BigCards(shelf.books, novel, actions)
-            Look.LIST -> if (shelf.books == null) Covers(null, novel, actions) else shelf.books.take(5).forEach { MugiShelfLine(it, actions) }
+            Look.LIST -> SlidingList(shelf.books, actions, onAll.takeIf { shelf.more })
             else -> Covers(shelf.books, novel, actions)
         }
+    }
+}
+
+// ---- list, four at a time ----
+
+private const val AtOnce = 4
+private const val MostPages = 4
+private const val SLIDE_TIP = "shelf_slide"
+
+/**
+ * Four books, and you slide sideways for the next four (owner, Dec 29, like Paperback; nothing peeks in until you slide).
+ * After four pages one more that opens the whole list. On a wide screen two columns stand side by side.
+ */
+@Composable
+private fun SlidingList(books: List<MugiShelfBook>?, actions: MugiShelfActions, onAll: (() -> Unit)?) {
+    if (books == null) {
+        Column { repeat(AtOnce) { WaitingLine() } }
+        return
+    }
+    if (books.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 600.dp) 2 else 1
+        val parts = remember(books, columns) { books.take(AtOnce * MostPages).chunked(AtOnce * columns) }
+        val end = onAll != null && books.size > AtOnce * columns
+        val count = parts.size + if (end) 1 else 0
+        val pager = androidx.compose.foundation.pager.rememberPagerState { count }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        // the first time only: a small move, so you know it slides
+        LaunchedEffect(count) {
+            if (count > 1 && !MugiTips.seen(SLIDE_TIP) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                kotlinx.coroutines.delay(1_200)
+                if (pager.currentPage == 0 && !pager.isScrollInProgress) {
+                    val far = with(density) { 56.dp.toPx() }
+                    pager.animateScrollBy(far, androidx.compose.animation.core.tween(380))
+                    pager.animateScrollBy(-far, androidx.compose.animation.core.tween(420))
+                }
+                MugiTips.done(SLIDE_TIP)
+            }
+        }
+        Column {
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
+                val part = parts.getOrNull(n)
+                if (part == null) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = Side).height(LineHeight * AtOnce), contentAlignment = Alignment.Center) { Everything(books, onAll ?: {}) }
+                } else {
+                    Row(Modifier.fillMaxWidth()) {
+                        part.chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col -> Column(Modifier.weight(1f)) { col.forEach { MugiShelfLine(it, actions) } } }
+                    }
+                }
+            }
+            if (count > 1) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = "Page ${pager.currentPage + 1} of $count" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    repeat(count) { i ->
+                        val on = i == pager.currentPage
+                        val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "dot")
+                        Box(Modifier.padding(horizontal = 3.dp).size(w, 6.dp).clip(CircleShape).background(if (on) MugiScreenColors.Accent else Color.White.copy(alpha = 0.24f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val LineHeight = 86.dp
+
+@Composable
+private fun WaitingLine() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(52.dp).aspectRatio(0.7f).clip(RoundedCornerShape(8.dp)).background(Empty))
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.fillMaxWidth(0.6f).height(11.dp).clip(CircleShape).background(Empty))
+            Box(Modifier.fillMaxWidth(0.35f).height(9.dp).clip(CircleShape).background(Empty))
+        }
+    }
+}
+
+/** The last page. */
+@Composable
+private fun Everything(books: List<MugiShelfBook>, onAll: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxSize().padding(vertical = 6.dp).clip(shape).background(MugiIslandLook.Surface).border(1.dp, Color.White.copy(alpha = 0.12f), shape).clickable(role = Role.Button, onClick = onAll),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-18).dp)) {
+            books.takeLast(4).forEach { b ->
+                AsyncImage(
+                    b.manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(62.dp).aspectRatio(0.7f).clip(RoundedCornerShape(9.dp)).background(Empty).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(9.dp)),
+                )
+            }
+        }
+        Text("See everything", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        Text("The full list", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -246,7 +347,7 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(role = Role.Button, onLongClick = actions.onHold?.let { hold -> { hold(book) } }) { actions.onOpen(book) }
-            .padding(horizontal = Side, vertical = 6.dp),
+            .heightIn(min = 86.dp).padding(horizontal = Side, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -95,6 +96,20 @@ data object LibraryTab : Tab {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        var held by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<Pair<tachiyomi.domain.category.model.Category, tachiyomi.domain.library.model.LibraryManga>?>(null)
+        }
+        held?.let { (category, book) ->
+            fun pick() = viewModel.toggleRangeSelection(category, book)
+            eu.kanade.presentation.library.components.MugiHoldBook(
+                book.manga,
+                place = if (book.totalChapters > 0) (if (book.readCount >= book.totalChapters) "Caught up" else "${book.readCount} of ${book.totalChapters} read") else null,
+                onSelect = { pick() },
+                onMove = { pick(); viewModel.openChangeCategoryDialog() },
+                onDownload = { pick(); viewModel.performDownloadAction(eu.kanade.presentation.manga.DownloadAction.NEXT_10_CHAPTERS); viewModel.clearSelection() }.takeIf { !book.manga.isLocal() },
+                onDismiss = { held = null },
+            )
+        }
 
         val viewModel = viewModel<LibraryViewModel>(
             factory = LibraryViewModel.Factory,
@@ -357,8 +372,9 @@ data object LibraryTab : Tab {
                         },
                         onToggleSelection = viewModel::toggleSelection,
                         onToggleRangeSelection = { category, manga ->
-                            viewModel.toggleRangeSelection(category, manga)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            // MugiVerse: the first hold brings the book forward with its choices; Select is one of them
+                            if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && !state.selectionMode) held = category to manga else viewModel.toggleRangeSelection(category, manga)
                         },
                         onRefresh = { onClickRefresh(state.activeCategory) },
                         onGlobalSearchClicked = {

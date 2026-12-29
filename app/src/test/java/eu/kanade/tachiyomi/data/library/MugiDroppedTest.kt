@@ -1,0 +1,26 @@
+package eu.kanade.tachiyomi.data.library
+
+import eu.kanade.tachiyomi.data.backup.MugiBackupData
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class MugiDroppedTest {
+    private val dropped = MugiDropped.Mark(broke = false, at = 1L)
+    private val resting = MugiDropped.Mark(broke = true, at = 1L)
+    private fun word(m: MugiDropped.Mark?, total: Long, read: Long, ended: Boolean = false, new: Boolean = false) = MugiCoverMarks.decide(m, total, read, ended, new)
+
+    @Test fun `one mark, the most telling one`() {
+        word(dropped, 10, 10, ended = true) shouldBe "Dropped"
+        word(resting, 10, 10, ended = true) shouldBe "Finished"
+        word(resting, 10, 3) shouldBe "On a break"
+        word(null, 10, 7, new = true) shouldBe "3 unread"
+        word(null, 10, 10) shouldBe "Caught up"
+        word(null, 10, 3) shouldBe "In Library"
+        word(null, 0, 0) shouldBe "In Library"
+    }
+
+    @Test fun `your Home is in the backup, your reasons travel with the book`() {
+        ("mugi_home" in MugiBackupData.SETTINGS_STORES) shouldBe true
+        MugiBackupData.SETTINGS_STORES.any { "dropped" in it } shouldBe false
+    }
+}

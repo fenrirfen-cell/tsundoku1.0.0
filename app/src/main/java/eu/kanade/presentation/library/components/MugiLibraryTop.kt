@@ -104,7 +104,7 @@ internal fun MugiBookFilters(books: List<LibraryManga>, accent: Color, secret: B
                 Modifier.height(40.dp).mugiPick(extra != null, Pill, accent, MugiIslandLook.Chip)
                     .then(if (extra != null) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, Pill))
                     .clickable(role = Role.Button, onClickLabel = "More shelves and Sources") { more = true }
-                    .semantics { contentDescription = (extra?.let { "${it.label} shown. " } ?: "") + "More: Offline, Expected soon, Almost finished, Sources" }
+                    .semantics { contentDescription = (extra?.let { "${it.label} shown. " } ?: "") + "More: Offline, Expected soon, Almost finished, Sources, Dropped" }
                     .padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -124,6 +124,8 @@ internal fun MugiBookFilters(books: List<LibraryManga>, accent: Color, secret: B
                     )
                 }
                 DropdownMenuItem(text = { Text("Sources", color = White) }, onClick = { more = false; onQuickSources() })
+                val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
+                DropdownMenuItem(text = { Text("Dropped", color = White) }, onClick = { more = false; nav?.push(eu.kanade.tachiyomi.ui.library.MugiDroppedScreen()) })
                 if (picked != null) DropdownMenuItem(
                     text = { Text("Show all books", color = White) }, onClick = { more = false; MugiShelves.picked.value = null },
                 )

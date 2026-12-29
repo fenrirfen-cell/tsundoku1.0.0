@@ -125,7 +125,7 @@ fun LibraryContent(
     val shelf = MugiShelves.picked.value
     val shelfMembers = MugiShelves.members.value
     val usesTypes = MugiCollections.active || grouped || chips.isNotEmpty() || novelChips.isNotEmpty() || genreChips.isNotEmpty() || shelf != null
-    val collectionKey = "$shelf|${if (shelf != null) shelfMembers[shelf].hashCode() else 0}|" + MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
+    val collectionKey = "${eu.kanade.tachiyomi.data.library.MugiDropped.version}|${searchQuery.isNullOrBlank()}|$shelf|${if (shelf != null) shelfMembers[shelf].hashCode() else 0}|" + MugiCollections.primary.value + "|" + MugiCollections.subtype.value + "|" + MugiCollections.status.value +
         "|" + chips + "|" + novelChips + "|" + genreChips + "|" + MugiCollections.pauseDays.value + "|" + grouped + "|" + (if (usesTypes) metaVersion else 0)
     // MugiVerse Secret Reading: ONE collection at a time (regular or private), from the shared view.
     // Every part of the page (grid, counts, chips, Continue Reading) uses this same list, and the
@@ -153,6 +153,8 @@ fun LibraryContent(
         if (!eu.kanade.tachiyomi.EmbeddedHost.isMugi || !usesTypes) viewItemsFor
         else { c ->
             var list = viewItemsFor(c)
+            // dropped books have their own shelf (Library ⋯ > Dropped); searching still finds them
+            if (eu.kanade.tachiyomi.data.library.MugiDropped.any && searchQuery.isNullOrBlank()) list = list.filterNot { eu.kanade.tachiyomi.data.library.MugiDropped.isDropped(it.libraryManga.manga) }
             if (MugiCollections.active) list = list.filter { MugiCollections.matches(it.libraryManga.manga) && MugiCollections.statusMatches(it.libraryManga) }
             // a country chip in this folder (Korean / Chinese / Japanese)
             chips[c.id]?.let { want -> list = list.filter { MugiCollections.kindOf(it.libraryManga.manga)?.country == want } }

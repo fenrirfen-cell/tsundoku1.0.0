@@ -544,7 +544,7 @@ data class BrowseSourceScreen(
             if (showHome) {
                 val actions = remember(source.id, state.translateTitles, state.translatedTitles) {
                     eu.kanade.presentation.browse.MugiShelfActions(
-                        onOpen = { navigator.push(MangaScreen(it.id, true)) },
+                        onOpen = { eu.kanade.presentation.library.components.MugiDropUi.open(it) { navigator.push(MangaScreen(it.id, true)) } },
                         onHold = onMangaLong,
                         titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
                     )
@@ -586,7 +586,7 @@ data class BrowseSourceScreen(
                     if (state.selectionMode) {
                         viewModel.toggleSelection(manga)
                     } else {
-                        navigator.push(MangaScreen(manga.id, true))
+                        eu.kanade.presentation.library.components.MugiDropUi.open(manga) { navigator.push(MangaScreen(manga.id, true)) }
                     }
                 },
                 titleMaxLines = viewModel.titleMaxLines,

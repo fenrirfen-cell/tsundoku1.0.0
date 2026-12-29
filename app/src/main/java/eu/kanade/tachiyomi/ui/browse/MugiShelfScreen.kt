@@ -174,7 +174,7 @@ internal data class MugiShelfScreen(
         val onAniList = rememberMugiAniListTap { nav.push(it) }
         val actions = remember(id) {
             MugiShelfActions(
-                onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else nav.push(MangaScreen(it.id, true)) },
+                onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else eu.kanade.presentation.library.components.MugiDropUi.open(it) { nav.push(MangaScreen(it.id, true)) } },
                 sourceOf = shown?.let { all ->
                     { sid ->
                         names.getOrPut(sid) {

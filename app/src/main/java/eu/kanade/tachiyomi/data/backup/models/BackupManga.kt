@@ -54,6 +54,8 @@ class BackupManga(
     @ProtoNumber(8101) var mugiLastChapterUrl: String? = null,
     @ProtoNumber(8102) var mugiReadFromSource: Long? = null,
     @ProtoNumber(8103) var mugiChapterEndNotNow: Boolean = false,
+    // dropped or on a break: why, your note and your place
+    @ProtoNumber(8104) var mugiDropped: String? = null,
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

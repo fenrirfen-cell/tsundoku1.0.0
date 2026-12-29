@@ -252,6 +252,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         mangaToUpdate = listToUpdate
             .filter {
                 when {
+                    // MugiVerse: a dropped book isn't checked, except when you ask for just that shelf's list
+                    MugiDropped.of(it.source, it.url)?.broke == false -> false
+
                     it.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
                         skippedUpdates.add(
                             it.toManga() to context.stringResource(MR.strings.skipped_reason_not_always_update),
@@ -461,7 +464,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         eu.kanade.tachiyomi.mugi.MugiLibraryCheck.finished(newUpdates.sumOf { it.second.size }, newUpdates.size, failedUpdates.size)
 
         if (newUpdates.isNotEmpty()) {
-            notifier.showUpdateNotifications(newUpdates)
+            // MugiVerse: a book on a break gets its chapters without a notification
+            newUpdates.filterNot { MugiDropped.onBreak(it.first) }.takeIf { it.isNotEmpty() }?.let { notifier.showUpdateNotifications(it) }
             if (hasDownloads.load()) {
                 downloadManager.startDownloads()
             }

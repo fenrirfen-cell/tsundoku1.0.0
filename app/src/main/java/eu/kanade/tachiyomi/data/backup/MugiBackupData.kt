@@ -35,6 +35,8 @@ object MugiBackupData {
         MugiProfileData.COLLECTIONS,
         MugiProfileData.SOURCE_ORDER,
         MugiProfileData.VAULT_UI,
+        // the rows and tabs of your Home
+        "mugi_home",
     )
 
     /** Keys never copied from those files. */
@@ -91,6 +93,7 @@ object MugiBackupData {
             }
             bm.mugiLastChapterUrl = spot?.substringBefore('|')?.toLongOrNull()?.let { urls[it] }
         }
+        bm.mugiDropped = eu.kanade.tachiyomi.data.library.MugiDropped.of(bm.source, bm.url)?.let { eu.kanade.tachiyomi.data.library.MugiDropped.encode(it) }
         bm.mugiReadFromSource = MugiAltSources.readFrom(mangaId)
         bm.mugiChapterEndNotNow = MugiProfileData.prefs(context, MugiProfileData.CHAPTER_END)
             .getStringSet("not_now", emptySet()).orEmpty().contains(mangaId.toString())
@@ -98,6 +101,12 @@ object MugiBackupData {
 
     /** Puts a restored book's personal data back (merged with what's already there). */
     suspend fun restore(context: Context, mangaId: Long, bm: BackupManga) {
+        bm.mugiDropped?.let { eu.kanade.tachiyomi.data.library.MugiDropped.decode(it) }?.let { m ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                // what you said on this phone stays
+                if (eu.kanade.tachiyomi.data.library.MugiDropped.of(bm.source, bm.url) == null) eu.kanade.tachiyomi.data.library.MugiDropped.set(bm.source, bm.url, m)
+            }
+        }
         if (bm.mugiPageMarks.isEmpty() && bm.mugiLastChapterUrl == null && bm.mugiReadFromSource == null && !bm.mugiChapterEndNotNow) return
         val ids = Injekt.get<GetChaptersByMangaId>().await(mangaId).associate { it.url to it.id }
         if (bm.mugiPageMarks.isNotEmpty()) {

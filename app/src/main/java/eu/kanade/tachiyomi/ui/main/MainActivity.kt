@@ -179,6 +179,7 @@ class MainActivity : BaseActivity() {
                 screen = HomeScreen,
                 disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
             ) { navigator ->
+                eu.kanade.presentation.library.components.MugiDropUi.Host()
                 LaunchedEffect(navigator) {
                     this@MainActivity.navigator = navigator
 

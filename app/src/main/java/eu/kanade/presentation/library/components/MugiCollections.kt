@@ -153,6 +153,8 @@ object MugiCollections {
             lm.manga.status == eu.kanade.tachiyomi.source.model.SManga.PUBLISHING_FINISHED.toLong() ||
             lm.manga.status == eu.kanade.tachiyomi.source.model.SManga.CANCELLED.toLong()
         val idle = lm.lastRead > 0 && System.currentTimeMillis() - lm.lastRead > pauseDays.value * 86_400_000L
+        // on a break is what you said yourself
+        if (eu.kanade.tachiyomi.data.library.MugiDropped.onBreak(lm.manga) && !(caughtUp && ended)) return "On pause"
         return when {
             read == 0L -> "Not started"
             caughtUp && ended -> "Finished"
