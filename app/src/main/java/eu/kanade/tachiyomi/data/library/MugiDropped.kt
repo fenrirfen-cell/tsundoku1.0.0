@@ -96,7 +96,7 @@ object MugiDropped {
 
 /** The one mark a cover wears outside your Library (owner-approved, Dec 29). */
 object MugiCoverMarks {
-    enum class Mark(val word: String) { DROPPED("Dropped"), FINISHED("Finished"), BREAK("On a break"), UNREAD("unread"), CAUGHT_UP("Caught up"), SAVED("In Library") }
+    enum class Mark(val word: String) { DROPPED("Dropped"), FINISHED("Finished"), BREAK("On a break"), NEW("new"), CAUGHT_UP("Caught up"), SAVED("In Library") }
 
     private fun prefs() = runCatching { MugiProfileData.prefs(Injekt.get<android.app.Application>(), "mugi_home") }.getOrNull()
     var on by mutableStateOf(prefs()?.getBoolean("cover_marks", true) ?: true)
@@ -135,9 +135,15 @@ object MugiCoverMarks {
         mark?.broke == false -> Mark.DROPPED.word
         total > 0 && read >= total && ended -> Mark.FINISHED.word
         mark != null -> Mark.BREAK.word
-        read > 0 && newSinceRead && total - read in 1..20 -> "${total - read} ${Mark.UNREAD.word}"
+        read > 0 && newSinceRead && total - read in 1..20 -> "${total - read} ${Mark.NEW.word}"
         total > 0 && read >= total -> Mark.CAUGHT_UP.word
         else -> Mark.SAVED.word
+    }
+
+    /** On a cover in your Library: everything there is yours already, so only what says more than that. */
+    fun inLibrary(b: LibraryManga): String? {
+        @Suppress("UNUSED_EXPRESSION") MugiDropped.version
+        return if (on) word(b).takeIf { it != Mark.SAVED.word } else null
     }
 
     private fun word(b: LibraryManga) = decide(

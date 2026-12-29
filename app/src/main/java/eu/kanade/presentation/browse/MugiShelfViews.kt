@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.transformations
 import eu.kanade.presentation.browse.components.InLibraryBadge
-import eu.kanade.presentation.browse.components.MugiLineMark
+import eu.kanade.presentation.browse.components.MugiCoverStrip
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.components.mugiShownFavorite
 import eu.kanade.presentation.components.MugiIslandLook
@@ -225,7 +225,11 @@ private fun SlidingList(books: List<MugiShelfBook>?, novel: Boolean, actions: Mu
 
 private val PanelShape = RoundedCornerShape(20.dp)
 private val LeadHeight = 157.dp
-private val PanelHeight = LeadHeight + 79.dp * (AtOnce - 1) + 7.dp
+/** Wide enough for "On a break". */
+private val LineCover = 66.dp
+private val LineShape = RoundedCornerShape(10.dp)
+private val PanelHeight = LeadHeight + (LineCover / 0.7f + 12.dp) * (AtOnce - 1) + 7.dp
+
 
 @Composable
 private fun Panel(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
@@ -251,7 +255,7 @@ private fun WaitingPanel() {
         }
         repeat(AtOnce - 1) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(47.dp).aspectRatio(0.7f).clip(RoundedCornerShape(9.dp)).background(Empty))
+                Box(Modifier.width(LineCover).aspectRatio(0.7f).clip(LineShape).background(Empty))
                 Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Box(Modifier.fillMaxWidth(0.6f).height(11.dp).clip(CircleShape).background(Empty))
                     Box(Modifier.fillMaxWidth(0.35f).height(9.dp).clip(CircleShape).background(Empty))
@@ -384,6 +388,15 @@ private fun From(from: Source, shelved: MugiShelfBook, modifier: Modifier = Modi
     }
 }
 
+/** A small cover with your tag on it. */
+@Composable
+private fun LineBook(book: Manga) {
+    Box(Modifier.width(LineCover).aspectRatio(0.7f).clip(LineShape).background(Empty)) {
+        AsyncImage(book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        MugiCoverStrip(marked(book), book)
+    }
+}
+
 /** The ones under it: a small cover, the name and who made it, and on the right what's new. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -394,13 +407,10 @@ private fun PanelLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(role = Role.Button, onLongClick = actions.onHold?.let { hold -> { hold(book) } }) { actions.onOpen(book) }
-            .heightIn(min = 79.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.width(47.dp).aspectRatio(0.7f).clip(RoundedCornerShape(9.dp)).background(Empty),
-        )
+        LineBook(book)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(actions.titleOf(book), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (from != null) {
@@ -408,7 +418,6 @@ private fun PanelLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
             } else {
                 (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Text(it, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
             }
-            MugiLineMark(marked(book), book, Modifier.padding(top = 3.dp))
         }
         val second = if (shelved.chapter != null) shelved.ago else facts?.status ?: shelved.ago
         if (shelved.chapter != null || facts?.score != null || second != null) {
@@ -550,10 +559,7 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
             .heightIn(min = 86.dp).padding(horizontal = Side, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.width(52.dp).aspectRatio(0.7f).clip(RoundedCornerShape(8.dp)).background(Empty),
-        )
+        LineBook(book)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(actions.titleOf(book), color = Ink, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
@@ -561,7 +567,6 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
                 if (from != null) SourceIcon(source = from, modifier = Modifier.padding(end = 6.dp).size(15.dp).clip(RoundedCornerShape(4.dp)))
                 val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago).joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                MugiLineMark(marked(book), book, Modifier.padding(start = if (line.isEmpty()) 0.dp else 8.dp))
             }
         }
     }

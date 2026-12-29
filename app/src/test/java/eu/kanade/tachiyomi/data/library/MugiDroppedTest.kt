@@ -13,7 +13,7 @@ class MugiDroppedTest {
         word(dropped, 10, 10, ended = true) shouldBe "Dropped"
         word(resting, 10, 10, ended = true) shouldBe "Finished"
         word(resting, 10, 3) shouldBe "On a break"
-        word(null, 10, 7, new = true) shouldBe "3 unread"
+        word(null, 10, 7, new = true) shouldBe "3 new"
         word(null, 10, 10) shouldBe "Caught up"
         word(null, 10, 3) shouldBe "In Library"
         word(null, 0, 0) shouldBe "In Library"

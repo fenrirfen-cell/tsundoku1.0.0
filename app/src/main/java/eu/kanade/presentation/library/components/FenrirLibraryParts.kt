@@ -1724,7 +1724,7 @@ private fun FenrirRegularGridItem(
     val done = total > 0 && read >= total
     val progress = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else 0f
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-        MugiFoldGridItem(item, cover, isSelected, done, read, total, progress, onClick, onLongClick)
+        MugiFoldGridItem(item, cover, isSelected, read, total, progress, onClick, onLongClick)
         return
     }
     val shape = RoundedCornerShape(14.dp)
@@ -1787,7 +1787,7 @@ private fun FenrirRegularGridItem(
         )
         Text(
             when {
-                done -> "✓ Finished"
+                done -> if (manga.status == eu.kanade.tachiyomi.source.model.SManga.COMPLETED.toLong() || manga.status == eu.kanade.tachiyomi.source.model.SManga.PUBLISHING_FINISHED.toLong()) "✓ Finished" else "✓ Caught up"
                 total > 0 && read > 0 -> "Ch $read / $total"
                 total > 0 -> "$total chapters · New"
                 else -> "New"
@@ -1809,7 +1809,6 @@ private fun MugiFoldGridItem(
     item: eu.kanade.tachiyomi.ui.library.LibraryItem,
     cover: tachiyomi.domain.manga.model.MangaCover,
     isSelected: Boolean,
-    done: Boolean,
     read: Long,
     total: Long,
     progress: Float,
@@ -1820,8 +1819,9 @@ private fun MugiFoldGridItem(
     val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret
     val accent = MugiLibraryAccent.of(true, secret)
     val shape = RoundedCornerShape(14.dp)
+    // the word is on the cover (owner, Dec 29); all read isn't "Finished" while the story still runs
+    val mark = eu.kanade.tachiyomi.data.library.MugiCoverMarks.inLibrary(item.libraryManga)
     val status = when {
-        done -> "Finished"
         total > 0 && read > 0 -> "Chapter $read of $total"
         total > 0 -> "$total chapters, new"
         else -> "New"
@@ -1830,7 +1830,7 @@ private fun MugiFoldGridItem(
         Modifier
             .padding(horizontal = 4.dp, vertical = 6.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics(mergeDescendants = true) { contentDescription = "${manga.title}, $status" },
+            .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(manga.title, mark, status).joinToString(", ") },
     ) {
         Box(
             Modifier
@@ -1845,6 +1845,7 @@ private fun MugiFoldGridItem(
                 modifier = Modifier.matchParentSize(),
                 shape = shape,
             )
+            if (mark != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { eu.kanade.presentation.browse.components.MugiCoverMark(mark) }
             // PDF p.11: plain covers (type tag, unread count and unsure dot removed after the r720 review)
             if (isSelected) {
                 // r736 handoff (pearl, the left option of design 02): bright pearl outline, a restrained white glow and a
@@ -1872,7 +1873,7 @@ private fun MugiFoldGridItem(
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            status, color = if (done) accent else Color(0xFFB4B5BA), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            status, color = Color(0xFFB4B5BA), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
         Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -9,6 +9,14 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -70,27 +78,31 @@ private fun markIcon(word: String) = when (word) {
 
 /** Readable on any cover: its small picture in the mark's color and a white word, on nearly black. */
 @Composable
-private fun MugiCoverMark(word: String) = Mark(
-    word, androidx.compose.ui.graphics.Color(0xFFF5F6F8),
-    androidx.compose.ui.Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xE0101012)).padding(start = 5.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
+internal fun MugiCoverMark(word: String) = Mark(
+    word, 10.5f,
+    Modifier.clip(RoundedCornerShape(50)).background(MarkBack).padding(start = 5.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
 )
 
+private val MarkBack = androidx.compose.ui.graphics.Color(0xE6101012)
+
+/** [size] in dp: a cover doesn't grow with the phone's letter size, so the word on it can't either. */
 @Composable
-private fun Mark(word: String, ink: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier) {
-    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.material3.Icon(markIcon(word), contentDescription = null, tint = markColor(word), modifier = androidx.compose.ui.Modifier.size(12.dp))
+private fun Mark(word: String, size: Float, modifier: Modifier, arrangement: Arrangement.Horizontal = Arrangement.Start) {
+    val letters = with(androidx.compose.ui.platform.LocalDensity.current) { size.dp.toSp() }
+    Row(modifier, horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(markIcon(word), contentDescription = null, tint = markColor(word), modifier = Modifier.size((size + 1.5f).dp))
         androidx.compose.material3.Text(
-            word, color = ink, fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, modifier = androidx.compose.ui.Modifier.padding(start = 3.dp),
+            word, color = androidx.compose.ui.graphics.Color(0xFFF5F6F8), fontSize = letters, lineHeight = letters * 1.25f, letterSpacing = 0.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 3.dp),
         )
     }
 }
 
-/** The same mark for a line in a list, where the cover is too small for it. Nothing when the book isn't yours. */
+/** On the small cover of a line in a list: along the bottom, from edge to edge (owner, Dec 29). The box has to cut its corners. */
 @Composable
-internal fun MugiLineMark(saved: Boolean, book: tachiyomi.domain.manga.model.Manga, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+internal fun BoxScope.MugiCoverStrip(saved: Boolean, book: tachiyomi.domain.manga.model.Manga) {
     val marks = eu.kanade.tachiyomi.data.library.MugiCoverMarks
     val private = eu.kanade.tachiyomi.vault.Vault.isPrivate(book.id)
     val word = if (saved) (if (private || !marks.on) "In Library" else marks.of(book.id)) else marks.ofOther(book)
-    if (word != null) Mark(word, markColor(word), modifier)
+    if (word != null) Mark(word, 9.5f, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MarkBack).padding(vertical = 3.dp), Arrangement.Center)
 }
