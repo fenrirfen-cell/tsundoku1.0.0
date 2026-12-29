@@ -2,6 +2,7 @@ package eu.kanade.presentation.browse
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -39,10 +40,12 @@ internal fun MugiSourceHome(
     val novel = source.isNovelSource()
     var picked by rememberSaveable(source.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(shelves) { if (shelves != null) onShelves(shelves) }
+    MugiHomeGlow.Of(shelves?.firstOrNull { !it.books.isNullOrEmpty() }?.books)
+    // the rows stop under the tabs: the light behind the top has to stay free
     LazyColumn(
         state = listState.withToTop(),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = maxOf(contentPadding.calculateBottomPadding() + 24.dp, 140.dp)),
+        modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding()),
+        contentPadding = PaddingValues(bottom = maxOf(contentPadding.calculateBottomPadding() + 24.dp, 140.dp)),
     ) {
         if (shelves == null) {
             // the first time, until the page is read

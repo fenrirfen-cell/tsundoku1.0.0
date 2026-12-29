@@ -230,7 +230,9 @@ data class BrowseSourceScreen(
         val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(state.listing, state.selectionMode) { if (state.listing != Listing.Popular || state.selectionMode) home = false }
         val pageDialog = remember { mutableStateOf(false) }
-        val barColor = MaterialTheme.colorScheme.surface
+        // its rows on Home show the light behind the top; everything else keeps the plain bar
+        val glows = tab != null && showHome && state.toolbarQuery == null
+        val barColor = if (glows) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface
         val onMangaLong: (tachiyomi.domain.manga.model.Manga) -> Unit = { manga ->
             scope.launchIO {
                 val duplicates = viewModel.getDuplicateLibraryManga(manga)
@@ -369,6 +371,8 @@ data class BrowseSourceScreen(
         }
 
         Scaffold(
+            containerColor = if (glows) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 Column(
                     modifier = Modifier

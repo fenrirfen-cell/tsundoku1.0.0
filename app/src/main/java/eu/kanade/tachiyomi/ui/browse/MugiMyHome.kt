@@ -220,6 +220,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     if (mine.isEmpty()) {
         Empty(sources.isEmpty(), { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
     } else {
+        eu.kanade.presentation.browse.MugiHomeGlow.Of(mine.firstNotNullOfOrNull { MugiMyRows.shelf(it).books?.ifEmpty { null } })
         LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 196.dp)) {
             items(mine, key = { it.id }) { r ->
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
@@ -227,7 +228,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
                 val from = if (r.from == null) "All my sources" else if (r.from == MugiAniList.ID) "AniList" else byId[r.from]?.name ?: "Not installed"
                 Column(Modifier.animateItem()) {
                     MugiShelfRow(
-                        shelf, novels, MugiShelfActions(onOpen = open, sourceOf = { id: Long -> byId[id] }.takeIf { r.from == null }), line = from, onHoldTitle = { changing = r.id },
+                        shelf, novels, MugiShelfActions(onOpen = open, sourceOf = { id: Long -> byId[id] }.takeIf { r.from == null }), line = from, icon = rowIcon(r.from, byId), onHoldTitle = { changing = r.id },
                     ) {
                         if (r.from == MugiAniList.ID) {
                             openMugiAniListRow(r.kind, novels, push)
@@ -254,6 +255,13 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     }
     if (asking) AddRow(sources, novels, adding) { asking = false; adding = null }
     mine.firstOrNull { it.id == changing }?.let { r -> ChangeRow(r, mine.indexOf(r) > 0, mine.indexOf(r) < mine.lastIndex) { changing = null } }
+}
+
+/** The picture on a row's button: the source's, AniList's, or none for all of them together. */
+private fun rowIcon(from: Long?, byId: Map<Long, Source>): (@Composable () -> Unit)? = when (from) {
+    null -> null
+    MugiAniList.ID -> { { Icon(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize()) } }
+    else -> byId[from]?.let { s -> { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) } }
 }
 
 @Composable
@@ -406,7 +414,7 @@ private fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDismi
                 LaunchedEffect(k, genre, place) { MugiMyRows.load(row, ids, again = false) }
                 val byId = remember(sources) { sources.associateBy { it.id } }
                 Column(side) { Ask("This is your row") }
-                MugiShelfRow(MugiMyRows.shelf(row), novels, MugiShelfActions(onOpen = {}, sourceOf = { i: Long -> byId[i] }.takeIf { place.first == null }), line = place.second) {}
+                MugiShelfRow(MugiMyRows.shelf(row), novels, MugiShelfActions(onOpen = {}, sourceOf = { i: Long -> byId[i] }.takeIf { place.first == null }), line = place.second, icon = rowIcon(place.first, byId)) {}
                 if (MugiMyRows.shelf(row).books?.isEmpty() == true) Text("Nothing came back. You can still add it; it's asked again on Home.", color = Soft, fontSize = 14.sp, modifier = side)
             }
         }

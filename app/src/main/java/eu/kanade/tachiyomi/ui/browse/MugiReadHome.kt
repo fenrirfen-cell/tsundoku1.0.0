@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -335,7 +336,7 @@ internal fun MugiReadHome() {
     }
 
     BackHandler(enabled = searching) { searching = false }
-    Box(Modifier.fillMaxSize().mugiIslandPage()) {
+    Box(Modifier.fillMaxSize().mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier())) {
         if (searching) {
             HomeSearch(novels, "Search AniList".takeIf { onAniList }, onClose = { searching = false }) { q ->
                 MugiRecentSearches.add(q)
@@ -499,7 +500,20 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
         }
     }
     Box(Modifier.fillMaxWidth().onSizeChanged { view = it.width }) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // tabs fade out before the house instead of going under a dark patch, so the light behind the top stays whole
+        val fade = with(density) { 12.dp.toPx() }
+        Row(
+            Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.value > 0) {
+                        drawRect(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = home.toFloat(), endX = home + fade),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    }
+                }.horizontalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(with(density) { full.toDp() }))
             MugiTabStrip(
                 working, scroll, start = full + between, from = { home + between }, view = { view },
@@ -513,7 +527,7 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
             Spacer(Modifier.width(4.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.onSizeChanged { home = it.width; full = maxOf(full, it.width) }.background(PageColor).padding(start = 12.dp)) {
+            Row(Modifier.onSizeChanged { home = it.width; full = maxOf(full, it.width) }.padding(start = 12.dp)) {
                 HomeTab(open == null, accent, "Home", { onTab(null) }) {
                     Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
                     androidx.compose.animation.AnimatedVisibility(
@@ -521,12 +535,9 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
                     ) { TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp)) }
                 }
             }
-            if (moved) Box(Modifier.size(12.dp, 48.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(PageColor, PageColor.copy(alpha = 0f)))))
         }
     }
 }
-
-private val PageColor = Color(0xFF0A0A0B)
 
 /** A check while it's going: each source moves to its place the moment it answers. Closing it doesn't stop the check. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -627,6 +638,7 @@ private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.v
         MugiShelfPage.open(screen, if (genre == null) shelf.books.orEmpty() else emptyList())
         push(screen)
     }
+    eu.kanade.presentation.browse.MugiHomeGlow.Of(order.filter { it !in hidden }.firstNotNullOfOrNull { k -> (if (k in aniKinds) MugiAniList.shelf(k, novels) else mix?.shelves?.firstOrNull { it.kind == k })?.books?.ifEmpty { null } })
     LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
         if (mix == null) {
             items(listOf(MugiRowPlan.Kind.POPULAR, MugiRowPlan.Kind.NEW).filter { it !in hidden }, key = { it.name }) { k ->

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,11 +39,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -82,7 +87,7 @@ private val Soft = Color(0xFFB4B5BA)
 private val Empty = Color(0x14FFFFFF)
 private val Side = 16.dp
 private val Gap = 10.dp
-private val CoverShape = RoundedCornerShape(12.dp)
+private val CoverShape = RoundedCornerShape(14.dp)
 
 /** What the rows need from the page they're on. */
 internal class MugiShelfActions(
@@ -106,32 +111,45 @@ private fun live(book: Manga): Manga {
 
 private fun marked(book: Manga) = if (book.source == MugiAniList.ID) MugiAniList.book(book)?.let { MugiAniList.mine(it) } != null else mugiShownFavorite(book.id, book.favorite)
 
+/** The name of a row, and on the right one button that opens it all. On Home that button says where the row is from (owner, Dec 29). */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?, line: String? = null, onHold: (() -> Unit)? = null) {
+internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?, line: String? = null, icon: (@Composable () -> Unit)? = null, onHold: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp)
+        Modifier.fillMaxWidth().padding(top = 16.dp)
             .then(
                 if (onHold != null) Modifier.combinedClickable(role = Role.Button, onClickLabel = "See all", onLongClickLabel = "Change this row", onLongClick = onHold) { onAll?.invoke() }
                 else if (onAll != null) Modifier.clickable(role = Role.Button, onClickLabel = "See all", onClick = onAll) else Modifier,
             )
-            .heightIn(min = 48.dp).padding(start = Side + 1.dp, end = 12.dp),
+            .heightIn(min = 52.dp).padding(start = Side + 1.dp, end = Side),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            name, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            name, color = Ink, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        if (line != null) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
-        if (onAll != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Accent, modifier = Modifier.size(26.dp))
+        if (line != null || onAll != null) {
+            Row(
+                Modifier.padding(start = 10.dp).heightIn(min = 32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .padding(start = if (icon != null) 7.dp else 12.dp, end = if (onAll != null) 6.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) Box(Modifier.padding(end = 6.dp).size(18.dp).clip(RoundedCornerShape(5.dp))) { icon() }
+                Text(line ?: "All", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+                if (onAll != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Accent, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 
 /** One row of a page in its own look. */
 @Composable
-internal fun MugiShelfRow(shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, onHoldTitle: (() -> Unit)? = null, onAll: () -> Unit) {
+internal fun MugiShelfRow(
+    shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, icon: (@Composable () -> Unit)? = null,
+    onHoldTitle: (() -> Unit)? = null, onAll: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
-        MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, onHoldTitle)
+        MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, icon, onHoldTitle)
         when (shelf.look) {
             Look.BIG -> BigCards(shelf.books, novel, actions)
             Look.LIST -> SlidingList(shelf.books, novel, actions, onAll.takeIf { shelf.more })
@@ -147,13 +165,14 @@ private const val MostPages = 4
 private const val SLIDE_TIP = "shelf_slide"
 
 /**
- * Four books, and you slide sideways for the next four (owner, Dec 29, like Paperback; nothing peeks in until you slide).
+ * A panel of four books, the first one big, and you slide sideways for the next four (owner, Dec 29; the whole panel
+ * moves, and nothing peeks in until you slide).
  * After four pages one more that opens the whole list. On a wide screen two columns stand side by side.
  */
 @Composable
 private fun SlidingList(books: List<MugiShelfBook>?, novel: Boolean, actions: MugiShelfActions, onAll: (() -> Unit)?) {
     if (books == null) {
-        Column { repeat(AtOnce) { WaitingLine() } }
+        WaitingPanel()
         return
     }
     if (books.isEmpty()) return
@@ -181,15 +200,17 @@ private fun SlidingList(books: List<MugiShelfBook>?, novel: Boolean, actions: Mu
             androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
                 val part = parts.getOrNull(n)
                 if (part == null) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = Side).height(LineHeight * AtOnce), contentAlignment = Alignment.Center) { Everything(books, onAll ?: {}) }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = Side).height(PanelHeight), contentAlignment = Alignment.Center) { Everything(books, onAll ?: {}) }
                 } else {
-                    Row(Modifier.fillMaxWidth()) {
-                        part.chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col -> Column(Modifier.weight(1f)) { col.forEach { MugiShelfLine(it, actions, novel) } } }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        part.chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col ->
+                            if (col.isEmpty()) Spacer(Modifier.weight(1f)) else Panel(Modifier.weight(1f)) { PanelBooks(col, novel, actions) }
+                        }
                     }
                 }
             }
             if (count > 1) {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = "Page ${pager.currentPage + 1} of $count" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).semantics { contentDescription = "Page ${pager.currentPage + 1} of $count" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     repeat(count) { i ->
                         val on = i == pager.currentPage
                         val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "dot")
@@ -201,15 +222,190 @@ private fun SlidingList(books: List<MugiShelfBook>?, novel: Boolean, actions: Mu
     }
 }
 
-private val LineHeight = 86.dp
+private val PanelShape = RoundedCornerShape(20.dp)
+private val LeadHeight = 157.dp
+private val PanelHeight = LeadHeight + 79.dp * (AtOnce - 1) + 7.dp
 
 @Composable
-private fun WaitingLine() {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(52.dp).aspectRatio(0.7f).clip(RoundedCornerShape(8.dp)).background(Empty))
-        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.fillMaxWidth(0.6f).height(11.dp).clip(CircleShape).background(Empty))
-            Box(Modifier.fillMaxWidth(0.35f).height(9.dp).clip(CircleShape).background(Empty))
+private fun Panel(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    Column(modifier.clip(PanelShape).background(PanelColor).border(1.dp, Color.White.copy(alpha = 0.09f), PanelShape), content = content)
+
+private val PanelColor = Color(0xFF151517)
+
+@Composable
+private fun PanelBooks(books: List<MugiShelfBook>, novel: Boolean, actions: MugiShelfActions) {
+    Lead(books.first(), novel, actions)
+    books.drop(1).forEach { PanelLine(it, novel, actions) }
+    if (books.size > 1) Spacer(Modifier.height(7.dp))
+}
+
+@Composable
+private fun WaitingPanel() {
+    Panel(Modifier.fillMaxWidth().padding(horizontal = Side)) {
+        Row(Modifier.fillMaxWidth().height(LeadHeight).padding(14.dp)) {
+            Box(Modifier.fillMaxHeight().aspectRatio(0.7f).clip(CoverShape).background(Empty))
+            Column(Modifier.weight(1f).padding(start = 14.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0.7f to 14, 0.4f to 9, 0.95f to 9, 0.8f to 9).forEach { (w, h) -> Box(Modifier.fillMaxWidth(w).height(h.dp).clip(CircleShape).background(Empty)) }
+            }
+        }
+        repeat(AtOnce - 1) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(47.dp).aspectRatio(0.7f).clip(RoundedCornerShape(9.dp)).background(Empty))
+                Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(Modifier.fillMaxWidth(0.6f).height(11.dp).clip(CircleShape).background(Empty))
+                    Box(Modifier.fillMaxWidth(0.35f).height(9.dp).clip(CircleShape).background(Empty))
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+    }
+}
+
+/** What's known about a book: from the book itself, AniList, and its own page when both say nothing. */
+private class Told(val author: String?, val story: String?, val facts: MugiBookFacts.Facts?, val state: String?, val waiting: Boolean)
+
+@Composable
+private fun told(book: Manga, novel: Boolean): Told {
+    val ask = book.description.isNullOrBlank() && !MugiBookFacts.waiting(book.title, novel) && MugiBookFacts.of(book.title, novel)?.story == null
+    LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
+    val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = a.story ?: o.story, genres = a.genres.ifEmpty { o.genres }) ?: o } ?: a }
+    val state = when (book.status) {
+        SManga.ONGOING.toLong() -> "Ongoing"
+        SManga.COMPLETED.toLong() -> "Finished"
+        SManga.ON_HIATUS.toLong() -> "On hiatus"
+        SManga.CANCELLED.toLong() -> "Cancelled"
+        else -> facts?.status
+    }
+    return Told(
+        book.author?.takeIf { it.isNotBlank() } ?: facts?.author,
+        book.description?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: facts?.story,
+        facts, state, MugiBookFacts.waiting(book.title, novel) || (ask && MugiBookFacts.ownWaiting(book)),
+    )
+}
+
+private val Gold = Color(0xFFF5C45E)
+
+@Composable
+private fun Score(score: Int, modifier: Modifier = Modifier, size: Float = 12.5f) = Text(
+    androidx.compose.ui.text.buildAnnotatedString {
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = Gold)); append("★ "); pop(); append("$score%")
+    },
+    color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = modifier,
+)
+
+/** The first book of a panel: big, with its story, and its own cover blurred behind it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions) {
+    val book = live(shelved.manga)
+    val cover = book.asMangaCover()
+    val tint = rememberCoverTint(cover)
+    val told = told(book, novel)
+    val from = actions.sourceOf?.invoke(book.source)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // tiny on purpose: it's only color, and phones that can't blur still show it soft
+    val behind = remember(book.id, cover.url, cover.lastModified) {
+        coil3.request.ImageRequest.Builder(context).data(cover).size(36).memoryCacheKey("lead-${book.id}-${cover.url}-${cover.lastModified}").build()
+    }
+    Box(
+        Modifier.fillMaxWidth().background(tint?.bookCardEnd ?: PanelColor)
+            .combinedClickable(role = Role.Button, onLongClickLabel = "Add to library".takeIf { actions.onHold != null }, onLongClick = actions.onHold?.let { hold -> { hold(book) } }) { actions.onOpen(book) },
+    ) {
+        AsyncImage(
+            behind, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.75f,
+            modifier = Modifier.matchParentSize().blur(26.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+        )
+        // dark enough for white words on a white cover, and it runs into the panel at the bottom
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x8C0A0A0B), 0.55f to Color(0x9E0A0A0B), 1f to PanelColor)))
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.width(90.dp).aspectRatio(0.7f).shadow(12.dp, CoverShape).clip(CoverShape).background(Color(0xFF232326))) {
+                AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id) }
+            }
+            var lines by remember { mutableIntStateOf(1) }
+            Column(Modifier.weight(1f).heightIn(min = 128.5.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text(
+                        actions.titleOf(book), color = Color.White, fontSize = 18.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { lines = it.lineCount },
+                    )
+                    if (from != null) From(from, shelved, Modifier.padding(top = 3.dp)) else told.author?.let { Small(it, Modifier.padding(top = 1.dp), 0.75f) }
+                    val genres = book.genre.orEmpty().ifEmpty { told.facts?.genres.orEmpty() }.filter { it.isNotBlank() }.take(3)
+                    if (told.story != null) {
+                        Text(
+                            told.story, color = Color.White.copy(alpha = 0.86f), fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = if (lines > 1) 2 else 3, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 5.dp),
+                        )
+                    } else if (told.waiting) {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 9.dp)) {
+                            listOf(0.95f, 0.7f).forEach { Box(Modifier.fillMaxWidth(it).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) }
+                        }
+                    } else if (genres.isNotEmpty()) {
+                        Small(genres.joinToString(" · "), Modifier.padding(top = 6.dp), 0.85f)
+                    }
+                }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val score = told.facts?.score
+                    if (shelved.chapter != null) {
+                        Text(
+                            shelved.chapter, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                        shelved.ago?.let { Small(it, alpha = 0.75f) }
+                    } else {
+                        if (score != null) Score(score, size = 13f)
+                        (told.state ?: shelved.ago)?.let { Small(it, alpha = 0.8f) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun From(from: Source, shelved: MugiShelfBook, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        SourceIcon(source = from, modifier = Modifier.size(15.dp).clip(RoundedCornerShape(4.dp)))
+        Small(from.name + if (shelved.from.size > 1) " +${shelved.from.size - 1}" else "", Modifier.padding(start = 6.dp), 0.75f)
+    }
+}
+
+/** The ones under it: a small cover, the name and who made it, and on the right what's new. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PanelLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions) {
+    val book = live(shelved.manga)
+    val facts = MugiBookFacts.of(book.title, novel)
+    val from = actions.sourceOf?.invoke(book.source)
+    Row(
+        Modifier.fillMaxWidth()
+            .combinedClickable(role = Role.Button, onLongClick = actions.onHold?.let { hold -> { hold(book) } }) { actions.onOpen(book) }
+            .heightIn(min = 79.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.width(47.dp).aspectRatio(0.7f).clip(RoundedCornerShape(9.dp)).background(Empty),
+        )
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(actions.titleOf(book), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (from != null) {
+                From(from, shelved, Modifier.padding(top = 3.dp))
+            } else {
+                (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Text(it, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
+            }
+            if (marked(book)) Text("In Library", color = MugiScreenColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+        }
+        val second = if (shelved.chapter != null) shelved.ago else facts?.status ?: shelved.ago
+        if (shelved.chapter != null || facts?.score != null || second != null) {
+            Column(Modifier.padding(start = 10.dp).widthIn(max = 116.dp), horizontalAlignment = Alignment.End) {
+                if (shelved.chapter != null) {
+                    Text(shelved.chapter, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    facts?.score?.let { Score(it, size = 13f) }
+                }
+                if (second != null) Text(second, color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
         }
     }
 }
@@ -266,10 +462,8 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
     val cover = book.asMangaCover()
     val tint = rememberCoverTint(cover)
     val shape = RoundedCornerShape(20.dp)
-    val bare = book.description.isNullOrBlank()
-    val ask = bare && !MugiBookFacts.waiting(book.title, novel) && MugiBookFacts.of(book.title, novel)?.story == null
-    LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
-    val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = a.story ?: o.story, genres = a.genres.ifEmpty { o.genres }) ?: o } ?: a }
+    val told = told(book, novel)
+    val facts = told.facts
     Row(
         Modifier.width(wide).height(BigHeight).clip(shape)
             .background(Brush.linearGradient(listOf(tint?.bookCard ?: MugiIslandLook.Surface, tint?.bookCardEnd ?: MugiIslandLook.Surface)))
@@ -283,20 +477,13 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
     ) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 3.dp, top = 2.dp)) {
             val from = actions.sourceOf?.invoke(book.source)
-            if (from != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SourceIcon(source = from, modifier = Modifier.size(15.dp).clip(RoundedCornerShape(4.dp)))
-                    Small(from.name + if (shelved.from.size > 1) " +${shelved.from.size - 1}" else "", Modifier.padding(start = 6.dp), 0.8f)
-                }
-            } else {
-                (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Small(it, alpha = 0.75f) }
-            }
+            if (from != null) From(from, shelved) else told.author?.let { Small(it, alpha = 0.75f) }
             Text(title, color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-            val story = book.description?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: facts?.story
+            val story = told.story
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
                 if (story != null) {
                     Text(story, color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
-                } else if (MugiBookFacts.waiting(book.title, novel) || (ask && MugiBookFacts.ownWaiting(book))) {
+                } else if (told.waiting) {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 4.dp)) {
                         listOf(0.95f, 0.88f, 0.6f).forEach { Box(Modifier.fillMaxWidth(it).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) }
                     }
@@ -318,14 +505,12 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
                     }
                 }
             }
-            val state = when (book.status) {
-                SManga.ONGOING.toLong() -> "Ongoing"
-                SManga.COMPLETED.toLong() -> "Finished"
-                SManga.ON_HIATUS.toLong() -> "On hiatus"
-                SManga.CANCELLED.toLong() -> "Cancelled"
-                else -> facts?.status
+            if (facts?.score != null || told.state != null) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    facts?.score?.let { Score(it) }
+                    told.state?.let { Small(it, alpha = 0.85f) }
+                }
             }
-            listOfNotNull(facts?.score?.let { "☆ $it%" }, state).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { Small(it, Modifier.padding(top = 4.dp), 0.85f) }
         }
         Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))) {
             AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -343,7 +528,7 @@ private fun Small(text: String, modifier: Modifier = Modifier, alpha: Float = 1f
 /** A small cover, the name, and what's new about it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions, novel: Boolean? = null) {
+internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions) {
     val book = live(shelved.manga)
     Row(
         Modifier.fillMaxWidth()
@@ -357,16 +542,10 @@ internal fun MugiShelfLine(shelved: MugiShelfBook, actions: MugiShelfActions, no
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(actions.titleOf(book), color = Ink, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // who made it, how good it is and whether it's done: a name alone left the line empty
-            val facts = novel?.let { MugiBookFacts.of(book.title, it) }
-            if (novel != null) {
-                (book.author?.takeIf { it.isNotBlank() } ?: facts?.author)?.let { Text(it, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
-            }
-            val about = if (novel == null || shelved.chapter != null) null else listOfNotNull(facts?.score?.let { "☆ $it%" }, facts?.status).joinToString(" · ").ifEmpty { null }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 val from = actions.sourceOf?.invoke(book.source)
                 if (from != null) SourceIcon(source = from, modifier = Modifier.padding(end = 6.dp).size(15.dp).clip(RoundedCornerShape(4.dp)))
-                val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago, about).joinToString(" · ")
+                val line = listOfNotNull(from?.name, shelved.chapter, shelved.ago).joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (marked(book)) {
                     Text("In Library", color = MugiScreenColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = if (line.isEmpty()) 0.dp else 8.dp))
@@ -391,7 +570,7 @@ private fun Covers(books: List<MugiShelfBook>?, novel: Boolean, actions: MugiShe
         return
     }
     LazyRow(contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        items(books.take(24), key = { it.manga.id }) { MugiShelfCover(it, novel, actions, Modifier.width(110.dp)) }
+        items(books.take(24), key = { it.manga.id }) { MugiShelfCover(it, novel, actions, Modifier.width(126.dp)) }
     }
 }
 
@@ -400,6 +579,8 @@ private fun Covers(books: List<MugiShelfBook>?, novel: Boolean, actions: MugiShe
 internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
     val from = actions.sourceOf?.invoke(book.source)
+    // the rating sits on the cover, where nothing else is said about the book
+    val score = if (from == null && shelved.chapter == null && shelved.ago == null) MugiBookFacts.of(book.title, novel)?.score else null
     Column(
         modifier.clip(CoverShape)
             .combinedClickable(role = Role.Button, onLongClick = actions.onHold?.let { hold -> { hold(book) } }) { actions.onOpen(book) },
@@ -407,6 +588,10 @@ internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverShape).background(Empty)) {
             AsyncImage(book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.TopStart).padding(5.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id) }
+            if (score != null) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+                Score(score, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, bottom = 7.dp))
+            }
             if (from != null) {
                 Box(Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB3000000)).padding(2.dp)) {
                     SourceIcon(source = from, modifier = Modifier.size(17.dp).clip(RoundedCornerShape(4.dp)))
@@ -415,7 +600,6 @@ internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
         }
         Text(actions.titleOf(book), color = Ink, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 1.dp, end = 1.dp))
         val line = from?.name ?: listOfNotNull(shelved.chapter, shelved.ago).joinToString(" · ").ifEmpty { null }
-            ?: MugiBookFacts.of(book.title, novel)?.score?.let { "☆ $it%" }
         if (line != null) Text(line, color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp, start = 1.dp, bottom = 2.dp))
     }
 }
