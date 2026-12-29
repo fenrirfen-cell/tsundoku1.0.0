@@ -86,10 +86,13 @@ abstract class BaseSourcePagingSource(
                 _currentPage.value = highestPageLoaded
             }
 
-            val manga = mangasPage.mangas
+            val fresh = mangasPage.mangas
                 .map { it.toDomainManga(source.id, source.isNovelSource()) }
-                .filter { seenManga.add(it.url) }
-                .let { networkToLocalManga(it) }
+                .distinctBy { it.url }
+                .filter { it.url !in seenManga }
+            val manga = networkToLocalManga(fresh)
+            // only seen once saved: a retry after a failure would find nothing new and end the list
+            fresh.mapTo(seenManga) { it.url }
 
             LoadResult.Page(
                 data = manga,
