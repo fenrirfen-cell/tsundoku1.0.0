@@ -57,6 +57,9 @@ internal object MugiDiscoverBooks {
 
     fun again() {
         FirstPages.forget()
+        eu.kanade.tachiyomi.ui.browse.frontpage.MugiFrontLoad.old()
+        eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves.old()
+        eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix.forget()
         rows.clear()
         round.intValue++
     }

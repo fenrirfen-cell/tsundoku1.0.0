@@ -60,6 +60,47 @@ internal object MugiFrontLoad {
     fun forget(id: Long) {
         kept.remove(id)
         waitUntil.remove(id)
+        runCatching { prefs()?.edit()?.remove("$id")?.apply() }
+    }
+
+    /** Asked for new ones: the next visit really goes there, and what we have stays until then. */
+    fun old() {
+        kept.keys.forEach { id -> kept.computeIfPresent(id) { _, k -> Kept(k.rows, 0) } }
+        waitUntil.clear()
+    }
+
+    private fun prefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_front_rows"), android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    /** The rows from last time, also after the app was closed. The times are left out: "3h" would be a lie by now. */
+    suspend fun remembered(id: Long): List<Row> = last(id).ifEmpty {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val rows = org.json.JSONArray(prefs()?.getString("$id", null) ?: return@runCatching emptyList<Row>())
+                val get = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+                (0 until rows.length()).mapNotNull { i ->
+                    val row = rows.getJSONObject(i)
+                    val books = row.getJSONArray("b").let { b ->
+                        (0 until b.length()).mapNotNull { n ->
+                            val one = b.getJSONArray(n)
+                            get.await(one.getLong(0))?.let { Book(it, one.optString(1).ifEmpty { null }, null) }
+                        }
+                    }
+                    if (books.size < 4) null else Row(row.getString("n"), books, row.optString("m").ifEmpty { null })
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    private fun remember(id: Long, rows: List<Row>) {
+        val all = org.json.JSONArray()
+        rows.forEach { r ->
+            val books = org.json.JSONArray()
+            r.books.take(12).forEach { books.put(org.json.JSONArray().put(it.manga.id).put(it.chapter.orEmpty())) }
+            all.put(org.json.JSONObject().put("n", r.name).put("m", r.more.orEmpty()).put("b", books))
+        }
+        prefs()?.edit()?.putString("$id", all.toString())?.apply()
     }
 
     suspend fun rows(source: CatalogueSource): List<Row> = busy.getOrPut(source.id) { Mutex() }.withLock { ask(source) }
@@ -70,7 +111,12 @@ internal object MugiFrontLoad {
         if (now < (waitUntil[source.id] ?: 0L)) return@withContext last(source.id)
         try {
             val new = withTimeout(WAIT_MS) { load(source) }
-            if (new.isEmpty()) waitUntil[source.id] = now + EMPTY_MS else kept[source.id] = Kept(new, now)
+            if (new.isEmpty()) {
+                waitUntil[source.id] = now + EMPTY_MS
+            } else {
+                kept[source.id] = Kept(new, now)
+                remember(source.id, new)
+            }
             new.ifEmpty { last(source.id) }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             waitUntil[source.id] = now + FAILED_MS

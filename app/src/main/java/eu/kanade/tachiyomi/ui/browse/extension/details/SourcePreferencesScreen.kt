@@ -62,7 +62,7 @@ class SourcePreferencesScreen(val sourceId: Long) : Screen() {
         val navigator = LocalNavigator.currentOrThrow
 
         // another language or site address may be picked here: the lists we remember are the old ones
-        DisposableEffect(sourceId) { onDispose { FirstPages.forget(sourceId); MugiFrontLoad.forget(sourceId) } }
+        DisposableEffect(sourceId) { onDispose { FirstPages.forget(sourceId); MugiFrontLoad.forget(sourceId); eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves.forget(sourceId) } }
 
         Scaffold(
             topBar = {

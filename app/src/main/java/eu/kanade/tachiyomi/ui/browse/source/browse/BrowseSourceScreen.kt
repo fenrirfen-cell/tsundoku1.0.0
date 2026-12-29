@@ -114,7 +114,7 @@ data class BrowseSourceScreen(
     override fun onProvideAssistUrl() = assistUrl
 
     /** What Home's top needs from the source page under it. */
-    class HomeBar(val search: () -> Unit, val website: (() -> Unit)?)
+    class HomeBar(val search: () -> Unit, val website: (() -> Unit)?, val filter: () -> Unit)
 
     /** The same page as a tab of Home: [top] stands where its own bar would, and Back goes to Home's front. */
     private class HomeTab(val top: @Composable (HomeBar) -> Unit, val back: () -> Unit)
@@ -223,13 +223,12 @@ data class BrowseSourceScreen(
 
         val mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
 
-        val hasHome = source !is LocalSource && source !is LocalNovelSource && !skipCoverLoading
+        val hasHome = source !is LocalSource && source !is LocalNovelSource && source is eu.kanade.tachiyomi.source.CatalogueSource && !skipCoverLoading
         val onHome = home && hasHome && !state.selectionMode && state.listing == Listing.Popular
-        // no list to build it from (site down, still loading): the normal page shows that, with its Retry
-        val showHome = onHome && mangaList.itemCount > 0
+        // site down: the normal page says so, with its Retry
+        val showHome = onHome && (mangaList.itemCount > 0 || mangaList.loadState.refresh is androidx.paging.LoadState.Loading)
         val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(state.listing, state.selectionMode) { if (state.listing != Listing.Popular || state.selectionMode) home = false }
-        LaunchedEffect(showHome) { if (showHome) viewModel.loadHomeLatest() }
         val pageDialog = remember { mutableStateOf(false) }
         val barColor = MaterialTheme.colorScheme.surface
         val onMangaLong: (tachiyomi.domain.manga.model.Manga) -> Unit = { manga ->
@@ -335,18 +334,19 @@ data class BrowseSourceScreen(
             assistUrl = (source as? HttpSource)?.getHomeUrl()
         }
 
-        // Popular, Latest and Filter, all the same size; the one you're on, tapped again, goes back to the front
+        // A source with rows only needs Filter (its rows have their own lists behind the arrow). Files on this phone, and
+        // sources without covers, keep Popular and Latest: the one you're on, tapped again, goes back to the front
         val buttons: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val onPopular = state.listing == Listing.Popular && !onHome
-                TopChip(stringResource(MR.strings.popular), onPopular, Modifier.weight(1f)) {
+                if (!hasHome) TopChip(stringResource(MR.strings.popular), onPopular, Modifier.weight(1f)) {
                     if (state.listing != Listing.Popular) viewModel.clearFilters()
                     home = onPopular && hasHome
                 }
-                if (viewModel.source.supportsLatest) {
+                if (!hasHome && viewModel.source.supportsLatest) {
                     TopChip(stringResource(MR.strings.latest), state.listing == Listing.Latest, Modifier.weight(1f)) {
                         if (state.listing == Listing.Latest && hasHome) {
                             frontOfSource()
@@ -361,8 +361,8 @@ data class BrowseSourceScreen(
                 TopChip(
                     picked ?: stringResource(MR.strings.action_filter),
                     search != null,
-                    Modifier.weight(1f),
-                    onClear = if (picked != null) viewModel::clearFilters else null,
+                    if (hasHome) Modifier else Modifier.weight(1f),
+                    onClear = if (hasHome && !onHome) ({ frontOfSource(); Unit }) else if (picked != null) viewModel::clearFilters else null,
                     onClick = viewModel::openFilterSheet,
                 )
             }
@@ -371,16 +371,8 @@ data class BrowseSourceScreen(
         Scaffold(
             topBar = {
                 Column(
-                    // over the banner it's see-through, and turns solid once the page moves under it
                     modifier = Modifier
-                        .drawBehind {
-                            val solid = when {
-                                !showHome -> 1f
-                                homeList.firstVisibleItemIndex > 0 -> 0.97f
-                                else -> (homeList.firstVisibleItemScrollOffset / 160.dp.toPx()).coerceAtMost(0.97f)
-                            }
-                            drawRect(barColor.copy(alpha = solid))
-                        }
+                        .drawBehind { drawRect(barColor) }
                         .pointerInput(Unit) {},
                 ) {
                     if (tab != null && state.toolbarQuery == null && !state.selectionMode) {
@@ -388,6 +380,7 @@ data class BrowseSourceScreen(
                             HomeBar(
                                 search = { viewModel.setToolbarQuery("") },
                                 website = if (source is HttpSource || source is eu.kanade.tachiyomi.jsplugin.source.JsSource) ({ onWebViewClick() }) else null,
+                                filter = viewModel::openFilterSheet,
                             ),
                         )
                     } else BrowseSourceToolbar(
@@ -426,8 +419,8 @@ data class BrowseSourceScreen(
                         pageDialog = pageDialog,
                     )
 
-                    // on the source's front these sit under the big picture instead, so nothing covers it
-                    if (!showHome && !state.selectionMode) buttons()
+                    // on Home a source's Filter is in the menu on top
+                    if (!state.selectionMode && !(onHome && tab != null)) buttons()
                     if (state.selectionMode) Row(
                         modifier = Modifier
                             .horizontalScroll(rememberScrollState())
@@ -543,32 +536,32 @@ data class BrowseSourceScreen(
                         }
                     }
 
-                    if (!showHome) HorizontalDivider()
+                    if (!onHome) HorizontalDivider()
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { paddingValues ->
             if (showHome) {
-                val latest by viewModel.homeLatest.collectAsState()
-                val popular = mangaList.itemSnapshotList.items
-                if (state.translateTitles) {
-                    LaunchedEffect(popular, latest) {
-                        (popular.take(20) + latest.orEmpty()).forEach { viewModel.translateManga(it.value) }
-                    }
+                val actions = remember(source.id, state.translateTitles, state.translatedTitles) {
+                    eu.kanade.presentation.browse.MugiShelfActions(
+                        onOpen = { navigator.push(MangaScreen(it.id, true)) },
+                        onHold = onMangaLong,
+                        titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
+                    )
                 }
                 eu.kanade.presentation.browse.MugiSourceHome(
-                    popular = popular,
-                    latest = if (source.supportsLatest) latest else emptyList(),
-                    buttons = buttons,
+                    source = source as eu.kanade.tachiyomi.source.CatalogueSource,
                     listState = homeList,
                     contentPadding = paddingValues,
-                    titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
-                    onOpen = { navigator.push(MangaScreen(it.id, true)) },
-                    onSave = onMangaLong,
-                    onPopular = { home = false },
-                    onLatest = {
-                        home = false
-                        viewModel.setListing(Listing.Latest)
+                    actions = actions,
+                    onShelves = { shelves ->
+                        if (state.translateTitles) shelves.forEach { s -> s.books.orEmpty().take(12).forEach { viewModel.translateManga(it.manga) } }
+                    },
+                    onAll = { shelf, genre ->
+                        val screen = eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(genre ?: shelf.name, source.name, shelf.kind.name, listOf(source.id), genre, source.isNovelSource())
+                        val first = if (genre == null) shelf.books.orEmpty() else emptyList()
+                        eu.kanade.tachiyomi.ui.browse.MugiShelfPage.open(screen, first)
+                        navigator.push(screen)
                     },
                 )
                 return@Scaffold

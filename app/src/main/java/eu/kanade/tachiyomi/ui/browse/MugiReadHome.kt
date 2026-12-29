@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -99,6 +100,12 @@ import eu.kanade.presentation.library.components.MugiRecentSources
 import eu.kanade.presentation.library.components.MugiSourceHealth
 import eu.kanade.presentation.library.components.MugiSourceOrder
 import eu.kanade.tachiyomi.EmbeddedHost
+import eu.kanade.presentation.browse.MugiGenreShelf
+import eu.kanade.presentation.browse.MugiShelfActions
+import eu.kanade.presentation.browse.MugiShelfRow
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchScreen
@@ -147,6 +154,59 @@ internal object MugiHomeRows {
         prefs()?.edit()?.putBoolean("rows_latest", on)?.apply()
     }
 
+    // ---- Together or by source ----
+
+    /**
+     * All sources mixed (what new people start with), or a row for each. Someone who already had MugiVerse keeps their
+     * rows until they pick; that's decided once and written down.
+     */
+    val together = mutableStateOf(startTogether())
+
+    private fun startTogether(): Boolean {
+        val p = prefs() ?: return true
+        if (p.contains("together")) return p.getBoolean("together", true)
+        val new = runCatching {
+            val app = Injekt.get<android.app.Application>()
+            val info = app.packageManager.getPackageInfo(app.packageName, 0)
+            info.firstInstallTime == info.lastUpdateTime
+        }.getOrDefault(false)
+        p.edit().putBoolean("together", new).apply()
+        return new
+    }
+
+    fun setTogether(on: Boolean) {
+        together.value = on
+        prefs()?.edit()?.putBoolean("together", on)?.apply()
+    }
+
+    /** The rows of the mixed page in your order, and the ones you turned off. */
+    val order = mutableStateOf(readOrder(prefs()?.getString("mix_order", null)))
+    val hidden = mutableStateOf(prefs()?.getStringSet("mix_off", emptySet()).orEmpty().mapNotNull { n -> MugiHomeMix.Kinds.firstOrNull { it.name == n } }.toSet())
+
+    /** A row that came with a later version goes where it belongs: at the end. */
+    internal fun readOrder(saved: String?): List<MugiRowPlan.Kind> {
+        val mine = saved?.split(",").orEmpty().mapNotNull { n -> MugiHomeMix.Kinds.firstOrNull { it.name == n } }.distinct()
+        return mine + (MugiHomeMix.Kinds - mine.toSet())
+    }
+
+    fun move(from: MugiRowPlan.Kind, to: MugiRowPlan.Kind) {
+        val all = order.value.toMutableList()
+        val at = all.indexOf(to)
+        if (at < 0 || !all.remove(from)) return
+        all.add(at, from)
+        order.value = all
+        prefs()?.edit()?.putString("mix_order", all.joinToString(",") { it.name })?.apply()
+    }
+
+    fun showRow(kind: MugiRowPlan.Kind, on: Boolean) {
+        hidden.value = if (on) hidden.value - kind else hidden.value + kind
+        prefs()?.edit()?.putStringSet("mix_off", hidden.value.map { it.name }.toSet())?.apply()
+    }
+
+    /** Behind a row's arrow: a list or covers, remembered. */
+    fun asList(kind: MugiRowPlan.Kind): Boolean = (kind == MugiRowPlan.Kind.LATEST).let { d -> prefs()?.getBoolean("list_${kind.name}", d) ?: d }
+    fun setAsList(kind: MugiRowPlan.Kind, on: Boolean) { prefs()?.edit()?.putBoolean("list_${kind.name}", on)?.apply() }
+
     /** The sources that get a row: the ones left on, in your order, and never more than [max] at once. */
     fun <T> pick(sources: List<T>, off: Set<Long>, max: Int, id: (T) -> Long): List<T> = sources.filter { id(it) !in off }.take(max)
 }
@@ -179,6 +239,8 @@ internal fun MugiReadHome() {
     // removed, turned off, or on the other side: back to the front
     LaunchedEffect(installed, openId) { if (installed != null && openId != null && open == null) openId = null }
 
+    // files on this phone have no page of their own to mix in
+    val mixed = MugiHomeRows.pick(sources.filter { it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, MugiHomeRows.off.value, MugiDiscoverBooks.SOURCES) { it.id }
     val flip = {
         openId = null
         MugiRecentSources.setNovels(!MugiRecentSources.novels.value)
@@ -192,7 +254,7 @@ internal fun MugiReadHome() {
         MugiMenuRow("Extensions", Icons.Outlined.Extension) { close(); nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }
         MugiMenuRow("Migrate", Icons.Outlined.SwapHoriz) { close(); nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.MIGRATE)) }
         MugiMenuLine()
-        MugiMenuRow("Choose rows", Icons.Outlined.Tune) { close(); choosing = true }
+        MugiMenuRow("Edit Home", Icons.Outlined.Tune) { close(); choosing = true }
         MugiMenuRow("Check again", Icons.Outlined.Refresh) {
             close()
             MugiDiscoverBooks.again()
@@ -225,7 +287,11 @@ internal fun MugiReadHome() {
                                 onTitle = { details = true },
                                 titleEnd = { Dot(status.color, Modifier.padding(start = 7.dp)) },
                                 insets = false,
-                                menu = menu,
+                                menu = { close ->
+                                    MugiMenuRow("Filter", Icons.Outlined.FilterList) { close(); bar.filter() }
+                                    MugiMenuLine()
+                                    menu(close)
+                                },
                             )
                         }
                         HomeTabs(sources, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
@@ -240,6 +306,7 @@ internal fun MugiReadHome() {
                     MugiTopBar(
                         title = if (hideManga) "Home" else if (novels) "Novels" else "Manga",
                         left = MugiTopAction(Icons.Outlined.Search, "Search all sources") { searching = true },
+                        line = mixed.size.takeIf { MugiHomeRows.together.value && it > 1 }?.let { "From $it sources" },
                         onTitle = flip.takeIf { !hideManga },
                         titleEnd = {
                             if (!hideManga) {
@@ -254,13 +321,15 @@ internal fun MugiReadHome() {
                     )
                 }
                 if (sources.isNotEmpty()) HomeTabs(sources, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
-                HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
+                if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
+                    HomeMix(mixed, novels) { nav?.push(it) }
+                } else HomeFront(installed != null, sources, novels, onOpen = { onTab(it) }, onAdd = { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }) {
                     nav?.push(MangaScreen(it, true))
                 }
             }
         }
     }
-    if (choosing) ChooseRows(sources) { choosing = false }
+    if (choosing) EditHome(sources) { choosing = false }
 }
 
 /** The name row leaves while you scroll down and comes back when you scroll up; the tabs under it stay. */
@@ -358,6 +427,48 @@ private fun HomeTab(
                 .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content() }
+    }
+}
+
+/** The front of Home with all sources together: the same book never shows twice, and each book says where it's from. */
+@Composable
+private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.voyager.core.screen.Screen) -> Unit) {
+    val ids = sources.map { it.id }
+    LaunchedEffect(ids, novels, MugiDiscoverBooks.round.intValue) { MugiHomeMix.load(ids, novels) }
+    LaunchedEffect(ids) { if (ids.isNotEmpty()) MugiSourceHealth.refreshStaleIfDue(ids) }
+    val mix = MugiHomeMix.mix(novels)
+    val order by MugiHomeRows.order
+    val hidden by MugiHomeRows.hidden
+    val genres = mix?.genres.orEmpty()
+    var picked by remember(novels) { mutableStateOf<String?>(null) }
+    val byId = remember(sources) { sources.associateBy { it.id } }
+    val actions = remember(byId) { MugiShelfActions(onOpen = { push(MangaScreen(it.id, true)) }, sourceOf = { byId[it] }) }
+    fun all(shelf: MugiShelf, genre: String?, from: List<Long>) {
+        val screen = MugiShelfScreen(genre ?: shelf.name, if (from.size == 1) byId[from[0]]?.name.orEmpty() else "From ${from.size} sources", shelf.kind.name, from, genre, novels)
+        MugiShelfPage.open(screen, if (genre == null) shelf.books.orEmpty() else emptyList())
+        push(screen)
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        if (mix == null) {
+            items(listOf(MugiRowPlan.Kind.POPULAR, MugiRowPlan.Kind.NEW).filter { it !in hidden }, key = { it.name }) { k ->
+                MugiShelfRow(MugiShelf(MugiHomeMix.name(k), k, MugiHomeMix.look(k), null, false), novels, actions) {}
+            }
+        } else if (mix.shelves.isEmpty()) {
+            item(key = "none") { HomeNote("Nothing loaded", "Your sources didn't answer. Check your internet and try again.", "Try again") { MugiDiscoverBooks.again() } }
+        } else if (order.all { it in hidden }) {
+            item(key = "off") { HomeNote("Every row is turned off", "Turn one back on, or pick a source above.", "Show all rows") { order.forEach { MugiHomeRows.showRow(it, true) } } }
+        } else {
+            items(order.filter { it !in hidden }.mapNotNull { k -> mix.shelves.firstOrNull { it.kind == k } }, key = { it.kind.name }, contentType = { it.look }) { shelf ->
+                if (shelf.kind == MugiRowPlan.Kind.GENRES) {
+                    val at = genres.firstOrNull { it.first == picked } ?: genres.firstOrNull()
+                    if (at != null) {
+                        MugiGenreShelf(shelf.name, genres.map { it.first }, at.first, { at.second }, novels, actions, { picked = it }) { all(shelf, at.first, at.second) }
+                    }
+                } else {
+                    MugiShelfRow(shelf, novels, actions) { all(shelf, null, ids) }
+                }
+            }
+        }
     }
 }
 
@@ -486,50 +597,111 @@ private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text
     }
 }
 
-/** Which rows Home has, in which order (the tabs and the Library's quick sources follow the same order). */
+/** Your Home: all sources together or a row for each, which rows, and in which order (owner-approved picture, Dec 28). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChooseRows(sources: List<Source>, onDismiss: () -> Unit) {
+private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
     val accent = MugiScreenColors.Accent
     val off by MugiHomeRows.off
     val latest by MugiHomeRows.latest
+    val together by MugiHomeRows.together
+    val order by MugiHomeRows.order
+    val hidden by MugiHomeRows.hidden
     val list = rememberLazyListState()
     val reorder = rememberReorderableLazyListState(list) { from, to ->
-        val f = from.key as? Long ?: return@rememberReorderableLazyListState
-        val t = to.key as? Long ?: return@rememberReorderableLazyListState
-        MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
+        val f = from.key
+        val t = to.key
+        if (f is Long && t is Long) {
+            MugiSourceOrder.moveTo(sources.map { it.id }, f, t)
+        } else {
+            val a = order.firstOrNull { "k-${it.name}" == f }
+            val b = order.firstOrNull { "k-${it.name}" == t }
+            if (a != null && b != null) MugiHomeRows.move(a, b)
+        }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MugiIslandLook.Sheet, contentColor = White,
     ) {
-        Text("Choose rows", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Popular" to false, "Latest" to true).forEach { (word, value) ->
-                val on = latest == value
-                Box(
-                    Modifier.weight(1f).heightIn(min = 44.dp).mugiPick(on, CircleShape, accent, Color(0x14FFFFFF)).clickable(role = Role.RadioButton) { MugiHomeRows.setLatest(value) }
-                        .semantics { selected = on },
-                    contentAlignment = Alignment.Center,
-                ) { Text(word, color = if (on) accent else White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        Text("Your Home", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeKind("Together", "All sources mixed", listOf(0xFF8B5CF6, 0xFF38A3C5, 0xFFDDA440, 0xFF4CB074), together, accent, Modifier.weight(1f)) { MugiHomeRows.setTogether(true) }
+            HomeKind("By source", "One row for each", List(4) { 0xFF5C6070 }, !together, accent, Modifier.weight(1f)) { MugiHomeRows.setTogether(false) }
+        }
+        if (!together) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Popular" to false, "Latest" to true).forEach { (word, value) ->
+                    val on = latest == value
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 44.dp).mugiPick(on, CircleShape, accent, Color(0x14FFFFFF)).clickable(role = Role.RadioButton) { MugiHomeRows.setLatest(value) }
+                            .semantics { selected = on },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(word, color = if (on) accent else White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
-        Text("Drag ≡ to move a source, or hold its tab on Home.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-        LazyColumn(Modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 28.dp)) {
-            items(sources, key = { it.id }) { s ->
-                ReorderableItem(reorder, key = s.id) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).draggableHandle(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move ${s.name}", tint = Soft)
-                        }
-                        Text(s.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
-                        Switch(
-                            checked = s.id !in off, onCheckedChange = { MugiHomeRows.show(s.id, it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = mugiSwitchTrack(accent), checkedThumbColor = mugiSwitchThumb(Color.White)),
-                        )
+        Text("Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (together) {
+                items(order, key = { "k-${it.name}" }) { k ->
+                    ReorderableItem(reorder, key = "k-${k.name}") {
+                        EditRow(MugiHomeMix.name(k), when (MugiHomeMix.look(k)) {
+                            MugiRowPlan.Look.BIG -> "Big cards"
+                            MugiRowPlan.Look.LIST -> "List"
+                            MugiRowPlan.Look.GENRES -> "Buttons and covers"
+                            else -> "Covers"
+                        }, k !in hidden, Modifier.draggableHandle()) { MugiHomeRows.showRow(k, it) }
+                    }
+                }
+            } else {
+                items(sources, key = { it.id }) { s ->
+                    ReorderableItem(reorder, key = s.id) {
+                        EditRow(s.name, null, s.id !in off, Modifier.draggableHandle()) { MugiHomeRows.show(s.id, it) }
                     }
                 }
             }
         }
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 20.dp).heightIn(min = 52.dp).clip(CircleShape)
+                .background(eu.kanade.presentation.components.mugiMain(accent)).clickable(role = Role.Button, onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) { Text("Done", color = Color(0xFF17171A), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun HomeKind(name: String, line: String, colors: List<Long>, on: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.clip(shape).background(if (on) accent.copy(alpha = 0.10f) else Color(0x0FFFFFFF)).border(if (on) 1.5.dp else 1.dp, if (on) accent else MugiIslandLook.Rim, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(vertical = 14.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            colors.forEach { Box(Modifier.size(width = 21.dp, height = 30.dp).clip(RoundedCornerShape(5.dp)).background(Color(it))) }
+        }
+        Text(name, color = if (on) accent else White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 9.dp))
+        Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EditRow(name: String, line: String?, on: Boolean, handle: Modifier, onSwitch: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF26272B)).padding(end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(handle.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.DragHandle, contentDescription = "Drag to move $name", tint = Soft) }
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(name, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line != null) Text(line, color = Soft, fontSize = 12.5.sp)
+        }
+        Switch(
+            checked = on, onCheckedChange = onSwitch,
+            colors = SwitchDefaults.colors(checkedTrackColor = mugiSwitchTrack(MugiScreenColors.Accent), checkedThumbColor = mugiSwitchThumb(Color.White)),
+        )
     }
 }

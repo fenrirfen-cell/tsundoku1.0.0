@@ -70,9 +70,9 @@ object MugiRowPlan {
 
     /**
      * One book from each source in turn, never the same book twice on the page ([used] goes along from row to row).
-     * [popular]: books on more than one of your sources go first. Under 4 books it isn't a row.
+     * [popular]: books on more than one of your sources go first. Under [least] books it isn't a row.
      */
-    fun <T> mix(sources: List<List<T>>, used: MutableSet<String>, max: Int, popular: Boolean = false, title: (T) -> String): List<T> {
+    fun <T> mix(sources: List<List<T>>, used: MutableSet<String>, max: Int, popular: Boolean = false, least: Int = 4, title: (T) -> String): List<T> {
         val lists = sources.filter { it.isNotEmpty() }
         val on = HashMap<String, Int>()
         if (popular) lists.forEach { l -> l.take(15).map { same(title(it)) }.toSet().forEach { on.merge(it, 1, Int::plus) } }
@@ -84,7 +84,7 @@ object MugiRowPlan {
             val k = same(title(b))
             if (k !in used) mine.putIfAbsent(k, b)
         }
-        if (mine.size < 4) return emptyList()
+        if (mine.size < least) return emptyList()
         used += mine.keys
         return mine.values.toList()
     }

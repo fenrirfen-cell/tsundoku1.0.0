@@ -60,6 +60,7 @@ object MugiProfileData {
         BOOKMARKS, SPOTS, READ_FROM, CHAPTER_END, NOTIFY, COLLECTIONS, UI, MODE_MEMORY, RATINGS, SOURCE_ORDER,
         VAULT_UI, DOWNLOAD_QUEUE, PENDING_DELETE, TRACK_QUEUE, UPCOMING, MIGRATION_JOB, QUICK_MIGRATE_JOB,
         CONTINUE, SECRET_FILTERS, SECRET_SORT, QUICK_SOURCES, "mugi_migration_journal", "mugi_backup_meta", "mugi_home", "mugi_home_last",
+        "mugi_front_rows", "mugi_home_mix",
         // Claude 2 (Dec 10): Atlas / Smart Sort / identification stores
         "mugi_kb2", "mugi_reading_atlas", "mugi_metadata", "mugi_atlas_x_read", "mugi_work_info", "mugi_versions",
         "mugi_smart_categories",
