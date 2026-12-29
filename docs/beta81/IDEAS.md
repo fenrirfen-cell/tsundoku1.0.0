@@ -75,3 +75,9 @@ Read in keiyoushi/extensions-source: MangaPill has only `getMangaUpdate`. Of 487
 - Mihon 0.21.3 says its next version drops the old .tachibk backup format and 1.4 extensions. Not our problem now: keep both. Extensions-lib 1.7 is on its way (callbacks in SMangaUpdate, related books): KeiSource falls back by itself for older apps. Watch it.
 BUILD ORDER part 1: helper + guard test -> stories -> backups -> tabs -> end of the row -> check -> book menu. Test phone: a fake source with only getMangaUpdate, one that hangs, one that dies and comes back, dragging before AniList.
 - OUR LOADER TAKES ONLY 1.4 AND 1.6 (`ExtensionLoader.SUPPORTED_LIB_VERSIONS`): an extension marked 1.7 would be refused with only a log line. Today's KeiSource checks for each 1.7 feature by itself, so it runs on 1.6 apps; which number the extensions carry right now wasn't found. In part 1: say plainly on the extension's row that it needs a newer MugiVerse. Taking 1.7 itself = its own job (new members on SManga/SChapter/SMangaUpdate), after beta 81.
+
+# STATE Dec 29 (building, NOT released)
+Owner 09:20: build it, release BOTH PARTS TOGETHER (still needs his clear yes at the end), be careful with usage.
+Written and compiling on `beta79-test` / `feature/beta79-test`: MugiAskBook, MugiBookFacts, MugiSourceHealth (new run), MugiReadHome (tabs, CheckSheet), MugiBookMenu, too-new message; part 2: MugiDropped + MugiCoverMarks, MugiDropViews, MugiDroppedScreen, MugiMyHome, SlidingList in MugiShelfViews, mugi_home in the backup. Test phone flow: `new81`.
+Left: look at the pictures, fix, full build with unit tests, phone + Fold, old flows (new80, set80, ext80, new79) that hold a cover need a tap on Select, HANDOFF, then ask for the release.
+Not done on purpose: marks for the same book in another source, telling AniList about a drop.
