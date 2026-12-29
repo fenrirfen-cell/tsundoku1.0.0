@@ -32,3 +32,8 @@ Opening a novel plugin from Home, a site without pages (list must end), filter p
 
 ## Trying the pure parts without a build
 kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty org.jspecify annotations): see `docs/beta80/row-checker/tools`.
+
+## Status (Dec 28 2026, 20:40 ET)
+- Unreleased quick test build 52422530112 on `feature/beta79-test`: PASSED (compiles; quick builds skip the unit tests). App file: artifact MugiVerse-apk of that run.
+- Extensions: the other Claude's work is on `beta80-extensions` (compile not tested yet); doesn't clash with this branch.
+- Next: pictures of this build on an emulator, then the rest of part A.
