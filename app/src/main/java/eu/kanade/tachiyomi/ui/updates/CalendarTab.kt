@@ -26,8 +26,8 @@ data object CalendarTab : Tab {
 
 /** New, History and Calendar: three pages behind the bar's one Updates button. */
 @Composable
-internal fun MugiUpdatesTabs(here: Tab) {
+internal fun MugiUpdatesTabs(here: cafe.adriel.voyager.navigator.tab.Tab) {
     val navigator = LocalTabNavigator.current
     val pages = listOf(UpdatesTab, HistoryTab, CalendarTab)
-    MugiTabs(listOf("New", "History", "Calendar"), pages.indexOf(here), { navigator.current = pages[it] })
+    MugiTabs(listOf("New", "History", "Calendar"), pages.indexOfFirst { it == here }, { navigator.current = pages[it] })
 }
