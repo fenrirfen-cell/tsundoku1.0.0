@@ -1,0 +1,18 @@
+w=open('v17.py').read(); exec(w[:w.index("shoot('v17")])
+css+='''.tg{position:absolute;left:8px;top:8px;height:32px;border-radius:16px;background:#101012ee;display:flex;align-items:center;gap:6px;padding:0 12px 0 8px;font-size:16.5px;font-weight:700;color:#F5F6F8;z-index:3}.tg{white-space:nowrap}.tg svg{flex:none;width:19px;height:19px}
+.dt{position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:13px;background:#101012ee;display:flex;align-items:center;justify-content:center;z-index:3}.dt svg{width:18px;height:18px}'''
+IC={"Finished":S('<path d="M5 12.5l4.5 4.5L19 7.5"/>',"#7FD8A0",3),"Caught up":S('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',"#8FC7F5",2.4),"In Library":S('<path d="M7 4h10v16l-5-4-5 4z" fill="#FF5C63"/>',"#FF5C63",2),"3 new":S('<path d="M12 5v14M5 12h14"/>',"#FFB37A",3),"On a break":S('<path d="M9 6v12M15 6v12"/>',"#FFD27A",3)}
+tag=lambda t:f'<div class="tg">{IC[t]}{t}</div>' if t else ''
+dot=lambda t:f'<div class="dt">{IC[t]}</div>' if t else ''
+def lib(k,t,p,n):
+    return f'<div style="width:184px"><div style="position:relative">{cv(k,N[k],184,246,"border-radius:22px")}{tag(t)}</div><div style="font-size:20px;font-weight:600;margin-top:10px;white-space:nowrap;overflow:hidden">{N[k]}</div><div style="font-size:17.5px;color:#b4b5ba;margin-top:4px">{p}</div><div style="display:flex;align-items:center;gap:10px;margin-top:8px"><div style="flex:1;height:6px;border-radius:3px;background:#ffffff33"><div style="width:{n}%;height:6px;border-radius:3px;background:#FF5C63"></div></div><span style="font-size:17px;color:#FF5C63">{n}%</span></div></div>'
+B=[(2,"Caught up","Chapter 40 of 40",100),(5,"","Chapter 118 of 247",47),(6,"3 new","Chapter 12 of 15",80),(7,"Finished","Chapter 61 of 61",100),(8,"","Chapter 1 of 15",6),(4,"On a break","Chapter 81 of 89",91),(0,"Caught up","Chapter 22 of 22",100),(3,"","Chapter 9 of 30",30),(1,"","New",0)]
+L1=head("Library")+'<div style="position:absolute;top:180px;left:0;right:0;padding:0 20px;display:grid;grid-template-columns:repeat(3,184px);gap:26px 13px">'+''.join(lib(*b) for b in B)+'</div>'+fade+isl("Library")
+def cov3(k,n,t): return cov2(k,n).replace('<div style="border-radius:22px;box-shadow','<div style="border-radius:22px;position:relative;box-shadow',1).replace('</div><div style="position:absolute;left:0;right:0;top:172px',tag(t)+'</div><div style="position:absolute;left:0;right:0;top:172px',1)
+def rw(*c): return '<div style="display:flex;gap:15px;padding:0 20px">'+''.join(cov3(*x) for x in c)+'</div>'
+P1=page(X,"linear-gradient(90deg,#a4553f,#4a3a6a)",SX(hD("Popular")+rw((0,88,"Caught up"),(5,81,""),(6,79,"3 new"),(3,90,"")))+SX(hD("Finished stories")+rw((7,86,"Finished"),(4,84,"On a break"),(8,80,"In Library"),(2,83,"")))+SX(hD("Just updated")),tb(S1[0])+tb(S1[1]))
+def l3(k,a,p,q,t): return l2(k,a,p,q).replace('<div class="l2">','<div class="l2"><div style="position:relative">',1).replace('<div style="flex:1;min-width:0"><b>',dot(t)+'</div><div style="flex:1;min-width:0"><b>',1)
+def leadT(t,*a): return lead(*a).replace('<div style="box-shadow:0 12px 28px #000000a0;border-radius:18px">','<div style="position:relative;box-shadow:0 12px 28px #000000a0;border-radius:18px">'+tag(t),1)
+pan3='<div class="pan2">'+leadT("Caught up",*L)+l3(*R[0],"Finished")+l3(*R[1],"")+l3(*R[2],"In Library")+'<div style="height:10px"></div></div>'
+H3=top(glow(G,40),SX(hA(X,"Just updated")+pan3+dots)+SX(hA(S1[0],"Popular")+rw((0,88,"Caught up"),(5,81,""),(6,79,"3 new"))))+fade+isl("Home")
+shoot('v18.html',f("Your Library","The tag is on the cover, not under it",L1)+f("In every plugin","Books you have wear the same tag",P1)+f("Home and lists","Small covers get only the icon",H3),'/home/claude/beta79/tags-on-covers.png')
