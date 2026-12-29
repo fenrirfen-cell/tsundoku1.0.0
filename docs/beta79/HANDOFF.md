@@ -62,3 +62,8 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Library `beta79-test` be673cd, full build 52455551117 with unit tests: PASSED. Test phone on that build: src80 16/16, ext80 34/34, new80 24/24, new79 17/17 = 91 of 91.
 - Part D is being built by the other Claude on `beta80-anilist-setup`. When it's ready: merge into `beta79-test`, full build, the four flows + its own `set80`, `whats-new.md` (max 4 points), then ask the owner for the release.
 - Never tried on a device: real manga extensions and real sites, Fold/tablet, notifications and the widget with a lock.
+
+## Status (Dec 29 2026, ~05:30 ET)
+- PART D JOINED (9d02e2f) into `beta79-test`. Build 52490531303 (full, unit tests) passed. Test phone: src80 16 + ext80 34 + new80 24 + new79 17 all pass, set80 32/33 (test's mistake), Fold inside screen: src80 15/16 (test's mistake), set80 32/33.
+- Found while looking at the pictures, fixed after that build: covers of novel plugins, picture servers and AniList loaded one by one (MangaCoverFetcher only skipped the pacing for the source's own address); an empty shelf now says which shelf has your books and opens it.
+- `whats-new.md` for beta 80 is written. After the next green build and flows: ask the owner for the release.

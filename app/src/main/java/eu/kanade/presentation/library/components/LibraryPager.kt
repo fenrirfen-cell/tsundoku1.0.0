@@ -173,6 +173,13 @@ fun LibraryPager(
                     CircularProgressIndicator()
                 }
             } else if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && LocalFenrirHeader.current != null) {
+                // This shelf is empty but another one isn't (a novel just went to Light Novels, behind the star button):
+                // say where the books are. Only what this view may show counts, so a private book is never hinted at.
+                val fullest = (0 until state.pageCount).filter { it != page }.map { p ->
+                    val c = getCategoryForPage(p)
+                    Triple(p, c.name.ifBlank { "Default" }, live.filter(getItemsForCategory(c)) { it.libraryManga.manga.id }.size)
+                }.filter { it.third > 0 }.maxByOrNull { it.third }
+                val turn = androidx.compose.runtime.rememberCoroutineScope()
                 // MugiVerse: an empty (or emptied) category scrolls with the header like a full one,
                 // so the book count and Sort can always be brought up clear of the island
                 MugiEmptyPage(contentPadding) {
@@ -181,6 +188,8 @@ fun LibraryPager(
                         hasActiveFilters = hasActiveFilters,
                         contentPadding = PaddingValues(0.dp),
                         onGlobalSearchClicked = onGlobalSearchClicked,
+                        elsewhere = fullest?.let { it.second to it.third },
+                        onElsewhere = { fullest?.let { f -> turn.launch { state.scrollToPage(f.first) } } },
                     )
                 }
             } else {
@@ -322,6 +331,9 @@ private fun LibraryPagerEmptyScreen(
     hasActiveFilters: Boolean,
     contentPadding: PaddingValues,
     onGlobalSearchClicked: () -> Unit,
+    /** Another shelf that has books, and how many. */
+    elsewhere: Pair<String, Int>? = null,
+    onElsewhere: () -> Unit = {},
 ) {
     val msg = when {
         !searchQuery.isNullOrEmpty() -> MR.strings.no_results_found
@@ -369,16 +381,17 @@ private fun LibraryPagerEmptyScreen(
                     )
                     androidx.compose.material3.Text(
                         if (filtered) "Books only show under a collection when their source tags them clearly. The rest are in Uncategorized."
-                        else "Find something in Browse and add it here.",
+                        else if (elsewhere != null) "You have ${elsewhere.second} ${if (elsewhere.second == 1) "book" else "books"} on ${elsewhere.first}."
+                        else "Find something on Home and add it here.",
                         color = androidx.compose.ui.graphics.Color(0xFFB4B5BA), fontSize = 14.sp, lineHeight = 20.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
                     )
                     androidx.compose.material3.Button(
-                        onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else openBrowse() },
+                        onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else if (elsewhere != null) onElsewhere() else openBrowse() },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(androidx.compose.ui.graphics.Color(0xFFFF5C63)), contentColor = androidx.compose.ui.graphics.Color(0xFF0A0A0B)),
                         modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
                     ) {
-                        androidx.compose.material3.Text(if (filtered) "Show all books" else "Browse", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)
+                        androidx.compose.material3.Text(if (filtered) "Show all books" else if (elsewhere != null) "Open ${elsewhere.first}" else "Find a book", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             } else

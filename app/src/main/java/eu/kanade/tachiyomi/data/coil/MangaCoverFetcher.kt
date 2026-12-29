@@ -184,7 +184,9 @@ class MangaCoverFetcher(
         // this fetcher. Bypassing rate limiting here matches the same interactive-vs-background
         // reasoning as MangaScreenModel's fetches, just applied to a shared, screen-agnostic
         // fetcher instead of a single call site.
-        val host = sourceLazy.value?.baseUrl?.toHttpUrlOrNull()?.host
+        // The host the picture itself is on: a picture server, a novel plugin (no HttpSource) and AniList aren't at the
+        // source's own address, and their covers would otherwise come in one by one.
+        val host = url?.toHttpUrlOrNull()?.host ?: sourceLazy.value?.baseUrl?.toHttpUrlOrNull()?.host
         val response = InteractiveRateLimitBypass.bypassing(host) { client.newCall(newRequest()).await() }
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
             response.close()
