@@ -90,3 +90,10 @@ Not done on purpose: marks for the same book in another source, telling AniList 
 - Dec 29 13:43, owner: the new look is for EVERY source page too (all plugins and extensions, AniList), not only Home -> `docs/beta82/every-source-page.webp`. Home rows: plugin icon + name in the button (option A, my pick, not confirmed); source pages: the button says "All", the name is already on top; glow from the first cover. MugiShelfRow is shared, so one change covers all. Waiting for the yes.
 - Dec 29 13:46-13:53, owner: he means the small gray name next to a Home row (only Home shows it). Plan: Home = icon + name in the button; source rooms = same look, button says All. Now/new pictures: `docs/beta82/home-now-and-new.webp`, `source-room-now-and-new.webp`. Waiting for the yes.
 - Dec 29 13:55, owner: "Look good do you think it can look visually better even more?" -> `docs/beta82/better-look.webp`: first book of each list page big with its blurred cover behind and the short description, three smaller lines under it, no divider lines, deeper shadow; cover rows bigger with the rating on the cover. Replaces the even list. Waiting for the yes.
+
+## Beta 82: ready, NOT released (Dec 29, 16:50)
+- Owner said "Do it" to `docs/beta82/better-look.webp` (whole panel slides, 14:07). Real screens: `docs/beta82/real-screens.webp`.
+- Code: `MugiShelfViews.kt` (Panel/Lead/PanelLine, title button), `MugiHomeGlow.kt`, `MugiTabStrip.kt` (one line-up job), `MugiMyHome.kt`, `MugiSourceHome.kt`, `BrowseSourceScreen.kt` (see-through top on Home).
+- Full build with unit tests: run 52603073050 passed. Phone: new81 25/25, Fold 24/25, src80 14/15 (both misses are the test's scrolling), logo82 10/10 and its films show no logo.
+- Seen, not fixed: after Android closed the app, opening Read shows "Loading your voyage" for a moment with white bars (light-mode test phone).
+- To release: needs the owner's clear yes. Then the usual recipe (library -> friends-reading, main -> feature/atlas-4, line "82: ..." in .github/beta-request.txt). whats-new.md is written on feature/beta79-test.

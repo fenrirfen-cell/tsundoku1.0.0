@@ -87,3 +87,10 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 ## RELEASED: beta 81 (Dec 29 2026, 13:16 ET), beta updater only. Owner's yes: Dec 29 12:50
 - Library `friends-reading` = 78eaf3e, main `feature/atlas-4` = 422ae582d, tag fenrir-1.1.0-beta.3-r992. Not promoted to everyone. ext80 34/34 and set80 34/34 before it went out.
 - Next: beta 82, small: no logo when switching worlds (end of docs/beta81/IDEAS.md). Written, test build only.
+
+## Beta 82: ready, NOT released (Dec 29, 16:50)
+- Owner said "Do it" to `docs/beta82/better-look.webp` (whole panel slides, 14:07). Real screens: `docs/beta82/real-screens.webp`.
+- Code: `MugiShelfViews.kt` (Panel/Lead/PanelLine, title button), `MugiHomeGlow.kt`, `MugiTabStrip.kt` (one line-up job), `MugiMyHome.kt`, `MugiSourceHome.kt`, `BrowseSourceScreen.kt` (see-through top on Home).
+- Full build with unit tests: run 52603073050 passed. Phone: new81 25/25, Fold 24/25, src80 14/15 (both misses are the test's scrolling), logo82 10/10 and its films show no logo.
+- Seen, not fixed: after Android closed the app, opening Read shows "Loading your voyage" for a moment with white bars (light-mode test phone).
+- To release: needs the owner's clear yes. Then the usual recipe (library -> friends-reading, main -> feature/atlas-4, line "82: ..." in .github/beta-request.txt). whats-new.md is written on feature/beta79-test.
