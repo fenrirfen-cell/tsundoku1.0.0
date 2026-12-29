@@ -24,3 +24,10 @@ Owner Dec 28 23:40: YES to D1 (shelves, only the four sorted ones checked), D2 (
 
 ## For the test script
 `past_read_setup` knows the new setup now (folder, then Skip). New flow `only=set80`.
+
+## Results (Dec 29)
+- Full unpublished build 52467137767: passed with all unit tests (per-profile guard too). Newest `beta79-test` (0fcec815) is merged in.
+- Test phone `set80`: 32 of 33. The red one is the check itself (Library opens on the Manga shelf, Light Novels is behind the star; the book is saved, has its mark on AniList and opens from there). `src80` on the build before: 16 of 16.
+- AniList answered the app with its real books, also to the one big question.
+- NOT seen on a phone: a shelf picked by Smart Categories in the sheet (the made-up book has no type; only the rule is tested), installing from a store in the setup, Restore a backup from the setup, "didn't answer" and row-by-row, Fold and tablet, large text, TalkBack.
+- "Add a store" still opens the older "Add sources" window (red filled choice).
