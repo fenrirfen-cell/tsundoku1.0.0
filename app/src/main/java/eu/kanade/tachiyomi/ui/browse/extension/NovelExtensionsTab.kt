@@ -45,7 +45,7 @@ fun novelExtensionsTab(
             AppBar.Action(
                 title = "Add extensions",
                 icon = androidx.compose.material.icons.Icons.Outlined.Add,
-                onClick = { fenrirShowAdd = true },
+                onClick = { if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) navigator.push(MugiGetMoreScreen()) else fenrirShowAdd = true },
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_filter),
@@ -59,6 +59,11 @@ fun novelExtensionsTab(
         content = { contentPadding, _ ->
             if (fenrirShowAdd) {
                 eu.kanade.presentation.browse.FenrirReadAddSheet(novelSide = true, onDismiss = { fenrirShowAdd = false })
+            }
+            // Modern (owner, Dec 28): the same cards as the Extensions page
+            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
+                MugiExtensionsInTab(novels = true, query = state.searchQuery)
+                return@TabContent
             }
             ExtensionScreen(
                 state = state,
