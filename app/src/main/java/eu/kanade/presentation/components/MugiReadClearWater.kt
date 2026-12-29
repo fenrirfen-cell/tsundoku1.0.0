@@ -1290,16 +1290,25 @@ object MugiReadWheelRow {
         state.value ?: context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY, true).also { state.value = it }
 
     fun toggle(context: android.content.Context) {
+        if (eu.kanade.tachiyomi.vault.Vault.isClosed(eu.kanade.tachiyomi.vault.KeepClosed.Page.LIBRARY)) return
         val next = !shown(context)
         state.value = next
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, next).apply()
+    }
+
+    /** Turning it shows your books, so it stays away while the Library is kept closed. */
+    @Composable
+    fun libraryClosed(): Boolean {
+        val closed by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+        val choice by eu.kanade.tachiyomi.vault.Vault.keepClosed.collectAsState()
+        return remember(closed, choice) { eu.kanade.tachiyomi.vault.Vault.isClosed(eu.kanade.tachiyomi.vault.KeepClosed.Page.LIBRARY) }
     }
 
     /** The room the wheel takes above the buttons right now, for pages that end above the bar. */
     @Composable
     fun room(onLibrary: Boolean): androidx.compose.ui.unit.Dp {
         val context = LocalContext.current
-        val open by androidx.compose.animation.core.animateFloatAsState(if (onLibrary && shown(context)) 1f else 0f, tween(260), label = "wheelRoom")
+        val open by androidx.compose.animation.core.animateFloatAsState(if (onLibrary && shown(context) && !libraryClosed()) 1f else 0f, tween(260), label = "wheelRoom")
         return ReadWheelHeight * open
     }
 }
@@ -1348,7 +1357,8 @@ private fun ReadFoldDock(
         }
     }
     val onLibrary = unlocked && (pages == null || pages.current == MugiReadPages.Page.LIBRARY)
-    val wheelOn = onLibrary && MugiReadWheelRow.shown(context)
+    val closed = MugiReadWheelRow.libraryClosed()
+    val wheelOn = onLibrary && MugiReadWheelRow.shown(context) && !closed
     val wheel by androidx.compose.animation.core.animateFloatAsState(if (wheelOn) 1f else 0f, tween(260), label = "readWheel")
     Column(
         Modifier.widthIn(max = 560.dp)
@@ -1452,7 +1462,7 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
             selected = here, accent = accent, modifier = Modifier.weight(1f),
             count = if (p == MugiReadPages.Page.UPDATES) pages.updates else 0,
             // the wheel is in here
-            star = library && here && !wheelOn,
+            star = library && here && !wheelOn && !MugiReadWheelRow.libraryClosed(),
             onHold = if (library && here) onHoldLibrary else null,
             action = when {
                 library && here -> if (wheelOn) "Put the wheel away" else "Show the wheel"

@@ -12,13 +12,21 @@ Branch: `beta80-sources`. Comes after part A (both touch `MugiReadHome.kt`).
 - `MugiFrontLoad.rows(source)` = one visit, 30 min, old rows stay, all the waiting rules. `last(id)` = show at once.
 Trials in Python + how to run them without a build: `docs/beta80/row-checker/`.
 
-## To do
-1. Source page (`MugiSourceHome.kt`, `MugiBookCard.kt`, `BrowseSourceScreen.kt` ~l.551): rows from MugiFrontLoad + MugiRowPlan; no big picture on top, no Popular/Latest/Filter buttons (Filter goes in ⋯), no "Everything" grid. Fill rows only from filters the source really has (`MugiSourceGenres.kt`, getFilterList). Last row clear of the island.
-2. Big cards: colors from the cover, author, story, rating and status from AniList (exact title only, one batched question for a row, `MugiCatalogs.paced("anilist", 2_400)`; 30 a minute now), else the book's own page slowly. Gray lines while waiting, never empty boxes.
-3. The arrow: the row's `more` page if the site has one, else the source's matching list, else only the row's books; no arrow when there's nothing more. List by day for updates, covers three across for the rest, button switches, remembered.
-4. Home "Together" (new people) / "By source" (people who already have MugiVerse keep it until they pick). ⋯ > Edit Home: drag + switches. Opens with last time's books.
-5. Remember front-page rows after the app closes (prefs, per profile: add the name to ALL_SCOPED in `MugiProfileData.kt`). 18+ covers: offer from the owner still unanswered (plain tile with a switch).
-6. While the Library is kept closed: no "In Library" marks and no rows from what you read (`KeepClosed.hidesLibraryMarks`).
+## Built Dec 28 ~23:55 (branch beta79-test, build passed, see HANDOFF for the test phone)
+- `frontpage/MugiShelves.kt`: `MugiShelfBook`, `MugiShelf`, `MugiShelfFill` (a source's own lists, genres, finished), `MugiSourceShelves` (one source's page), `MugiHomeMix` (Home with all sources; last time's books in prefs `mugi_home_mix`).
+- `frontpage/MugiBookFacts.kt`: writer, story, rating, status from AniList, 10 names in one question, only exactly the same name, kept 14 days.
+- `presentation/browse/MugiShelfViews.kt`: big cards, list lines, covers, genre buttons. `MugiSourceHome.kt`: the source page.
+- `ui/browse/MugiShelfScreen.kt`: the page behind the arrow (by day / covers, more pages by itself, choice remembered).
+- `MugiReadHome.kt`: `HomeMix`, `EditHome`, `MugiHomeRows.together/order/hidden`. New installs start Together, an updated app starts By source.
+- `MugiFrontLoad`: rows also remembered after closing the app (prefs `mugi_front_rows`).
+- Filter of a source on Home is in the menu on top. Files on this phone keep Popular / Latest / Filter.
+- Test: `mugi-screens.yml` with only=src80, made-up sites in `.github/scripts/mugi_fake_sites.py`.
+
+## Still open
+1. The site's own "More" page behind an arrow isn't used yet: the row's books come first, then the source's popular/latest/genre/finished list.
+2. A big card whose book AniList doesn't know has no story (could be read from the book's page, slowly).
+3. 18+ covers: offer to the owner still unanswered (plain tile with a switch). Genre buttons for adults are at the end.
+4. Not tried with real sites on a phone.
 
 ## Findings
 ## Row checker, round 2 (Dec 28 ~19:35) - REAL saved front pages, still NOT in the app
