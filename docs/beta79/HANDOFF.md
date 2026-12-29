@@ -36,4 +36,6 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 ## Status (Dec 28 2026, 20:40 ET)
 - Unreleased quick test build 52422530112 on `feature/beta79-test`: PASSED (compiles; quick builds skip the unit tests). App file: artifact MugiVerse-apk of that run.
 - Extensions: the other Claude's work is on `beta80-extensions` (compile not tested yet); doesn't clash with this branch.
-- Next: pictures of this build on an emulator, then the rest of part A.
+- Emulator run of that build (new79, phone): app opens, all 17 checks PASS, Home/source/closed Library/PIN page look the same as beta 79. The two or three blank covers on Home are in beta 79 too (test books without a cover until opened).
+- NOT tested yet: notifications and the widget with the lock on, wrong PINs then closing the app, real online sources (speed), the unit tests (a full build runs them).
+- Next: ask the owner about releasing these fixes as a small beta, then the rest of part A.
