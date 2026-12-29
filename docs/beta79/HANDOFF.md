@@ -38,6 +38,6 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Extensions: the other Claude's work is on `beta80-extensions` (compile not tested yet); doesn't clash with this branch.
 - Emulator run of that build (new79, phone): app opens, all 17 checks PASS, Home/source/closed Library/PIN page look the same as beta 79. The two or three blank covers on Home are in beta 79 too (test books without a cover until opened).
 - NOT tested yet: notifications and the widget with the lock on, wrong PINs then closing the app, real online sources (speed), the unit tests (a full build runs them).
-- Next: ask the owner about releasing these fixes as a small beta, then the rest of part A.
+- Part A written (tabs, Welcome back only on Library, Keep closed): build 52432273136 PASSED. Checks: MUGI_ONLY=new80 in mugi_screens.py (`./shots.sh new80`). Not tried on the test phone: dragging tabs (needs 2+ sources), notifications, widget.
 - OWNER Dec 28 21:06: "Let's release everything together": NO small beta for the lock fixes. All parts (A lock/tabs, B sources/Home, C Extensions, D AniList/setup) go out as ONE beta 80. Order of joining: A, then C, then B, then D; full build + device test after each.
 - OWNER Dec 28 21:07: YES to the first Claude writing parts A and B and running UNRELEASED test builds whenever needed, without asking each time. Release still needs its own yes. The other Claude: C, then D (pictures first).
