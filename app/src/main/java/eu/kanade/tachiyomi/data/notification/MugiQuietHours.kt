@@ -74,8 +74,8 @@ object MugiQuietHours {
             prefs.edit().remove("held").apply()
             if (held.isEmpty()) return Result.success()
             val hide = runCatching {
-                Injekt.get<SecurityPreferences>().hideNotificationContent.get()
-            }.getOrDefault(false)
+                Injekt.get<SecurityPreferences>().hideNotificationContent.get() || eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications()
+            }.getOrDefault(true)
             val chapters = held.sumOf { it.second }
             val title = if (chapters == 1) "1 new chapter overnight" else "$chapters new chapters overnight"
             val body = if (hide) {

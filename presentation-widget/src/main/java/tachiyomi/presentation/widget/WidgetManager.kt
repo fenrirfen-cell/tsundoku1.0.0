@@ -22,7 +22,8 @@ class WidgetManager(
     fun Context.init(scope: LifecycleCoroutineScope) {
         combine(
             getUpdates.subscribe(read = false, after = BaseUpdatesGridGlanceWidget.DateLimit.toEpochMilliseconds()),
-            securityPreferences.useAuthenticator.changes(),
+            // the app's own lock, and what the Library keeps closed
+            combine(securityPreferences.useAuthenticator.changes(), WidgetPrivacy.changed) { lock, change -> lock to change },
             transform = { a, b -> a to b },
         )
             .distinctUntilChanged { old, new ->

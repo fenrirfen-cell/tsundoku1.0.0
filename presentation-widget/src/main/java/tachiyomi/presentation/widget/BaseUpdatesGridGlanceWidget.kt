@@ -66,7 +66,7 @@ abstract class BaseUpdatesGridGlanceWidget(
     abstract val bottomPadding: Dp
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val locked = preferences.useAuthenticator.get()
+        val locked = preferences.useAuthenticator.get() || WidgetPrivacy.closed()
         val containerModifier = GlanceModifier
             .fillMaxSize()
             .background(background)
@@ -120,6 +120,7 @@ abstract class BaseUpdatesGridGlanceWidget(
         val roundPx = context.resources.getDimension(R.dimen.appwidget_inner_radius)
         return withIOContext {
             this@prepareData
+                .filterNot { WidgetPrivacy.isPrivate(it.mangaId) }
                 .distinctBy { it.mangaId }
                 .take(rowCount * columnCount)
                 .map { updatesView ->

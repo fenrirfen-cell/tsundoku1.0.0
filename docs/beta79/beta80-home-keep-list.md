@@ -290,3 +290,9 @@ Measured on 2,669 books from 68 saved pages, all fixed in MugiFrontRows.kt / Mug
 - Home + source page at the same time = one visit. No internet: tried again after 20 s, not 10 min. Robot checks/errors: 10 min. Nothing found: 2 h (was 12 h).
 - Changing a source's settings forgets its rows.
 - Two mistakes in the loader found by reading the app's own code (a function that doesn't exist, wrong error type). The loader is still only syntax-checked: needs a real compile.
+
+## Leak hunt for the lock (Dec 28 ~20:15) - code, committed locally only, NOT built
+- REAL LEAK, also in released beta 79: with the Library's lock on, new-chapter notifications (names + covers), spoken alerts, the update progress, the morning summary after quiet hours and "expected today" reminders still named books. Only download notifications obeyed "Hide private notifications". FIXED: LibraryUpdateNotifier.hideNames(), MugiQuietHours, UpcomingReminders (on an error they now hide instead of show).
+- Phone widget "Updates": ignored the lock, the cover AND the Private Library (private books could be on it). FIXED: WidgetPrivacy.kt, filled in by App.kt; redraws when it changes. While Keep closed is on it shows no books at all, even when open in the app.
+- KEEP CLOSED must also cover (the island stays usable now, so these become reachable; today the lock covers everything): Downloads, Statistics / Reading Atlas, duplicate finder, Organize / Smart sorter, Tracking lists, reading assistant, categories, export; Home's last searches, "In Library" marks and rows made from what you read (FenrirRecs), "Continue" on a book's page. Simple rule for the build: any page made from your library or history shows the closed page first.
+- Listening (TTS) keeps the book's name in its player while it plays: you started it yourself.

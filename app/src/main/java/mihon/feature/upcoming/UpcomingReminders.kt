@@ -80,8 +80,9 @@ class UpcomingReminderWorker(context: Context, params: WorkerParameters) : Corou
         if (runCatching { eu.kanade.tachiyomi.vault.Vault.isPrivate(id) }.getOrDefault(true)) return Result.success()
         // Regular Library: the title shows unless "Hide notification content" is on
         val hideTitle = runCatching {
-            Injekt.get<eu.kanade.tachiyomi.core.security.SecurityPreferences>().hideNotificationContent.get()
-        }.getOrDefault(false)
+            Injekt.get<eu.kanade.tachiyomi.core.security.SecurityPreferences>().hideNotificationContent.get() ||
+                eu.kanade.tachiyomi.vault.Vault.hideReadInNotifications()
+        }.getOrDefault(true)
         applicationContext.notify((0x7E0000 + (id % 0xFFFF)).toInt(), Notifications.CHANNEL_NEW_CHAPTERS) {
             setSmallIcon(R.drawable.ic_mihon)
             setContentTitle(if (hideTitle) "A book you follow" else title)

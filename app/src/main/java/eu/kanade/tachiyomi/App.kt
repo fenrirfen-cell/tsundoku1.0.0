@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import logcat.AndroidLogcatLogger
@@ -70,6 +71,7 @@ import tachiyomi.data.Database
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.widget.WidgetManager
+import tachiyomi.presentation.widget.WidgetPrivacy
 import tsundoku.telemetry.TelemetryConfig
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -213,7 +215,15 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
         setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode.get())
 
-        // Updates widget update
+        // Updates widget update; it never shows more than the Library itself would
+        eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
+        WidgetPrivacy.closed = { eu.kanade.tachiyomi.vault.Vault.libraryDoor() != eu.kanade.tachiyomi.vault.Vault.LibraryDoor.OFF }
+        WidgetPrivacy.isPrivate = { eu.kanade.tachiyomi.vault.Vault.isPrivate(it) }
+        combine(
+            eu.kanade.tachiyomi.vault.Vault.lockEntireRead,
+            eu.kanade.tachiyomi.vault.Vault.libraryCover,
+            eu.kanade.tachiyomi.vault.Vault.privateIds,
+        ) { _, _, _ -> }.onEach { WidgetPrivacy.changed.value++ }.launchIn(scope)
         WidgetManager(Injekt.get(), Injekt.get()).apply { init(scope) }
 
         if (!LogcatLogger.isInstalled) {
