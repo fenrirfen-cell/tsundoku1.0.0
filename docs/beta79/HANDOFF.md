@@ -21,7 +21,7 @@ Save everything on the GitHub test branch and build the LOCK and SPEED fixes as 
 ## Next, in this order (split into small betas)
 A. First beta: 1 + 2 + tabs (34 dp, hold and drag, the owner's order wins over pins; move-tabs) + Welcome back only on Library with the real island usable (draw it in HomeScreen's Library tab, not in MainActivity) + Keep closed with One tap / PIN (keep-closed-with-pin; also Downloads, statistics, duplicates, sorting, tracking, recent searches; lock settings ask for the PIN; first PIN must not need a phone screen lock; a way back for a forgotten PIN when the phone has no screen lock). Reading side always opens on Library.
 B. Source pages (tap-an-extension, rows-everywhere), front-page rows, new Home (home-mixed; existing users keep theirs until they pick Together).
-C. Extensions (extensions-final-look, extensions-delete, teach-sliding, extension-page).
+C. Extensions: another Claude may be doing this on branch `beta80-extensions`; its page is `docs/beta80/EXTENSIONS.md`.
 D. AniList tab, first-time setup (setup-shelves). home-edit-rows, anilist-tab, setup-and-extensions: shown, no clear yes.
 
 ## To test on a device
