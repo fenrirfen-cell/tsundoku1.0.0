@@ -73,3 +73,7 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Build 52506545352 (full, unit tests): passed. Test phone on it: phone src80 16, set80 34, ext80 34, new80 24, new79 17 (second run; in the first one the test's tap missed) = 125 of 125. Fold inside: src80 16, set80 34 = 50 of 50.
 - Release = recipe above, with the Library's newest `beta79-test` (only notes changed since that build).
 - Beta 81 ideas with pictures: `docs/beta81/IDEAS.md` (Drop with reasons, marks on covers). Nothing built, waiting for the owner's answers.
+
+## RELEASED: beta 80 = r984 (Dec 29 2026, 07:57 ET), beta updater only. Owner's yes: Dec 29 07:23
+- Library `friends-reading` = 8606a10, main `feature/atlas-4` = ae13a91e2, tag fenrir-1.1.0-beta.3-r984. Not promoted to everyone.
+- Next: beta 81, `docs/beta81/IDEAS.md` with pictures. NOTHING built: the owner still has to say yes to the looks (Drop with tags, marks on covers, Home starts empty with "what / from where / your row") and answer: does Home go empty for people who update too?
