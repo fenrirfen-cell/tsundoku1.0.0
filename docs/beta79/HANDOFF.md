@@ -57,3 +57,8 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 ## Status (Dec 29 2026, ~00:40 ET)
 - Full build 52449357899 (A+B+C, unit tests) passed. Test phone on it: new80 24/24, ext80 33 (the 4 "missed" slides were the test's mistake: sliding an open card back closes it), src80 15, new79 17 (old test looked for "Choose rows", now "Edit Home").
 - Found by src80 and fixed: a novel plugin that starts up slowly gave an empty list once, and then the site's own rows stayed away for up to 2 hours. Now the list is asked again and the page tries again after 20 s.
+
+## Status (Dec 29 2026, ~01:10 ET)
+- Library `beta79-test` be673cd, full build 52455551117 with unit tests: PASSED. Test phone on that build: src80 16/16, ext80 34/34, new80 24/24, new79 17/17 = 91 of 91.
+- Part D is being built by the other Claude on `beta80-anilist-setup`. When it's ready: merge into `beta79-test`, full build, the four flows + its own `set80`, `whats-new.md` (max 4 points), then ask the owner for the release.
+- Never tried on a device: real manga extensions and real sites, Fold/tablet, notifications and the widget with a lock.
