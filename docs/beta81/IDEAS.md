@@ -104,3 +104,4 @@ Not done on purpose: marks for the same book in another source, telling AniList 
 - Dec 29 17:04 owner: "B do it but fix the problem and release. Dont do too much testing but make sure everything is good this time" = the yes for building AND releasing beta 83 once checked.
 - Dec 29 18:23 beta 83 (tags) release build started (main 5ab8dc33d, library 4cb9cffb, run 52635961729).
 - Dec 29 18:24 owner: the header on Home must go away while scrolling down. Cause: `FenrirBars.shown` was never set to false anymore. Beta 84 (in progress): `MugiFollowTop` (name row + tabs follow the finger, back at the top or with the up button), source pages keep the bar above the list instead of in the Scaffold.
+- Dec 29 18:28 owner, video 40063: at the end of the Library the last book stops at the top with an empty screen under it. Cause: the bottom bar's room was counted twice (`LazyLibraryGrid.islandPad` + contentPadding). Fixed in beta 84.

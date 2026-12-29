@@ -33,7 +33,7 @@ internal fun LibraryList(
         modifier = Modifier.fillMaxSize(),
         // MugiVerse: keep the last rows clear of the floating compass bar
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp) +
-            PaddingValues(bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) 120.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp),
+            PaddingValues(bottom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) maxOf(8.dp, 120.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - contentPadding.calculateBottomPadding()) else 0.dp),
     ) {
         item {
             if (!searchQuery.isNullOrEmpty()) {

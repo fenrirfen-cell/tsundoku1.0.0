@@ -73,7 +73,10 @@ internal fun LazyLibraryGrid(
         val islandPad = when {
             // LibraryContent already shortens the viewport by the dock and card while browsing.
             wheelViewport -> 8.dp
-            eu.kanade.tachiyomi.EmbeddedHost.isMugi -> eu.kanade.presentation.components.LocalMugiIslandInset.current + 12.dp
+            // what [contentPadding] already keeps free isn't added again: twice left an empty screen under the last book
+            // (owner's video, Dec 29)
+            eu.kanade.tachiyomi.EmbeddedHost.isMugi ->
+                maxOf(12.dp, eu.kanade.presentation.components.LocalMugiIslandInset.current + 12.dp - contentPadding.calculateBottomPadding())
             header != null -> 92.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             else -> 0.dp
         }
