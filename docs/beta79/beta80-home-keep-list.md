@@ -274,3 +274,9 @@ FIRST REAL SCREENS (Dec 27, run 52205834763): Library, Home, source tab, Updates
 - app/src/main/java/eu/kanade/tachiyomi/ui/browse/frontpage/MugiFrontRows.kt (reads a page) and MugiRowPlan.kt (kinds, plain names, look/order, fill rows, mix for Home). Tests: app/src/test/.../browse/MugiFrontRowsTest.kt (6, made-up books).
 - Compiled here with the local Kotlin + jsoup 1.23.1 built from its official source: same rows as the Python trial on 70 of 70 saved pages, 2,674 titles, 7 differ slightly. ~18 ms a page here, worst 219 ms (a phone is slower: run off the main thread).
 - Still to write: the loader (source's own client, once a day, saved result, old rows stay on failure, first cover must load, 18+ hidden), turning Books into the app's manga entries, the screens.
+
+## Books from the rows must open (Dec 28 ~20:10) - code, committed locally only, NOT built, not wired
+- FOUND: sources save a book in different ways ("/series/ID/Name", only "ID", whole address...). A row's book saved the wrong way would NOT open. MugiBookAddress.kt learns the way from the source's own popular books and only uses it when it fits ALL of them, else no front-page rows (filter rows instead). 2 tests pass here.
+- About 50 of 487 English manga add-ons keep something extra with a book (memo): skipped, filter rows.
+- MugiFrontLoad.kt (syntax checked only, NOT compiled): one visit with the source's own client; kept 30 min (NOT once a day: Latest would be old); site with nothing = asked again after 12 h; error = 10 min; old rows stay. Books already known from Popular are reused. Max 4 MB, 20 s. Remembering rows after the app is closed: still to do.
+- Still to do: wire into Home/source page/arrow page, first cover check, 18+ hidden, More page opening.
