@@ -24,6 +24,9 @@ B. Source pages (tap-an-extension, rows-everywhere), front-page rows, new Home (
 C. Extensions: another Claude may be doing this on branch `beta80-extensions`; its page is `docs/beta80/EXTENSIONS.md`.
 D. AniList tab, first-time setup (setup-shelves). home-edit-rows, anilist-tab, setup-and-extensions: shown, no clear yes.
 
+## One page per part (give a Claude ONE of these; different parts, different branches)
+- A: `docs/beta80/PART-A-LOCK-AND-TABS.md` (the first Claude is on this) - B: `PART-B-SOURCES-AND-HOME.md` (after A) - C: `EXTENSIONS.md` (can go at the same time) - D: `PART-D-ANILIST-AND-SETUP.md` (last)
+
 ## To test on a device
 Opening a novel plugin from Home, a site without pages (list must end), filter panel right after opening, default filter preset, Slow label, new chapter notification with the lock on, the Updates widget with lock/Private Library, 5 wrong PINs then closing the app.
 

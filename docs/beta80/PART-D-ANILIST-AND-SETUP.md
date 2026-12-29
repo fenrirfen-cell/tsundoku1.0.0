@@ -1,0 +1,14 @@
+# Beta 80/81, part D: AniList tab and first-time setup
+General rules and the owner's wishes: `docs/beta79/HANDOFF.md`. Pictures: `docs/beta80/mockups/`. No build and no release without a clear yes. Push only to your own branch, made from `beta79-test`.
+Branch: `beta80-anilist-setup`. Last part. Show the owner the pictures again and get a yes first: only the four shelves were clearly approved.
+
+- Pictures: `setup-shelves` (Manga, Webtoon, Comics, Light Novels: approved), `anilist-tab`, `setup-and-extensions` (shown, no clear yes).
+- Shelves use Smart Categories (`SmartCategories.kt`); web novels must go to Light Novels: needs a rule in findCategory. Old onboarding: `presentation/more/onboarding`.
+- AniList: free for non-commercial use, 30 requests a minute now (normally 90); the app's pace is `MugiCatalogs.paced("anilist", 2_400)`. No sign-in, no adult books. Tapping a book finds it in your sources with `MugiSourceFind.kt`; one already in Library opens there.
+
+## Decisions, as they were made
+- anilist-tab.png (WAITING FOR A YES): AniList as a tab after Home + rows for Edit rows (Trending now, All time popular, Popular manhwa, Top rated; no adult books), no sign-in; tap = find it in your sources with MugiSourceFind, book already in Library opens directly; can be turned off.
+  setup-and-extensions.png WAITING FOR A YES: our setup in 5 steps (last = pick Home rows), empty Home with Add rows for NEW users (existing users keep their rows), extension list with tags and Get / Added / Update. The app has an old Mihon onboarding (presentation/more/onboarding) to replace. Sources step lists only stores the user added (owner didn't want a built-in repo). White main button, red outline = picked.
+- Dec 28 18:12: owner: setup Shelves step must offer OUR self-sorting categories = Smart Categories (SmartCategories.kt: Manga, Webtoon, Comics, Light Novels, Web Novels) first, own shelves after. setup-shelves.png WAITING FOR A YES (replaces screen 4 of setup-and-extensions.png).
+- Dec 28 18:11: owner chose the sorted shelves: Manga, Webtoon, Comics, Light Novels (NO Web Novels), all checked. Web novels then go to Light Novels: needs a rule in SmartCategories.findCategory (today a "Web Novels" suggestion only matches Web Novels or Novels); people who already have a Web Novels shelf keep it.
+- sources-and-extensions.png (Dec 28 18:15, WAITING FOR A YES): Weeb Central (Hot updates, Latest updates, Recommended, then filter rows), BatCave (Top rated, Most read, Genres, then New comics), AniList (big cards first row). Extensions = 3 parts: Yours (Updates + Update all, Up to date, Needs your OK), Get more (= screen 6 of setup-and-extensions.png), Stores (stores, paste a link, languages, 18+). Tap one = its page: Update, Open source, health, Show in source tabs, Settings, Open website, What is new, Remove.
