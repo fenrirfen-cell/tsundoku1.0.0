@@ -2,7 +2,6 @@ package eu.kanade.presentation.more.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,7 +63,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -287,7 +285,6 @@ internal fun MugiSettingsTop(title: String, onBack: (() -> Unit)?, actions: @Com
 }
 
 /** A slider in a card: its picture, name and value on one line, the bar under it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MugiSliderRow(item: Preference.PreferenceItem.SliderPreference, look: MugiRowLook, onChange: (Int) -> Unit) {
     val first = item.valueRange.first
@@ -311,14 +308,7 @@ internal fun MugiSliderRow(item: Preference.PreferenceItem.SliderPreference, loo
             onValueChange = { v -> held = v; fit(v).let { if (it != item.value) onChange(it) } },
             onValueChangeFinished = { held = null },
             valueRange = first.toFloat()..last.toFloat().coerceAtLeast(first + 1f),
-            thumb = { Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White)) },
-            track = { s ->
-                SliderDefaults.Track(
-                    s, modifier = Modifier.height(6.dp), thumbTrackGapSize = 0.dp, drawStopIndicator = null, drawTick = { _, _ -> },
-                    colors = SliderDefaults.colors(activeTrackColor = accent, inactiveTrackColor = Color(0x2EFFFFFF)),
-                )
-            },
-            interactionSource = remember { MutableInteractionSource() },
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.18f)),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics { contentDescription = item.title; stateDescription = said },
         )
     }
