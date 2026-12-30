@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.category.visualName
 import eu.kanade.tachiyomi.data.library.MugiReadingChoice
 import eu.kanade.tachiyomi.data.library.MugiReadingChoice.Membership
 import eu.kanade.tachiyomi.vault.Vault
