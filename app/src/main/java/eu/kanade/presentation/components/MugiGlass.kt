@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,10 +81,16 @@ object MugiGlass {
     /** A page in the glass look is showing: the bottom bar goes along with it. */
     var page by mutableStateOf(false)
 
-    val light: Boolean get() = look.light && page
+    /** Open pages of Settings: there the shared colors ([MugiIslandLook], [MugiScreenColors]) go along with the look too. */
+    internal val inside = mutableIntStateOf(0)
+    val settings: Boolean get() = inside.intValue > 0
 
-    val ink: Color get() = when {
-        !light -> Color(0xFFF5F5F7)
+    val light: Boolean get() = look.light && (page || settings)
+
+    val ink: Color get() = if (light) inkOf(look) else Color(0xFFF5F5F7)
+
+    internal fun inkOf(look: MugiLook): Color = when {
+        !look.light -> Color(0xFFF5F5F7)
         look == MugiLook.PAPER -> Color(0xFF33281B)
         look == MugiLook.MIST -> Color(0xFF1E2530)
         look == MugiLook.SAKURA -> Color(0xFF3A1A2A)
@@ -229,8 +236,48 @@ object MugiBackdrop {
 
     private fun file(context: Context) = java.io.File(context.filesDir, "mugi_backdrop.jpg")
 
+    /** Goes up when you pick another picture. */
+    internal val pictures = mutableIntStateOf(0)
+    internal var mine: ImageBitmap? = null
+        private set
+
+    internal fun hasPicture(context: Context) = file(context).exists()
+
+    /** The photo upright, its long side at most 1600. */
+    private fun read(context: Context, from: android.net.Uri): Bitmap? {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, from)) { d, info, _ ->
+                d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val less = 1600f / max(info.size.width, info.size.height)
+                if (less < 1f) d.setTargetSize((info.size.width * less).toInt().coerceAtLeast(1), (info.size.height * less).toInt().coerceAtLeast(1))
+            }
+        }
+        fun <T> open(use: (java.io.InputStream) -> T): T? = context.contentResolver.openInputStream(from)?.use(use)
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open { BitmapFactory.decodeStream(it, null, size) }
+        var step = 1
+        while (max(size.outWidth, size.outHeight) / (step * 2) >= 1600) step *= 2
+        val b = open { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = step }) } ?: return null
+        val turn = when (open { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
+        return if (turn == 0f) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(turn) }, true)
+    }
+
+    /** Keeps a copy of the photo you picked, upright and no bigger than a screen needs. False: it can't be read. */
+    internal suspend fun usePicture(context: Context, from: android.net.Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val photo = checkNotNull(read(context, from))
+            // written beside the old one first, so a photo that fails never costs you the one you had
+            val next = java.io.File(context.filesDir, "mugi_backdrop.tmp")
+            next.outputStream().use { check(photo.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+            check(next.renameTo(file(context)))
+            mine = null
+            withContext(Dispatchers.Main) { pictures.intValue++ }
+            true
+        }.getOrElse { if (it is CancellationException) throw it else false }
+    }
+
     /** Your own picture, a little soft and dark so words stay clear on it. */
-    internal suspend fun picture(context: Context): ImageBitmap? = withContext(Dispatchers.IO) {
+    internal suspend fun picture(context: Context): ImageBitmap? = mine ?: withContext(Dispatchers.IO) {
         runCatching {
             val path = file(context).path
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(path, it) }
@@ -239,7 +286,7 @@ object MugiBackdrop {
             val s = Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)
             val px = IntArray(s.width * s.height)
             s.getPixels(px, 0, s.width, 0, 0, s.width, s.height)
-            Bitmap.createBitmap(MugiBlur.soften(px, s.width, s.height, 2, 1.1f, 0.62f), s.width, s.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+            Bitmap.createBitmap(MugiBlur.soften(px, s.width, s.height, 2, 1.1f, 0.62f), s.width, s.height, Bitmap.Config.ARGB_8888).asImageBitmap().also { mine = it }
         }.getOrNull()
     }
 }
@@ -294,10 +341,10 @@ fun Modifier.mugiBackdrop(): Modifier {
     val look = MugiGlass.look
     val dial = MugiBackdrop.dial.value
     val book = dial ?: MugiBackdrop.cover.value
-    var now by remember { mutableStateOf(if (look == MugiLook.BOOK) MugiBackdrop.cached(book) else null) }
+    var now by remember { mutableStateOf(when (look) { MugiLook.BOOK -> MugiBackdrop.cached(book); MugiLook.PICTURE -> MugiBackdrop.mine; else -> null }) }
     var before by remember { mutableStateOf<ImageBitmap?>(null) }
     val turn = remember { Animatable(1f) }
-    LaunchedEffect(look, book?.let(MugiBackdrop::key)) {
+    LaunchedEffect(look, book?.let(MugiBackdrop::key), MugiBackdrop.pictures.intValue) {
         // the dial flies past books: only the one it rests on is worth a picture
         if (dial != null) kotlinx.coroutines.delay(90)
         val next = when (look) {

@@ -60,15 +60,18 @@ import uy.kohesive.injekt.api.get
 class MugiReadNotificationsScreen : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
         val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = eu.kanade.presentation.components.MugiAccent.now
+        val card = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF302116)
+        val text = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+        val muted = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+        val accent = eu.kanade.presentation.components.MugiScreenColors.Mark
 
         val lib = remember { Injekt.get<LibraryPreferences>() }
         val sec = remember { Injekt.get<SecurityPreferences>() }

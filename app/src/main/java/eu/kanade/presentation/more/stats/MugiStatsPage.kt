@@ -65,13 +65,18 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.MugiArt
 import eu.kanade.presentation.components.MugiArtPicture
+import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
+import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.presentation.components.mugiMain
 import eu.kanade.presentation.more.MugiTileColor
 import eu.kanade.presentation.more.settings.MugiCard
 import eu.kanade.presentation.more.settings.MugiCardLine
 import eu.kanade.presentation.more.settings.MugiPartName
 import eu.kanade.presentation.more.settings.MugiTile
+import eu.kanade.presentation.more.settings.mugiFadeUnder
+import eu.kanade.presentation.more.settings.mugiSettingPanel
 import eu.kanade.tachiyomi.voyage.MugiReadingStats
 import eu.kanade.tachiyomi.voyage.MugiReadingStats.Span
 import java.time.LocalDate
@@ -84,7 +89,7 @@ import java.util.Locale
 internal fun MugiStatsPage(r: MugiReading, old: StatsScreenState.Success, padding: PaddingValues, onBook: (Long) -> Unit, onLog: (() -> Unit)?) {
     var span by remember { mutableStateOf(Span.WEEK) }
     val part: @Composable (@Composable () -> Unit) -> Unit = { c -> Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { c() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(Modifier.fillMaxSize().mugiFadeUnder(padding.calculateTopPadding()), contentPadding = padding, horizontalAlignment = Alignment.CenterHorizontally) {
         item(key = "time") { part { Time(r, span) { span = it } } }
         item(key = "three") {
             part {
@@ -121,7 +126,7 @@ internal fun MugiStatsPage(r: MugiReading, old: StatsScreenState.Success, paddin
                                 Text("Captain's Log", color = StatInk, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                 Text("Bounties and your whole voyage", color = StatQuiet, fontSize = 13.sp)
                             }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Arrow)
                         }
                     }
                 }
@@ -130,6 +135,12 @@ internal fun MugiStatsPage(r: MugiReading, old: StatsScreenState.Success, paddin
         item(key = "footer") { Spacer(Modifier.height(110.dp)) }
     }
 }
+
+private val onMain get() = if (MugiGlass.settings) MugiGlass.onMain else Color(0xFF141416)
+private val dim get() = if (MugiGlass.settings) MugiGlass.soft else Color(0xFF9A9BA1)
+
+/** The same color, dark enough for a light look. */
+private fun deep(c: Color) = if (MugiGlass.light) androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f) else c
 
 private fun number(n: Int) = "%,d".format(Locale.US, n)
 
@@ -148,23 +159,23 @@ private fun Time(r: MugiReading, span: Span, onPick: (Span) -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     val bars = MugiReadingStats.bars(span, r.days, r.today)
     val change = MugiReadingStats.change(span, r.days, r.today)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp).clip(shape).border(1.dp, MugiIslandLook.Rim, shape)) {
-        MugiArtPicture(MugiArt.SEA, Modifier.matchParentSize())
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x730A0A0B), 0.55f to Color(0xC40A0A0B), 1f to Color(0xE60A0A0B))))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp).then(if (MugiGlass.settings) Modifier.mugiSettingPanel(shape) else Modifier.clip(shape).border(1.dp, MugiIslandLook.Rim, shape))) {
+        if (!MugiGlass.settings) MugiArtPicture(MugiArt.SEA, Modifier.matchParentSize())
+        if (!MugiGlass.settings) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x730A0A0B), 0.55f to Color(0xC40A0A0B), 1f to Color(0xE60A0A0B))))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0x8C0A0A0B)).border(1.dp, Color(0x2BFFFFFF), CircleShape).padding(3.dp)) {
+            Row(Modifier.fillMaxWidth().then(if (MugiGlass.settings) Modifier.mugiGlassKey(CircleShape) else Modifier.clip(CircleShape).background(Color(0x8C0A0A0B)).border(1.dp, Color(0x2BFFFFFF), CircleShape)).padding(3.dp)) {
                 Span.entries.forEach { s ->
                     val on = s == span
                     Box(
-                        Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape).background(if (on) StatInk else Color.Transparent).clickable(role = Role.Tab) { onPick(s) }.semantics { selected = on },
+                        Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape).background(if (on) mugiMain(StatInk) else Color.Transparent).clickable(role = Role.Tab) { onPick(s) }.semantics { selected = on },
                         contentAlignment = Alignment.Center,
-                    ) { Text(s.word, color = if (on) Color(0xFF141416) else StatInk, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
+                    ) { Text(s.word, color = if (on) onMain else StatInk, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
                 }
             }
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(MugiReadingStats.time(bars.sumOf { it.ms }), color = StatInk, fontSize = 36.sp, lineHeight = 41.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("read ${span.said}", color = Color(0xFFDCDDE1), fontSize = 14.sp)
+                    Text("read ${span.said}", color = if (MugiGlass.settings) StatQuiet else Color(0xFFDCDDE1), fontSize = 14.sp)
                 }
                 if (change != null && change != 0) {
                     val up = change > 0
@@ -184,10 +195,10 @@ private fun Time(r: MugiReading, span: Span, onPick: (Span) -> Unit) {
 private fun RowScope.Small(icon: ImageVector, color: Color, value: String, line: String) {
     val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.weight(1f).clip(shape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, shape).padding(vertical = 12.dp, horizontal = 4.dp).semantics(mergeDescendants = true) {},
+        Modifier.weight(1f).mugiSettingPanel(shape).padding(vertical = 12.dp, horizontal = 4.dp).semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = deep(color), modifier = Modifier.size(22.dp))
         Text(value, color = StatInk, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 4.dp))
         Text(line, color = StatQuiet, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
     }
@@ -202,12 +213,12 @@ private fun MostRead(r: MugiReading, top: List<MugiReadingStats.Top>, span: Span
             val book = r.all.books[t.book] ?: return@forEachIndexed
             if (i > 0) MugiCardLine()
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onBook(t.book) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}", color = if (i == 0) Color(0xFFFFD27A) else Color(0xFF8B8C92), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(24.dp))
+                Text("${i + 1}", color = if (i == 0) deep(Color(0xFFFFD27A)) else dim, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(24.dp))
                 AsyncImage(book.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp, 76.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF232326)))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(book.title, color = StatInk, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("${MugiReadingStats.time(t.ms)} · ${chapters(t.chapters)}", color = StatQuiet, fontSize = 13.sp)
-                    Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
+                    Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(StatFaint)) {
                         Box(Modifier.fillMaxWidth((t.ms.toFloat() / most).coerceIn(0.02f, 1f)).height(5.dp).clip(CircleShape).background(MugiScreenColors.Accent))
                     }
                 }
@@ -242,7 +253,7 @@ private fun Days(r: MugiReading, onBook: (Long) -> Unit) {
                 Turn(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month", month < here) { month = month.plusMonths(1) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
-                "MTWTFSS".forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it.toString(), color = Color(0xFF9A9BA1), fontSize = 12.5.sp) } }
+                "MTWTFSS".forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it.toString(), color = dim, fontSize = 12.5.sp) } }
             }
             val lead = month.atDay(1).dayOfWeek.value - 1
             val weeks = (lead + month.lengthOfMonth() + 6) / 7
@@ -275,7 +286,7 @@ private fun Days(r: MugiReading, onBook: (Long) -> Unit) {
                                 ) {
                                     Text(
                                         "$n", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                        color = if (pick || on) Color(0xFF141416) else if (d > r.today) Color(0x4D8B8C92) else Color(0xFF8B8C92),
+                                        color = if (pick || on) onMain else if (d > r.today) dim.copy(alpha = 0.45f) else dim,
                                     )
                                 }
                             }
@@ -285,13 +296,13 @@ private fun Days(r: MugiReading, onBook: (Long) -> Unit) {
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).clip(CircleShape).background(fill))
-                Text("You read", color = Color(0xFFC4C5CA), fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, end = 16.dp))
+                Text("You read", color = StatQuiet, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, end = 16.dp))
                 Box(Modifier.size(12.dp).border(1.5.dp, Color(0xFF6B6C72), CircleShape))
-                Text("You didn't", color = Color(0xFFC4C5CA), fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+                Text("You didn't", color = StatQuiet, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
             }
             val day = picked?.let { r.days[it] }
             if (day != null) {
-                Box(Modifier.padding(top = 11.dp).fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+                Box(Modifier.padding(top = 11.dp).fillMaxWidth().height(1.dp).background(MugiScreenColors.Line))
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     day.books.take(3).mapNotNull { r.all.books[it] }.forEach { b ->
                         AsyncImage(
@@ -319,8 +330,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.half(color: Color, 
 
 @Composable
 private fun Turn(icon: ImageVector, name: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable(enabled = on, role = Role.Button, onClickLabel = name, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = name, tint = if (on) StatInk else Color(0xFF5C5D63), modifier = Modifier.size(24.dp))
+    Box(Modifier.size(42.dp).clip(CircleShape).background(MugiScreenColors.Line).clickable(enabled = on, role = Role.Button, onClickLabel = name, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = name, tint = if (on) StatInk else dim.copy(alpha = 0.5f), modifier = Modifier.size(24.dp))
     }
 }
 
@@ -329,7 +340,7 @@ private fun Genres(all: MugiReadingStats.All) {
     val total = all.genres.sumOf { it.second }.coerceAtLeast(1)
     val top = all.genres.take(4)
     val other = total - top.sumOf { it.second }
-    val colors = listOf(MugiScreenColors.Accent, Color(0xFFC5A2F2), Color(0xFF8FC7F5), Color(0xFFFFD27A), Color(0xFF6B6C72))
+    val colors = listOf(MugiScreenColors.Accent, deep(Color(0xFFC5A2F2)), deep(Color(0xFF8FC7F5)), deep(Color(0xFFFFD27A)), Color(0xFF6B6C72))
     val parts = (top + if (other > 0) listOf("Other" to other) else emptyList()).mapIndexed { i, (n, c) -> Triple(n, c, colors[i]) }
     MugiPartName("What's in your Library")
     MugiCard {
@@ -385,15 +396,15 @@ private fun Hours(r: MugiReading) {
                     Text(name, color = StatInk, fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
                     Text("Mostly between ${clock(from)} and ${clock(from + 4)}", color = StatQuiet, fontSize = 13.5.sp)
                 }
-                Icon(if (night) Icons.Rounded.DarkMode else Icons.Rounded.LightMode, contentDescription = null, tint = Color(0xFFF7D9A0), modifier = Modifier.size(32.dp))
+                Icon(if (night) Icons.Rounded.DarkMode else Icons.Rounded.LightMode, contentDescription = null, tint = deep(Color(0xFFF7D9A0)), modifier = Modifier.size(32.dp))
             }
             Row(Modifier.fillMaxWidth().height(62.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.5.dp), verticalAlignment = Alignment.Bottom) {
                 hours.forEachIndexed { h, v ->
-                    Box(Modifier.weight(1f).height(4.dp + 50.dp * (v.toFloat() / most)).clip(RoundedCornerShape(4.dp)).background(if (h in best) accent else if (v * 4 > most) accent.copy(alpha = 0.35f) else Color(0x24FFFFFF)))
+                    Box(Modifier.weight(1f).height(4.dp + 50.dp * (v.toFloat() / most)).clip(RoundedCornerShape(4.dp)).background(if (h in best) accent else if (v * 4 > most) accent.copy(alpha = 0.35f) else StatFaint))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("12 AM", "6", "12 PM", "6", "11").forEach { Text(it, color = Color(0xFF9A9BA1), fontSize = 12.sp) }
+                listOf("12 AM", "6", "12 PM", "6", "11").forEach { Text(it, color = dim, fontSize = 12.sp) }
             }
         }
     }
@@ -413,7 +424,7 @@ private fun Miles(all: List<MugiReadingStats.Mile>) {
                     else -> Icons.AutoMirrored.Outlined.MenuBook to listOf(Color(0xFFFFCF7A), Color(0xFFA8641E))
                 }
                 Column(
-                    Modifier.weight(1f).clip(shape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, shape).padding(vertical = 11.dp, horizontal = 4.dp).semantics(mergeDescendants = true) {},
+                    Modifier.weight(1f).mugiSettingPanel(shape).padding(vertical = 11.dp, horizontal = 4.dp).semantics(mergeDescendants = true) {},
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val accent = MugiScreenColors.Accent
@@ -421,13 +432,13 @@ private fun Miles(all: List<MugiReadingStats.Mile>) {
                         Modifier.size(48.dp).drawBehind {
                             if (!m.got) {
                                 val w = 3.dp.toPx()
-                                drawArc(Color(0x24FFFFFF), 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
+                                drawArc(StatFaint, 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
                                 drawArc(accent, -90f, 360f * m.part, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
                             }
                         }.then(if (m.got) Modifier.clip(CircleShape).background(Brush.linearGradient(gold)).border(2.dp, Color(0x38FFFFFF), CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(icon, contentDescription = null, tint = if (m.got) Color.White else Color(0xFF8B8C92), modifier = Modifier.size(24.dp)) }
-                    Text(m.name, color = if (m.got) StatInk else Color(0xFF9A9BA1), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                    ) { Icon(icon, contentDescription = null, tint = if (m.got) Color.White else dim, modifier = Modifier.size(24.dp)) }
+                    Text(m.name, color = if (m.got) StatInk else dim, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                     Text(m.line, color = StatQuiet, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                 }
             }

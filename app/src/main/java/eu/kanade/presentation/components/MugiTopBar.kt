@@ -67,8 +67,8 @@ import eu.kanade.tachiyomi.vault.Vault
 /** One round button of the top bar. */
 class MugiTopAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
-private val Ink = Color(0xFFF5F6F8)
-private val Quiet = Color(0xFFB4B5BA)
+private val Ink get() = if (MugiGlass.settings) MugiGlass.ink else Color(0xFFF5F6F8)
+private val Quiet get() = if (MugiGlass.settings) MugiGlass.soft else Color(0xFFB4B5BA)
 
 /**
  * The top of every Modern reading page (owner, Dec 27): one round button on the left, the page's name in the middle,
@@ -170,7 +170,7 @@ private fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(
         if (count > 0 && more) {
             Text(
                 if (count > 99) "99+" else "$count",
-                color = Color(0xFF2A0508), fontSize = 12.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                color = MugiScreenColors.OnAccent, fontSize = 12.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-5).dp).clip(CircleShape).background(MugiScreenColors.Accent)
                     .widthIn(min = 20.dp).padding(horizontal = 5.dp),
             )
@@ -214,7 +214,7 @@ fun MugiMenuRow(text: String, icon: ImageVector? = null, on: Boolean = false, co
 }
 
 @Composable
-fun MugiMenuLine() = HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+fun MugiMenuLine() = HorizontalDivider(color = if (MugiGlass.settings) MugiGlass.line else Color(0x1FFFFFFF), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
 
 /** The app's own update: Update, how far it is, Install, or Try again; ✕ hides it. */
 @Composable

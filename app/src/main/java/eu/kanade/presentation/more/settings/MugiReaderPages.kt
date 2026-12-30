@@ -72,6 +72,8 @@ import tachiyomi.presentation.core.util.collectAsState
 
 private val Ink = Color(0xFFF5F6F8)
 private val Quiet = Color(0xFFB4B5BA)
+/** Words on the page itself; [Ink] and [Quiet] stand on the dark sample. */
+private val Word get() = MugiScreenColors.Secondary
 
 /** A page behind a row of the reader's settings: the old settings that belong together. */
 internal class MugiReaderPart(val key: String, val name: String, val line: String, val items: List<Preference.PreferenceItem<out Any, out Any>>, val now: String? = null)
@@ -189,7 +191,7 @@ private fun ReadingModes(mode: ReadingMode, onPick: (ReadingMode) -> Unit) {
                             .border(if (on) 2.dp else 1.dp, if (on) accent else MugiIslandLook.Rim, s),
                     ) { small(m.mode) }
                     Text(
-                        m.name, color = if (on) accent else Quiet, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                        m.name, color = if (on) accent else Word, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Visible, modifier = Modifier.padding(top = 5.dp, bottom = 4.dp),
                     )
                 }
@@ -300,7 +302,7 @@ private fun paperOf(theme: String, bg: Int, ink: Int): Pair<Color, Color> = when
     "black" -> Color.Black to Color(0xFFCCCCCC)
     "grey" -> Color(0xFF292832) to Color(0xFFCCCCCC)
     "custom" -> (if (bg != 0) Color(bg) else Color.White) to (if (ink != 0) Color(ink) else Color.Black)
-    else -> MugiIslandLook.base() to Ink
+    else -> MugiIslandLook.base(false) to Ink
 }
 
 /** A few lines of text that change while you set them. */
@@ -354,7 +356,7 @@ private fun NovelSample(pref: ReaderPreferences) {
                         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(p).border(if (on) 2.dp else 1.dp, if (on) MugiScreenColors.Accent else Color(0x3DFFFFFF), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
                     ) { Text("Aa", color = w, fontSize = 17.sp, fontFamily = FontFamily.Serif) }
-                    Text(n, color = if (on) MugiScreenColors.Accent else Quiet, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 3.dp))
+                    Text(n, color = if (on) MugiScreenColors.Accent else Word, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 3.dp))
                 }
             }
         }

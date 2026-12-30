@@ -26,6 +26,11 @@ import androidx.compose.ui.graphics.Shape
  */
 val LocalMugiLook = staticCompositionLocalOf { false }
 
+/** On pages in the glass look: the main button, the word on it, and the quieter words. Null everywhere else. */
+class MugiInk(val main: Color, val onMain: Color, val soft: Color)
+
+val LocalMugiInk = staticCompositionLocalOf<MugiInk?> { null }
+
 private val White = Color(0xFFF5F6F8)
 private val Ink = Color(0xFF17171A)
 
@@ -43,7 +48,7 @@ fun MugiButton(
     content: @Composable RowScope.() -> Unit,
 ) = Button(
     onClick = onClick, modifier = modifier, enabled = enabled, shape = shape,
-    colors = colors ?: if (LocalMugiLook.current) ButtonDefaults.buttonColors(containerColor = White, contentColor = Ink) else ButtonDefaults.buttonColors(),
+    colors = colors ?: if (LocalMugiLook.current) ButtonDefaults.buttonColors(containerColor = LocalMugiInk.current?.main ?: White, contentColor = LocalMugiInk.current?.onMain ?: Ink) else ButtonDefaults.buttonColors(),
     elevation = elevation, border = border, contentPadding = contentPadding, interactionSource = interactionSource, content = content,
 )
 
@@ -58,7 +63,13 @@ fun MugiSwitch(
     interactionSource: MutableInteractionSource? = null,
 ) = Switch(
     checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, thumbContent = thumbContent, enabled = enabled,
-    colors = colors ?: if (LocalMugiLook.current) {
+    // in the glass look every switch is the same, whatever colors a page asks for
+    colors = LocalMugiInk.current?.let {
+        SwitchDefaults.colors(
+            checkedTrackColor = it.main, checkedThumbColor = it.onMain, checkedBorderColor = it.main,
+            uncheckedTrackColor = it.soft.copy(alpha = 0.16f), uncheckedThumbColor = it.soft, uncheckedBorderColor = it.soft,
+        )
+    } ?: colors ?: if (LocalMugiLook.current) {
         SwitchDefaults.colors(
             checkedTrackColor = White, checkedThumbColor = Ink, checkedBorderColor = White,
             uncheckedTrackColor = Color(0xFF313133), uncheckedThumbColor = Color(0xFFB4B5BA), uncheckedBorderColor = Color(0xFF6A6B70),
@@ -79,6 +90,6 @@ fun MugiCheckbox(
     interactionSource: MutableInteractionSource? = null,
 ) = Checkbox(
     checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled,
-    colors = colors ?: if (LocalMugiLook.current) CheckboxDefaults.colors(checkedColor = White, checkmarkColor = Ink) else CheckboxDefaults.colors(),
+    colors = colors ?: if (LocalMugiLook.current) CheckboxDefaults.colors(checkedColor = LocalMugiInk.current?.main ?: White, checkmarkColor = LocalMugiInk.current?.onMain ?: Ink) else CheckboxDefaults.colors(),
     interactionSource = interactionSource,
 )

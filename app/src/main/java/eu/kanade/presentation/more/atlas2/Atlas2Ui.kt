@@ -61,15 +61,15 @@ import eu.kanade.presentation.more.plusGlass
 internal object A2 {
     val modern: Boolean get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val Bg get() = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-    val Card get() = if (modern) Color(0xFF1C1C1E) else Color(0xFF2C1D12)
-    val Text get() = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
-    val Muted get() = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-    val Accent get() = if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFE2BD6B)
-    val OnAccent get() = if (modern) Color(0xFF2A0508) else Color(0xFF2B1A0C)
-    val Edge get() = if (modern) Color(0x33FFFFFF) else Color(0xCCB98A3E)
-    val Good = Color(0xFF4CD787)
-    val Warn = Color(0xFFFFB547)
-    val Track get() = if (modern) Color(0x26FFFFFF) else Color(0x33E2BD6B)
+    val Card get() = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF2C1D12)
+    val Text get() = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5E8D0)
+    val Muted get() = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+    val Accent get() = if (modern) eu.kanade.presentation.components.MugiScreenColors.Mark else Color(0xFFE2BD6B)
+    val OnAccent get() = if (modern) eu.kanade.presentation.components.MugiScreenColors.OnMark else Color(0xFF2B1A0C)
+    val Edge get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.line else if (modern) Color(0x33FFFFFF) else Color(0xCCB98A3E)
+    val Good get() = if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF14653A) else Color(0xFF4CD787)
+    val Warn get() = if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF8A5200) else Color(0xFFFFB547)
+    val Track get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.track else if (modern) Color(0x26FFFFFF) else Color(0x33E2BD6B)
     val Heading: FontFamily? get() = if (modern) null else MugiPlayfair
 }
 

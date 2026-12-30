@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import eu.kanade.presentation.components.mugiBackdrop
+import eu.kanade.presentation.more.settings.mugiPageBackdrop
 import eu.kanade.presentation.library.components.mugiLibraryGlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -187,12 +188,14 @@ object HomeScreen : Screen() {
                         eu.kanade.tachiyomi.vault.KeepClosed.closed(keepClosed, !closedNow, eu.kanade.presentation.vault.MugiClosedPages.ofTab(t))
                 }
                 // owner Dec 30: the regular Library is glass over its book's own colors; the Private Library keeps its red
-                val glassPage = libTop && !topOpen && !closedNow
+                // Settings too; nothing of a book shows there while the Library is closed ([mugiPageBackdrop])
+                val glassSettings = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && tabNavigator.current == MoreTab && !topOpen
+                val glassPage = libTop && !topOpen && !closedNow || glassSettings
                 androidx.compose.runtime.SideEffect { eu.kanade.presentation.components.MugiGlass.page = glassPage }
                 androidx.compose.runtime.DisposableEffect(Unit) { onDispose { eu.kanade.presentation.components.MugiGlass.page = false } }
                 Scaffold(
-                    modifier = if (glassPage) Modifier.mugiBackdrop() else if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
-                    containerColor = if (libTop) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    modifier = if (glassSettings) Modifier.mugiPageBackdrop() else if (glassPage) Modifier.mugiBackdrop() else if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
+                    containerColor = if (libTop || glassSettings) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
                     // Watch / Read switch; only drawn when embedded in Nuvio.
                     topBar = {
                         androidx.compose.foundation.layout.Column {
@@ -305,7 +308,7 @@ object HomeScreen : Screen() {
                                 // smoothly as it slides away (same show state and timing as the island)
                                 // Library, History and Updates leave room for the island themselves, so they
                                 // run right behind it (no dark band); other pages still end above it
-                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab || it == CalendarTab || (it == BrowseTab && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern))
+                                val behindIsland = mugi && (it == LibraryTab || it == NovelsTab || it == HistoryTab || it == UpdatesTab || it == CalendarTab || (it == MoreTab && glassSettings) || (it == BrowseTab && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern))
                                 val islandInset = if (behindIsland) {
                                     // with the wheel on, the Library's bar is taller
                                     val wheelRoom = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiReadWheelRow.room(it == LibraryTab || it == NovelsTab) else 0.dp

@@ -80,17 +80,20 @@ class MugiSmartSorterScreen : Screen() {
     )
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
         val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
-        val track = if (modern) Color(0xFF2D2D2F) else Color(0xFF3E2C1D)
-        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = eu.kanade.presentation.components.MugiAccent.now
-        val good = Color(0xFF5DCAA5)
+        val card = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF302116)
+        val track = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.track else if (modern) Color(0xFF2D2D2F) else Color(0xFF3E2C1D)
+        val text = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+        val muted = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+        val accent = eu.kanade.presentation.components.MugiScreenColors.Mark
+        val good = if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF14654A) else Color(0xFF5DCAA5)
 
         val progress by MugiMetadata.progress.collectAsState()
         var report by remember { mutableStateOf<Report?>(null) }
@@ -155,7 +158,7 @@ class MugiSmartSorterScreen : Screen() {
                                         val n = r.counts[name] ?: 0
                                         val warn = name == "Not sure"
                                         Column(
-                                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (warn) Color(0xFF2A2216) else card).padding(horizontal = 10.dp, vertical = 8.dp),
+                                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (warn && !eu.kanade.presentation.components.MugiGlass.settings) Color(0xFF2A2216) else card).padding(horizontal = 10.dp, vertical = 8.dp),
                                         ) {
                                             Text(name, color = if (warn) accent else muted, fontSize = 12.sp)
                                             Row(verticalAlignment = Alignment.Bottom) {

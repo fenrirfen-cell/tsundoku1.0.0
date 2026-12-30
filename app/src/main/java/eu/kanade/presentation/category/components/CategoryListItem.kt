@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
+import eu.kanade.presentation.components.mugiGlass
 import tachiyomi.i18n.novel.TDMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -31,7 +32,12 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(modifier = modifier) {
+    val glass = eu.kanade.presentation.components.MugiGlass.settings
+    ElevatedCard(
+        modifier = if (glass) modifier.mugiGlass(androidx.compose.material3.CardDefaults.elevatedShape) else modifier,
+        colors = if (glass) androidx.compose.material3.CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = eu.kanade.presentation.components.MugiGlass.ink) else androidx.compose.material3.CardDefaults.elevatedCardColors(),
+        elevation = if (glass) androidx.compose.material3.CardDefaults.elevatedCardElevation(defaultElevation = androidx.compose.ui.unit.Dp(0f)) else androidx.compose.material3.CardDefaults.elevatedCardElevation(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

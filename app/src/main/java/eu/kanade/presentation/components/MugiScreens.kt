@@ -60,12 +60,19 @@ object MugiScreenColors {
     val Gold get() = if (m) MugiIslandLook.Rim else Color(0xFFD4AF65)
     /** Private Library mode (Modern): the Read pages' accent turns the private red (owner Dec 17). */
     private val private get() = m && MugiIslandLook.secretNow()
-    val Accent get() = if (private) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
-    val OnAccent get() = if (private) Color(0xFF2A0508) else Color(0xFF2A0508)
+    /** In the glass look what you picked is white, or the look's own dark red on a light one. */
+    private val glass get() = m && MugiGlass.settings
+    val Accent get() = if (glass) (if (MugiGlass.light) MugiGlass.progress else MugiGlass.ink) else if (private) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
+    /** The older pages: always the theme color outside the glass look. */
+    val Mark get() = if (glass) Accent else eu.kanade.presentation.components.MugiAccent.now
+    val OnMark get() = if (glass) MugiGlass.onMain else Color(0xFF2A0508)
+    val Arrow get() = if (glass) MugiGlass.soft else Color(0xFF8E9096)
+    val Line get() = if (glass) MugiGlass.line else Color(0x14FFFFFF)
+    val OnAccent get() = if (glass) MugiGlass.onMain else if (private) Color(0xFF2A0508) else Color(0xFF2A0508)
     val BrightGold get() = if (m) Accent else Color(0xFFFFD478)
     val DarkGold get() = if (m) MugiIslandLook.Rim else Color(0xFFA87832)
-    val Ivory get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
-    val Secondary get() = if (m) Color(0xFFB4B5BA) else Color(0xFFBDAE98)
+    val Ivory get() = if (glass) MugiGlass.ink else if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
+    val Secondary get() = if (glass) MugiGlass.soft else if (m) Color(0xFFB4B5BA) else Color(0xFFBDAE98)
     val ReadBackground get() = if (m) MugiIslandLook.base() else Color(0xFF160D08)
     val ReadSurface get() = if (m) MugiIslandLook.Surface else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)

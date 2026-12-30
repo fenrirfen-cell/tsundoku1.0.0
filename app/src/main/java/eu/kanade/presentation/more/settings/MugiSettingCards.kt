@@ -79,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -88,18 +89,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.MugiTopAction
 import eu.kanade.presentation.components.MugiTopCircle
+import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.more.MugiTileColor
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.widget.highlightBackground
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val Ink = Color(0xFFF5F6F8)
-private val Quiet = Color(0xFFB4B5BA)
+private val Ink get() = MugiScreenColors.Ivory
+private val Quiet get() = MugiScreenColors.Secondary
 private val Panel = RoundedCornerShape(22.dp)
 
 /** Inside a card (owner-approved pictures, Dec 29): the picture in front of a row. [choice]: its second line is what you picked, so it goes on the right. */
@@ -214,17 +218,24 @@ internal fun MugiPartName(name: String) = Text(
     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
 )
 
+/** The body of a card, and the picture in front of a row: clear glass, or what they were outside the glass look. */
+internal fun Modifier.mugiSettingPanel(shape: Shape): Modifier =
+    if (MugiGlass.settings) mugiGlass(shape) else clip(shape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, shape)
+
+internal fun Modifier.mugiTileBody(shape: Shape, color: Color): Modifier =
+    if (MugiGlass.settings) mugiGlassKey(shape) else clip(shape).background(color)
+
 @Composable
 internal fun MugiCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(Panel).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, Panel)) { content() }
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).mugiSettingPanel(Panel)) { content() }
 }
 
 @Composable
-internal fun MugiCardLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+internal fun MugiCardLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(MugiScreenColors.Line))
 
 @Composable
 internal fun MugiTile(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(color), contentAlignment = Alignment.Center) {
+    Box(modifier.size(38.dp).mugiTileBody(RoundedCornerShape(11.dp), color), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
     }
 }
@@ -245,7 +256,7 @@ internal fun MugiPreferenceCards(items: List<Preference>, modifier: Modifier, co
             SearchableSettings.highlightKey = null
         }
     }
-    LazyColumn(modifier, state = state, contentPadding = contentPadding, horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(modifier.mugiFadeUnder(contentPadding.calculateTopPadding()), state = state, contentPadding = contentPadding, horizontalAlignment = Alignment.CenterHorizontally) {
         if (top != null) item(key = "top") { Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { top() } }
         blocks.forEach { b ->
             item {
@@ -277,13 +288,13 @@ internal fun MugiSettingsTop(title: String, onBack: (() -> Unit)?, actions: @Com
     // what you scroll goes away under the name instead of standing behind it
     val page = androidx.compose.material3.MaterialTheme.colorScheme.background
     val under = androidx.compose.ui.graphics.Brush.verticalGradient(0f to page, 0.82f to page.copy(alpha = 0.97f), 1f to page.copy(alpha = 0f))
-    Box(Modifier.fillMaxWidth().background(under).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Box(Modifier.fillMaxWidth().then(if (MugiGlass.settings) Modifier else Modifier.background(under)).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (onBack != null) Box(Modifier.align(Alignment.CenterStart)) { MugiTopCircle(MugiTopAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)) }
         Text(
             title, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 60.dp).semantics { heading() },
         )
-        Row(Modifier.align(Alignment.CenterEnd).clip(CircleShape).background(MugiIslandLook.Surface), verticalAlignment = Alignment.CenterVertically) { actions() }
+        Row(Modifier.align(Alignment.CenterEnd).then(if (MugiGlass.settings) Modifier.mugiGlass(CircleShape) else Modifier.clip(CircleShape).background(MugiIslandLook.Surface)), verticalAlignment = Alignment.CenterVertically) { actions() }
     }
 }
 
@@ -311,7 +322,7 @@ internal fun MugiSliderRow(item: Preference.PreferenceItem.SliderPreference, loo
             onValueChange = { v -> held = v; fit(v).let { if (it != item.value) onChange(it) } },
             onValueChangeFinished = { held = null },
             valueRange = first.toFloat()..last.toFloat().coerceAtLeast(first + 1f),
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.18f)),
+            colors = SliderDefaults.colors(thumbColor = if (MugiGlass.light) accent else Color.White, activeTrackColor = accent, inactiveTrackColor = if (MugiGlass.settings) MugiGlass.track else Color.White.copy(alpha = 0.18f)),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics { contentDescription = item.title; stateDescription = said },
         )
     }

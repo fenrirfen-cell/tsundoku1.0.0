@@ -15,28 +15,39 @@ object MugiIslandLook {
         eu.kanade.tachiyomi.vault.Vault.unlocked.value && eu.kanade.tachiyomi.vault.Vault.secretView.value
     }.getOrDefault(false)
 
-    fun base(secret: Boolean = secretNow()) = if (secret) Color(0xFF1A0A11) else Color(0xFF0A0A0B)
+    /** Settings in the glass look: the page behind shows through, cards are light on it. */
+    private val glass: Boolean get() = MugiGlass.settings
+    private val bright: Boolean get() = MugiGlass.light
+
+    fun base(): Color = if (glass) Color.Transparent else base(secretNow())
+
+    fun base(secret: Boolean) = if (secret) Color(0xFF1A0A11) else Color(0xFF0A0A0B)
 
     /** Sheets, menus and dialogs (solid, so text over the page stays clear): dark gray / private plum. */
-    val Sheet: Color get() = if (secretNow()) Color(0xFA24101A) else Color(0xFF1D1E21)
+    val Sheet: Color get() = if (glass && bright) androidx.compose.ui.graphics.lerp(MugiGlass.base, Color.White, 0.5f) else if (secretNow()) Color(0xFA24101A) else Color(0xFF1D1E21)
 
     /** The page base for what's showing now. */
     val Base: Color get() = base()
 
     /** A card or control body: dark gray (plum). */
-    val Surface: Color get() = if (secretNow()) Color(0xA62A0C16) else Color(0xFF19191B)
+    val Surface: Color get() = if (glass) (if (bright) Color(0x8CFFFFFF) else Color(0x52323234)) else if (secretNow()) Color(0xA62A0C16) else Color(0xFF19191B)
+
+    /** A plain card of the older pages. */
+    val Plain: Color get() = if (glass) Surface else Color(0xFF1C1C1E)
 
     /** A raised or selected-looking body, a little denser. */
-    val SurfaceHigh: Color get() = if (secretNow()) Color(0xC23A1220) else Color(0xFF242427)
+    val SurfaceHigh: Color get() = if (glass) (if (bright) Color(0xB8FFFFFF) else Color(0x38FFFFFF)) else if (secretNow()) Color(0xC23A1220) else Color(0xFF242427)
 
     /** A chip or round button that isn't picked: dark gray (plum). */
-    val Chip: Color get() = if (secretNow()) Color(0xCC2E1019) else Color(0xCC19191B)
+    val Chip: Color get() = if (glass) Surface else if (secretNow()) Color(0xCC2E1019) else Color(0xCC19191B)
 
     /** The island's rim colour for borders. */
-    val Rim: Color get() = if (secretNow()) Color(0x66FF9AA4) else Color(0x24FFFFFF)
+    val Rim: Color get() = if (glass) (if (bright) Color(0xBFFFFFFF) else Color(0x40FFFFFF)) else if (secretNow()) Color(0x66FF9AA4) else Color(0x24FFFFFF)
 
     /** Card body: dark gray (red and rose in private). */
-    val Card: Brush get() = if (secretNow()) {
+    val Card: Brush get() = if (glass) {
+        Brush.verticalGradient(listOf(Surface, Surface))
+    } else if (secretNow()) {
         Brush.verticalGradient(0f to Color(0xB83E1424), 0.5f to Color(0xA62A0C16), 1f to Color(0xB8401426))
     } else {
         Brush.verticalGradient(0f to Color(0xFF1E1E20), 1f to Color(0xFF19191B))

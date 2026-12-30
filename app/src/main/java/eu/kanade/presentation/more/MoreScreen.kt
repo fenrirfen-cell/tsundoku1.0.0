@@ -78,6 +78,7 @@ fun MoreScreen(
 
     // MugiVerse: Captain's Log, Private Library / Offline Voyage, the two switches and four categories
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugi) {
+        eu.kanade.presentation.more.settings.MugiGlassPage(backdrop = false) {
         Scaffold(containerColor = MugiReadSettingsColors.Background) { contentPadding ->
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val nav = cafe.adriel.voyager.navigator.LocalNavigator.current
@@ -93,6 +94,7 @@ fun MoreScreen(
                 onVault = { nav?.push(eu.kanade.presentation.vault.PrivateLibraryScreen()) },
                 onPrivacy = { nav?.push(eu.kanade.presentation.vault.ReadPrivacySettingsScreen()) },
             )
+        }
         }
         return
     }

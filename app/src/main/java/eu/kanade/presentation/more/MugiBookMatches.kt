@@ -69,7 +69,10 @@ import kotlinx.coroutines.withContext
 class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         // Modern: the approved Atlas review page (Suggested / Ambiguous / Unmatched); Voyage keeps the plain page
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
             MugiBookMatchesModern(focus)
@@ -84,11 +87,11 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern || !eu.kanade.tachiyomi.EmbeddedHost.isMugi
         val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFD9A441)
-        val onAccent = if (modern) Color(0xFF2A0508) else Color(0xFF2A1A08)
+        val card = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF302116)
+        val text = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+        val muted = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+        val accent = if (modern) eu.kanade.presentation.components.MugiScreenColors.Mark else Color(0xFFD9A441)
+        val onAccent = if (modern) eu.kanade.presentation.components.MugiScreenColors.OnMark else Color(0xFF2A1A08)
 
         val changed by MugiBookIdentity.changed.collectAsState()
         val progress by MugiBookIdentity.progress.collectAsState()
@@ -311,10 +314,10 @@ private fun MugiBookMatchesModern(focus: Long?) {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
     val bg = eu.kanade.presentation.components.MugiIslandLook.base()
-    val text = Color(0xFFF5F6F8)
-    val muted = Color(0xFFB4B5BA)
-    val accent = eu.kanade.presentation.components.MugiAccent.now
-    val onAccent = Color(0xFF2A0508)
+    val text = eu.kanade.presentation.components.MugiScreenColors.Ivory
+    val muted = eu.kanade.presentation.components.MugiScreenColors.Secondary
+    val accent = eu.kanade.presentation.components.MugiScreenColors.Mark
+    val onAccent = eu.kanade.presentation.components.MugiScreenColors.OnMark
     val changed by MugiBookIdentity.changed.collectAsState()
     val progress by MugiBookIdentity.progress.collectAsState()
     var all by remember { mutableStateOf<List<MugiBookIdentity.Match>?>(null) }

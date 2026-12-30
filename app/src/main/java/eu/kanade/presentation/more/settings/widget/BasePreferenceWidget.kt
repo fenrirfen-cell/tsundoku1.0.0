@@ -55,7 +55,7 @@ internal fun BasePreferenceWidget(
             eu.kanade.presentation.more.settings.MugiTile(look.icon, look.color)
             Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
                 if (!title.isNullOrBlank()) {
-                    Text(title, color = Color(0xFFF5F6F8), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = eu.kanade.presentation.components.MugiScreenColors.Ivory, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 subcomponent?.invoke(this)
             }
