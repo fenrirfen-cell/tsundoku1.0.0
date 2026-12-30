@@ -36,6 +36,59 @@ object SettingsReaderScreen : SearchableSettings {
     @Composable
     override fun getTitleRes() = MR.strings.pref_category_reader
 
+    /** MugiVerse: a moving sample page on top, and the many settings on small pages of their own (owner, Dec 29). */
+    @Composable
+    override fun Content() {
+        if (!eu.kanade.presentation.more.settings.mugiSettingCards()) {
+            super.Content()
+            return
+        }
+        val pref = remember { Injekt.get<ReaderPreferences>() }
+        val paged = getPagedGroup(pref).preferenceItems
+        val strip = getWebtoonGroup(pref).preferenceItems
+        val loose = opening(pref)
+        fun pick(from: List<Preference.PreferenceItem<out Any, out Any>>, vararg wanted: Any) = wanted.mapNotNull { w ->
+            from.firstOrNull { i ->
+                when (i) {
+                    is Preference.PreferenceItem.SwitchPreference -> i.preference === w
+                    is Preference.PreferenceItem.ListPreference<*> -> i.preference === w
+                    else -> false
+                }
+            }
+        }
+        eu.kanade.presentation.more.settings.MugiMangaReaderPage(
+            pref, mugiParts(),
+            short = { long ->
+                if (long) {
+                    strip.filterIsInstance<Preference.PreferenceItem.SliderPreference>() + pick(strip, pref.navigationModeWebtoon, pref.webtoonDoubleTapZoomEnabled, pref.cropBordersWebtoon)
+                } else {
+                    pick(paged, pref.imageScaleType, pref.navigationModePager) + pick(loose, pref.pageTransitions) + pick(paged, pref.cropBorders)
+                }
+            },
+            actions = { AppBarAction() },
+        )
+    }
+
+    /** The ones without a heading on the old page, without the way of reading itself. */
+    @Composable
+    private fun opening(pref: ReaderPreferences) = getPreferences().filterIsInstance<Preference.PreferenceItem<out Any, out Any>>()
+        .filterNot { it is Preference.PreferenceItem.ListPreference<*> && it.preference === pref.defaultReadingMode }
+
+    @Composable
+    internal fun mugiParts(): List<eu.kanade.presentation.more.settings.MugiReaderPart> {
+        val pref = remember { Injekt.get<ReaderPreferences>() }
+        val flash by pref.flashOnPageChange.collectAsState()
+        return listOf(
+            eu.kanade.presentation.more.settings.MugiReaderPart("pages", "All page settings", "Zoom, crop, tapping, double pages", getPagedGroup(pref).preferenceItems),
+            eu.kanade.presentation.more.settings.MugiReaderPart("strip", "All long strip settings", "Side space, tapping, zoom, double pages", getWebtoonGroup(pref).preferenceItems),
+            eu.kanade.presentation.more.settings.MugiReaderPart("screen", "Screen", "Background, rotation, page number", getDisplayGroup(pref).preferenceItems),
+            eu.kanade.presentation.more.settings.MugiReaderPart("opening", "Opening and movement", "What shows when you open a chapter", opening(pref)),
+            eu.kanade.presentation.more.settings.MugiReaderPart("taps", "Buttons and long tap", "Volume keys, chapter slider, saving pages", getNavigationGroup(pref).preferenceItems + getActionsGroup(pref).preferenceItems),
+            eu.kanade.presentation.more.settings.MugiReaderPart("chapters", "Chapters", "Skip read, filtered and double ones", getReadingGroup(pref).preferenceItems),
+            eu.kanade.presentation.more.settings.MugiReaderPart("eink", "E-Ink screen", "Flash when the page turns", getEInkGroup(pref).preferenceItems, if (flash) "On" else "Off"),
+        )
+    }
+
     @Composable
     override fun getPreferences(): List<Preference> {
         val readerPref = remember { Injekt.get<ReaderPreferences>() }

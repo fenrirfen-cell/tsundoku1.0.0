@@ -306,6 +306,10 @@ private fun Score(score: Int, modifier: Modifier = Modifier, size: Float = 12.5f
     color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = modifier,
 )
 
+/** A cover as soft color, for behind a card. */
+internal fun mugiSoftCover(context: android.content.Context, cover: tachiyomi.domain.manga.model.MangaCover): coil3.request.ImageRequest =
+    coil3.request.ImageRequest.Builder(context).data(cover).size(64).memoryCacheKey("lead-${cover.mangaId}-${cover.url}-${cover.lastModified}").transformations(SoftCover).build()
+
 /** A cover as soft color: made very small, then big again in steps. */
 private object SoftCover : coil3.transform.Transformation() {
     override val cacheKey = "mugi-soft-1"

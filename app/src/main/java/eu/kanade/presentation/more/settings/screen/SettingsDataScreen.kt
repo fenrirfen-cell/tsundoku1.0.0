@@ -78,6 +78,8 @@ import uy.kohesive.injekt.api.get
 
 object SettingsDataScreen : SearchableSettings {
 
+    override val mugiTitle get() = "Storage & backup"
+
     val restorePreferenceKeyString = MR.strings.label_backup
     const val HELP_URL = "https://tsundoku-otaku.github.io/docs/faq/storage"
 

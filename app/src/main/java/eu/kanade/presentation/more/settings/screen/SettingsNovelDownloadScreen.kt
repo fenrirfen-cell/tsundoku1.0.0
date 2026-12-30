@@ -54,6 +54,8 @@ import uy.kohesive.injekt.api.get
 
 object SettingsNovelDownloadScreen : SearchableSettings {
 
+    override val mugiTitle get() = "Novel downloads"
+
     @Suppress("unused")
     private fun readResolve(): Any = this
 

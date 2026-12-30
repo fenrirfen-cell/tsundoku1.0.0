@@ -44,10 +44,33 @@ object SettingsAppearanceScreen : SearchableSettings {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val libraryPreferences = remember { Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>() }
 
+        if (eu.kanade.presentation.more.settings.mugiSettingCards()) return mugiGroups(uiPreferences, libraryPreferences)
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getDisplayGroup(uiPreferences = uiPreferences),
             getLibraryLayoutGroup(libraryPreferences = libraryPreferences),
+        )
+    }
+
+    /**
+     * MugiVerse: the same settings in parts that belong together. System/Light/Dark and "pure black" do nothing in the
+     * dark look, so they stay away until there is a light one.
+     */
+    @Composable
+    private fun mugiGroups(ui: UiPreferences, library: tachiyomi.domain.library.service.LibraryPreferences): List<Preference> {
+        val display = getDisplayGroup(ui).preferenceItems
+        val glass = display.take(1)
+        fun switches(vararg p: Any) = display.filter { i -> i is Preference.PreferenceItem.SwitchPreference && p.any { it === i.preference } }
+        fun lists(vararg p: Any) = display.filter { i -> i is Preference.PreferenceItem.ListPreference<*> && p.any { it === i.preference } }
+        return listOf(
+            Preference.PreferenceGroup(
+                title = "Your color",
+                preferenceItems = listOf(Preference.PreferenceItem.CustomPreference(title = stringResource(MR.strings.pref_app_theme)) { eu.kanade.presentation.more.settings.MugiThemeColors(ui) }),
+            ),
+            Preference.PreferenceGroup(title = "Bottom bar", preferenceItems = glass),
+            Preference.PreferenceGroup(title = "Language and dates", preferenceItems = display.filterIsInstance<Preference.PreferenceItem.TextPreference>().drop(1) + lists(ui.dateFormat) + switches(ui.relativeTime)),
+            Preference.PreferenceGroup(title = "Book pages", preferenceItems = switches(ui.coverColors, ui.imagesInDescription, ui.mangaScrollActionsInOverflow)),
+            Preference.PreferenceGroup(title = "Layout", preferenceItems = lists(ui.tabletUiMode) + getLibraryLayoutGroup(library).preferenceItems),
         )
     }
 

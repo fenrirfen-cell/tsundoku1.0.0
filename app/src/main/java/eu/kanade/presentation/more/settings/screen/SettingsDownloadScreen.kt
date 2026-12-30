@@ -25,6 +25,8 @@ import uy.kohesive.injekt.api.get
 
 object SettingsDownloadScreen : SearchableSettings {
 
+    override val mugiTitle get() = "Manga downloads"
+
     override val supportsReset: Boolean get() = true
 
     @Composable

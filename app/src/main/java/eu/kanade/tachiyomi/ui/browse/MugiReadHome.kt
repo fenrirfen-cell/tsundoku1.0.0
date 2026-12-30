@@ -197,12 +197,22 @@ internal object MugiHomeRows {
         val p = prefs() ?: return
         if (plain) setOwn(true) else own.value = p.getBoolean("own", false)
         MugiMyRows.reload()
+        card.value = readCard()
         off.value = p.getStringSet("rows_off", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
         latest.value = p.getBoolean("rows_latest", false)
         together.value = p.getBoolean("together", true)
         aniList.value = p.getBoolean("anilist_tab", true)
         order.value = readOrder(p.getString("mix_order", null))
         hidden.value = readHidden(p.getStringSet("mix_off", emptySet()).orEmpty(), p.getStringSet("mix_on", emptySet()).orEmpty())
+    }
+
+    /** What stands on top of Home (owner, Dec 29: you choose). */
+    val card = mutableStateOf(readCard())
+    private fun readCard() = eu.kanade.presentation.more.stats.MugiHomeCardKind.entries.firstOrNull { it.name == prefs()?.getString("top_card", null) } ?: eu.kanade.presentation.more.stats.MugiHomeCardKind.KEEP
+
+    fun setCard(k: eu.kanade.presentation.more.stats.MugiHomeCardKind) {
+        card.value = k
+        prefs()?.edit()?.putString("top_card", k.name)?.apply()
     }
 
     val together = mutableStateOf(startTogether())
@@ -670,6 +680,7 @@ private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.v
     }
     eu.kanade.presentation.browse.MugiHomeGlow.Of(order.filter { it !in hidden }.firstNotNullOfOrNull { k -> (if (k in aniKinds) MugiAniList.shelf(k, novels) else mix?.shelves?.firstOrNull { it.kind == k })?.books?.ifEmpty { null } })
     LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        item(key = "card") { HomeCard(novels, push) }
         if (mix == null) {
             items(listOf(MugiRowPlan.Kind.POPULAR, MugiRowPlan.Kind.NEW).filter { it !in hidden }, key = { it.name }) { k ->
                 MugiShelfRow(MugiShelf(MugiHomeMix.name(k), k, MugiHomeMix.look(k), null, false), novels, actions) {}
@@ -702,7 +713,9 @@ private fun HomeFront(ready: Boolean, sources: List<Source>, novels: Boolean, on
     val ids = asked.map { it.id }
     LaunchedEffect(ids, latest, MugiDiscoverBooks.round.intValue) { MugiDiscoverBooks.load(ids, latest) }
     LaunchedEffect(ids) { if (ids.isNotEmpty()) MugiSourceHealth.refreshStaleIfDue(ids) }
+    val nav = LocalNavigator.current
     LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        item(key = "card") { HomeCard(novels) { nav?.push(it) } }
         when {
             !ready -> Unit
             sources.isEmpty() -> item(key = "none") {
@@ -721,6 +734,11 @@ private fun HomeFront(ready: Boolean, sources: List<Source>, novels: Boolean, on
         }
     }
 }
+
+/** The card you chose for the top of Home. */
+@Composable
+internal fun HomeCard(novels: Boolean, push: (cafe.adriel.voyager.core.screen.Screen) -> Unit) =
+    eu.kanade.presentation.more.stats.MugiHomeCard(MugiHomeRows.card.value, novels) { push(eu.kanade.tachiyomi.ui.stats.StatsScreen()) }
 
 @Composable
 internal fun HomeNote(title: String, text: String, action: String, onClick: () -> Unit) {
@@ -868,6 +886,20 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             EditRow("Marks on covers", "Reading, Caught up, Finished and more", eu.kanade.tachiyomi.data.library.MugiCoverMarks.on, null, Icons.Outlined.Bookmarks) { eu.kanade.tachiyomi.data.library.MugiCoverMarks.turn(it) }
+        }
+        Text("On top of Home", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            eu.kanade.presentation.more.stats.MugiHomeCardKind.entries.forEach { k ->
+                HomeKind(
+                    k.word, k.line,
+                    when (k) {
+                        eu.kanade.presentation.more.stats.MugiHomeCardKind.KEEP -> listOf(0xFF6A4C93, 0xFFF5F6F8)
+                        eu.kanade.presentation.more.stats.MugiHomeCardKind.WEEK -> listOf(0xFF2F8F9D, 0xFFD1604D, 0xFF3F8F63)
+                        else -> listOf(0xFF3A3B41)
+                    },
+                    MugiHomeRows.card.value == k, accent, Modifier.weight(1f),
+                ) { MugiHomeRows.setCard(k) }
+            }
         }
         Text(if (own) "Add rows on Home. Hold a row's name to move or remove it" else "Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         LazyColumn(

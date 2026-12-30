@@ -227,10 +227,11 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     val seenRound = remember { mutableStateOf(round) }
     val open: (tachiyomi.domain.manga.model.Manga) -> Unit = { if (it.source == MugiAniList.ID) onAniList(it) else MugiDropUi.open(it) { push(MangaScreen(it.id, true)) } }
     if (mine.isEmpty()) {
-        Empty(sources.isEmpty(), { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
+        Empty(sources.isEmpty(), { HomeCard(novels, push) }, { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
     } else {
         eu.kanade.presentation.browse.MugiHomeGlow.Of(mine.firstNotNullOfOrNull { MugiMyRows.shelf(it).books?.ifEmpty { null } })
         LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 196.dp)) {
+            item(key = "card") { HomeCard(novels, push) }
             items(mine, key = { it.id }) { r ->
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
                 val shelf = MugiMyRows.shelf(r)
@@ -274,8 +275,10 @@ private fun rowIcon(from: Long?, byId: Map<Long, Source>): (@Composable () -> Un
 }
 
 @Composable
-private fun Empty(none: Boolean, onSources: () -> Unit, onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 46.dp, bottom = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Empty(none: Boolean, top: @Composable () -> Unit, onSources: () -> Unit, onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        top()
+        androidx.compose.foundation.layout.Spacer(Modifier.size(46.dp))
         Box(Modifier.size(210.dp, 128.dp)) {
             Card(-13f, -52, 0xFF0F3D3E, 0xFF58A4A0)
             Card(13f, 52, 0xFF3D1F47, 0xFFD1495B)

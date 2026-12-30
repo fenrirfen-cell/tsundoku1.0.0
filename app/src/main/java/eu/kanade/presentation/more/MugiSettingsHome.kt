@@ -153,7 +153,7 @@ internal fun MugiSettingsHome(
                     },
                 )
             }
-            if (onLog != null) item(key = "log") { LogCard(onLog) }
+            item(key = "log") { eu.kanade.presentation.more.stats.MugiReadingCard { navigator.push(eu.kanade.tachiyomi.ui.stats.StatsScreen()) } }
             item(key = "quick") {
                 Row(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(IntrinsicSize.Max),
@@ -266,60 +266,5 @@ private fun Tile(name: String, icon: ImageVector, on: Boolean, modifier: Modifie
         Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
         Text(name, color = White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(if (on) "On" else "Off", color = if (on) accent else Quiet, fontSize = 13.sp)
-    }
-}
-
-/** The Captain's Log: this week's reading at a glance. Without reading this week, or in the Private Library, only the name. */
-@Composable
-private fun LogCard(onClick: () -> Unit) {
-    val private = MugiIslandLook.secretNow()
-    val closed by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
-    val week by produceState<MugiReadingWeek?>(null, private, closed) {
-        value = if (private) null else withContext(Dispatchers.IO) {
-            // private books are already left out here, and everything is while Read is locked
-            runCatching { mugiReadingWeek(VoyageRead.snapshot().history.map { it.readAt to it.durationMs }, LocalDate.now(), ZoneId.systemDefault()) }.getOrNull()
-        }
-    }
-    val w = week?.takeIf { it.chapters > 0 }
-    Row(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(Panel).background(MugiIslandLook.Surface)
-            .border(1.dp, MugiIslandLook.Rim, Panel).clickable(role = Role.Button, onClickLabel = "Open Captain's Log", onClick = onClick)
-            .heightIn(min = 84.dp).padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Captain's Log", color = if (w == null) White else Quiet, fontSize = if (w == null) 20.sp else 13.sp, fontWeight = FontWeight.SemiBold)
-            if (w == null) {
-                Text("Streaks, stats and bounties", color = Quiet, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-            } else {
-                val time = if (w.minutes >= 60) "${w.minutes / 60}h ${w.minutes % 60}m" else if (w.minutes > 0) "${w.minutes}m" else null
-                val chapters = if (w.chapters == 1) "1 chapter" else "${w.chapters} chapters"
-                Text(
-                    if (w.inARow >= 2) "${w.inARow} reading days in a row" else "$chapters this week",
-                    color = White, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp, bottom = 3.dp),
-                )
-                val line = if (w.inARow >= 2) listOfNotNull("$chapters this week", time).joinToString(", ") else time?.let { "$it of reading" }
-                if (line != null) Text(line, color = Quiet, fontSize = 14.sp)
-            }
-        }
-        if (w == null) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096), modifier = Modifier.size(22.dp))
-        } else {
-            val most = w.days.max().coerceAtLeast(1)
-            Row(
-                Modifier.padding(start = 14.dp).semantics { contentDescription = "This week, Monday to Sunday: ${w.days.joinToString(", ")} chapters" },
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom,
-            ) {
-                w.days.forEachIndexed { i, n ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.width(11.dp).height((5 + 39 * n / most).dp).clip(CircleShape)
-                                .background(if (i == w.today) MugiScreenColors.Accent else if (n > 0) Color(0x80F5F6F8) else Color(0x26F5F6F8)),
-                        )
-                        Text("MTWTFSS"[i].toString(), color = Quiet, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-                    }
-                }
-            }
-        }
     }
 }

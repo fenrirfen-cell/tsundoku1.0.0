@@ -113,6 +113,13 @@ internal val LocalMugiRow = compositionLocalOf<MugiRowLook?> { null }
 /** Which picture and color a setting gets. By words in its name, else by what kind of row it is; pure (tested). */
 internal object MugiSettingPicture {
     private val words: List<Pair<List<String>, ImageVector>> = listOf(
+        // the rows to the reader's own pages
+        listOf("all page settings", "all long strip") to Icons.AutoMirrored.Outlined.MenuBook,
+        listOf("e-ink") to Icons.Outlined.Brightness6,
+        listOf("opening and") to Icons.Outlined.PlayArrow,
+        listOf("read aloud") to Icons.AutoMirrored.Outlined.VolumeUp,
+        listOf("fixing") to Icons.Outlined.Code,
+        listOf("colors and screen", "screen settings") to Icons.Outlined.Palette,
         listOf("language", "translat") to Icons.Outlined.Translate,
         listOf("wi-fi", "wifi", "restriction", "network", "dns", "proxy") to Icons.Outlined.Wifi,
         listOf("notif", "alert") to Icons.Outlined.Notifications,

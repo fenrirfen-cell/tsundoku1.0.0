@@ -44,6 +44,41 @@ object SettingsNovelReaderScreen : SearchableSettings {
     @Composable
     override fun getTitleRes() = TDMR.strings.pref_category_novel
 
+    /** MugiVerse: text that changes while you set it, and the rest on small pages of their own (owner, Dec 29). */
+    @Composable
+    override fun Content() {
+        if (!eu.kanade.presentation.more.settings.mugiSettingCards()) {
+            super.Content()
+            return
+        }
+        val pref = remember { Injekt.get<ReaderPreferences>() }
+        val navigator = LocalNavigator.currentOrThrow
+        eu.kanade.presentation.more.settings.MugiNovelReaderPage(pref, getTextGroup(pref, navigator).preferenceItems.filterNot { fixing(pref, it) }, mugiParts()) { AppBarAction() }
+    }
+
+    /** For when a book looks wrong; nobody needs these every day. */
+    private fun fixing(pref: ReaderPreferences, item: Preference.PreferenceItem<out Any, out Any>) = item is Preference.PreferenceItem.SwitchPreference &&
+        listOf(pref.novelForceTextLowercase, pref.novelUseOriginalFonts, pref.novelBlockMedia, pref.novelShowRawHtml, pref.novelSourceCssPriority, pref.novelTextSelectable).any { it === item.preference }
+
+    @Composable
+    internal fun mugiParts(): List<eu.kanade.presentation.more.settings.MugiReaderPart> {
+        val pref = remember { Injekt.get<ReaderPreferences>() }
+        val navigator = LocalNavigator.currentOrThrow
+        val bar = pref.novelStatusBarEnabled.collectAsState().value
+        val content = getContentGroup(pref).preferenceItems
+        fun part(key: String, name: String, line: String, items: List<Preference.PreferenceItem<out Any, out Any>>, now: String? = null) = eu.kanade.presentation.more.settings.MugiReaderPart(key, name, line, items, now)
+        return listOf(
+            part("spacing", "Spacing and margins", "Paragraphs and edges", getFormattingGroup(pref).preferenceItems),
+            part("scroll", "Pages and scrolling", "Next chapter, paged mode, page flip", content.filterNot { fixing(pref, it) }),
+            part("screen", "Colors and screen", "Theme, fullscreen, brightness", getDisplayGroup(pref).preferenceItems),
+            part("aloud", "Read aloud", "Speed, voice, next chapter", getTtsGroup(pref).preferenceItems),
+            part("swipes", "Taps and swipes", "Volume keys, tap to scroll", getNavigationGroup(pref).preferenceItems),
+            part("auto", "Auto-scroll", "How fast it goes", getAutoScrollGroup(pref).preferenceItems),
+            part("bar", "Status bar", "Clock, battery, chapter", getStatusBarGroup(pref, navigator).preferenceItems, if (bar) "On" else "Off"),
+            part("fixing", "For fixing things", "When a book looks wrong", getTextGroup(pref, navigator).preferenceItems.filter { fixing(pref, it) } + content.filter { fixing(pref, it) }),
+        )
+    }
+
     @Composable
     override fun getPreferences(): List<Preference> {
         val readerPref = remember { Injekt.get<ReaderPreferences>() }

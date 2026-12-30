@@ -22,6 +22,8 @@ import uy.kohesive.injekt.api.get
 
 object SettingsSecurityScreen : SearchableSettings {
 
+    override val mugiTitle get() = "App lock & security"
+
     @ReadOnlyComposable
     @Composable
     override fun getTitleRes() = MR.strings.pref_category_security

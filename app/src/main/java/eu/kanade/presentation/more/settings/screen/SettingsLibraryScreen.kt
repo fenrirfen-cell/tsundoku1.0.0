@@ -46,6 +46,8 @@ import uy.kohesive.injekt.api.get
 
 object SettingsLibraryScreen : SearchableSettings {
 
+    override val mugiTitle get() = "Library settings"
+
     override val supportsReset: Boolean get() = true
 
     @Composable
