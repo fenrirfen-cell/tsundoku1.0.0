@@ -2,7 +2,7 @@
 
 Owner, Dec 29 2026: 20:49 "How come this dont get tags" (books he is in the middle of, and ones he hasn't started) ->
 20:52 "Do b but improve it" (B = add both "Reading" and "Not started"). The improved picture was sent to him in the chat
-(`tags-improved.png`; not here, it shows his own Library). **Waiting for his yes to the improved look in the bottom corner.** Colors: `tag-colors.webp`.
+(`tags-improved.png`; not here, it shows his own Library). **He said yes to building it on Dec 29 at 20:56: the improved look, bottom left.** That is a yes to build, not to release: beta 85 needs its own clear yes. Colors: `tag-colors.webp`.
 
 ## The look
 - **Quiet glass** for the everyday ones: "Reading" (two pages), "Not started" (a circle). Smaller (word 9 dp instead of 10.5, about 15 dp high), the cover blurred behind it, tint 0x0E0E11 at about 52%, thin white rim at about 25%, white word.
