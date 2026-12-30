@@ -113,3 +113,5 @@ Not done on purpose: marks for the same book in another source, telling AniList 
 - Dec 29 18:51 owner: more than 3 steps for the glass, "different clear in between" = yes to the slider -> `MugiIslandGlass` (6 names: Dark, Smoky, Frosted, Soft, Clear, Crystal clear, and anything in between), sheet in Settings > Appearance & layout.
 - Dec 29 18:51 owner: "none of the plugin can refresh" -> pulling down was never built on Home: `MugiPull` on Home, AniList, every source page and its lists.
 - Dec 29 18:52 owner, screenshot of Comix: "the very top online look weird" -> the "Online ⌄" line is gone (dot only; words when something is wrong). Also: the site's line of stars is taken off the story (`storyOf`).
+- Dec 29 18:55 beta 83 is out (r1004). 18:57 owner asked to see the plugin top and the clean story: `plugin-top-and-story.png` (chat).
+- Dec 29 19:00 owner, video 40067: a tap on a plugin threw the tab row back to its start. Each page had its own `HomeTabs` state; now one `TabRow` for all, and the picked tab is only moved as far as needed to see it.

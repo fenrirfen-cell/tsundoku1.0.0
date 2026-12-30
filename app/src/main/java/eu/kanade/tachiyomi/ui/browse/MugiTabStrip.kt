@@ -12,7 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,14 +81,15 @@ internal object MugiTabRule {
  */
 @Composable
 internal fun MugiTabStrip(
-    ids: List<Long>, scroll: ScrollState, start: Int, from: () -> Int, view: () -> Int, onMoved: (List<Long>) -> Unit, tab: @Composable (id: Long, held: Boolean) -> Unit,
+    ids: List<Long>, scroll: ScrollState, start: Int, from: () -> Int, view: () -> Int, onMoved: (List<Long>) -> Unit,
+    /** How wide each tab is, kept by the caller: a new page then starts with every tab in its place. */
+    widths: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Int>, tab: @Composable (id: Long, held: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val gap = with(density) { 8.dp.roundToPx() }
     val edge = with(density) { 44.dp.toPx() }
-    val widths = remember { mutableStateMapOf<Long, Int>() }
     val spots = remember { HashMap<Long, Animatable<Float, *>>() }
     var held by remember { mutableStateOf<Long?>(null) }
     var x by remember { mutableFloatStateOf(0f) }

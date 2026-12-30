@@ -336,6 +336,9 @@ internal fun MugiReadHome() {
         }
     }
 
+    // one row of tabs for all of these pages: each page drew its own, so a tap on a tab threw the row back to its start
+    // and the tab you had just picked was out of sight (owner's video, Dec 29)
+    val row = remember(novels) { TabRow() }
     // the name row and the tabs go away while you scroll down (owner, Dec 29)
     val follow = eu.kanade.presentation.browse.rememberMugiFollowTop(openId, novels, searching)
     BackHandler(enabled = searching) { searching = false }
@@ -370,7 +373,7 @@ internal fun MugiReadHome() {
                                 },
                             )
                         }
-                        HomeTabs(mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                        HomeTabs(row, mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                     }
                     if (details) StatusSheet(open, status, bar.website) { details = false }
                 },
@@ -386,7 +389,7 @@ internal fun MugiReadHome() {
                         left = MugiTopAction(Icons.Outlined.Search, "Search AniList") { searching = true }, insets = false, menu = menu,
                     )
                 }
-                HomeTabs(mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                HomeTabs(row, mine, broken, openId, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 }
                 MugiAniListFront(novels) { nav?.push(it) }
             }
@@ -411,7 +414,7 @@ internal fun MugiReadHome() {
                         menu = menu,
                     )
                 }
-                if (sources.isNotEmpty() || aniListOn) HomeTabs(mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                if (sources.isNotEmpty() || aniListOn) HomeTabs(row, mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 }
                 if (MugiHomeRows.own.value && (sources.isNotEmpty() || aniListOn)) {
                     val ids = mixed.map { it.id }
@@ -460,29 +463,36 @@ private fun RecheckBroken(ids: List<Long>) {
     }
 }
 
+/** Where the row of tabs is, kept while you go from one page to the next. */
+private class TabRow {
+    val scroll = androidx.compose.foundation.ScrollState(0)
+    var full by mutableStateOf(0)
+    var home by mutableStateOf(0)
+    var view by mutableStateOf(0)
+    val spots = HashMap<Long, IntRange>()
+    val widths = androidx.compose.runtime.mutableStateMapOf<Long, Int>()
+}
+
 /**
  * Home first (always in reach, only its house once you scroll), then AniList and your sources in your order; + opens the
  * full list. Hold a tab and drag it anywhere. Tabs that scroll away fade out beside Home.
  */
 @Composable
-private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
+private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
     val status = rememberMugiSourceStatus()
     val accent = MugiScreenColors.Accent
     val aniListOn by MugiHomeRows.aniList
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    val moved by remember { derivedStateOf { scroll.value > 0 } }
+    val scroll = row.scroll
+    val moved by remember(row) { derivedStateOf { scroll.value > 0 } }
     val byId = remember(sources) { sources.associateBy { it.id } }
     // AniList is a tab like the others: first until you move something before it
     val ids = MugiSourceOrder.all(listOfNotNull(MugiAniList.ID.takeIf { aniListOn }) + sources.map { it.id }, { it == MugiAniList.ID }) { it }
     val (working, waiting) = eu.kanade.presentation.library.components.MugiSourceOrderRule.brokenLast(ids, open, broken) { it }
     val density = androidx.compose.ui.platform.LocalDensity.current
     // the strip always starts after "Home" written out; only the house stays when it's slid away, and tabs pass under it
-    var full by remember { mutableStateOf(0) }
-    var home by remember { mutableStateOf(0) }
-    var view by remember { mutableStateOf(0) }
     val between = with(density) { 8.dp.roundToPx() }
     // the open one is always in view
-    val spots = remember { HashMap<Long, IntRange>() }
+    val spots = row.spots
     // (once for each you open: after that the row stays where you slide it)
     var brought by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(open, sources.size) {
@@ -490,7 +500,12 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
         if (open == null || brought == open) return@LaunchedEffect
         val at = spots[open] ?: return@LaunchedEffect
         brought = open
-        if (at.first < scroll.value + home || at.last > scroll.value + view) scroll.animateScrollTo((at.first - home - between).coerceAtLeast(0))
+        // only as far as it takes to see all of it
+        if (at.first < scroll.value + row.home + between) {
+            scroll.animateScrollTo((at.first - row.home - between).coerceAtLeast(0))
+        } else if (at.last > scroll.value + row.view) {
+            scroll.animateScrollTo(at.last - row.view + between)
+        }
     }
     @Composable
     fun Tab(id: Long, held: Boolean) {
@@ -514,7 +529,7 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
             TabWord(s.name, on, accent, Modifier.padding(start = 7.dp).widthIn(max = 150.dp))
         }
     }
-    Box(Modifier.fillMaxWidth().onSizeChanged { view = it.width }) {
+    Box(Modifier.fillMaxWidth().onSizeChanged { row.view = it.width }) {
         // tabs fade out before the house instead of going under a dark patch, so the light behind the top stays whole
         val fade = with(density) { 12.dp.toPx() }
         Row(
@@ -523,16 +538,16 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
                     drawContent()
                     if (scroll.value > 0) {
                         drawRect(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = home.toFloat(), endX = home + fade),
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = row.home.toFloat(), endX = row.home + fade),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                         )
                     }
                 }.horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(with(density) { full.toDp() }))
+            Spacer(Modifier.width(with(density) { row.full.toDp() }))
             MugiTabStrip(
-                working, scroll, start = full + between, from = { home + between }, view = { view },
-                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) },
+                working, scroll, start = row.full + between, from = { row.home + between }, view = { row.view },
+                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) }, widths = row.widths,
             ) { id, held -> Tab(id, held) }
             if (waiting.isNotEmpty()) {
                 Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))
@@ -542,7 +557,7 @@ private fun HomeTabs(sources: List<Source>, broken: Set<Long>, open: Long?, onTa
             Spacer(Modifier.width(4.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.onSizeChanged { home = it.width; full = maxOf(full, it.width) }.padding(start = 12.dp)) {
+            Row(Modifier.onSizeChanged { row.home = it.width; row.full = maxOf(row.full, it.width) }.padding(start = 12.dp)) {
                 HomeTab(open == null, accent, "Home", { onTab(null) }) {
                     Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else White, modifier = Modifier.size(17.dp))
                     androidx.compose.animation.AnimatedVisibility(
