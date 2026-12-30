@@ -1,6 +1,7 @@
 package eu.kanade.presentation.library.components
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +47,27 @@ object MugiAddToLibrary {
             eu.kanade.tachiyomi.data.library.SmartCategories.suggest(manga)
                 ?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(folders, it) }
         }.getOrNull()
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Like [autoTarget], and when the book's own page doesn't say what it is, it's looked up first (owner, Dec 30: a new book
+     * was only looked up after you had picked its shelf yourself). Goes on when nobody waits any more, so it's known next time.
+     * A private book is never looked up here.
+     */
+    suspend fun lookedUp(mangaId: Long, folders: List<Category>, waitMs: Long = 9_000): Category? {
+        autoTarget(mangaId, folders)?.let { return it }
+        if (folders.isEmpty() || !eu.kanade.tachiyomi.data.library.SmartCategories.enabled) return null
+        if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) || eu.kanade.tachiyomi.vault.Vault.currentView().secret) return null
+        val asked = scope.async {
+            runCatching {
+                Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)?.let { eu.kanade.tachiyomi.data.library.MugiMetadata.resolve(it) }
+            }
+            Unit
+        }
+        kotlinx.coroutines.withTimeoutOrNull(waitMs) { asked.await() } ?: return null
+        return autoTarget(mangaId, folders)
     }
 
     /** Saves the book into [categoryIds]; true when it's in the library afterwards. Repeated taps are ignored. */

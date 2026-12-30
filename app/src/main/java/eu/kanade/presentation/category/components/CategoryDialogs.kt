@@ -270,7 +270,13 @@ fun ChangeCategoryDialog(
 ) {
     if (addingManga != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && initialSelection.isNotEmpty()) {
         val picked = remember(initialSelection, suggestion) { suggestion?.let { eu.kanade.tachiyomi.data.library.SmartCategories.findCategory(initialSelection.map { c -> c.value }, it) } }
-        MugiAddToLibrarySheet(initialSelection, picked, onDismissRequest, onEditCategories, onConfirm)
+        var found by remember(addingManga.id) { mutableStateOf(picked) }
+        var looking by remember(addingManga.id) { mutableStateOf(picked == null && eu.kanade.tachiyomi.data.library.SmartCategories.enabled) }
+        androidx.compose.runtime.LaunchedEffect(addingManga.id) {
+            if (found == null) found = eu.kanade.presentation.library.components.MugiAddToLibrary.lookedUp(addingManga.id, initialSelection.map { it.value })
+            looking = false
+        }
+        MugiAddToLibrarySheet(initialSelection, found, onDismissRequest, onEditCategories, looking, onConfirm)
         return
     }
     if (initialSelection.isEmpty()) {

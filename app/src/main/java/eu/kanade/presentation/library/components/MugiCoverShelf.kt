@@ -463,6 +463,7 @@ private class ShelfState(
     var confirmRemove by mutableStateOf(false)
     /** The book page's library button asked: "Remove from library?" with a red Remove. */
     var simpleRemove by mutableStateOf(false)
+    var looking by mutableStateOf(false)
     var privateNow by mutableStateOf(false)
     var unlocked by mutableStateOf(false)
     /** Saved privately from this page (or opened on its own): this one book is open, the Private Library isn't. */
@@ -477,6 +478,13 @@ private class ShelfState(
         folders = MugiAddToLibrary.folders(mangaId)
         auto = MugiAddToLibrary.autoTarget(mangaId, folders)
         sorted = true
+        // looked up while you're on its page, so the shelf is picked before you tap
+        if (auto == null && favorite == false && folders.isNotEmpty() && !looking) {
+            looking = eu.kanade.tachiyomi.data.library.SmartCategories.enabled
+            scope.launch {
+                try { MugiAddToLibrary.lookedUp(mangaId, folders)?.let { auto = it } } finally { looking = false }
+            }
+        }
     }
 
     /** True once the record really is where it should be (read back after the commit). */
@@ -653,7 +661,7 @@ private class ShelfState(
                 val shelves = remember(folders) { folders.map { tachiyomi.core.common.preference.CheckboxState.State.None(it) } }
                 eu.kanade.presentation.category.components.MugiAddToLibrarySheet(
                     shelves, auto, onDismissRequest = { pickFor = null },
-                    onEditCategories = nav?.let { { it.push(eu.kanade.tachiyomi.ui.category.CategoryScreen()) } },
+                    onEditCategories = nav?.let { { it.push(eu.kanade.tachiyomi.ui.category.CategoryScreen()) } }, looking = looking,
                 ) { ids, _ -> scope.launch { add(toSecret, ids) } }
             } else eu.kanade.presentation.reader.FolderPicker(folders, onDismiss = { pickFor = null }) { picked ->
                 pickFor = null

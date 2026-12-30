@@ -542,7 +542,7 @@ internal object MugiChapterEndActions {
                 }
                 MugiChapterEndState.Row.OFFER -> {
                     val folders = eu.kanade.presentation.library.components.MugiAddToLibrary.folders(manga.id)
-                    false to RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders), folders)
+                    false to RowUi.Offer(eu.kanade.presentation.library.components.MugiAddToLibrary.lookedUp(manga.id, folders, waitMs = 4_000), folders)
                 }
             }
         }.getOrNull()
@@ -587,7 +587,7 @@ internal object MugiChapterEndActions {
     }
 
     suspend fun autoTarget(manga: Manga, folders: List<Category>): Category? =
-        eu.kanade.presentation.library.components.MugiAddToLibrary.autoTarget(manga.id, folders)
+        eu.kanade.presentation.library.components.MugiAddToLibrary.lookedUp(manga.id, folders)
 }
 
 @Composable

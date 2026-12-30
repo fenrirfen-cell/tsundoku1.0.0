@@ -391,7 +391,7 @@ private fun ContinueAddChip(e: ContinueEntry, modern: Boolean, enabled: Boolean 
                 scope.launch {
                     val list = MugiAddToLibrary.folders(e.mangaId)
                     folders = list
-                    val auto = MugiAddToLibrary.autoTarget(e.mangaId, list)
+                    val auto = MugiAddToLibrary.lookedUp(e.mangaId, list)
                     busy = false
                     when {
                         auto != null -> saveInto(auto, confirm = true)

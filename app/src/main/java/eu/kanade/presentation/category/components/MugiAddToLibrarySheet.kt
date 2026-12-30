@@ -67,6 +67,8 @@ internal fun MugiAddToLibrarySheet(
     picked: Category?,
     onDismissRequest: () -> Unit,
     onEditCategories: (() -> Unit)?,
+    /** Still finding out what kind of book it is. */
+    looking: Boolean = false,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
     val shelves = remember(initialSelection) { initialSelection.map { it.value } }
@@ -78,6 +80,9 @@ internal fun MugiAddToLibrarySheet(
         val always = runCatching { Injekt.get<LibraryPreferences>().defaultCategory.get().toLong() }.getOrNull()?.takeIf { d -> d > 0 && shelves.any { it.id == d } }
         mutableStateOf(if (initial.isEmpty() && picked != null) setOfNotNull(picked.id, always) else initial)
     }
+    // the answer came while this was open: it's checked for you, unless you checked something yourself
+    var touched by remember(initialSelection) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(picked?.id) { if (picked != null && !touched && initial.isEmpty()) ticked = ticked + picked.id }
     val rows = remember(shelves, picked) { listOfNotNull(picked) + shelves.filter { it.id != picked?.id } }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -88,7 +93,7 @@ internal fun MugiAddToLibrarySheet(
             if (onEditCategories != null) MugiWordButton("Edit shelves") { onDismissRequest(); onEditCategories() }
         }
         Text(
-            if (picked != null) "✦ Smart Categories picked ${picked.visualName}" else "Pick a shelf",
+            if (picked != null) "✦ Smart Categories picked ${picked.visualName}" else if (looking) "✦ Finding the right shelf…" else "Pick a shelf",
             color = Soft, fontSize = 13.5.sp, modifier = Modifier.padding(horizontal = 20.dp),
         )
         LazyColumn(
@@ -101,7 +106,7 @@ internal fun MugiAddToLibrarySheet(
                     SmartCategories.enabled && SmartCategories.isTypeCategory(shelf) -> "Sorted for you"
                     else -> "Your own"
                 }
-                ShelfRow(shelf.visualName, line, shelf.id in ticked) { ticked = if (shelf.id in ticked) ticked - shelf.id else ticked + shelf.id }
+                ShelfRow(shelf.visualName, line, shelf.id in ticked) { touched = true; ticked = if (shelf.id in ticked) ticked - shelf.id else ticked + shelf.id }
             }
         }
         Box(
