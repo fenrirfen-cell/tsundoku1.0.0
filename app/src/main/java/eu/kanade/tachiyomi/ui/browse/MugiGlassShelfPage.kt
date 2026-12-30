@@ -192,6 +192,8 @@ internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String
                 }
                 val rows = remember(shown, across) { shown.chunked(across) }
                 val pickable = if (find) MugiBookFind.tags(books.map { mugiTagsOf(it.manga, novel) }, tags, words) else emptyList()
+                // they come in above the first book: go up to them
+                LaunchedEffect(find, pickable.isNotEmpty()) { if (find) list.scrollToItem(0) }
                 LazyColumn(
                     Modifier.fillMaxSize().then(if (look == MugiBookLook.CARDS) Modifier else Modifier.panel(list)), state = list,
                     contentPadding = PaddingValues(top = 10.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 28.dp),

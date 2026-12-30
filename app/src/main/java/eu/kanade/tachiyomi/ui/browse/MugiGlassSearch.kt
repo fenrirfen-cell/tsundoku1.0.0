@@ -268,7 +268,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 6.dp, bottom = if (busy && source != null) 110.dp else 40.dp)) {
                         if (!busy) recent({ go(it) })
                         if (source == null) {
-                            if (busy) boxes(all, covers, byId, novel.orEmpty(), actions, { picked = it }) { everywhere.retryPausedSources() }
+                            if (busy) boxes(all, covers, byId, novel.orEmpty(), actions, { picked = it }, { everywhere.setSourceFilter(SourceFilter.All) }) { everywhere.retryPausedSources() }
                             if (busy) item(key = "more") { NotInstalled(asked.trim(), when (kind) { FenrirSearchKind.Novels -> true; FenrirSearchKind.Manga -> false; else -> null }, all.total > 0 && all.progress >= all.total) }
                         } else {
                             // tags: as soon as it opens, and the ones that fit what you type
@@ -523,8 +523,16 @@ private fun Word(text: String, modifier: Modifier = Modifier, onClick: () -> Uni
 
 /** One box for each source, with what it found. */
 private fun LazyListScope.boxes(
-    state: SearchViewModel.State, across: Int, byId: Map<Long, Source>, novels: List<Source>, actions: MugiShelfActions, onSource: (Long) -> Unit, onRetry: () -> Unit,
+    state: SearchViewModel.State, across: Int, byId: Map<Long, Source>, novels: List<Source>, actions: MugiShelfActions, onSource: (Long) -> Unit, onEvery: () -> Unit, onRetry: () -> Unit,
 ) {
+    if (state.total == 0 && state.sourceFilter != SourceFilter.All) item(key = "no-pins") {
+        // never a blank page: only the pinned ones are asked, and there are none
+        Column(Modifier.padding(horizontal = 17.dp, vertical = 10.dp)) {
+            Text(if (state.sourceFilter == SourceFilter.PinnedOnly) "You have no pinned plugins" else "This group is empty", color = MugiGlass.ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Look through all of them instead. You can change this in the filters.", color = MugiGlass.soft, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+            Word("Search all of them", onClick = onEvery)
+        }
+    }
     if (state.progress < state.total) item(key = "far") {
         Text("Looked in ${state.progress} of ${state.total} plugins", color = MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 17.dp, bottom = 10.dp, top = 4.dp))
     }
