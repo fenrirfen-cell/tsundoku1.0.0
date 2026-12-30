@@ -1,5 +1,12 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import eu.kanade.presentation.components.mugiGlassSolid
+import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.components.mugiPick
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.outlined.Description
@@ -160,6 +167,10 @@ internal fun MugiCountSortRow(category: Category, books: Int, unread: Int, secre
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () -> Unit) {
+    if (modern && !eu.kanade.tachiyomi.vault.Vault.currentView().secret) {
+        MugiGlassSortSheet(category, onDismiss)
+        return
+    }
     val scope = rememberCoroutineScope()
     val prefs = remember { Injekt.get<LibraryPreferences>() }
     val setSort = remember { Injekt.get<SetSortModeForCategory>() }
@@ -475,12 +486,12 @@ internal fun MugiCompactLibraryBar(
         eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort)
     } else category.sort
     val accent = if (secret) MugiLibraryAccent.Secret else eu.kanade.presentation.components.MugiAccent.now
-    val text = Color(0xFFF5F6F8)
-    val muted = Color(0xFFB4B5BA)
+    val text = if (secret) Color(0xFFF5F6F8) else eu.kanade.presentation.components.MugiGlass.ink
+    val muted = if (secret) Color(0xFFB4B5BA) else eu.kanade.presentation.components.MugiGlass.soft
     val glassEdge = eu.kanade.presentation.components.MugiReadGlass.Edge
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(if (secret) 12.dp else 22.dp)
     val books = countFor(category)
     Box(modifier.fillMaxWidth()) {
         Row(
@@ -491,8 +502,7 @@ internal fun MugiCompactLibraryBar(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .height(44.dp)
                 .clip(shape)
-                .background(eu.kanade.presentation.components.MugiReadGlass.Smoke)
-                .border(1.dp, glassEdge, shape),
+                .then(if (secret) Modifier.background(eu.kanade.presentation.components.MugiReadGlass.Smoke).border(1.dp, glassEdge, shape) else Modifier.mugiGlassSolid(shape)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -536,11 +546,11 @@ internal fun MugiCompactLibraryBar(
                         ) {
                             Icon(
                                 mugiCategoryIcon(c),
-                                contentDescription = null, tint = if (on) accent else muted, modifier = Modifier.size(18.dp),
+                                contentDescription = null, tint = if (on) accent else Color(0xFFB4B5BA), modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(12.dp))
-                            Text(c.visualName, color = text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("${countFor(c)}", color = muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                            Text(c.visualName, color = Color(0xFFF5F6F8), fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("${countFor(c)}", color = Color(0xFFB4B5BA), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                             Box(Modifier.width(26.dp), contentAlignment = Alignment.CenterEnd) {
                                 if (on) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = accent, modifier = Modifier.size(18.dp))
                             }
@@ -789,3 +799,177 @@ private val SORT_ORDER = listOf(
     LibrarySort.Type.UnreadCount, LibrarySort.Type.TotalChapters, LibrarySort.Type.TrackerMean, LibrarySort.Type.LastUpdate,
     LibrarySort.Type.SourceName, LibrarySort.Type.DownloadedChapters, LibrarySort.Type.ChapterFetchDate, LibrarySort.Type.Random,
 )
+
+/** The four sorts of the first page, in the owner's order, and all twelve. */
+private val firstSorts = listOf(LibrarySort.Type.LastRead, LibrarySort.Type.LatestChapter, LibrarySort.Type.DateAdded, LibrarySort.Type.Alphabetical)
+private val allSorts = firstSorts + listOf(
+    LibrarySort.Type.UnreadCount, LibrarySort.Type.TotalChapters, LibrarySort.Type.TrackerMean, LibrarySort.Type.LastUpdate,
+    LibrarySort.Type.SourceName, LibrarySort.Type.DownloadedChapters, LibrarySort.Type.ChapterFetchDate, LibrarySort.Type.Random,
+)
+
+/** Pure (tested): what the first page shows; a sort from "More" takes the last place, so you always see what is on. */
+internal fun mugiFirstSorts(on: LibrarySort.Type): List<LibrarySort.Type> = if (on in firstSorts) firstSorts else firstSorts.take(3) + on
+
+/** Pure (tested): genres that match what you type; words that start with it come first. */
+internal fun mugiFindGenres(all: List<Pair<String, Int>>, typed: String): List<Pair<String, Int>> {
+    val q = typed.trim()
+    if (q.isEmpty()) return all
+    return all.filter { it.first.contains(q, true) }.sortedBy { (g, _) -> if (g.split(' ', '-').any { it.startsWith(q, true) }) 0 else 1 }
+}
+
+private enum class SortPage { MAIN, GENRE, MORE }
+
+/** Sort books in the glass look (owner-approved Dec 30): four sorts and the order, then Genre and More on their own pages. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MugiGlassSortSheet(category: Category, onDismiss: () -> Unit) {
+    val glass = eu.kanade.presentation.components.MugiGlass
+    val scope = rememberCoroutineScope()
+    val prefs = remember { Injekt.get<LibraryPreferences>() }
+    val setSort = remember { Injekt.get<SetSortModeForCategory>() }
+    var type by remember { mutableStateOf(category.sort.type) }
+    var ascending by remember { mutableStateOf(category.sort.isAscending) }
+    var perFolder by remember { mutableStateOf(prefs.categorizedDisplaySettings.get()) }
+    var page by remember { mutableStateOf(SortPage.MAIN) }
+    var typed by remember { mutableStateOf("") }
+    fun apply() {
+        val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
+        scope.launch { withContext(Dispatchers.IO) { runCatching { setSort.await(category, type, dir) } } }
+    }
+    var genres by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(category.id) {
+        genres = withContext(Dispatchers.IO) {
+            runCatching {
+                eu.kanade.tachiyomi.vault.Vault.ensureLoaded()
+                Injekt.get<tachiyomi.domain.manga.interactor.GetLibraryManga>().await()
+                    .filter { category.id in it.categories || (category.id == 0L && it.categories.isEmpty()) }
+                    // a private book's genres are never counted here
+                    .filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.manga.id) }
+                    .distinctBy { it.manga.id }.flatMap { MugiCollections.genresOf(it.manga) }
+                    .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val pickedGenre = MugiCollections.genreChip[category.id]
+    val sorts: @Composable (List<LibrarySort.Type>) -> Unit = { list ->
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            list.chunked(2).forEach { two ->
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    two.forEach { t ->
+                        val on = t == type
+                        Box(
+                            Modifier.weight(1f).height(50.dp).mugiGlassKey(RoundedCornerShape(15.dp), on)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    if (t != type) { type = t; ascending = firstIsAscending(t); apply() }
+                                }.semantics { selected = on }.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(label(t), color = glass.ink, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    }
+                    if (two.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    MugiGlassSheet(onDismiss) {
+        when (page) {
+            SortPage.MAIN -> {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MugiSheetTitle("Sort books", Modifier.weight(1f))
+                    if (type != LibrarySort.Type.Random) {
+                        val (first, second) = orderWords(type)
+                        val now = if (ascending == firstIsAscending(type)) first else second
+                        Row(
+                            Modifier.height(40.dp).mugiGlassKey(RoundedCornerShape(50))
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Flip the order") { ascending = !ascending; apply() }.padding(start = 11.dp, end = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.SwapVert, contentDescription = null, tint = glass.ink, modifier = Modifier.size(19.dp))
+                            Text(now, color = glass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+                sorts(mugiFirstSorts(type))
+                Spacer(Modifier.height(16.dp))
+                SortLink("Genre", pickedGenre ?: "All genres") { typed = ""; page = SortPage.GENRE }
+                SortLink("More", "") { page = SortPage.MORE }
+            }
+            SortPage.GENRE -> {
+                MugiSheetBack("Genre") { page = SortPage.MAIN }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = typed, onValueChange = { typed = it }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = glass.ink, fontSize = 16.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(glass.ink),
+                    modifier = Modifier.padding(top = 12.dp, bottom = 14.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(if (glass.light) Color(0x80FFFFFF) else Color(0x4D000000))
+                        .border(1.dp, glass.line, RoundedCornerShape(50)).padding(horizontal = 14.dp),
+                    decorationBox = { inner ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Search, contentDescription = null, tint = glass.soft, modifier = Modifier.size(20.dp))
+                            Box(Modifier.padding(start = 9.dp).weight(1f)) {
+                                if (typed.isEmpty()) Text("Search genres", color = glass.soft, fontSize = 16.sp)
+                                inner()
+                            }
+                        }
+                    },
+                )
+                val found = mugiFindGenres(genres, typed)
+                // the same height while you type, so the sheet doesn't jump under your finger
+                Column(Modifier.fillMaxWidth().height(400.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ((if (typed.isBlank()) listOf<Pair<String?, Int>>(null to 0) else emptyList()) + found).forEach { (g, n) ->
+                            val on = pickedGenre == g
+                            Row(
+                                Modifier.height(40.dp).mugiGlassKey(RoundedCornerShape(50), on)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        if (g == null) MugiCollections.genreChip.remove(category.id) else MugiCollections.genreChip[category.id] = g
+                                        page = SortPage.MAIN
+                                    }.semantics { selected = on }.padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(g ?: "All genres", color = glass.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (g != null) Text("$n", color = glass.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
+                    if (found.isEmpty()) Text(if (typed.isBlank()) "Genres show up here once your books have them." else "No genre called \"${typed.trim()}\"", color = glass.soft, fontSize = 15.sp, modifier = Modifier.padding(vertical = 14.dp))
+                }
+            }
+            SortPage.MORE -> {
+                MugiSheetBack("More ways to sort") { page = SortPage.MAIN }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Spacer(Modifier.height(12.dp))
+                    sorts(allSorts)
+                    Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(glass.line))
+                    SortSwitch("Group by type", "Manhwa together, then manhua, then Japanese webtoons", MugiCollections.groupByType.value) { MugiCollections.setGroupByType(it) }
+                    SortSwitch("Only this folder", if (perFolder) "Each folder keeps its own sort." else "One sort for every folder.", perFolder) {
+                        perFolder = it
+                        prefs.categorizedDisplaySettings.set(it)
+                        // turning it off: this folder's sort becomes the sort for every folder
+                        if (!it) apply()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortLink(name: String, now: String, onClick: () -> Unit) {
+    val glass = eu.kanade.presentation.components.MugiGlass
+    Box(Modifier.fillMaxWidth().height(1.dp).background(glass.line))
+    Row(Modifier.fillMaxWidth().height(54.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = glass.ink, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(now, color = glass.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = glass.ink, modifier = Modifier.padding(start = 6.dp).size(23.dp))
+    }
+}
+
+@Composable
+private fun SortSwitch(name: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val glass = eu.kanade.presentation.components.MugiGlass
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
+            Text(name, color = glass.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(line, color = glass.soft, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+        Switch(checked = on, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = glass.main, checkedThumbColor = glass.onMain, uncheckedTrackColor = glass.track, uncheckedThumbColor = glass.soft, uncheckedBorderColor = Color.Transparent))
+    }
+}

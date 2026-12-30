@@ -1,5 +1,9 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.outlined.Visibility
+import eu.kanade.presentation.components.mugiGlassSolid
+import eu.kanade.presentation.components.mugiGlass
 import kotlinx.coroutines.async
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -160,6 +164,26 @@ object MugiWheel {
         pinned.value = mangaId
     }
 
+    /** Unread chapters of the books on the dial, for "12 min to catch up". */
+    var unread: Map<Long, Long> = emptyMap()
+
+    /** The full preview of one book, straight from its card. */
+    fun show(index: Int, mangaId: Long) {
+        dismissPreview()
+        cursor = index
+        preview.value = index
+        pinned.value = mangaId
+    }
+
+    /** Puts the dial's card away and goes back to the top of the shelf. */
+    fun toTop() {
+        val g = grid
+        dismissPreview()
+        cursor = null
+        scrollJob?.cancel()
+        scrollJob = scope?.launch { g?.animateScrollToItem(0) }
+    }
+
     fun dismissPreview() {
         arrowDismissJob?.cancel()
         arrowBrowsing.value = false
@@ -206,7 +230,8 @@ object MugiWheel {
         arrowBrowsing.value = true
         preview.value = to
         jump(to)
-        arrowDismissJob = scope?.launch {
+        // regular side: the card stays until you put it away (owner, Dec 30)
+        if (eu.kanade.presentation.components.MugiIslandLook.secretNow()) arrowDismissJob = scope?.launch {
             kotlinx.coroutines.delay(3000L)
             if (arrowBrowsing.value) dismissPreview()
         }
@@ -303,7 +328,7 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
         MugiWheelTarget.open(context, t, page as? MugiWheelTarget.Page.Readable)
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { W.pinned.value = null; W.ready.value = null; W.openNow.value = null } }
-    androidx.activity.compose.BackHandler(enabled = pinned) { W.dismissPreview() }
+    androidx.activity.compose.BackHandler(enabled = pinned || (arrows && !eu.kanade.presentation.components.MugiIslandLook.secretNow())) { W.dismissPreview() }
     val novelLook = remember { MugiNovelLook.current() }
     Box(modifier) {
         androidx.compose.animation.AnimatedVisibility(
@@ -418,7 +443,10 @@ internal fun MugiWheelPreview(accent: Color, modifier: Modifier = Modifier) {
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            WheelInfoCard(
+            if (!eu.kanade.presentation.components.MugiIslandLook.secretNow()) MugiGlassDialCard(
+                m, shown, books.size, target, resolved = !resolving,
+                modifier = Modifier.onSizeChanged { if (it.height > 0) W.cardHeightPx.intValue = it.height },
+            ) else WheelInfoCard(
                 m, shown, books.size, target, accent, resolved = !resolving,
                 modifier = Modifier.onSizeChanged { if (it.height > 0) W.cardHeightPx.intValue = it.height },
             )
@@ -978,5 +1006,47 @@ internal data class MugiNovelLook(
             MugiNovelLook(p.novelFontSize.get().toFloat().coerceIn(10f, 40f), p.novelLineHeight.get().coerceIn(1f, 3f), fam, fg, bg,
                 p.novelMarginLeft.get().coerceIn(0, 64), p.novelMarginRight.get().coerceIn(0, 64))
         }.getOrDefault(MugiNovelLook(16f, 1.6f, androidx.compose.ui.text.font.FontFamily.SansSerif, Color(0xFFE6E8EC), Color(0xFF151517), 16, 16))
+    }
+}
+
+/** The dial's book in the glass look: where you are, what's new, and what you can do with it. */
+@Composable
+private fun MugiGlassDialCard(m: Manga, index: Int, count: Int, t: MugiWheelTarget.Target?, resolved: Boolean, modifier: Modifier = Modifier) {
+    val glass = eu.kanade.presentation.components.MugiGlass
+    val W = MugiWheel
+    val now = System.currentTimeMillis()
+    val you = when {
+        t == null -> if (resolved) "No chapters yet" else "Loading…"
+        !t.started -> "Not started"
+        else -> "You're on ${MugiWheelInfo.chapterNo(t.chapter)}, " + if (t.novel) "${t.page.coerceIn(0, 100)}% read" else "page ${t.page + 1}"
+    }
+    val latest = t?.latest?.let { l -> "Latest update " + listOfNotNull(l, MugiWheelInfo.age(t.latestAt, now), t.latestSource).joinToString(", ") }
+    val last = listOfNotNull(MugiWheelInfo.age(t?.lastReadAt ?: 0L, now)?.let { "Last read $it" }, t?.sourceName).joinToString(", ")
+    Column(modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp).mugiGlassSolid(RoundedCornerShape(26.dp)).padding(horizontal = 15.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(m.title, color = glass.ink, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${index + 1} / $count", color = glass.progress, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(you, color = glass.progress, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (t != null && t.started) W.unread[m.id]?.let { Text(mugiCatchUp(it, t.novel), color = glass.ink, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp)) }
+        }
+        // both lines keep their place while the next book loads, so the card doesn't jump
+        Text(latest.orEmpty(), color = glass.ink, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(last, color = glass.soft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 7.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            MugiMainKey(if (t != null && !t.started) "Start reading" else "Continue", "Continue reading ${m.title}", Modifier.weight(1f), enabled = t != null) { W.openNow.value = m.id }
+            Row(
+                Modifier.height(44.dp).mugiGlass(RoundedCornerShape(50)).clickable(role = androidx.compose.ui.semantics.Role.Button) { W.arrowBrowsing.value = false; W.pinned.value = m.id }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Visibility, contentDescription = null, tint = glass.ink, modifier = Modifier.size(20.dp))
+                Text("Preview", color = glass.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+            Box(
+                Modifier.size(44.dp).mugiGlass(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { W.toTop() }.semantics { contentDescription = "Back to top" },
+                contentAlignment = Alignment.Center,
+            ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowUpward, contentDescription = null, tint = glass.progress, modifier = Modifier.size(21.dp)) }
+        }
     }
 }

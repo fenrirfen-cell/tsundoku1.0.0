@@ -193,7 +193,7 @@ fun FenrirLibraryChip(favorite: Boolean, onClick: () -> Unit, onLongClick: (() -
     }
 }
 
-private fun minutesPerChapter(isNovel: Boolean) = if (isNovel) 12.0 else 3.3
+internal fun minutesPerChapter(isNovel: Boolean) = if (isNovel) 12.0 else 3.3
 
 private fun formatTime(minutes: Double): String {
     val m = minutes.toInt()

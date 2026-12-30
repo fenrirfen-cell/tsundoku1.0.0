@@ -160,6 +160,8 @@ fun MugiRediscoverLink(
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, textColor: Color = Color(0xFFF5F6F8),
     // room at both sides of the word when it is its own button
     inner: androidx.compose.ui.unit.Dp = 0.dp,
+    /** A row of the Library's Show menu. */
+    glassRow: Boolean = false,
 ) {
     val context = LocalContext.current
     val prefs = remember { RediscoverPrefs.of(context) }
@@ -205,7 +207,9 @@ fun MugiRediscoverLink(
         RediscoverCache.put(cacheKey, items)
     }
     if (off || items.isEmpty()) return
-    if (chip) {
+    if (glassRow) {
+        MugiSheetRow("Rediscover", arrow = true) { open = true }
+    } else if (chip) {
         // design handoff: Rediscover is the first part of the shelf rail (no count, plain label)
         Box(
             modifier.fillMaxHeight()

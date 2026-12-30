@@ -61,6 +61,9 @@ internal fun LazyLibraryGrid(
         // Fenrir: how many shelves fit on the screen under the header. A spot's height is taken
         // from the grid once it's laid out (a close guess until then).
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // regular Library: the books lie on one glass panel (owner, Dec 30)
+        val glassPanel = header != null && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && FenrirLibraryLook.effective() == FenrirLibraryLook.Look.Regular &&
+            !eu.kanade.tachiyomi.vault.Vault.currentView().secret
         val cellW = (maxWidth - 16.dp - CommonMangaItemDefaults.GridHorizontalSpacer * (perRow - 1)) / perRow
         val guessH = cellW / FenrirTomeRatio + 50.dp
         val measuredPx by androidx.compose.runtime.remember(gridState) {
@@ -124,7 +127,7 @@ internal fun LazyLibraryGrid(
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalLuxCells provides luxCells) {
         FastScrollLazyVerticalGrid(
-            columns = if (lux) GridCells.Fixed(luxCols) else if (columns == 0) GridCells.Adaptive(if (look == FenrirLibraryLook.Look.Regular) 104.dp else if (mugiShelves) 116.dp else 128.dp) else GridCells.Fixed(columns),
+            columns = if (lux) GridCells.Fixed(luxCols) else if (columns == 0) GridCells.Adaptive(if (glassPanel) 96.dp else if (look == FenrirLibraryLook.Look.Regular) 104.dp else if (mugiShelves) 116.dp else 128.dp) else GridCells.Fixed(columns),
             state = gridState,
             // the scroll handle stays below where the title was, instead of jumping up with the grid
             topShift = { if (header != null) FenrirFollowBar.away.floatValue else 0f },
@@ -132,14 +135,14 @@ internal fun LazyLibraryGrid(
                 if (loadsMore) 0 else null,
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugi && header != null && !lux && mugiMinFill > 0.dp) with(density) { mugiMinFill.roundToPx() } else null,
             ),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (glassPanel && header != null) Modifier.mugiShelfPanel(gridState, { header.heightPx }, wheelViewport) else Modifier),
             contentPadding = if (lux) {
                 contentPadding + PaddingValues(start = geom.side, end = geom.side, top = 0.dp, bottom = 8.dp) + PaddingValues(bottom = islandPad + 24.dp)
             } else if (mugiShelves) {
                 // MugiVerse: shelf rows run edge to edge and stack with no gaps
                 contentPadding + PaddingValues(top = 8.dp) + PaddingValues(bottom = islandPad + 16.dp)
             } else {
-                contentPadding + PaddingValues(8.dp) + PaddingValues(bottom = islandPad)
+                contentPadding + PaddingValues(8.dp) + PaddingValues(start = if (glassPanel) 10.dp else 0.dp, end = if (glassPanel) 10.dp else 0.dp, bottom = islandPad)
             },
             verticalArrangement = Arrangement.spacedBy(if (lux || mugiShelves) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
             horizontalArrangement = Arrangement.spacedBy(if (lux || mugiShelves) 0.dp else CommonMangaItemDefaults.GridHorizontalSpacer),

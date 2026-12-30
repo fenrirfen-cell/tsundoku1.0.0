@@ -112,7 +112,8 @@ fun MugiTopBar(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    title, color = Ink, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    title, color = if (LocalMugiGlass.current) MugiGlass.ink else Ink, fontSize = if (LocalMugiGlass.current) 22.sp else 21.sp, lineHeight = 25.sp,
+                    fontWeight = if (LocalMugiGlass.current) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                 )
                 titleEnd()
@@ -123,15 +124,18 @@ fun MugiTopBar(
     }
 }
 
+@Composable
+private fun Modifier.topGlass(): Modifier = if (LocalMugiGlass.current) mugiGlass(CircleShape) else clip(CircleShape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, CircleShape)
+
 /** A round dark button, 48 dp to tap. */
 @Composable
 fun MugiTopCircle(action: MugiTopAction) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, CircleShape)
+        Modifier.size(48.dp).topGlass()
             .clickable(role = Role.Button, onClickLabel = action.label, onClick = action.onClick)
             .semantics { contentDescription = action.label },
         contentAlignment = Alignment.Center,
-    ) { Icon(action.icon, contentDescription = null, tint = Ink, modifier = Modifier.size(22.dp)) }
+    ) { Icon(action.icon, contentDescription = null, tint = if (LocalMugiGlass.current) MugiGlass.ink else Ink, modifier = Modifier.size(22.dp)) }
 }
 
 /** Friends and ⋯ in one shape; alone, ⋯ is a circle. */
@@ -149,18 +153,19 @@ private fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(
     if (!friends && !private && !more) return
     Box(modifier) {
         Row(
-            Modifier.height(48.dp).clip(CircleShape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, CircleShape),
+            Modifier.height(48.dp).topGlass(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val ink = if (LocalMugiGlass.current) MugiGlass.ink else Ink
             if (private) {
                 CapsuleButton(Icons.Outlined.Lock, "Close the Private Library", Color(0xFFFF797D)) { Vault.conceal() }
             } else if (friends) {
-                CapsuleButton(Icons.Outlined.Groups, "Friends", Ink) {
+                CapsuleButton(Icons.Outlined.Groups, "Friends", ink) {
                     generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
                         ?.let { EmbeddedHost.friendsBook?.invoke(it, "home", "", null, "") }
                 }
             }
-            if (more) CapsuleButton(Icons.Outlined.MoreHoriz, if (count > 0) "More, $count to update" else "More", Ink) { open = true }
+            if (more) CapsuleButton(Icons.Outlined.MoreHoriz, if (count > 0) "More, $count to update" else "More", ink) { open = true }
         }
         if (count > 0 && more) {
             Text(

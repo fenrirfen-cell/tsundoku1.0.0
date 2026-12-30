@@ -462,7 +462,10 @@ internal fun MugiFoldCategoryTabs(
     val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
     val shown = minOf(SHELVES_SHOWN, categories.size)
     val row = androidx.compose.foundation.lazy.rememberLazyListState((current - 1).coerceIn(0, categories.size - shown))
-    Box(Modifier.fillMaxWidth()) {
+    if (!secret) MugiGlassTabs(
+        categories, current, enabled, newFor, countFor = { c -> if (categories.indexOf(c) == current) count else countFor(c) },
+        onPick = onPick, onPicker = onOpenPicker, onAll = { shelvesOpen = true }, onSort = onSort,
+    ) else Box(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -555,7 +558,7 @@ internal fun MugiFoldCategoryTabs(
     )
     // the shelf you're on stays in view, in the middle when it can
     var first by remember { mutableStateOf(true) }
-    LaunchedEffect(current, categories.size) {
+    if (secret) LaunchedEffect(current, categories.size) {
         val to = (current - 1).coerceIn(0, categories.size - shown)
         if (first) row.scrollToItem(to) else row.animateScrollToItem(to)
         first = false

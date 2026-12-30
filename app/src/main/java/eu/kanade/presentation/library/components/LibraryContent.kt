@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import tachiyomi.domain.manga.model.asMangaCover
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.outlined.Refresh
@@ -587,7 +588,12 @@ fun LibraryContent(
                 // Modern (owner-approved Dec 27): All · New · Rediscover · For You · ⋯ right above the books, private books
                 // only from the Private Library
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
-                    MugiBookFilters(
+                    if (!secretMode && currentCat != null) {
+                        MugiGlassShelfRow(currentCat, baseItemsFor(currentCat).map { it.libraryManga }, shown = catBooks.orEmpty().size) { quickSources = true }
+                        // nothing to continue on this shelf: its first book gives the page its colors
+                        val first = if (mugiContinue?.isEmpty() == true) catBooks?.firstOrNull()?.manga else null
+                        if (first != null) LaunchedEffect(first.id) { eu.kanade.presentation.components.MugiBackdrop.cover.value = first.asMangaCover() }
+                    } else MugiBookFilters(
                         books = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty(),
                         accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now,
                         secret = secretMode,
@@ -765,7 +771,12 @@ fun LibraryContent(
             val wheelScope = androidx.compose.runtime.rememberCoroutineScope()
             androidx.compose.runtime.SideEffect {
                 MugiWheel.attach(wheelGrid, wheelBooks, wheelScope)
+                MugiWheel.unread = wheelItems.associate { it.libraryManga.manga.id to (it.libraryManga.totalChapters - it.libraryManga.readCount).coerceAtLeast(0L) }
             }
+            // the page takes the colors of the book the dial is on
+            val dialBook = if (secretMode) null else MugiWheel.preview.value?.let { wheelBooks.getOrNull(it) }
+            LaunchedEffect(dialBook?.id) { eu.kanade.presentation.components.MugiBackdrop.dial.value = dialBook?.asMangaCover() }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { eu.kanade.presentation.components.MugiBackdrop.dial.value = null } }
             // Back from the reader: the same shelf and the same book in view, highlighted (owner's 38784 @0:25–0:29)
             val wheelLife = androidx.lifecycle.compose.LocalLifecycleOwner.current
             val wheelIndex = MugiWheel.preview.value

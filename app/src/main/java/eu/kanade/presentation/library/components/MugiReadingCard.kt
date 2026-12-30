@@ -189,6 +189,7 @@ internal fun MugiContinueReadingPager(
                 onChapters = { chaptersFor = it },
                 onSources = { quickFor = it },
                 onInfo = { e -> navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(e.mangaId)) },
+                freshFor = { e -> savedBook(e.mangaId)?.let { mugiNewOn(it) } ?: 0 },
             )
             quickFor?.let { e ->
                 val name = remember(e.sourceId) {

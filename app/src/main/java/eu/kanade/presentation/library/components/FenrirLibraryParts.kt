@@ -1819,6 +1819,8 @@ private fun MugiFoldGridItem(
     val secret = eu.kanade.tachiyomi.vault.Vault.currentView().secret
     val accent = MugiLibraryAccent.of(true, secret)
     val shape = RoundedCornerShape(14.dp)
+    val glass = eu.kanade.presentation.components.MugiGlass
+    val fresh = if (secret) 0 else remember(item.libraryManga) { mugiNewOn(item.libraryManga) }
     // the word is on the cover (owner, Dec 29); all read isn't "Finished" while the story still runs
     val mark = eu.kanade.tachiyomi.data.library.MugiCoverMarks.inLibrary(item.libraryManga)
     val status = when {
@@ -1835,7 +1837,7 @@ private fun MugiFoldGridItem(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(3f / 4f)
+                .aspectRatio(if (secret) 3f / 4f else 0.65f)
                 .clip(shape)
                 .background(Color(0xFF1A1A1C))
                 .border(1.dp, Color(0x40FFFFFF), shape),
@@ -1845,7 +1847,8 @@ private fun MugiFoldGridItem(
                 modifier = Modifier.matchParentSize(),
                 shape = shape,
             )
-            if (mark != null) Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) { eu.kanade.presentation.browse.components.MugiCoverMark(mark) }
+            if (fresh > 0) MugiNewTag(fresh, big = false, modifier = Modifier.align(Alignment.BottomStart).padding(6.dp))
+            else if (mark != null) Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) { eu.kanade.presentation.browse.components.MugiCoverMark(mark) }
             // PDF p.11: plain covers (type tag, unread count and unsure dot removed after the r720 review)
             if (isSelected) {
                 // r736 handoff (pearl, the left option of design 02): bright pearl outline, a restrained white glow and a
@@ -1869,19 +1872,19 @@ private fun MugiFoldGridItem(
         }
         // owner design 39362: title, "Chapter X of Y", then the progress bar with its % beside it
         Text(
-            manga.title, color = Color(0xFFF7FBFF), fontSize = 13.sp, fontWeight = FontWeight.Normal, lineHeight = 16.sp,
-            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            manga.title, color = if (secret) Color(0xFFF7FBFF) else glass.ink, fontSize = if (secret) 13.sp else 14.sp, fontWeight = if (secret) FontWeight.Normal else FontWeight.Bold,
+            lineHeight = if (secret) 16.sp else 18.sp, maxLines = 2, minLines = if (secret) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            status, color = Color(0xFFB4B5BA), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            status, color = if (secret) Color(0xFFB4B5BA) else glass.soft, fontSize = if (secret) 11.5.sp else 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
         Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))) {
-                if (progress > 0f) Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(8.dp)).background(accent))
+            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(8.dp)).background(if (secret) Color(0x33FFFFFF) else glass.track)) {
+                if (progress > 0f) Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(RoundedCornerShape(8.dp)).background(if (secret) accent else glass.progress))
             }
             Text(
-                "${(progress * 100).toInt()}%", color = accent, fontSize = 11.5.sp, maxLines = 1, softWrap = false,
+                "${(progress * 100).toInt()}%", color = if (secret) accent else glass.progress, fontSize = 11.5.sp, fontWeight = if (secret) null else FontWeight.Bold, maxLines = 1, softWrap = false,
                 modifier = Modifier.padding(start = 6.dp),
             )
         }

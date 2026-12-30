@@ -156,6 +156,7 @@ internal fun MugiContinueCards(
     onChapters: (ContinueEntry) -> Unit,
     onSources: (ContinueEntry) -> Unit,
     onInfo: (ContinueEntry) -> Unit,
+    freshFor: (ContinueEntry) -> Int = { 0 },
 ) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -166,19 +167,47 @@ internal fun MugiContinueCards(
                 }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Continue Reading", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF9B9EA6), modifier = Modifier.size(24.dp))
+            if (secret) {
+                Text("Continue Reading", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF9B9EA6), modifier = Modifier.size(24.dp))
+            } else {
+                Text("Continue Reading", color = eu.kanade.presentation.components.MugiGlass.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = eu.kanade.presentation.components.MugiGlass.soft, modifier = Modifier.padding(start = 3.dp).size(26.dp))
+            }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val page = if (entries.size == 1) minOf(maxWidth - 24.dp, 460.dp) else minOf(maxWidth - 56.dp, 460.dp)
+            // the book in front gives the page its colors
+            val front = entries.getOrNull(pager.currentPage)
+            if (!secret && front != null) LaunchedEffect(front.cover) { eu.kanade.presentation.components.MugiBackdrop.cover.value = front.cover }
+            val page = if (!secret) minOf(maxWidth - 52.dp, 460.dp) else if (entries.size == 1) minOf(maxWidth - 24.dp, 460.dp) else minOf(maxWidth - 56.dp, 460.dp)
             HorizontalPager(
-                state = pager, pageSize = PageSize.Fixed(page), contentPadding = PaddingValues(horizontal = 12.dp), pageSpacing = 10.dp,
+                state = pager, pageSize = PageSize.Fixed(page), contentPadding = PaddingValues(horizontal = if (secret) 12.dp else 26.dp), pageSpacing = if (secret) 10.dp else 8.dp,
                 userScrollEnabled = enabled, key = { entries[it].mangaId }, verticalAlignment = Alignment.Top, beyondViewportPageCount = 1,
             ) { i ->
                 val e = entries[i]
-                ContinueCard(e, secret, picked[e.mangaId], { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) })
+                if (secret) {
+                    ContinueCard(e, secret, picked[e.mangaId], { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) })
+                } else {
+                    val at = MugiWheel.books.value.indexOfFirst { it.id == e.mangaId }
+                    MugiGlassContinueCard(
+                        e, continueChapter(e, picked[e.mangaId]), picked[e.mangaId], freshFor(e), { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) },
+                        // the same preview as the dial's; a book that isn't on this shelf has none
+                        onPreview = if (at >= 0) ({ MugiWheel.show(at, e.mangaId) }) else null,
+                    )
+                }
             }
         }
+    }
+}
+
+private fun continueChapter(e: ContinueEntry, picked: PickedChapter?): String {
+    val number = MugiReadingChoice.numberLabel(e.chapterNumber)
+    return when {
+        picked != null -> MugiReadingChoice.numberLabel(picked.number)?.let { "Chapter $it" } ?: picked.name
+        number != null && e.total > 0 -> "Chapter $number of ${e.total}"
+        number != null -> "Chapter $number"
+        e.total > 0 -> "${e.read} of ${e.total} read"
+        else -> "Chapters"
     }
 }
 
@@ -197,14 +226,7 @@ private fun ContinueCard(
     val from = tint?.bookCard ?: if (secret) Color(0xFF4A1C24) else Color(0xFF2C2D31)
     val to = tint?.bookCardEnd ?: if (secret) Color(0xFF2E1217) else Color(0xFF1F2023)
     val sourceName = remember(e.sourceId) { runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source") }
-    val number = MugiReadingChoice.numberLabel(e.chapterNumber)
-    val chapter = when {
-        picked != null -> MugiReadingChoice.numberLabel(picked.number)?.let { "Chapter $it" } ?: picked.name
-        number != null && e.total > 0 -> "Chapter $number of ${e.total}"
-        number != null -> "Chapter $number"
-        e.total > 0 -> "${e.read} of ${e.total} read"
-        else -> "Chapters"
-    }
+    val chapter = continueChapter(e, picked)
     val progress = if (e.total > 0) (e.read.toFloat() / e.total).coerceIn(0f, 1f) else 0f
     val shape = RoundedCornerShape(20.dp)
     val soft = Color(0xD9F5F6F8)

@@ -42,6 +42,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import eu.kanade.presentation.components.mugiBackdrop
 import eu.kanade.presentation.library.components.mugiLibraryGlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -158,7 +159,7 @@ object HomeScreen : Screen() {
                 // keep a solid strip behind the clock when the header tucks away
                 val statusTopPx = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
                 followBar.keepPx = statusTopPx
-                followBar.stripColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiIslandLook.base() else MaterialTheme.colorScheme.background
+                followBar.stripColor = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) (if (eu.kanade.presentation.components.MugiGlass.page) androidx.compose.ui.graphics.Color.Transparent else eu.kanade.presentation.components.MugiIslandLook.base()) else MaterialTheme.colorScheme.background
                 val barsScroll = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         var run = 0f
@@ -185,8 +186,20 @@ object HomeScreen : Screen() {
                     eu.kanade.tachiyomi.EmbeddedHost.isMugiModern &&
                         eu.kanade.tachiyomi.vault.KeepClosed.closed(keepClosed, !closedNow, eu.kanade.presentation.vault.MugiClosedPages.ofTab(t))
                 }
+                // owner Dec 30: the regular Library is glass over its book's own colors; the Private Library keeps its red
+                val glassPage = libTop && !topOpen && !closedNow
+                androidx.compose.runtime.SideEffect { eu.kanade.presentation.components.MugiGlass.page = glassPage }
+                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { eu.kanade.presentation.components.MugiGlass.page = false } }
+                val lightPage = glassPage && eu.kanade.presentation.components.MugiGlass.look.light
+                val pageWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+                androidx.compose.runtime.DisposableEffect(lightPage) {
+                    val bars = pageWindow?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView) }
+                    val was = bars?.isAppearanceLightStatusBars
+                    if (lightPage) bars?.isAppearanceLightStatusBars = true
+                    onDispose { if (lightPage && was != null) bars.isAppearanceLightStatusBars = was }
+                }
                 Scaffold(
-                    modifier = if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
+                    modifier = if (glassPage) Modifier.mugiBackdrop() else if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
                     containerColor = if (libTop) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
                     // Watch / Read switch; only drawn when embedded in Nuvio.
                     topBar = {

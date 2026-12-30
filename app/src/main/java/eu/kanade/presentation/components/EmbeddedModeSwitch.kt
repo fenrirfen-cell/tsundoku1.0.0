@@ -972,6 +972,9 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
     val ctx = LocalContext.current
     val entry = FenrirReadMenu.current.value
     val run: (() -> Unit) -> Unit = { go -> if (guard != null) guard(go) else go() }
+    // the Library in the glass look (owner, Dec 30); its closed side and the Private Library keep theirs
+    val open by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+    androidx.compose.runtime.CompositionLocalProvider(LocalMugiGlass provides (guard == null && !clear && !open)) {
     MugiTopBar(
         title = if (clear) "" else "Library",
         left = MugiTopAction(Icons.Outlined.Search, "Search your library") { run { FenrirReadMenu.current.value?.search?.invoke() } }.takeIf { !clear },
@@ -980,6 +983,7 @@ private fun MugiReadModernHeader(modifier: Modifier, guard: ((() -> Unit) -> Uni
         // locked or covered: only updates, nothing of the Library
         menu = if (guard != null || entry == null) null else ({ close -> MugiLibraryMenuRows(entry, ctx, close) }),
     )
+    }
 }
 
 /** The Library's ⋯: everything its old Surprise and ⋮ buttons had. */

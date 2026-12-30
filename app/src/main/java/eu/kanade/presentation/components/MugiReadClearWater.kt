@@ -466,7 +466,7 @@ fun ClearWaterReadBar(
                 // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
                 // (not under clear glass: what is behind it is there to be seen)
                 if (modern && sideSwitch && !cover && !mugiClearIsland()) {
-                    val bg = MugiModernRead.Background
+                    val bg = if (MugiGlass.page) MugiGlass.base else MugiModernRead.Background
                     val top = -40.dp.toPx()
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1296,6 +1296,8 @@ object MugiReadWheelRow {
         if (eu.kanade.tachiyomi.vault.Vault.isClosed(eu.kanade.tachiyomi.vault.KeepClosed.Page.LIBRARY)) return
         val next = !shown(context)
         state.value = next
+        // putting the dial away also puts its book card away
+        if (!next) eu.kanade.presentation.library.components.MugiWheel.dismissPreview()
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, next).apply()
     }
 
@@ -1376,8 +1378,10 @@ private fun ReadFoldDock(
                 if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
                 // the wheel's fine lines need a little more behind them
                 else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (MugiIslandGlass.tint + (if (secret) 0.17f else 0f) + 0.22f * wheel).coerceAtMost(0.92f), soft = MugiIslandGlass.blur)
-                else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).readBarColor(secret),
-            ),
+                else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).then(if (MugiGlass.light && !secret) Modifier else Modifier.readBarColor(secret)),
+            )
+            // the regular side's glass (owner, Dec 30)
+            .then(if (cover || secret) Modifier else Modifier.mugiGlass(tray, tint = false)),
     ) {
         if (wheel > 0f) Box(Modifier.fillMaxWidth().height(ReadWheelHeight * wheel).graphicsLayer { alpha = (wheel * 1.6f - 0.6f).coerceIn(0f, 1f) }) {
             Row(
@@ -1570,9 +1574,13 @@ private fun ReadBarButton(
     androidx.compose.runtime.LaunchedEffect(pressed, onHold != null) {
         if (pressed && onHold != null) ring.animateTo(1f, tween(holdMs, easing = androidx.compose.animation.core.LinearEasing)) else ring.snapTo(0f)
     }
-    val color = if (selected) Color.White else if (shadow) Color(0xF2FFFFFF) else Color(0xD1FFFFFF)
+    // the picked page is a brighter piece of glass on the regular side; the Private Library keeps its red line
+    val glass = !MugiIslandLook.secretNow()
+    val bright = glass && MugiGlass.light
+    val color = if (bright) MugiGlass.ink else if (selected) Color.White else if (shadow) Color(0xF2FFFFFF) else Color(0xD1FFFFFF)
     Column(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp))
+        modifier.fillMaxHeight()
+            .then(if (glass) Modifier.padding(horizontal = 1.dp, vertical = 5.dp).then(if (selected) Modifier.mugiGlass(RoundedCornerShape(50), on = true) else Modifier.clip(RoundedCornerShape(50))) else Modifier.clip(RoundedCornerShape(24.dp)))
             .combinedClickable(
                 interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action,
@@ -1585,7 +1593,7 @@ private fun ReadBarButton(
         Box(
             Modifier.drawBehind {
                 // over a bright cover a white icon needs something dark behind it
-                if (shadow) {
+                if (shadow && !bright && !(glass && selected)) {
                     val soft = 25.dp.toPx()
                     drawCircle(Brush.radialGradient(0f to Color(0x7A000000), 0.45f to Color(0x4D000000), 1f to Color.Transparent, center = center, radius = soft), soft, center)
                 }
@@ -1605,13 +1613,13 @@ private fun ReadBarButton(
                 if (count > 99) "99+" else "$count", color = Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
             )
-            if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(accent, center, 0.85f) }
+            if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(if (bright) MugiGlass.progress else if (glass) Color.White else accent, center, 0.85f) }
         }
         Text(
             label, color = color, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
-            style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow) it.merge(IslandGlassText) else it },
+            style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow && !bright) it.merge(IslandGlassText) else it },
         )
-        Box(Modifier.padding(top = 2.dp).width(18.dp).height(3.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
+        if (!glass) Box(Modifier.padding(top = 2.dp).width(18.dp).height(3.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
     }
 }
 
@@ -1765,7 +1773,11 @@ private fun WheelTrack(
                     W.cursor = now
                     val heldLong = android.os.SystemClock.uptimeMillis() - W.lastMoveAt.longValue >= W.HOLD_MS
                     val deliberate = released && (now != startIndex || travelled >= step || heldLong)
-                    if (deliberate) {
+                    if (deliberate && !heldLong && !MugiIslandLook.secretNow()) {
+                        // regular side (owner, Dec 30): the card stays with Continue and Preview until you're done with the dial
+                        W.arrowBrowsing.value = true
+                        W.preview.value = now
+                    } else if (deliberate) {
                         // r736: reads only when the page / text has been visible ~350 ms; earlier → the preview stays
                         // with "Open chapter" (MugiWheelPreview)
                         W.release(books[now].id)
@@ -1791,7 +1803,7 @@ private fun WheelTrack(
             for (i in 0 until n) {
                 val x = pad + span * i / (n - 1)
                 val fromMid = kotlin.math.abs(i - (n - 1) / 2f) / ((n - 1) / 2f)
-                drawLine(Color(0xFFE9F2FF).copy(alpha = 0.85f - 0.45f * fromMid), Offset(x, cy - tickHalfHeight), Offset(x, cy + tickHalfHeight), tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine((if (MugiGlass.light) MugiGlass.ink else Color(0xFFE9F2FF)).copy(alpha = 0.85f - 0.45f * fromMid), Offset(x, cy - tickHalfHeight), Offset(x, cy + tickHalfHeight), tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
             val kx = pad + span * marker
             drawLine(accent.copy(alpha = 0.18f), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -1826,12 +1838,12 @@ private fun FoldSignCell(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(34.dp)
+            Modifier.size(36.dp)
                 .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                .readDockControlGlass(),
+                .then(if (MugiIslandLook.secretNow()) Modifier.readDockControlGlass() else Modifier.mugiGlass(CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(sign, color = Color(0xFFF2F6FF), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
+            Text(sign, color = if (MugiGlass.light) MugiGlass.ink else Color(0xFFF2F6FF), fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
         }
     }
 }
@@ -1909,16 +1921,18 @@ internal fun Modifier.mugiFrostedGlass(
 ): Modifier {
     // Never sample the shelf behind the lock screen.
     val haze = backdrop.takeIf { blur }
+    val bright = MugiGlass.light && !secret
     val tint = when {
+        bright -> Color.White.copy(alpha = 0.66f)
         clear > 0f -> (if (secret) Color(0xFF2A0C16) else Color(0xFF0E0E11)).copy(alpha = clear)
         secret -> Color(0x852A0C16)
         else -> Color(0x8C1B1B1E)
     }
-    val fallback = if (secret) Color(0xF51E0A12) else Color(0xF517171A)
+    val fallback = if (bright) Color(0xF5FFFAF6) else if (secret) Color(0xF51E0A12) else Color(0xF517171A)
     val frost = if (haze != null) {
         Modifier.hazeEffect(state = haze) {
             blurRadius = if (clear > 0f) soft else 22.dp
-            backgroundColor = Color(0xFF0F0F11)
+            backgroundColor = if (bright) Color.White else Color(0xFF0F0F11)
             tints = listOf(dev.chrisbanes.haze.HazeTint(tint))
             fallbackTint = dev.chrisbanes.haze.HazeTint(fallback)
             noiseFactor = 0f
