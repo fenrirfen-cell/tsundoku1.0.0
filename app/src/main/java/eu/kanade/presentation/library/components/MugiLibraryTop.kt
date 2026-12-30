@@ -160,41 +160,41 @@ internal fun MugiContinueCards(
 ) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClickLabel = "Open History") {
-                    scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }
-                }.padding(horizontal = 16.dp),
+        val openHistory = { scope.launch { eu.kanade.tachiyomi.ui.home.HomeScreen.openTab(eu.kanade.tachiyomi.ui.home.HomeScreen.Tab.History) }; Unit }
+        if (secret) Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open History", onClick = openHistory).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (secret) {
-                Text("Continue Reading", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF9B9EA6), modifier = Modifier.size(24.dp))
-            } else {
-                Text("Continue Reading", color = eu.kanade.presentation.components.MugiGlass.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = eu.kanade.presentation.components.MugiGlass.soft, modifier = Modifier.padding(start = 3.dp).size(26.dp))
+            Text("Continue Reading", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF9B9EA6), modifier = Modifier.size(24.dp))
+        } else {
+            var styles by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Open History", onClick = openHistory), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Continue Reading", color = eu.kanade.presentation.components.MugiGlass.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = eu.kanade.presentation.components.MugiGlass.soft, modifier = Modifier.padding(start = 3.dp).size(26.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                MugiStyleButton { styles = true }
             }
+            if (styles) MugiStyleSheet(entries.take(4).map { it.cover }) { styles = false }
+            MugiContinueStyles(
+                entries, pager, enabled,
+                ContinueActions(
+                    chapter = { continueChapter(it, picked[it.mangaId]) }, picked = picked, fresh = freshFor, resume = onResume, chapters = onChapters, sources = onSources, info = onInfo,
+                    // the same preview as the dial's; a book that isn't on this shelf has none
+                    preview = { e -> MugiWheel.books.value.indexOfFirst { it.id == e.mangaId }.takeIf { it >= 0 }?.let { at -> { MugiWheel.show(at, e.mangaId) } } },
+                ),
+            )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // the book in front gives the page its colors
-            val front = entries.getOrNull(pager.currentPage)
-            if (!secret && front != null) LaunchedEffect(front.cover) { eu.kanade.presentation.components.MugiBackdrop.cover.value = front.cover }
-            val page = if (!secret) minOf(maxWidth - 52.dp, 460.dp) else if (entries.size == 1) minOf(maxWidth - 24.dp, 460.dp) else minOf(maxWidth - 56.dp, 460.dp)
+        if (secret) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val page = if (entries.size == 1) minOf(maxWidth - 24.dp, 460.dp) else minOf(maxWidth - 56.dp, 460.dp)
             HorizontalPager(
-                state = pager, pageSize = PageSize.Fixed(page), contentPadding = PaddingValues(horizontal = if (secret) 12.dp else 26.dp), pageSpacing = if (secret) 10.dp else 8.dp,
+                state = pager, pageSize = PageSize.Fixed(page), contentPadding = PaddingValues(horizontal = 12.dp), pageSpacing = 10.dp,
                 userScrollEnabled = enabled, key = { entries[it].mangaId }, verticalAlignment = Alignment.Top, beyondViewportPageCount = 1,
             ) { i ->
                 val e = entries[i]
-                if (secret) {
-                    ContinueCard(e, secret, picked[e.mangaId], { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) })
-                } else {
-                    val at = MugiWheel.books.value.indexOfFirst { it.id == e.mangaId }
-                    MugiGlassContinueCard(
-                        e, continueChapter(e, picked[e.mangaId]), picked[e.mangaId], freshFor(e), { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) },
-                        // the same preview as the dial's; a book that isn't on this shelf has none
-                        onPreview = if (at >= 0) ({ MugiWheel.show(at, e.mangaId) }) else null,
-                    )
-                }
+                ContinueCard(e, secret, picked[e.mangaId], { onResume(e) }, { onChapters(e) }, { onSources(e) }, { onInfo(e) })
             }
         }
     }

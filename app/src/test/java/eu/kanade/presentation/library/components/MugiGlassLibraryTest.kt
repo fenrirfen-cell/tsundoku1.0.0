@@ -54,4 +54,26 @@ class MugiGlassLibraryTest {
         row shouldBe row.sorted()
         row[20] shouldBeInRange 90..190
     }
+
+    @Test
+    fun `the book in front is always one of the five spines`() {
+        for (count in 1..12) for (front in 0 until count) {
+            val from = mugiSpinesFrom(front, count)
+            (front in from until minOf(from + 5, count)) shouldBe true
+        }
+        mugiSpinesFrom(5, 12) shouldBe 3
+        mugiSpinesFrom(11, 12) shouldBe 7
+    }
+
+    @Test
+    fun `the 3D covers stand the same way on both sides`() {
+        mugiCoverPlace(0f) shouldBe Triple(0f, 1f, 0f)
+        val (rx, rs, rt) = mugiCoverPlace(1f)
+        val (lx, ls, lt) = mugiCoverPlace(-1f)
+        rx shouldBe 116f
+        lx shouldBe -rx
+        ls shouldBe rs
+        lt shouldBe -rt
+        mugiCoverPlace(9f).second shouldBe 0.65f
+    }
 }

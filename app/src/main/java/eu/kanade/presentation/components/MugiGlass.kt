@@ -391,3 +391,22 @@ internal fun Modifier.mugiGlassSolid(shape: Shape): Modifier = clip(shape).drawB
     }
     drawMugiGlass(shape, tint = false)
 }
+
+/** A book's own colors, blurred once (null until its cover is there). */
+@Composable
+internal fun rememberMugiBlur(cover: MangaCover): ImageBitmap? {
+    val context = LocalContext.current
+    val blur by androidx.compose.runtime.produceState(MugiBackdrop.cached(cover), MugiBackdrop.key(cover)) { value = MugiBackdrop.of(context, cover) }
+    return blur
+}
+
+/** Glass over a book's own colors. [solid]: it lies on a sharp cover, so nothing of that may show through. */
+internal fun Modifier.mugiBookGlass(blur: ImageBitmap?, shape: Shape, solid: Boolean = false): Modifier = clip(shape).drawBehind {
+    if (MugiGlass.light) {
+        if (solid) drawRect(MugiGlass.base.copy(alpha = 0.9f))
+    } else {
+        if (blur != null) drawFilled(blur, 1f) else if (solid) drawRect(Color(0xE617151A))
+        drawRect(Color(0xFF0C0C0E).copy(alpha = if (solid) 0.34f else 0.2f))
+    }
+    drawMugiGlass(shape, tint = false)
+}

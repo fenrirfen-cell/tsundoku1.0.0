@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.drawMugiGlass
+import eu.kanade.presentation.components.mugiBookGlass
 import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.rememberMugiBlur
 import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.components.mugiGlassSolid
 import eu.kanade.presentation.manga.minutesPerChapter
@@ -208,7 +210,9 @@ internal fun MugiGlassContinueCard(
 ) {
     val sourceName = remember(e.sourceId) { runCatching { Injekt.get<SourceManager>().getOrStub(e.sourceId).name }.getOrDefault("Source") }
     val progress = if (e.total > 0) (e.read.toFloat() / e.total).coerceIn(0f, 1f) else 0f
-    Row(Modifier.fillMaxWidth().height(207.dp).mugiGlass(RoundedCornerShape(26.dp)).padding(start = 13.dp, top = 12.dp, bottom = 12.dp, end = 12.dp)) {
+    // each card lies on its own book's colors, so the next one peeks in with other ones
+    val blur = rememberMugiBlur(e.cover)
+    Row(Modifier.fillMaxWidth().height(207.dp).mugiBookGlass(blur, RoundedCornerShape(26.dp)).padding(start = 13.dp, top = 12.dp, bottom = 12.dp, end = 12.dp)) {
         Box(
             Modifier.width(122.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
                 .clickable(role = Role.Button, onClickLabel = "Book details", onClick = onInfo).semantics { contentDescription = "${e.title}, book details" },
@@ -385,10 +389,10 @@ internal fun MugiSheetRow(text: String, count: Int = 0, on: Boolean = false, ena
 /** A sheet in the glass look; it lies over covers, so it brings its own background. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MugiGlassSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun MugiGlassSheet(onDismiss: () -> Unit, scrim: Color = Color(0x66000000), content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     ModalBottomSheet(
-        onDismissRequest = onDismiss, containerColor = Color.Transparent, contentColor = MugiGlass.ink, scrimColor = Color(0x66000000), shape = shape, dragHandle = null,
+        onDismissRequest = onDismiss, containerColor = Color.Transparent, contentColor = MugiGlass.ink, scrimColor = scrim, shape = shape, dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().mugiGlassSolid(shape).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 20.dp, end = 20.dp, bottom = 22.dp)) {
