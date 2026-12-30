@@ -53,8 +53,8 @@ object SettingsAppearanceScreen : SearchableSettings {
     }
 
     /**
-     * MugiVerse: the same settings in parts that belong together. System/Light/Dark and "pure black" do nothing in the
-     * dark look, so they stay away until there is a light one.
+     * MugiVerse: the same settings in parts that belong together. System/Light/Dark and "pure black" do nothing here:
+     * the seven looks have dark and light ones of their own.
      */
     @Composable
     private fun mugiGroups(ui: UiPreferences, library: tachiyomi.domain.library.service.LibraryPreferences): List<Preference> {
@@ -64,8 +64,8 @@ object SettingsAppearanceScreen : SearchableSettings {
         fun lists(vararg p: Any) = display.filter { i -> i is Preference.PreferenceItem.ListPreference<*> && p.any { it === i.preference } }
         return listOf(
             Preference.PreferenceGroup(
-                title = "Your color",
-                preferenceItems = listOf(Preference.PreferenceItem.CustomPreference(title = stringResource(MR.strings.pref_app_theme)) { eu.kanade.presentation.more.settings.MugiThemeColors(ui) }),
+                title = "Theme",
+                preferenceItems = listOf(Preference.PreferenceItem.CustomPreference(title = stringResource(MR.strings.pref_app_theme)) { eu.kanade.presentation.more.settings.MugiThemes(ui) }),
             ),
             Preference.PreferenceGroup(title = "Bottom bar", preferenceItems = glass),
             Preference.PreferenceGroup(title = "Language and dates", preferenceItems = display.filterIsInstance<Preference.PreferenceItem.TextPreference>().drop(1) + lists(ui.dateFormat) + switches(ui.relativeTime)),

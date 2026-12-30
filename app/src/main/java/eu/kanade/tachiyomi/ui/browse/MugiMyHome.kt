@@ -231,7 +231,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
     } else {
         eu.kanade.presentation.browse.MugiHomeGlow.Of(mine.firstNotNullOfOrNull { MugiMyRows.shelf(it).books?.ifEmpty { null } })
         LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 196.dp)) {
-            item(key = "card") { HomeCard(novels, push) }
+            if (MugiHomeRows.card.value != eu.kanade.presentation.more.stats.MugiHomeCardKind.OFF) item(key = "card") { HomeCard(novels, push) }
             items(mine, key = { it.id }) { r ->
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
                 val shelf = MugiMyRows.shelf(r)

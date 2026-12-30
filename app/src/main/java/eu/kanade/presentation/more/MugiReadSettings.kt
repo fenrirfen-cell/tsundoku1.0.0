@@ -116,8 +116,8 @@ internal object MugiReadSettingsColors {
     val Glass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF302116)
     val LightGlass get() = if (m) eu.kanade.presentation.components.MugiIslandLook.SurfaceHigh else Color(0xFF48321D)
     val Gold get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Rim else Color(0xFFC79B50)
-    val Text get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-    val Secondary get() = if (m) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
+    val Text get() = if (m) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+    val Secondary get() = if (m) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
     val SwitchOn get() = if (m) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFD9A441)
     val SwitchOff get() = if (m) Color(0xFF313133) else Color(0xFF493721)
 }
@@ -299,7 +299,10 @@ fun MugiReadSettingsHome(
 /** One category's list: links into the existing settings pages (nothing is moved or removed). */
 class MugiReadSettingsGroupScreen(private val group: MugiReadSettingsGroup) : Screen() {
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val uriHandler = LocalUriHandler.current
         val context = LocalContext.current

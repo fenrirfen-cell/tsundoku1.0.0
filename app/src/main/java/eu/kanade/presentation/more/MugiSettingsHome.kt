@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,14 +67,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiMenuRow
 import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.MugiTopAction
 import eu.kanade.presentation.components.MugiTopBar
 import eu.kanade.presentation.components.MugiTopCircle
+import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.presentation.components.mugiIslandPage
 import eu.kanade.presentation.components.mugiPick
+import eu.kanade.presentation.more.settings.mugiFadeTop
+import eu.kanade.presentation.more.settings.mugiSettingPanel
+import eu.kanade.presentation.more.settings.mugiTileBody
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.library.SmartCategories
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
@@ -92,8 +98,8 @@ import java.time.ZoneId
  * off, then Settings and Your books. Every row of the old page is still here or one page further in.
  */
 
-private val White = Color(0xFFF5F6F8)
-private val Quiet = Color(0xFFB4B5BA)
+private val White get() = MugiScreenColors.Ivory
+private val Quiet get() = MugiScreenColors.Secondary
 private val Panel = RoundedCornerShape(20.dp)
 
 internal object MugiTileColor {
@@ -135,9 +141,11 @@ internal fun MugiSettingsHome(
     val navigator = LocalNavigator.currentOrThrow
     val uri = LocalUriHandler.current
     var smart by remember { mutableStateOf(SmartCategories.enabled) }
+    val glass = MugiGlass.settings
+    val clock = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().mugiIslandPage(),
+            Modifier.fillMaxSize().then(if (glass) Modifier.mugiFadeTop(clock * 0.6f, clock + 4.dp) else Modifier.mugiIslandPage()),
             state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
             contentPadding = contentPadding,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,7 +199,7 @@ internal fun MugiSettingsHome(
             item(key = "footer") { MugiReadFooter() }
         }
         // a solid strip behind the clock so the list never shows under it while scrolling
-        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MugiIslandLook.base()))
+        if (!glass) Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MugiIslandLook.base()))
     }
 }
 
@@ -199,8 +207,9 @@ internal fun MugiSettingsHome(
 @Composable
 internal fun MugiSettingsPage(title: String, parts: List<Pair<String, List<MugiSettingRow>>>, padding: PaddingValues) {
     val navigator = LocalNavigator.currentOrThrow
+    val top = padding.calculateTopPadding()
     LazyColumn(
-        Modifier.fillMaxSize().mugiIslandPage(),
+        Modifier.fillMaxSize().then(if (MugiGlass.settings) Modifier.mugiFadeTop(top * 0.6f, top + 4.dp) else Modifier.mugiIslandPage()),
         state = tachiyomi.presentation.core.components.rememberToTopList(careful = true),
         contentPadding = padding, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -229,35 +238,37 @@ internal fun MugiSettingsPage(title: String, parts: List<Pair<String, List<MugiS
 private fun MugiSettingPart(name: String, rows: List<MugiSettingRow>) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
         Text(name, color = White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp).semantics { heading() })
-        Column(Modifier.fillMaxWidth().clip(Panel).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, Panel)) {
+        Column(Modifier.fillMaxWidth().mugiSettingPanel(Panel)) {
             rows.forEachIndexed { i, r ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(MugiScreenColors.Line))
                 Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = r.open).heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(r.color), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp).mugiTileBody(RoundedCornerShape(11.dp), r.color), contentAlignment = Alignment.Center) {
                         Icon(r.icon, contentDescription = null, tint = White, modifier = Modifier.size(21.dp))
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(r.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         if (r.line != null) Text(r.line, color = Quiet, fontSize = 13.sp, lineHeight = 17.sp)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096), modifier = Modifier.size(22.dp))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Arrow, modifier = Modifier.size(22.dp))
                 }
             }
         }
     }
 }
 
-/** A tile that is on is outlined in red, like every picked thing. */
+/** A tile that is on is bright glass. */
 @Composable
 private fun Tile(name: String, icon: ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     val accent = MugiScreenColors.Accent
     Column(
-        modifier.fillMaxHeight().heightIn(min = 108.dp).mugiPick(on, shape, accent, MugiIslandLook.Surface)
-            .then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
+        modifier.fillMaxHeight().heightIn(min = 108.dp).then(
+            if (MugiGlass.settings) Modifier.mugiGlass(shape, on)
+            else Modifier.mugiPick(on, shape, accent, MugiIslandLook.Surface).then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape)),
+        )
             .clickable(role = Role.Switch, onClick = onClick)
             .semantics(mergeDescendants = true) { stateDescription = if (on) "On" else "Off" }
             .padding(horizontal = 11.dp, vertical = 13.dp),

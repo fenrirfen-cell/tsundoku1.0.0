@@ -723,7 +723,10 @@ class VaultAddBooksScreen : Screen() {
 
 class ReadPrivacySettingsScreen : Screen() {
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -803,7 +806,7 @@ class ReadPrivacySettingsScreen : Screen() {
                         MPValue("Reveal animation", "Shown after your fingerprint or face is verified, and around the app PIN", animation.label, chevron = true) { animationMenu = true }
                         // opens under the value at the right edge, on the dark card, so it never covers the row text
                         Box(Modifier.align(Alignment.BottomEnd)) {
-                            DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }, containerColor = Color(0xFF1C1C1E)) {
+                            DropdownMenu(expanded = animationMenu, onDismissRequest = { animationMenu = false }, containerColor = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiIslandLook.Sheet else Color(0xFF1C1C1E)) {
                                 Vault.RevealAnimation.entries.forEach { a ->
                                     DropdownMenuItem(
                                         text = { Text(if (a == animation) "✓ ${a.label}" else a.label, color = if (a == animation) MP.Accent else MP.Text) },
@@ -1140,13 +1143,14 @@ private fun RevealPinSettings(title: Color, body: Color, accent: Color) {
 
 /* Modern Read Privacy: obsidian page, charcoal cards, ice-blue controls (Voyage keeps its own look). */
 private object MP {
-    val Bg = Color(0xFF0A0A0B)
-    val Card = Color(0xFF1C1C1E)
-    val Border = Color(0xFF313133)
-    val Text = Color(0xFFF5F6F8)
-    val Muted = Color(0xFFB4B5BA)
-    val Accent get() = eu.kanade.presentation.components.MugiAccent.now
-    val OnAccent = Color(0xFF0A0A0B)
+    private val glass get() = eu.kanade.presentation.components.MugiGlass.settings
+    val Bg get() = if (glass) Color.Transparent else Color(0xFF0A0A0B)
+    val Card get() = eu.kanade.presentation.components.MugiIslandLook.Plain
+    val Border get() = if (glass) eu.kanade.presentation.components.MugiGlass.line else Color(0xFF313133)
+    val Text get() = eu.kanade.presentation.components.MugiScreenColors.Ivory
+    val Muted get() = eu.kanade.presentation.components.MugiScreenColors.Secondary
+    val Accent get() = eu.kanade.presentation.components.MugiScreenColors.Mark
+    val OnAccent get() = if (glass) eu.kanade.presentation.components.MugiGlass.onMain else Color(0xFF0A0A0B)
 }
 
 @Composable

@@ -63,7 +63,10 @@ import kotlinx.coroutines.launch
 class MugiAtlas2Screen(private val startTab: Int = 0) : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val model = remember { Atlas2Model.shared(context.applicationContext) }

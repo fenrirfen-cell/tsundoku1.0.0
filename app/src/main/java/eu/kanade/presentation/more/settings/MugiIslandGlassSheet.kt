@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiIslandPreview
@@ -38,8 +39,8 @@ import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.mugiMain
 import eu.kanade.presentation.library.components.MugiWheel
 
-private val Ink = Color(0xFFF5F6F8)
-private val Soft = Color(0xFFB4B5BA)
+private val Ink get() = MugiScreenColors.Ivory
+private val Soft get() = MugiScreenColors.Secondary
 
 /** One slider for the island's glass, with your own covers behind it while you slide (owner, Dec 29). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,7 +60,7 @@ internal fun MugiIslandGlassSheet(onDismiss: () -> Unit) {
             Text(now.line, color = Soft, fontSize = 13.5.sp, modifier = Modifier.padding(top = 1.dp))
             Slider(
                 value = MugiIslandGlass.value, onValueChange = { MugiIslandGlass.set(it) }, onValueChangeFinished = { MugiIslandGlass.save() },
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = MugiScreenColors.Accent, inactiveTrackColor = Color.White.copy(alpha = 0.18f)),
+                colors = SliderDefaults.colors(thumbColor = if (MugiGlass.light) MugiScreenColors.Accent else Color.White, activeTrackColor = MugiScreenColors.Accent, inactiveTrackColor = if (MugiGlass.settings) MugiGlass.track else Color.White.copy(alpha = 0.18f)),
                 modifier = Modifier.padding(top = 6.dp).semantics { stateDescription = now.name },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -69,7 +70,7 @@ internal fun MugiIslandGlassSheet(onDismiss: () -> Unit) {
             Box(
                 Modifier.padding(top = 18.dp).fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(mugiMain(MugiScreenColors.Accent)).clickable(role = Role.Button, onClick = onDismiss),
                 contentAlignment = Alignment.Center,
-            ) { Text("Done", color = Color(0xFF141416), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("Done", color = if (MugiGlass.settings) MugiGlass.onMain else Color(0xFF141416), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

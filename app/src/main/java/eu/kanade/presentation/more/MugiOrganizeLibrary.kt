@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.more.settings.mugiPlainCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,15 +61,18 @@ class MugiOrganizeLibraryScreen : Screen() {
     private data class Row(val id: Long, val title: String, val current: List<Long>, val suggestion: SmartCategories.Suggestion)
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
         val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = eu.kanade.presentation.components.MugiAccent.now
+        val card = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF302116)
+        val text = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+        val muted = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+        val accent = eu.kanade.presentation.components.MugiScreenColors.Mark
         var rows by remember { mutableStateOf<List<Row>?>(null) }
         var unclear by remember { mutableStateOf(0) }
         val picked = remember { mutableStateMapOf<Long, Boolean>() }
@@ -124,7 +128,7 @@ class MugiOrganizeLibraryScreen : Screen() {
                         items(list, key = { it.id }) { r ->
                             val on = picked[r.id] == true
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).clickable { picked[r.id] = !on }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).clickable { picked[r.id] = !on }.padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(checked = on, onCheckedChange = { picked[r.id] = it })

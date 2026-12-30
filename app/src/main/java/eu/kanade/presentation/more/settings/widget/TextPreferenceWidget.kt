@@ -23,7 +23,7 @@ fun TextPreferenceWidget(
     title: String? = null,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color = if (tachiyomi.presentation.core.components.LocalMugiLook.current) Color(0xFFF5F6F8) else MaterialTheme.colorScheme.primary,
+    iconTint: Color = if (tachiyomi.presentation.core.components.LocalMugiLook.current) eu.kanade.presentation.components.MugiScreenColors.Ivory else MaterialTheme.colorScheme.primary,
     widget: @Composable (() -> Unit)? = null,
     onPreferenceClick: (() -> Unit)? = null,
 ) {
@@ -38,7 +38,7 @@ fun TextPreferenceWidget(
                     Text(
                         subtitle,
                         // a long line explains; a short one is what you picked
-                        color = if (look.choice && subtitle.length <= 34) eu.kanade.presentation.components.MugiScreenColors.Accent else Color(0xFFB4B5BA),
+                        color = if (look.choice && subtitle.length <= 34) eu.kanade.presentation.components.MugiScreenColors.Accent else eu.kanade.presentation.components.MugiScreenColors.Secondary,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 10,
                     )
                 }
@@ -55,7 +55,7 @@ fun TextPreferenceWidget(
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = PrefsVerticalPadding / 8),
                             )
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096))
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = eu.kanade.presentation.components.MugiScreenColors.Arrow)
                     }
                 }
             } else {

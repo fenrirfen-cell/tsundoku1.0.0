@@ -552,9 +552,10 @@ private fun LazyListScope.boxes(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 byId[source.id]?.let { Box(Modifier.padding(end = 10.dp).size(28.dp).clip(RoundedCornerShape(8.dp))) { SourceIcon(source = it, modifier = Modifier.fillMaxSize()) } }
-                Text(source.name, color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (found != null) Text("${found.size}", color = MugiGlass.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
-                Spacer(Modifier.weight(0.01f))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(source.name, color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (found != null) Text("${found.size}", color = MugiGlass.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
+                }
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(24.dp))
             }
             when {

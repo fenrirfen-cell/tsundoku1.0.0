@@ -2,6 +2,7 @@ package eu.kanade.presentation.more
 
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
+import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.presentation.components.mugiReadGlassCover
 import androidx.compose.ui.draw.drawWithCache
 import android.app.Activity
@@ -105,13 +106,13 @@ data class AtlasPlusWork(
 
 private object P {
     val Bg get() = eu.kanade.presentation.components.MugiIslandLook.base()
-    val Text = Color(0xFFF5F6F8)
-    val Muted = Color(0xFFB4B5BA)
-    val Border = Color(0xFF313133)
-    val Accent get() = eu.kanade.presentation.components.MugiAccent.now
-    val OnAccent = Color(0xFF2A0508)
-    val Warn = Color(0xFFFFB547)
-    val Glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517)))
+    val Text get() = eu.kanade.presentation.components.MugiScreenColors.Ivory
+    val Muted get() = eu.kanade.presentation.components.MugiScreenColors.Secondary
+    val Border get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.line else Color(0xFF313133)
+    val Accent get() = eu.kanade.presentation.components.MugiScreenColors.Mark
+    val OnAccent get() = eu.kanade.presentation.components.MugiScreenColors.OnMark
+    val Warn get() = if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF8A5200) else Color(0xFFFFB547)
+    val Glass get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiIslandLook.Card else Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517)))
     val Edge = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)))
 }
 
@@ -1066,6 +1067,7 @@ fun KbSourcesNote(muted: Color, accent: Color) {
  */
 internal fun Modifier.plusGlass(radius: androidx.compose.ui.unit.Dp = 18.dp, selected: Boolean = false, frosted: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
+    if (eu.kanade.presentation.components.MugiGlass.settings) return if (selected) clip(shape).background(eu.kanade.presentation.components.MugiGlass.main) else mugiGlass(shape)
     val body = when {
         selected -> androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFDEDEE1), P.Accent, Color(0xFF9B9B9E)))
         frosted -> eu.kanade.presentation.components.MugiReadGlass.Frost

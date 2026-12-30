@@ -733,7 +733,7 @@ private fun HomeMix(sources: List<Source>, novels: Boolean, push: (cafe.adriel.v
     }
     eu.kanade.presentation.browse.MugiHomeGlow.Of(order.filter { it !in hidden }.firstNotNullOfOrNull { k -> (if (k in aniKinds) MugiAniList.shelf(k, novels) else mix?.shelves?.firstOrNull { it.kind == k })?.books?.ifEmpty { null } })
     LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
-        item(key = "card") { HomeCard(novels, push) }
+        if (MugiHomeRows.card.value != eu.kanade.presentation.more.stats.MugiHomeCardKind.OFF) item(key = "card") { HomeCard(novels, push) }
         if (mix == null) {
             items(listOf(MugiRowPlan.Kind.POPULAR, MugiRowPlan.Kind.NEW).filter { it !in hidden }, key = { it.name }) { k ->
                 MugiShelfRow(MugiShelf(MugiHomeMix.name(k), k, MugiHomeMix.look(k), null, false), novels, actions) {}
@@ -768,7 +768,7 @@ private fun HomeFront(ready: Boolean, sources: List<Source>, novels: Boolean, on
     LaunchedEffect(ids) { if (ids.isNotEmpty()) MugiSourceHealth.refreshStaleIfDue(ids) }
     val nav = LocalNavigator.current
     LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
-        item(key = "card") { HomeCard(novels) { nav?.push(it) } }
+        if (MugiHomeRows.card.value != eu.kanade.presentation.more.stats.MugiHomeCardKind.OFF) item(key = "card") { HomeCard(novels) { nav?.push(it) } }
         when {
             !ready -> Unit
             sources.isEmpty() -> item(key = "none") {

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.more.settings.mugiPlainCard
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -60,15 +61,18 @@ import uy.kohesive.injekt.api.get
 class MugiReadNotificationsScreen : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
         val bg = if (modern) eu.kanade.presentation.components.MugiIslandLook.base() else Color(0xFF140E09)
-        val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
-        val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-        val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = eu.kanade.presentation.components.MugiAccent.now
+        val card = if (modern) eu.kanade.presentation.components.MugiIslandLook.Plain else Color(0xFF302116)
+        val text = if (modern) eu.kanade.presentation.components.MugiScreenColors.Ivory else Color(0xFFF5D99A)
+        val muted = if (modern) eu.kanade.presentation.components.MugiScreenColors.Secondary else Color(0xFFC8BAA5)
+        val accent = eu.kanade.presentation.components.MugiScreenColors.Mark
 
         val lib = remember { Injekt.get<LibraryPreferences>() }
         val sec = remember { Injekt.get<SecurityPreferences>() }
@@ -116,7 +120,7 @@ class MugiReadNotificationsScreen : Screen() {
             Text("Reading only. Watch has its own.", color = muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().mugiPlainCard(RoundedCornerShape(14.dp), card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         val wifi = LibraryPreferences.DEVICE_ONLY_ON_WIFI in device
                         Line(
                             "New chapters",
@@ -133,7 +137,7 @@ class MugiReadNotificationsScreen : Screen() {
                     }
                 }
                 item {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(14.dp), card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         Toggle("Quiet hours", "New chapter alerts wait until morning", quietOn) { MugiQuietHours.enabled.set(it) }
                         if (quietOn) {
                             Line("Quiet from", hour(from)) { pickHour = MugiQuietHours.fromHour }
@@ -142,7 +146,7 @@ class MugiReadNotificationsScreen : Screen() {
                     }
                 }
                 item {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(14.dp), card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         Toggle("Extension and plugin updates", "Tells you when an extension or novel plugin has an update", extOn) { MugiUpdateCheckJob.enabled.set(it) }
                         Toggle("Hide book names", "Notifications only say how many chapters are new", hide) { sec.hideNotificationContent.set(it) }
                         var suggest by remember { mutableStateOf(eu.kanade.presentation.reader.MugiChapterEndPrompt.enabled) }

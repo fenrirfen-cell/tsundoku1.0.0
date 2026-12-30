@@ -21,7 +21,10 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 class CategoryScreen : Screen() {
 
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = viewModel<CategoryViewModel>()

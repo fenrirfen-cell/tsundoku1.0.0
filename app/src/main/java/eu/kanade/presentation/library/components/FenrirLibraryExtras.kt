@@ -76,10 +76,11 @@ import tachiyomi.domain.storage.service.StorageManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-private val Red = Color(0xFFFF4D57)
-private val Muted = Color(0xFF9A9AA6)
-private val CardBg = Color(0xFF17171A)
-private val Rim = Color(0xFF2A2A2C)
+private val Red get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.progress else Color(0xFFFF4D57)
+private val Muted get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.soft else Color(0xFF9A9AA6)
+private val CardBg get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiIslandLook.Surface else Color(0xFF17171A)
+private val Rim get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiIslandLook.Rim else Color(0xFF2A2A2C)
+private val Word get() = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.ink else Color.White
 
 private const val LOCAL_MANGA_SOURCE = 0L
 private const val LOCAL_NOVEL_SOURCE = 1L
@@ -88,11 +89,11 @@ private const val LOCAL_NOVEL_SOURCE = 1L
 private fun Header(title: String, subtitle: String?, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Word)
         }
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Word, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -406,7 +407,10 @@ object FenrirWifiShare {
 
 class FenrirStorageScreen : Screen() {
     @Composable
-    override fun Content() {
+    override fun Content() = eu.kanade.presentation.more.settings.MugiGlassPage { Page() }
+
+    @Composable
+    private fun Page() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -443,9 +447,9 @@ class FenrirStorageScreen : Screen() {
                 } else {
                     val total = s.values.sum().coerceAtLeast(1)
                     val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
-                    Row { Text("Reading uses ${mb(s.values.sum())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
-                    val colors = listOf(Red, Color(0xFFB2B2B5), Color(0xFFFFB547))
-                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF242427))) {
+                    Row { Text("Reading uses ${mb(s.values.sum())}", color = Word, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${mb(free)} free", color = Muted, fontSize = 13.sp) }
+                    val colors = listOf(Red, if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF55565C) else Color(0xFFB2B2B5), if (eu.kanade.presentation.components.MugiGlass.light) Color(0xFF8A5200) else Color(0xFFFFB547))
+                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.track else Color(0xFF242427))) {
                         s.values.forEachIndexed { i, v -> if (v > 0) Box(Modifier.weight(v.toFloat() / total).height(10.dp).background(colors[i % 3])) }
                         val rest = 0.0001f; Box(Modifier.weight(rest))
                     }
@@ -453,13 +457,13 @@ class FenrirStorageScreen : Screen() {
                         s.entries.forEachIndexed { i, (k, v) -> Text("● $k ${mb(v)}", color = if (i == 0) Red else colors[i % 3], fontSize = 11.5.sp) }
                     }
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Finished books with downloads: ${finished.size}", color = Color(0xFFC9C9D2), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("Finished books with downloads: ${finished.size}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text(
                             if (cleaning) "Cleaning…" else "Clean up",
-                            color = Color(0xFF17171A),
+                            color = if (eu.kanade.presentation.components.MugiGlass.settings) eu.kanade.presentation.components.MugiGlass.onMain else Color(0xFF17171A),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(CircleShape).background(Color(0xFFF5F6F8)).clickable(enabled = !cleaning && (finished.isNotEmpty() || (s["Temporary"] ?: 0) > 0)) {
+                            modifier = Modifier.clip(CircleShape).background(eu.kanade.presentation.components.mugiMain(Color(0xFFF5F6F8))).clickable(enabled = !cleaning && (finished.isNotEmpty() || (s["Temporary"] ?: 0) > 0)) {
                                 cleaning = true
                                 scope.launch(Dispatchers.IO) {
                                     val dm = Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
@@ -473,7 +477,7 @@ class FenrirStorageScreen : Screen() {
                     }
                 }
             }
-            Text("WHERE BOOKS GO · BACKUP", color = Color(0xFF8E8E99), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, top = 6.dp))
+            Text("WHERE BOOKS GO · BACKUP", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, top = 6.dp))
             Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).border(1.dp, Rim, RoundedCornerShape(20.dp))) {
                 listOf(
                     "Storage location" to "Phone, SD card or any folder (even one a cloud app syncs)",
@@ -485,7 +489,7 @@ class FenrirStorageScreen : Screen() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(t, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(t, color = Word, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(d, color = Muted, fontSize = 12.sp)
                         }
                         Text("›", color = Muted, fontSize = 20.sp)

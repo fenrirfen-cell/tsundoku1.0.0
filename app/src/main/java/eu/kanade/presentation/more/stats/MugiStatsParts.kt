@@ -56,8 +56,10 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.mugiSoftCover
 import eu.kanade.presentation.components.MugiArt
 import eu.kanade.presentation.components.MugiArtPicture
+import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
+import eu.kanade.presentation.more.settings.mugiSettingPanel
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.vault.Vault
 import eu.kanade.tachiyomi.voyage.MugiReadingStats
@@ -68,8 +70,10 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal val StatInk = Color(0xFFF5F6F8)
-internal val StatQuiet = Color(0xFFB4B5BA)
+internal val StatInk get() = MugiScreenColors.Ivory
+internal val StatQuiet get() = MugiScreenColors.Secondary
+/** Something faint: an empty bar, a line. */
+internal val StatFaint get() = if (MugiGlass.settings) MugiGlass.track else Color(0x24FFFFFF)
 private val Fire = Color(0xFFFF9B5C)
 
 /** Everything the reading cards show, worked out once off the screen. */
@@ -114,9 +118,9 @@ internal fun StatBars(bars: List<MugiReadingStats.Bar>, high: Dp, gap: Dp = 9.dp
                 val part = b.ms.toFloat() / most
                 Box(
                     Modifier.fillMaxWidth().height(5.dp + (high - 5.dp) * part).clip(RoundedCornerShape(8.dp))
-                        .background(if (b.now) Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.75f))) else Brush.verticalGradient(listOf(Color(0xB0FFFFFF), Color(0x50FFFFFF)))),
+                        .background(if (b.now) Brush.verticalGradient(listOf(accent, accent.copy(alpha = if (MugiGlass.settings) 1f else 0.75f))) else if (MugiGlass.settings) Brush.verticalGradient(listOf(MugiGlass.ink.copy(alpha = 0.42f), MugiGlass.ink.copy(alpha = 0.22f))) else Brush.verticalGradient(listOf(Color(0xB0FFFFFF), Color(0x50FFFFFF)))),
                 )
-                Text(b.name, color = if (b.now) StatInk else Color(0xFFD0D1D6), fontSize = if (bars.size > 7) 11.sp else 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp))
+                Text(b.name, color = if (b.now) StatInk else if (MugiGlass.settings) StatQuiet else Color(0xFFD0D1D6), fontSize = if (bars.size > 7) 11.sp else 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp))
             }
         }
     }
@@ -128,10 +132,10 @@ internal fun MugiReadingCard(onClick: () -> Unit) {
     val r = rememberMugiReading()
     val shape = RoundedCornerShape(24.dp)
     Box(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(shape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, shape)
+        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).mugiSettingPanel(shape)
             .clickable(role = Role.Button, onClickLabel = "Open Statistics", onClick = onClick),
     ) {
-        if (r != null && r.weekMs > 0L) {
+        if (r != null && r.weekMs > 0L && !MugiGlass.settings) {
             MugiArtPicture(MugiArt.SEA, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x800A0A0B), 0.55f to Color(0xC40A0A0B), 1f to Color(0xE60A0A0B))))
         }
@@ -142,13 +146,13 @@ internal fun MugiReadingCard(onClick: () -> Unit) {
                         Text("Statistics", color = StatInk, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                         Text("Your reading time, streaks and favorites", color = StatQuiet, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiScreenColors.Arrow)
                 }
                 return@Column
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Your reading this week", color = Color(0xFFDCDDE1), fontSize = 13.5.sp)
+                    Text("Your reading this week", color = if (MugiGlass.settings) StatQuiet else Color(0xFFDCDDE1), fontSize = 13.5.sp)
                     Text(MugiReadingStats.time(r.weekMs), color = StatInk, fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (r.row >= 2) {
@@ -159,7 +163,7 @@ internal fun MugiReadingCard(onClick: () -> Unit) {
                 }
             }
             Box(Modifier.padding(top = 8.dp)) { StatBars(r.week, 50.dp) }
-            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(Color(0x2BFFFFFF)))
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(if (MugiGlass.settings) MugiGlass.line else Color(0x2BFFFFFF)))
             Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("See all your statistics", color = StatInk, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = StatInk, modifier = Modifier.size(20.dp))
