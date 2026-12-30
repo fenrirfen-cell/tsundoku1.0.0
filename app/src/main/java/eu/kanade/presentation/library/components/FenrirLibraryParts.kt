@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
@@ -590,8 +591,10 @@ class FenrirFollowBar {
     val modifier: Modifier = Modifier
         .clipToBounds()
         .drawWithContent {
-            drawContent()
-            if (keepPx > 0 && offsetPx < 0f) {
+            // the page itself shows behind the clock (glass look): the header is cut off there instead of painted over
+            val open = stripColor.alpha == 0f && keepPx > 0 && offsetPx < 0f
+            if (open) clipRect(top = keepPx.toFloat()) { this@drawWithContent.drawContent() } else drawContent()
+            if (!open && keepPx > 0 && offsetPx < 0f) {
                 drawRect(stripColor, size = androidx.compose.ui.geometry.Size(size.width, keepPx.toFloat()))
             }
         }

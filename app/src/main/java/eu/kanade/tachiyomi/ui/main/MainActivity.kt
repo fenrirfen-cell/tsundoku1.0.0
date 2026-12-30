@@ -163,14 +163,16 @@ class MainActivity : BaseActivity() {
                 incognito -> IncognitoModeBannerBackgroundColor
                 else -> MaterialTheme.colorScheme.surface
             }
-            LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
+            // a light look of the Library needs a dark clock
+            val lightPage = eu.kanade.presentation.components.MugiGlass.light
+            LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor, lightPage) {
                 // Draw edge-to-edge and set system bars color to transparent
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 // MugiVerse Read is always dark wood: light status and navigation bar icons
                 val mugiDark = eu.kanade.tachiyomi.EmbeddedHost.isMugi
                 enableEdgeToEdge(
-                    statusBarStyle = if (!mugiDark && statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
+                    statusBarStyle = if (lightPage || !mugiDark && statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
                     navigationBarStyle = if (mugiDark || isSystemInDarkTheme) darkStyle else lightStyle,
                 )
             }

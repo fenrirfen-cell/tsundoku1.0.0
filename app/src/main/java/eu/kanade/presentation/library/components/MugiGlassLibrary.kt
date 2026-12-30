@@ -142,8 +142,7 @@ internal fun MugiGlassTabs(
             } ?: 11f
         }
         LazyRow(
-            Modifier.fillMaxWidth(), state = row, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = row, horizontalArrangement = Arrangement.spacedBy(8.dp),
             flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start), verticalAlignment = Alignment.CenterVertically,
         ) {
             items(categories.size, key = { categories[it].id }) { i ->

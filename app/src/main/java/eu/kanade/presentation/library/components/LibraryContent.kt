@@ -750,7 +750,11 @@ fun LibraryContent(
                     Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
                         .graphicsLayer { translationY = if (wheelPicking) 0f else -remaining.coerceIn(0f, barPx) },
                 ) {
-                    MugiCompactLibraryBar(
+                    // the dial is open: only the shelf's name row stays above the books
+                    if (wheelPicking && !secretMode) {
+                        val c = categories[pagerState.currentPage.coerceIn(0, categories.lastIndex)]
+                        MugiShelfNameRow(c, MugiShelves.picked.value, getItemsForCategory(c).size, MugiShelves.members.value, null, Modifier.padding(start = 28.dp, end = 20.dp, top = 6.dp))
+                    } else MugiCompactLibraryBar(
                         categories = categories,
                         current = pagerState.currentPage,
                         countFor = { getItemsForCategory(it).size },

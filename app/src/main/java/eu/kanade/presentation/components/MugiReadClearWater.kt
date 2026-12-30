@@ -1346,7 +1346,8 @@ private fun ReadFoldDock(
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val secret = lockedUnlock == null && secretOpen
-    val accent = if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
+    // the dial and the marks in the bar: red like the progress bars (the theme's color is only behind the glass)
+    val accent = if (secret) Color(0xFFFF797D) else MugiGlass.progress
     val books = W.books.value
     // the button opens the worlds as cards (owner, Dec 22)
     val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
@@ -1377,7 +1378,9 @@ private fun ReadFoldDock(
                 // the closed Library's bar is the same dark bar (owner-approved Dec 27)
                 if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
                 // the wheel's fine lines need a little more behind them
-                else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (MugiIslandGlass.tint + (if (secret) 0.17f else 0f) + 0.22f * wheel).coerceAtMost(0.92f), soft = MugiIslandGlass.blur)
+                else if (clear) Modifier.mugiFrostedGlass(tray, secret, clear = (MugiIslandGlass.tint + (if (secret) 0.17f else 0f) + (if (secret) 0.22f else 0.36f) * wheel).coerceAtMost(0.92f),
+                    // the dial has fine lines: covers behind it turn into soft colors
+                    soft = if (secret) MugiIslandGlass.blur else MugiIslandGlass.blur + (18.dp - MugiIslandGlass.blur).coerceAtLeast(0.dp) * wheel)
                 else Modifier.mugiFrostedGlass(tray, secret, blur = backdropReady).then(if (MugiGlass.light && !secret) Modifier else Modifier.readBarColor(secret)),
             )
             // the regular side's glass (owner, Dec 30)
@@ -1610,8 +1613,8 @@ private fun ReadBarButton(
         ) {
             Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
             if (count > 0) Text(
-                if (count > 99) "99+" else "$count", color = Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
+                if (count > 99) "99+" else "$count", color = if (glass) MugiGlass.OnNew else Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(if (glass) MugiGlass.New else accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
             )
             if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(if (bright) MugiGlass.progress else if (glass) Color.White else accent, center, 0.85f) }
         }
@@ -1808,7 +1811,7 @@ private fun WheelTrack(
             val kx = pad + span * marker
             drawLine(accent.copy(alpha = 0.18f), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             drawLine(accent.copy(alpha = 0.35f), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(Color(0xFFDFFBFF), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(if (MugiGlass.light) accent else Color(0xFFFDF6F6), Offset(kx, cy - markerHalfHeight), Offset(kx, cy + markerHalfHeight), 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -1923,7 +1926,7 @@ internal fun Modifier.mugiFrostedGlass(
     val haze = backdrop.takeIf { blur }
     val bright = MugiGlass.light && !secret
     val tint = when {
-        bright -> Color.White.copy(alpha = 0.66f)
+        bright -> Color.White.copy(alpha = 0.72f)
         clear > 0f -> (if (secret) Color(0xFF2A0C16) else Color(0xFF0E0E11)).copy(alpha = clear)
         secret -> Color(0x852A0C16)
         else -> Color(0x8C1B1B1E)

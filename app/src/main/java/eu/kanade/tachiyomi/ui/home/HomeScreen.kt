@@ -190,14 +190,6 @@ object HomeScreen : Screen() {
                 val glassPage = libTop && !topOpen && !closedNow
                 androidx.compose.runtime.SideEffect { eu.kanade.presentation.components.MugiGlass.page = glassPage }
                 androidx.compose.runtime.DisposableEffect(Unit) { onDispose { eu.kanade.presentation.components.MugiGlass.page = false } }
-                val lightPage = glassPage && eu.kanade.presentation.components.MugiGlass.look.light
-                val pageWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
-                androidx.compose.runtime.DisposableEffect(lightPage) {
-                    val bars = pageWindow?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView) }
-                    val was = bars?.isAppearanceLightStatusBars
-                    if (lightPage) bars?.isAppearanceLightStatusBars = true
-                    onDispose { if (lightPage && was != null) bars.isAppearanceLightStatusBars = was }
-                }
                 Scaffold(
                     modifier = if (glassPage) Modifier.mugiBackdrop() else if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
                     containerColor = if (libTop) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
