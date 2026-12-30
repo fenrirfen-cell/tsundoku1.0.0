@@ -85,6 +85,8 @@ fun MugiTopBar(
     onTitle: (() -> Unit)? = null,
     titleEnd: @Composable () -> Unit = {},
     insets: Boolean = true,
+    /** In glass: one long glass shape behind it all (a source's page). */
+    capsule: Boolean = false,
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     Box(
@@ -97,7 +99,8 @@ fun MugiTopBar(
                     Modifier
                 },
             )
-            .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)
+            .then(if (capsule && LocalMugiGlass.current) Modifier.mugiGlass(CircleShape).padding(2.dp) else Modifier),
     ) {
         if (left != null) Box(Modifier.align(Alignment.CenterStart)) { MugiTopCircle(left) }
         Column(

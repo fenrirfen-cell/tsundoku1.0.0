@@ -38,4 +38,15 @@ class MugiTabRuleTest {
         // no stop shows all of it: stay
         MugiTabRule.rest(140, listOf(0, 100), 400, 340..440, 50, 300) shouldBe 140
     }
+
+    @Test fun `four tabs fill the row exactly and long names give way first`() {
+        val row = MugiTabRule.fit(listOf(60, 125, 62, 90, 100, 36), 340, 5)
+        row.take(4).sum() + 15 shouldBe 340
+        row[0] shouldBe 60 // the short ones keep their size
+        row.drop(4) shouldBe listOf(100, 36) // two alone aren't pulled wide
+        val short = MugiTabRule.fit(listOf(50, 50, 50, 50), 340, 5)
+        short.sum() + 15 shouldBe 340
+        eu.kanade.presentation.browse.mugiCoversAcross(379f) shouldBe 3
+        eu.kanade.presentation.browse.mugiCoversAcross(700f) shouldBe 5
+    }
 }

@@ -66,6 +66,7 @@ import eu.kanade.presentation.browse.components.MugiCoverStrip
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.components.mugiHasMark
 import eu.kanade.presentation.browse.components.mugiShownFavorite
+import eu.kanade.presentation.components.LocalMugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.mugiPick
@@ -103,7 +104,7 @@ internal class MugiShelfActions(
 
 /** The book as it is now: saved or taken off your Library on its page, and the mark here follows. */
 @Composable
-private fun live(book: Manga): Manga {
+internal fun live(book: Manga): Manga {
     val now by produceState(book, book.id) {
         runCatching { Injekt.get<GetManga>().subscribe(book.url, book.source).collect { if (it != null) value = it } }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -111,7 +112,7 @@ private fun live(book: Manga): Manga {
     return now
 }
 
-private fun marked(book: Manga) = if (book.source == MugiAniList.ID) MugiAniList.book(book)?.let { MugiAniList.mine(it) } != null else mugiShownFavorite(book.id, book.favorite)
+internal fun marked(book: Manga) = if (book.source == MugiAniList.ID) MugiAniList.book(book)?.let { MugiAniList.mine(it) } != null else mugiShownFavorite(book.id, book.favorite)
 
 /** The name of a row, and on the right one button that opens it all. On Home that button says where the row is from (owner, Dec 29). */
 @Composable
@@ -150,6 +151,7 @@ internal fun MugiShelfRow(
     shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, icon: (@Composable () -> Unit)? = null,
     onHoldTitle: (() -> Unit)? = null, onAll: () -> Unit,
 ) {
+    if (LocalMugiGlass.current) return MugiGlassShelfRow(shelf, novel, actions, onAll)
     Column(Modifier.fillMaxWidth()) {
         MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, icon, onHoldTitle)
         when (shelf.look) {
@@ -268,10 +270,10 @@ private fun WaitingPanel() {
 }
 
 /** What's known about a book: from the book itself, AniList, and its own page when both say nothing. */
-private class Told(val author: String?, val story: String?, val facts: MugiBookFacts.Facts?, val state: String?, val waiting: Boolean)
+internal class Told(val author: String?, val story: String?, val facts: MugiBookFacts.Facts?, val state: String?, val waiting: Boolean)
 
 @Composable
-private fun told(book: Manga, novel: Boolean): Told {
+internal fun told(book: Manga, novel: Boolean): Told {
     val ask = book.description.isNullOrBlank() && !MugiBookFacts.waiting(book.title, novel) && MugiBookFacts.of(book.title, novel)?.story == null
     LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
     val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = a.story ?: o.story, genres = a.genres.ifEmpty { o.genres }) ?: o } ?: a }
@@ -640,6 +642,7 @@ internal fun MugiGenreShelf(
     name: String, genres: List<String>, picked: String, idsOf: (String) -> List<Long>, novel: Boolean, actions: MugiShelfActions,
     onPick: (String) -> Unit, onAll: () -> Unit,
 ) {
+    if (LocalMugiGlass.current) return MugiGlassGenreShelf(name, genres, picked, idsOf(picked), novel, actions, onPick, onAll)
     val ids = idsOf(picked)
     LaunchedEffect(ids, picked) { MugiShelfFill.genre(ids, picked) }
     val books = MugiShelfFill.genreBooks[MugiShelfFill.genreKey(ids, picked)]

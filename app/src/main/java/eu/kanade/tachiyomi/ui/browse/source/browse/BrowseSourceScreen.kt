@@ -544,6 +544,13 @@ data class BrowseSourceScreen(
         }
         // on Home the bar stands above the books, not over them: when it goes away only places move, nothing is built again
         val above = tab != null && state.toolbarQuery == null && !state.selectionMode
+        // the rows of a source on Home are drawn in glass (owner, Dec 30); the Private Library keeps its red
+        val glass = glows && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
+        androidx.compose.runtime.DisposableEffect(glass) {
+            eu.kanade.presentation.components.MugiGlass.plugin = glass
+            onDispose { eu.kanade.presentation.components.MugiGlass.plugin = false }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalMugiGlass provides glass) {
         Scaffold(
             containerColor = if (glows) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -623,6 +630,7 @@ data class BrowseSourceScreen(
             ) }
             }
             }
+        }
         }
 
         val onDismissRequest = { viewModel.setDialog(null) }

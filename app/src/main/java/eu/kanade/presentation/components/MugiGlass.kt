@@ -80,6 +80,9 @@ object MugiGlass {
     /** A page in the glass look is showing: the bottom bar goes along with it. */
     var page by mutableStateOf(false)
 
+    /** A source's page (or AniList's) is open on Home and drawn in glass. Home itself keeps its look. */
+    var plugin by mutableStateOf(false)
+
     val light: Boolean get() = look.light && page
 
     val ink: Color get() = when {
@@ -188,6 +191,9 @@ object MugiBackdrop {
     /** The book in front on Continue Reading. */
     val cover = mutableStateOf<MangaCover?>(null)
 
+    /** A page with books of its own (a source, AniList) takes their colors. */
+    val page = mutableStateOf<MangaCover?>(null)
+
     /** The book the dial is on; it goes first. */
     val dial = mutableStateOf<MangaCover?>(null)
 
@@ -293,7 +299,7 @@ fun Modifier.mugiBackdrop(): Modifier {
     val context = LocalContext.current
     val look = MugiGlass.look
     val dial = MugiBackdrop.dial.value
-    val book = dial ?: MugiBackdrop.cover.value
+    val book = dial ?: MugiBackdrop.page.value ?: MugiBackdrop.cover.value
     var now by remember { mutableStateOf(if (look == MugiLook.BOOK) MugiBackdrop.cached(book) else null) }
     var before by remember { mutableStateOf<ImageBitmap?>(null) }
     val turn = remember { Animatable(1f) }

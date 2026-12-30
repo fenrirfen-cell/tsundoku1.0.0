@@ -40,7 +40,9 @@ internal fun MugiSourceHome(
     val novel = source.isNovelSource()
     var picked by rememberSaveable(source.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(shelves) { if (shelves != null) onShelves(shelves) }
-    MugiHomeGlow.Of(shelves?.firstOrNull { !it.books.isNullOrEmpty() }?.books)
+    val glass = eu.kanade.presentation.components.LocalMugiGlass.current
+    MugiPageColors(glass, shelves)
+    if (!glass) MugiHomeGlow.Of(shelves?.firstOrNull { !it.books.isNullOrEmpty() }?.books)
     // the rows stop under the tabs: the light behind the top has to stay free
     LazyColumn(
         state = listState.withToTop(),

@@ -77,6 +77,34 @@ internal object MugiTabRule {
         return good.minByOrNull { kotlin.math.abs(it - scroll) } ?: scroll
     }
 
+    /**
+     * Pages of [AtOnce] that fill the row exactly, so no tab is ever cut off: short ones get a little more, long names give
+     * way first. A page with only one or two keeps their own size.
+     */
+    fun fit(natural: List<Int>, room: Int, gap: Int): List<Int> = natural.chunked(AtOnce).flatMap { page ->
+        val space = room - gap * (page.size - 1)
+        val all = page.sum()
+        when {
+            all <= space && page.size < 3 -> page
+            all <= space -> {
+                val more = (space - all) / page.size
+                page.mapIndexed { i, w -> w + more + if (i == page.lastIndex) space - all - more * page.size else 0 }
+            }
+            else -> {
+                // the widest any of them may be, so that together they fit
+                var low = 0
+                var high = page.max()
+                while (low < high) {
+                    val mid = (low + high + 1) / 2
+                    if (page.sumOf { minOf(it, mid) } <= space) low = mid else high = mid - 1
+                }
+                page.map { minOf(it, low) }.let { l -> l.dropLast(1) + (l.last() + space - l.sum()) }
+            }
+        }
+    }
+
+    const val AtOnce = 4
+
     /** The new order written into the full list: the ones that aren't shown here (not working right now) keep their own place. */
     fun merge(all: List<Long>, shown: List<Long>): List<Long> {
         val next = shown.iterator()
@@ -94,12 +122,16 @@ internal object MugiTabRule {
 internal fun MugiTabStrip(
     ids: List<Long>, scroll: ScrollState, start: Int, from: () -> Int, view: () -> Int, onMoved: (List<Long>) -> Unit,
     /** How wide each tab is, kept by the caller: a new page then starts with every tab in its place. */
-    widths: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Int>, open: Long?, tab: @Composable (id: Long, held: Boolean) -> Unit,
+    widths: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Int>, open: Long?,
+    gapDp: androidx.compose.ui.unit.Dp = 8.dp,
+    /** Where the strip may come to rest instead of beside each tab (pages of four). */
+    pages: List<Int>? = null,
+    tab: @Composable (id: Long, held: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val gap = with(density) { 8.dp.roundToPx() }
+    val gap = with(density) { gapDp.roundToPx() }
     val edge = with(density) { 44.dp.toPx() }
     val spots = remember { HashMap<Long, Animatable<Float, *>>() }
     var held by remember { mutableStateOf<Long?>(null) }
@@ -146,6 +178,7 @@ internal fun MugiTabStrip(
     val spotsNow by rememberUpdatedState(at)
     val startNow by rememberUpdatedState(start)
     val openNow by rememberUpdatedState(open)
+    val pagesNow by rememberUpdatedState(pages)
     LaunchedEffect(Unit) {
         fun busy() = scroll.isScrollInProgress || held != null
         while (true) {
@@ -154,7 +187,16 @@ internal fun MugiTabStrip(
             var was: Int
             do { was = from(); delay(90) } while (was != from() && !busy())
             if (busy()) continue
-            if (scroll.value > 0 && scroll.value < scroll.maxValue) {
+            val leaves = pagesNow
+            if (leaves != null) {
+                val to = MugiTabRule.rest(scroll.value, leaves, scroll.maxValue, null, 0, 0)
+                try {
+                    if (to != scroll.value) scroll.animateScrollTo(to, spring(stiffness = Spring.StiffnessMediumLow))
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+            } else if (scroll.value > 0 && scroll.value < scroll.maxValue) {
                 val room = startNow - from()
                 val mine = openNow?.let { id -> spotsNow[id]?.let { startNow + it..startNow + it + (widths[id] ?: 0) } }
                 val to = MugiTabRule.rest(scroll.value, listOf(0) + spotsNow.values.map { it + room }, scroll.maxValue, mine, from(), view())

@@ -188,7 +188,8 @@ object HomeScreen : Screen() {
                 }
                 // owner Dec 30: the regular Library is glass over its book's own colors; the Private Library keeps its red
                 val glassPage = libTop && !topOpen && !closedNow
-                androidx.compose.runtime.SideEffect { eu.kanade.presentation.components.MugiGlass.page = glassPage }
+                val pluginPage = tabNavigator.current == BrowseTab && !topOpen && eu.kanade.presentation.components.MugiGlass.plugin
+                androidx.compose.runtime.SideEffect { eu.kanade.presentation.components.MugiGlass.page = glassPage || pluginPage }
                 androidx.compose.runtime.DisposableEffect(Unit) { onDispose { eu.kanade.presentation.components.MugiGlass.page = false } }
                 Scaffold(
                     modifier = if (glassPage) Modifier.mugiBackdrop() else if (libTop) Modifier.mugiLibraryGlow(topSecret && topOpen) else Modifier,
