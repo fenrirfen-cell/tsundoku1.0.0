@@ -1845,7 +1845,7 @@ private fun MugiFoldGridItem(
                 modifier = Modifier.matchParentSize(),
                 shape = shape,
             )
-            if (mark != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { eu.kanade.presentation.browse.components.MugiCoverMark(mark) }
+            if (mark != null) Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) { eu.kanade.presentation.browse.components.MugiCoverMark(mark) }
             // PDF p.11: plain covers (type tag, unread count and unsure dot removed after the r720 review)
             if (isSelected) {
                 // r736 handoff (pearl, the left option of design 02): bright pearl outline, a restrained white glow and a

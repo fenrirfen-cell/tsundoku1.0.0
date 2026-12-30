@@ -64,6 +64,7 @@ import coil3.request.transformations
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.browse.components.MugiCoverStrip
 import eu.kanade.presentation.browse.components.SourceIcon
+import eu.kanade.presentation.browse.components.mugiHasMark
 import eu.kanade.presentation.browse.components.mugiShownFavorite
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
@@ -342,7 +343,7 @@ private fun Lead(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.width(90.dp).aspectRatio(0.7f).shadow(12.dp, CoverShape).clip(CoverShape).background(Color(0xFF232326))) {
                 AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
+                Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
             }
             var lines by remember { mutableIntStateOf(1) }
             Column(Modifier.weight(1f).heightIn(min = 128.5.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -541,7 +542,7 @@ private fun BigCard(shelved: MugiShelfBook, novel: Boolean, wide: Dp, actions: M
         }
         Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))) {
             AsyncImage(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
+            Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
         }
     }
 }
@@ -608,16 +609,18 @@ internal fun MugiShelfCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverShape).background(Empty)) {
             AsyncImage(book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopStart).padding(5.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
+            // your tag has the bottom left corner; the rating or the source then moves to the right
+            val corner = if (mugiHasMark(marked(book), book)) Alignment.BottomEnd else Alignment.BottomStart
             if (score != null) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-                Score(score, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, bottom = 7.dp))
+                Score(score, Modifier.align(corner).padding(horizontal = 9.dp, vertical = 7.dp))
             }
             if (from != null) {
-                Box(Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB3000000)).padding(2.dp)) {
+                Box(Modifier.align(corner).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB3000000)).padding(2.dp)) {
                     SourceIcon(source = from, modifier = Modifier.size(17.dp).clip(RoundedCornerShape(4.dp)))
                 }
             }
+            Box(Modifier.align(Alignment.BottomStart).padding(5.dp)) { InLibraryBadge(enabled = marked(book), mangaId = book.id, book = book) }
         }
         Text(actions.titleOf(book), color = Ink, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 1.dp, end = 1.dp))
         val line = from?.name ?: listOfNotNull(shelved.chapter?.let(::brief), shelved.ago).joinToString(" · ").ifEmpty { null }

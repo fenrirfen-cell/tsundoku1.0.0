@@ -80,6 +80,8 @@ fun MangaCompactGridItem(
     coverAlpha: Float = 1f,
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
     coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
+    /** MugiVerse: your tag, bottom left; here right above the name. */
+    coverMark: @Composable (() -> Unit)? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -103,6 +105,7 @@ fun MangaCompactGridItem(
                         title = title,
                         onClickContinueReading = onClickContinueReading,
                         titleMaxLines = titleMaxLines,
+                        mark = coverMark,
                     )
                 } else if (onClickContinueReading != null) {
                     ContinueReadingButton(
@@ -127,6 +130,7 @@ private fun BoxScope.CoverTextOverlay(
     title: String,
     onClickContinueReading: (() -> Unit)? = null,
     titleMaxLines: Int = 2,
+    mark: @Composable (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -145,21 +149,22 @@ private fun BoxScope.CoverTextOverlay(
         modifier = Modifier.align(Alignment.BottomStart),
         verticalAlignment = Alignment.Bottom,
     ) {
-        GridItemTitle(
-            modifier = Modifier
-                .weight(1f)
-                .padding(8.dp),
-            title = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                color = Color.White,
-                shadow = Shadow(
-                    color = Color.Black,
-                    blurRadius = 4f,
+        Column(Modifier.weight(1f)) {
+            if (mark != null) Box(Modifier.padding(start = 6.dp)) { mark() }
+            GridItemTitle(
+                modifier = Modifier.padding(8.dp),
+                title = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = Color.White,
+                    shadow = Shadow(
+                        color = Color.Black,
+                        blurRadius = 4f,
+                    ),
                 ),
-            ),
-            minLines = 1,
-            maxLines = titleMaxLines,
-        )
+                minLines = 1,
+                maxLines = titleMaxLines,
+            )
+        }
         if (onClickContinueReading != null) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
@@ -188,6 +193,7 @@ fun MangaComfortableGridItem(
     coverAlpha: Float = 1f,
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
+    coverMark: (@Composable () -> Unit)? = null,
     onClickContinueReading: (() -> Unit)? = null,
 ) {
     GridItemSelectable(
@@ -208,6 +214,7 @@ fun MangaComfortableGridItem(
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
                 content = {
+                    if (coverMark != null) Box(Modifier.align(Alignment.BottomStart).padding(5.dp)) { coverMark() }
                     if (onClickContinueReading != null) {
                         ContinueReadingButton(
                             size = ContinueReadingButtonSizeLarge,

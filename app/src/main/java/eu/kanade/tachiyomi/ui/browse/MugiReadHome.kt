@@ -867,7 +867,7 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
             EditRow("AniList tab", "Finds books. No sign-in", MugiHomeRows.aniList.value, null) { MugiHomeRows.setAniList(it) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-            EditRow("Marks on covers", "Finished, Caught up, Dropped and more", eu.kanade.tachiyomi.data.library.MugiCoverMarks.on, null, Icons.Outlined.Bookmarks) { eu.kanade.tachiyomi.data.library.MugiCoverMarks.turn(it) }
+            EditRow("Marks on covers", "Reading, Caught up, Finished and more", eu.kanade.tachiyomi.data.library.MugiCoverMarks.on, null, Icons.Outlined.Bookmarks) { eu.kanade.tachiyomi.data.library.MugiCoverMarks.turn(it) }
         }
         Text(if (own) "Add rows on Home. Hold a row's name to move or remove it" else "Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         LazyColumn(

@@ -15,8 +15,16 @@ class MugiDroppedTest {
         word(resting, 10, 3) shouldBe "On a break"
         word(null, 10, 7, new = true) shouldBe "3 new"
         word(null, 10, 10) shouldBe "Caught up"
-        word(null, 10, 3) shouldBe "In Library"
-        word(null, 0, 0) shouldBe "In Library"
+        word(null, 10, 3) shouldBe "Reading"
+        word(null, 100, 3, new = true) shouldBe "Reading"
+        word(null, 10, 0) shouldBe "Not started"
+        word(null, 0, 0) shouldBe "Not started"
+    }
+
+    @Test fun `in a source a book you haven't started is just yours`() {
+        MugiCoverMarks.outside("Not started") shouldBe "In Library"
+        MugiCoverMarks.outside("Reading") shouldBe "Reading"
+        MugiCoverMarks.outside("3 new") shouldBe "3 new"
     }
 
     @Test fun `the same book in another source, the copy you read speaks`() {

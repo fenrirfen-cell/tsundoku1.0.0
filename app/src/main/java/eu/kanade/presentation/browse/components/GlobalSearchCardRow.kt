@@ -69,7 +69,7 @@ private fun MangaItem(
             title = title,
             titleMaxLines = 3,
             coverData = cover,
-            coverBadgeStart = {
+            coverMark = {
                 InLibraryBadge(enabled = isFavorite, mangaId = mangaId, book = book)
             },
             coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,

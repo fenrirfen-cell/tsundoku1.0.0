@@ -102,7 +102,7 @@ private fun BrowseSourceComfortableGridItem(
             lastModified = manga.coverLastModified,
         ),
         coverAlpha = if (mugiShownFavorite(manga.id, manga.favorite)) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
-        coverBadgeStart = {
+        coverMark = {
             InLibraryBadge(enabled = mugiShownFavorite(manga.id, manga.favorite), mangaId = manga.id, book = manga)
         },
         onLongClick = onLongClick,

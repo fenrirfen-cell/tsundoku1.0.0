@@ -96,7 +96,7 @@ object MugiDropped {
 
 /** The one mark a cover wears outside your Library (owner-approved, Dec 29). */
 object MugiCoverMarks {
-    enum class Mark(val word: String) { DROPPED("Dropped"), FINISHED("Finished"), BREAK("On a break"), NEW("new"), CAUGHT_UP("Caught up"), SAVED("In Library") }
+    enum class Mark(val word: String) { DROPPED("Dropped"), FINISHED("Finished"), BREAK("On a break"), NEW("new"), CAUGHT_UP("Caught up"), READING("Reading"), NOT_STARTED("Not started"), SAVED("In Library") }
 
     private fun prefs() = runCatching { MugiProfileData.prefs(Injekt.get<android.app.Application>(), "mugi_home") }.getOrNull()
     var on by mutableStateOf(prefs()?.getBoolean("cover_marks", true) ?: true)
@@ -137,13 +137,17 @@ object MugiCoverMarks {
         mark != null -> Mark.BREAK.word
         read > 0 && newSinceRead && total - read in 1..20 -> "${total - read} ${Mark.NEW.word}"
         total > 0 && read >= total -> Mark.CAUGHT_UP.word
-        else -> Mark.SAVED.word
+        read > 0 -> Mark.READING.word
+        else -> Mark.NOT_STARTED.word
     }
 
-    /** On a cover in your Library: everything there is yours already, so only what says more than that. */
+    /** Pure (tested): on Home and in the sources what matters about a book you haven't started is that it's yours. */
+    fun outside(word: String): String = if (word == Mark.NOT_STARTED.word) Mark.SAVED.word else word
+
+    /** On a cover in your Library: every book says where you are with it (owner, Dec 29). */
     fun inLibrary(b: LibraryManga): String? {
         @Suppress("UNUSED_EXPRESSION") MugiDropped.version
-        return if (on) word(b).takeIf { it != Mark.SAVED.word } else null
+        return if (on) word(b) else null
     }
 
     private fun word(b: LibraryManga) = decide(
@@ -166,7 +170,7 @@ object MugiCoverMarks {
             runCatching {
                 kotlinx.coroutines.flow.combine(Injekt.get<GetLibraryManga>().subscribe(), androidx.compose.runtime.snapshotFlow { MugiDropped.version }) { all, _ -> all }
                     .debounce(300).collect { all ->
-                        val mine = all.associate { it.id to word(it) }
+                        val mine = all.associate { it.id to outside(word(it)) }
                         val names = byName(all.filterNot { eu.kanade.tachiyomi.vault.Vault.isPrivate(it.id) }.mapNotNull { b -> key(b.manga)?.let { Triple(it, b.readCount, mine.getValue(b.id)) } })
                         withContext(Dispatchers.Main) { words.value = mine; elsewhere.value = names }
                     }
