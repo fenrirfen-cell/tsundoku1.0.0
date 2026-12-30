@@ -530,10 +530,18 @@ private class ShelfState(
                 MugiReadingChoice.SaveStep.NOTHING -> { busy = false; close() }
                 MugiReadingChoice.SaveStep.CONFIRM_MOVE -> { busy = false; confirmMove = toSecret }
                 MugiReadingChoice.SaveStep.ADD -> {
+                    val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
+                    if (auto == null && modern && looking && !toSecret) {
+                        MugiAddToLibrary.say(context.applicationContext, "Finding the right shelf…")
+                        auto = MugiAddToLibrary.lookedUp(mangaId, folders, waitMs = 6_000)
+                    }
                     val target = auto
                     when {
-                        // Modern shows the picked shelf first, and you can change it before Save
-                        folders.isNotEmpty() && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern -> { busy = false; pickFor = toSecret }
+                        // known: saved right away (owner, Dec 30). "Change shelf" still opens the list
+                        target != null && modern -> {
+                            add(toSecret, MugiAddToLibrary.withDefault(target, folders))
+                            if (favorite == true && !toSecret) MugiAddToLibrary.say(context.applicationContext, "Added to " + target.visualName(context))
+                        }
                         target != null -> add(toSecret, listOf(target.id))
                         folders.isEmpty() -> add(toSecret, emptyList())
                         // smart sorting off or unsure: you pick the folder (reading isn't blocked)

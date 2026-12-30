@@ -273,8 +273,28 @@ fun ChangeCategoryDialog(
         var found by remember(addingManga.id) { mutableStateOf(picked) }
         var looking by remember(addingManga.id) { mutableStateOf(picked == null && eu.kanade.tachiyomi.data.library.SmartCategories.enabled) }
         androidx.compose.runtime.LaunchedEffect(addingManga.id) {
-            if (found == null) found = eu.kanade.presentation.library.components.MugiAddToLibrary.lookedUp(addingManga.id, initialSelection.map { it.value })
+            if (found == null) found = eu.kanade.presentation.library.components.MugiAddToLibrary.lookedUp(addingManga.id, initialSelection.map { it.value }, waitMs = 6_000)
             looking = false
+        }
+        // owner, Dec 30: when the shelf is known it's saved right away, with no Save button; it only asks when it isn't sure
+        val add = eu.kanade.presentation.library.components.MugiAddToLibrary
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val untouched = initialSelection.none { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+        if (untouched && (looking || found != null)) {
+            var saved by remember(addingManga.id) { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(addingManga.id, found?.id) {
+                val shelf = found
+                if (shelf == null) {
+                    kotlinx.coroutines.delay(500)
+                    add.say(app, "Finding the right shelf…")
+                } else if (!saved) {
+                    saved = true
+                    onDismissRequest()
+                    onConfirm(add.withDefault(shelf, initialSelection.map { it.value }), emptyList())
+                    add.say(app, "Added to " + shelf.visualName(app))
+                }
+            }
+            return
         }
         MugiAddToLibrarySheet(initialSelection, found, onDismissRequest, onEditCategories, looking, onConfirm)
         return

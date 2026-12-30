@@ -75,6 +75,17 @@ object MugiAddToLibrary {
         return autoTarget(mangaId, folders)
     }
 
+    /** The picked shelf, with the shelf you chose for every book next to it. */
+    fun withDefault(picked: Category, folders: List<Category>): List<Long> {
+        val always = runCatching { Injekt.get<tachiyomi.domain.library.service.LibraryPreferences>().defaultCategory.get().toLong() }.getOrNull()
+        return listOfNotNull(picked.id, always?.takeIf { d -> d > 0 && folders.any { it.id == d } }).distinct()
+    }
+
+    /** A short message on the phone while / after a book finds its own shelf. */
+    fun say(context: android.content.Context, words: String) {
+        runCatching { android.widget.Toast.makeText(context, words, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
     /** Saves the book into [categoryIds]; true when it's in the library afterwards. Repeated taps are ignored. */
     suspend fun save(mangaId: Long, categoryIds: List<Long>): Boolean {
         if (!inFlight.tryStart(mangaId)) return false
