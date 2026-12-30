@@ -316,7 +316,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
         }
         if (filters) Filters(kind, { kind = it; FenrirSearchKind.remember(it); if (picked != ALL) picked = null }, all, everywhere) { filters = false }
     }
-    adding?.let { MugiAddBook(it) { s -> nav.push(s) } }
+    adding?.let { MugiAddBook(it, nav.lastItem) { s -> nav.push(s) } }
 }
 
 internal object MugiSearchRule {

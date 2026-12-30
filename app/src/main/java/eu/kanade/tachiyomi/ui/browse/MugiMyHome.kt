@@ -236,7 +236,8 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
                 val shelf = MugiMyRows.shelf(r)
                 val from = if (r.from == null) "All my sources" else if (r.from == MugiAniList.ID) "AniList" else byId[r.from]?.name ?: "Not installed"
-                Column(Modifier.animateItem()) {
+                // no moving animation: at the very top it threw the whole page off the screen for a second (owner's video, Dec 30)
+                Column {
                     MugiShelfRow(
                         shelf, novels, MugiShelfActions(onOpen = open, sourceOf = { id: Long -> byId[id] }.takeIf { r.from == null }), line = from, icon = rowIcon(r.from, byId), onHoldTitle = { changing = r.id },
                     ) {

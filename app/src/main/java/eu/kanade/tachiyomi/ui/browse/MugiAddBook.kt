@@ -35,7 +35,7 @@ internal class MugiAdding(val book: Manga)
 
 /** Adds a book to the Library (or takes it off) exactly like holding it on its source's page: same shelves, same questions. */
 @Composable
-internal fun MugiAddBook(adding: MugiAdding, push: (Screen) -> Unit) {
+internal fun MugiAddBook(adding: MugiAdding, on: Screen, push: (Screen) -> Unit) {
     val model = viewModel<BrowseSourceViewModel>(
         key = "add-${adding.book.source}",
         factory = BrowseSourceViewModel.Factory,
@@ -60,9 +60,9 @@ internal fun MugiAddBook(adding: MugiAdding, push: (Screen) -> Unit) {
             duplicates = d.duplicates, onDismissRequest = close, onConfirm = { model.addFavorite(d.manga) }, onOpenManga = { push(MangaScreen(it.id)) },
             onMigrate = { model.setDialog(BrowseSourceViewModel.Dialog.Migrate(d.manga, it)) },
         )
-        is BrowseSourceViewModel.Dialog.Migrate -> MigrateMangaDialog(
+        is BrowseSourceViewModel.Dialog.Migrate -> with(on) { MigrateMangaDialog(
             current = d.current, target = d.target, onClickTitle = { push(MangaScreen(d.current.id)) }, onDismissRequest = close,
-        )
+        ) }
         is BrowseSourceViewModel.Dialog.RemoveManga -> RemoveMangaDialog(onDismissRequest = close, onConfirm = { model.changeMangaFavorite(d.manga) }, mangaToRemove = d.manga)
         is BrowseSourceViewModel.Dialog.ChangeMangaCategory -> ChangeCategoryDialog(
             initialSelection = d.initialSelection, onDismissRequest = close,
