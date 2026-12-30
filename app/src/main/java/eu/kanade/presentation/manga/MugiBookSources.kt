@@ -76,7 +76,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
     val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFFFF5C63)
+    val accent = if (modern) MugiBook.Amber else eu.kanade.presentation.components.MugiAccent.now
     val sm = remember { Injekt.get<SourceManager>() }
 
     // "Add a backup?" offer: this book's only source just failed
@@ -414,7 +414,7 @@ internal fun MugiOtherVersions(manga: Manga) {
     val card = if (modern) MugiBook.Card else Color(0xFF2A1A0E)
     val text = if (modern) MugiBook.Text else Color(0xFFF5D99A)
     val muted = if (modern) MugiBook.Muted else Color(0xFFC8BAA5)
-    val accent = if (modern) MugiBook.Amber else Color(0xFFFF5C63)
+    val accent = if (modern) MugiBook.Amber else eu.kanade.presentation.components.MugiAccent.now
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp)) {
         Text("Other versions", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         versions.forEach { (v, inLibrary) ->
@@ -738,8 +738,8 @@ private fun MugiReadingSourceCard(
         // when Auto actually used a backup last time, say so — distinct from the preferred source
         label.active?.let { a ->
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF5C63)))
-                Text("  $a", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(eu.kanade.presentation.components.MugiAccent.now))
+                Text("  $a", color = eu.kanade.presentation.components.MugiAccent.now, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             }
         }
         // owner Dec 20: a backup found ahead of time (Wi-Fi look-ahead) — one tap, no search

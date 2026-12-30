@@ -1,0 +1,4 @@
+# Beta 86 (building, Dec 29 2026) and 87
+- Owner 23:06: "I want it released and ready to use by 4 in the morning. I give permission to do it" = the release yes for 86, once the checks are good.
+- 86: every settings page as cards; Manga reader (moving sample page), Novel reader (live text), Statistics (new page, normal calendar), Statistics on top of Settings, Home card (Keep reading / Week in covers / off, chosen in Edit Home), the 15 themes as colors (`MugiAccent`), no System/Light/Dark buttons until they work.
+- 87 (next): real light looks. White was not liked (23:13). Approved 23:14: Paper (warm) and Mist (soft gray). Shown after that, no answer yet: Sage and Dusk. Colors: Paper bg EBE1CF card F6EFE1 line D8CBB2 ink 33281B soft 7A6A55 accent B5452F; Mist C9CED6 D9DDE4 B3BAC6 1E2530 525C6B B8323F; Sage C9D3C2 D9E1D2 B2C0A9 1F2A1E 54634F A63D33; Dusk 3A3F55 474D66 596080 F3F1F8 BFC2D6 FF9A8F. The book card keeps its dark cover colors.

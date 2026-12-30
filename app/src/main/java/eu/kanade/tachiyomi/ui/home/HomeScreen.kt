@@ -486,9 +486,11 @@ object HomeScreen : Screen() {
     private fun MugiNavBar(tabs: List<eu.kanade.presentation.util.Tab>, menuOpen: Boolean, onCompass: () -> Unit) {
         // Private Library mode (owner, Dec 17): while the Secret Library is open every Read screen wears the red island
         val mugiPrivateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
-        val amber = androidx.compose.ui.graphics.Color(
-            if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) (if (mugiPrivateMode) 0xFFFF797D else 0xFFFF5C63) else 0xFFE4BC77,
-        ) // Modern cyan (red in Private Library mode) / Voyage antique gold
+        val amber = when {
+            !eu.kanade.tachiyomi.EmbeddedHost.isMugiModern -> androidx.compose.ui.graphics.Color(0xFFE4BC77)
+            mugiPrivateMode -> androidx.compose.ui.graphics.Color(0xFFFF797D)
+            else -> eu.kanade.presentation.components.MugiAccent.now
+        } // Modern cyan (red in Private Library mode) / Voyage antique gold
         // MugiVerse: More lives in the header (⋯ More next to the bell); the bar keeps four tabs
         val tabNavigator = LocalTabNavigator.current
         val onMore = tabNavigator.current == MoreTab

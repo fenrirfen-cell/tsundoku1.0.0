@@ -79,6 +79,9 @@ interface SearchableSettings : Screen {
         }
     }
 
+    /** MugiVerse: the page's own name, where "Reader" or "Novel" alone says too little. */
+    val mugiTitle: String? get() = null
+
     @Composable
     override fun Content() {
         val handleBack = LocalBackPress.current
@@ -86,6 +89,7 @@ interface SearchableSettings : Screen {
             titleRes = getTitleRes(),
             onBackPressed = if (handleBack != null) handleBack::invoke else null,
             actions = { AppBarAction() },
+            mugiTitle = mugiTitle,
             itemsProvider = { getPreferences() },
         )
     }

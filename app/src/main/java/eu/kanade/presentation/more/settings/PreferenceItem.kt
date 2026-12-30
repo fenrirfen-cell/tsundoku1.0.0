@@ -83,6 +83,10 @@ internal fun PreferenceItem(
                 )
             }
             is Preference.PreferenceItem.SliderPreference -> {
+                LocalMugiRow.current?.let { look ->
+                    MugiSliderRow(item, look) { scope.launch { item.onValueChanged(it) } }
+                    return@StatusWrapper
+                }
                 BaseSliderItem(
                     value = item.value,
                     valueRange = item.valueRange,

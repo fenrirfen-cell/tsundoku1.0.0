@@ -89,7 +89,7 @@ class MugiSmartSorterScreen : Screen() {
         val track = if (modern) Color(0xFF2D2D2F) else Color(0xFF3E2C1D)
         val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = Color(0xFFFF5C63)
+        val accent = eu.kanade.presentation.components.MugiAccent.now
         val good = Color(0xFF5DCAA5)
 
         val progress by MugiMetadata.progress.collectAsState()

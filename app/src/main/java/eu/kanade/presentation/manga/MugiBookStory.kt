@@ -134,7 +134,7 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
                     Text(a.title, color = MugiBook.Text, fontSize = 18.sp, fontFamily = MugiBook.Heading ?: androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2)
                 }
                 Text(
-                    "Open in Cinema ›", color = Color(0xFFFF5C63), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    "Open in Cinema ›", color = eu.kanade.presentation.components.MugiAccent.now, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Open ${a.title} in Cinema") {
                         val act = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
                         if (act != null) eu.kanade.tachiyomi.EmbeddedHost.openWatchTitle?.invoke(act, a.aniListId, a.malId, a.movie, a.title, a.cover)

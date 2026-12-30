@@ -45,6 +45,24 @@ internal fun BasePreferenceWidget(
 ) {
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
+    val look = eu.kanade.presentation.more.settings.LocalMugiRow.current
+    if (look != null) {
+        Row(
+            modifier.highlightBackground(highlighted).clickable(enabled = onClick != null, onClick = { onClick?.invoke() })
+                .fillMaxWidth().sizeIn(minHeight = 62.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            eu.kanade.presentation.more.settings.MugiTile(look.icon, look.color)
+            Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+                if (!title.isNullOrBlank()) {
+                    Text(title, color = Color(0xFFF5F6F8), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                subcomponent?.invoke(this)
+            }
+            widget?.invoke()
+        }
+        return
+    }
     Row(
         modifier = modifier
             .highlightBackground(highlighted)

@@ -1602,7 +1602,7 @@ private fun FenrirPlainCategoryBar(
     }
     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
         // Modern: ‹ CATEGORY ▾ › in one rounded bar, then "73 books · 65 unread" (amber) under it
-        val amber = Color(0xFFFF5C63)
+        val amber = eu.kanade.presentation.components.MugiAccent.now
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))

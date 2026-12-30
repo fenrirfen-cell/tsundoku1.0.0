@@ -18,7 +18,7 @@ object MugiReadSettingsColors {
     private val m get() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val Gold get() = if (m) Color(0xFFA3A3A6) else Color(0xFFD4AF65)
     val BrightGold get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF2D592)
-    val ReadGold get() = if (m) (if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)) else Color(0xFFEAB84D)
+    val ReadGold get() = if (m) (if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now) else Color(0xFFEAB84D)
     val Ivory get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
     // Modern (owner-approved, Dec 24): the Library home's navy, so inside Settings looks like the rest
     private val secret get() = eu.kanade.presentation.components.MugiIslandLook.secretNow()

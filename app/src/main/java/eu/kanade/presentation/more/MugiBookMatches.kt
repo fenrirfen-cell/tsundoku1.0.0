@@ -87,7 +87,7 @@ class MugiBookMatchesScreen(private val focus: Long? = null) : Screen() {
         val card = if (modern) Color(0xFF1C1C1E) else Color(0xFF302116)
         val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
         val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-        val accent = if (modern) Color(0xFFFF5C63) else Color(0xFFD9A441)
+        val accent = if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFD9A441)
         val onAccent = if (modern) Color(0xFF2A0508) else Color(0xFF2A1A08)
 
         val changed by MugiBookIdentity.changed.collectAsState()
@@ -313,7 +313,7 @@ private fun MugiBookMatchesModern(focus: Long?) {
     val bg = eu.kanade.presentation.components.MugiIslandLook.base()
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFB4B5BA)
-    val accent = Color(0xFFFF5C63)
+    val accent = eu.kanade.presentation.components.MugiAccent.now
     val onAccent = Color(0xFF2A0508)
     val changed by MugiBookIdentity.changed.collectAsState()
     val progress by MugiBookIdentity.progress.collectAsState()

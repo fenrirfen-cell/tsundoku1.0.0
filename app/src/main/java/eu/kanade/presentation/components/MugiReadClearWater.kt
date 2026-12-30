@@ -825,7 +825,7 @@ private fun ReadSwipeHint(modern: Boolean, onDismiss: () -> Unit) {
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Got it", color = if (modern) Color(0xFFFF5C63) else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Got it", color = if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFF2C14E), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -1009,12 +1009,12 @@ private fun ReadEternalLens(
             },
         ) {
             if (star) {
-                drawWheelStar(if (secretRim) Color(0xFFFF797D) else Color(0xFFFF5C63), 1f - emblemShown)
+                drawWheelStar(if (secretRim) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now, 1f - emblemShown)
             } else {
                 drawMugiReadCompass(modern = modernLook, rim = rimFor(from), needleDegrees = needleAngle, toRim = to?.let { rimFor(it) }, rimBlend = progress, interior = 1f - emblemShown)
             }
             drawMugiRevealEmblem(emblem, emblemShown)
-            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) Color(0xFFFF5C63) else Color(0xFFE4BC77))
+            drawRevealHold(holdProgress.value, if (eu.kanade.tachiyomi.EmbeddedHost.modernLook) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFE4BC77))
         }
     }
 }
@@ -1141,7 +1141,7 @@ fun ModernReadModeIcon(kind: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun MugiModeCapsule(lit: Float) {
     val shown by androidx.compose.animation.core.animateFloatAsState(lit, tween(240, easing = FastOutSlowInEasing), label = "modeCapsule")
-    val ice = Color(0xFFFF5C63)
+    val ice = eu.kanade.presentation.components.MugiAccent.now
     val off = Color(0xFF4D4D4F)
     val shape = RoundedCornerShape(50)
     Box(
@@ -1344,7 +1344,7 @@ private fun ReadFoldDock(
     val W = eu.kanade.presentation.library.components.MugiWheel
     val secretOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     val secret = lockedUnlock == null && secretOpen
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val accent = if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     val books = W.books.value
     // the button opens the worlds as cards (owner, Dec 22)
     val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
@@ -1470,9 +1470,9 @@ internal fun MugiIslandPreview(covers: List<tachiyomi.domain.manga.model.Manga>,
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReadBarPages(MugiReadPages(current = MugiReadPages.Page.LIBRARY, updates = 0, home = true, open = {}), Color(0xFFFF5C63), wheelOn = false, shadow = glass)
+            ReadBarPages(MugiReadPages(current = MugiReadPages.Page.LIBRARY, updates = 0, home = true, open = {}), eu.kanade.presentation.components.MugiAccent.now, wheelOn = false, shadow = glass)
             Box(Modifier.width(1.dp).height(34.dp).background(Color(0x38FFFFFF)))
-            ReadBarButton(label = "Worlds", icon = Icons.Filled.ViewCarousel, selected = false, accent = Color(0xFFFF5C63), modifier = Modifier.weight(1f), action = "", shadow = glass) {}
+            ReadBarButton(label = "Worlds", icon = Icons.Filled.ViewCarousel, selected = false, accent = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.weight(1f), action = "", shadow = glass) {}
         }
         // only a picture
         Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {})
@@ -1519,7 +1519,7 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
  */
 @Composable
 fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier) {
-    val accent = Color(0xFFFF5C63)
+    val accent = eu.kanade.presentation.components.MugiAccent.now
     val pages = MugiReadPages(
         current = MugiReadPages.Page.FRIENDS,
         updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
@@ -2042,7 +2042,7 @@ fun mugiIslandCard(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): 
  */
 fun mugiLitPick(shape: androidx.compose.ui.graphics.Shape, secret: Boolean): Modifier {
     // the picked button: outlined in red, never filled (owner, Dec 27)
-    if (!secret) return Modifier.mugiPick(true, shape, Color(0xFFFF5C63))
+    if (!secret) return Modifier.mugiPick(true, shape, eu.kanade.presentation.components.MugiAccent.now)
     val hue = Color(0xFFFF5A6E)
     val rim = Color(0xFFFFB3BC)
     return Modifier

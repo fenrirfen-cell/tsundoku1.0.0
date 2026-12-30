@@ -12,10 +12,17 @@ fun PreferenceScaffold(
     titleRes: StringResource,
     actions: @Composable RowScope.() -> Unit = {},
     onBackPressed: (() -> Unit)? = null,
+    /** MugiVerse: another name for the page, and what stands above its cards. */
+    mugiTitle: String? = null,
+    top: (@Composable () -> Unit)? = null,
     itemsProvider: @Composable () -> List<Preference>,
 ) {
     Scaffold(
         topBar = {
+            if (mugiSettingCards()) {
+                MugiSettingsTop(mugiTitle ?: stringResource(titleRes), onBackPressed, actions)
+                return@Scaffold
+            }
             AppBar(
                 title = stringResource(titleRes),
                 navigateUp = onBackPressed,
@@ -27,6 +34,7 @@ fun PreferenceScaffold(
             PreferenceScreen(
                 items = itemsProvider(),
                 contentPadding = contentPadding,
+                top = top,
             )
         },
     )

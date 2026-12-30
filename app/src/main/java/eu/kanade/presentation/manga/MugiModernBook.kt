@@ -55,7 +55,7 @@ internal object MugiBook {
     /** Modern (owner, Dec 27): a faint color from the open book's cover, behind the top of the page only (none: plain black). */
     val tint = androidx.compose.runtime.mutableStateOf<eu.kanade.presentation.components.MugiTint?>(null)
     private val t get() = if (modern && !secret.value) tint.value else null
-    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     // Modern (owner-approved Dec 27): black like every other page; buttons are always the app's red, never the cover's color
     val Bg: Color get() = if (voyage) Color(0xFF071521) else if (secret.value) Color(0xFF12070A) else Color(0xFF0A0A0B)
     /** The Cinema/Library island's body colour: the book page's top bar in Modern. */

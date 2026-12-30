@@ -59,7 +59,7 @@ import uy.kohesive.injekt.api.get
  */
 object MugiLibraryAccent {
     /** Existing Modern Read blue. */
-    val Normal = Color(0xFFFF5C63)
+    val Normal get() = eu.kanade.presentation.components.MugiAccent.now
 
     /** Secret Library crimson (approved Signature palette; never purple). */
     val Secret = Color(0xFFE35D68)

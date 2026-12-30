@@ -133,7 +133,7 @@ private fun MugiDiscover(contentPadding: PaddingValues, onAllSources: () -> Unit
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
     // Private Library mode: the source pages wear the private red (owner Dec 17)
-    val accent = if (modern) (if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) Color(0xFFFF797D) else Color(0xFFFF5C63)) else Color(0xFFE2BA72)
+    val accent = if (modern) (if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now) else Color(0xFFE2BA72)
     val surface = if (modern) Color(0xFF1C1C1E) else Color(0xCC2A1A0E)
     val line = if (modern) Color(0xFF313133) else Color(0xFFC9954D)
     val search: (String) -> Unit = { q ->

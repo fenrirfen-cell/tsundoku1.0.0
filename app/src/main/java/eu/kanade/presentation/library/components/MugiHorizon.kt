@@ -456,7 +456,7 @@ internal fun MugiFoldCategoryTabs(
     coversFor: (Category) -> List<tachiyomi.domain.manga.model.MangaCover> = { emptyList() },
 ) {
     if (categories.isEmpty()) return
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val accent = if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     val muted = Color(0xFFB4B5BA)
     var shelvesOpen by remember { mutableStateOf(false) }
     val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
@@ -634,7 +634,7 @@ private fun MugiShelvesPanel(
     onDismiss: () -> Unit,
 ) {
     val look = eu.kanade.presentation.components.MugiIslandLook
-    val accent = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val accent = if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFB4B5BA)
     var query by remember { mutableStateOf("") }

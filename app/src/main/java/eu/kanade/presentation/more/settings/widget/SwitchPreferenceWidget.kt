@@ -35,8 +35,8 @@ fun SwitchPreferenceWidget(
                 colors = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                     androidx.compose.material3.SwitchDefaults.colors(
                         checkedThumbColor = eu.kanade.presentation.components.mugiSwitchThumb(androidx.compose.ui.graphics.Color(0xFFF5FBFF)),
-                        checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(androidx.compose.ui.graphics.Color(0xFFFF5C63)),
-                        checkedBorderColor = eu.kanade.presentation.components.mugiSwitchTrack(androidx.compose.ui.graphics.Color(0xFFFF5C63)),
+                        checkedTrackColor = eu.kanade.presentation.components.mugiSwitchTrack(eu.kanade.presentation.components.MugiAccent.now),
+                        checkedBorderColor = eu.kanade.presentation.components.mugiSwitchTrack(eu.kanade.presentation.components.MugiAccent.now),
                     )
                 } else {
                     androidx.compose.material3.SwitchDefaults.colors()

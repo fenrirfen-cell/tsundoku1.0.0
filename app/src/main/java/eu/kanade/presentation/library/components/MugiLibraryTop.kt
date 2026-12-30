@@ -242,7 +242,7 @@ private fun ContinueCard(
                     .semantics { contentDescription = "${e.read} of ${e.total} chapters read" },
             ) { if (progress > 0f) Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(White)) }
             Box(
-                Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp).clip(Pill).background(mugiMain(Color(0xFFFF5C63)))
+                Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp).clip(Pill).background(mugiMain(eu.kanade.presentation.components.MugiAccent.now))
                     .clickable(role = Role.Button, onClickLabel = "Continue reading ${e.title}", onClick = onResume),
                 contentAlignment = Alignment.Center,
             ) {

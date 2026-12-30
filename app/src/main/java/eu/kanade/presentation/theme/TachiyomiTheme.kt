@@ -68,7 +68,9 @@ private fun BaseTachiyomiTheme(
         val open by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
         val shown by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
         val page = eu.kanade.presentation.components.MugiIslandLook.base(open && shown)
-        val scheme = remember(modern, page) {
+        val accent = eu.kanade.presentation.components.MugiAccent.now
+        androidx.compose.runtime.LaunchedEffect(appTheme) { eu.kanade.presentation.components.MugiAccent.use(Injekt.get<UiPreferences>().appTheme.get(), context) }
+        val scheme = remember(modern, page, accent) {
             if (!modern) FenrirReadColorScheme else if (page != eu.kanade.presentation.components.MugiIslandLook.base(false)) {
                 // the Private Library: pop-ups, menus and picked words in its red too
                 val plum = androidx.compose.ui.graphics.Color(0xFF24101A)
@@ -80,7 +82,10 @@ private fun BaseTachiyomiTheme(
                     surfaceContainerHighest = plumHigh, surfaceVariant = plum, primaryContainer = plumHigh, secondaryContainer = plumHigh,
                 )
             } else {
-                MugiModernReadColorScheme.copy(background = page, surface = page, surfaceContainerLowest = page)
+                MugiModernReadColorScheme.copy(
+                    background = page, surface = page, surfaceContainerLowest = page, primary = accent, secondary = accent, tertiary = accent, surfaceTint = accent,
+                    onPrimaryContainer = accent, onSecondaryContainer = accent,
+                )
             }
         }
         MaterialExpressiveTheme(colorScheme = scheme) {

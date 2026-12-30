@@ -219,7 +219,7 @@ internal fun MugiCollectionsPanel(
     val bg = if (modern) Color(0xFF1C1C1E) else Color(0xFF2A1A0E)
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF4E5C7)
     val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFD8C7A6)
-    val amber = if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72)
+    val amber = if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFE2BA72)
     val line = if (modern) Color(0xFF313133) else Color(0xFFC9954D)
     val p = MugiCollections.primary.value
     val sub = MugiCollections.subtype.value

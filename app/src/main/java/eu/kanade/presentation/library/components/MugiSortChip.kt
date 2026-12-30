@@ -103,7 +103,7 @@ private fun firstIsAscending(t: LibrarySort.Type) = t == LibrarySort.Type.Alphab
 internal fun MugiSortChip(category: Category, modern: Boolean) {
     var open by remember { mutableStateOf(false) }
     val sort = category.sort
-    val accent = Color(0xFFFF5C63)
+    val accent = eu.kanade.presentation.components.MugiAccent.now
     val arrow = if (sort.type == LibrarySort.Type.Random) "" else if (sort.isAscending) " ↑" else " ↓"
     Row(
         Modifier
@@ -173,7 +173,7 @@ internal fun MugiSortSheet(category: Category, modern: Boolean, onDismiss: () ->
     val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
     val muted = if (modern) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-    val accent = Color(0xFFFF5C63)
+    val accent = eu.kanade.presentation.components.MugiAccent.now
 
     fun apply() {
         val dir = if (ascending) LibrarySort.Direction.Ascending else LibrarySort.Direction.Descending
@@ -313,7 +313,7 @@ internal fun MugiCountryChips(category: Category, books: List<eu.kanade.tachiyom
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val accent = if (eu.kanade.tachiyomi.vault.Vault.currentView().secret) MugiLibraryAccent.Secret else eu.kanade.presentation.components.MugiAccent.now
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -352,7 +352,7 @@ private fun MugiNovelChips(category: Category, books: List<eu.kanade.tachiyomi.u
     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
     val chip = if (modern) Color(0xFF2A2A2C) else Color(0xFF3A2616)
     val text = if (modern) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
-    val accent = Color(0xFFFF5C63)
+    val accent = eu.kanade.presentation.components.MugiAccent.now
     val words = mapOf("Light Novels" to "Light novel", "Web Novels" to "Web novel", "Traditional Novels" to "Traditional")
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -410,7 +410,7 @@ internal fun MugiUnsureDot(manga: tachiyomi.domain.manga.model.Manga, modifier: 
             .clickable(onClickLabel = "Is this right?") { asking = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFF5C63)).border(1.5.dp, Color(0xE6151517), CircleShape))
+        Box(Modifier.size(11.dp).clip(CircleShape).background(eu.kanade.presentation.components.MugiAccent.now).border(1.5.dp, Color(0xE6151517), CircleShape))
     }
     if (asking) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -474,7 +474,7 @@ internal fun MugiCompactLibraryBar(
         secretSorts.size // read so a Secret sort change recomposes this bar
         eu.kanade.tachiyomi.vault.MugiSecretSort.get(category.id, category.sort)
     } else category.sort
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val accent = if (secret) MugiLibraryAccent.Secret else eu.kanade.presentation.components.MugiAccent.now
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFB4B5BA)
     val glassEdge = eu.kanade.presentation.components.MugiReadGlass.Edge
@@ -596,7 +596,7 @@ internal fun MugiModernFilterRow(
     chipsOnly: Boolean = false,
 ) {
     val version by eu.kanade.tachiyomi.data.library.MugiMetadata.version.collectAsState()
-    val accent = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val accent = if (secret) MugiLibraryAccent.Secret else eu.kanade.presentation.components.MugiAccent.now
     val novelKinds = listOf(
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.LIGHT_NOVEL,
         eu.kanade.tachiyomi.data.library.MugiMetadata.Kind.WEB_NOVEL,

@@ -1145,7 +1145,7 @@ private object MP {
     val Border = Color(0xFF313133)
     val Text = Color(0xFFF5F6F8)
     val Muted = Color(0xFFB4B5BA)
-    val Accent = Color(0xFFFF5C63)
+    val Accent get() = eu.kanade.presentation.components.MugiAccent.now
     val OnAccent = Color(0xFF0A0A0B)
 }
 
@@ -1834,7 +1834,7 @@ fun ModernPrivateUnlockDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFFFF5C63)
+    val amber = eu.kanade.presentation.components.MugiAccent.now
     val tryUnlock = {
         val activity = context.findFragmentActivity()
         if (activity != null && !busy) {
@@ -1898,7 +1898,7 @@ private fun ModernUnlockedLibrary(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
-    val amber = Color(0xFFFF5C63)
+    val amber = eu.kanade.presentation.components.MugiAccent.now
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFB4B5BA)
     val border = Color(0xFF313133)
@@ -1997,7 +1997,7 @@ private fun ModernPrivateCover(lm: LibraryManga, modifier: Modifier, onClick: ()
         coil3.compose.AsyncImage(model = cover, contentDescription = m.title, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (unread > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFF5C63)).padding(horizontal = 7.dp, vertical = 2.dp),
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(10.dp)).background(eu.kanade.presentation.components.MugiAccent.now).padding(horizontal = 7.dp, vertical = 2.dp),
             ) { Text(unread.toString(), color = Color(0xFF0A0A0B), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }
@@ -2042,7 +2042,7 @@ private fun ModernVaultLocked(
         }
     }
     // approved ice blue for the Read lock and the vault (reference 05)
-    val amber = Color(0xFFFF5C63)
+    val amber = eu.kanade.presentation.components.MugiAccent.now
     val closed = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_closed_door_assembly)
     val frame = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_frame)
     val left = androidx.compose.ui.graphics.ImageBitmap.imageResource(eu.kanade.tachiyomi.R.drawable.modern_vault_door_left)

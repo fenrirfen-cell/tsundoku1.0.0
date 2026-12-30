@@ -118,7 +118,7 @@ internal object MugiReadSettingsColors {
     val Gold get() = if (m) eu.kanade.presentation.components.MugiIslandLook.Rim else Color(0xFFC79B50)
     val Text get() = if (m) Color(0xFFF5F6F8) else Color(0xFFF5D99A)
     val Secondary get() = if (m) Color(0xFFB4B5BA) else Color(0xFFC8BAA5)
-    val SwitchOn get() = if (m) Color(0xFFFF5C63) else Color(0xFFD9A441)
+    val SwitchOn get() = if (m) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFD9A441)
     val SwitchOff get() = if (m) Color(0xFF313133) else Color(0xFF493721)
 }
 private val readSerif get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) FontFamily.Default else FontFamily.Serif
@@ -204,7 +204,7 @@ fun MugiReadSettingsHome(
                     // The old Private Library shortcut now opens Read privacy (books stay in the one library).
                     if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                         ShortcutCard("Read privacy", cardMod, onPrivacy, subtitle = "Access & auto-lock") {
-                            Icon(Icons.Outlined.Shield, null, tint = Color(0xFFFF5C63), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Shield, null, tint = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.size(28.dp))
                         }
                     } else {
                         ShortcutCard("Private Library", cardMod, onPrivacy) {
@@ -214,7 +214,7 @@ fun MugiReadSettingsHome(
                     if (onOffline != null) {
                         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
                             ShortcutCard("Downloads", cardMod, onOffline, subtitle = "Offline reading") {
-                                Icon(Icons.Outlined.Download, null, tint = Color(0xFFFF5C63), modifier = Modifier.size(28.dp))
+                                Icon(Icons.Outlined.Download, null, tint = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.size(28.dp))
                             }
                         } else {
                             ShortcutCard("Offline Voyage", cardMod, onOffline) {

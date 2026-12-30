@@ -372,7 +372,7 @@ private fun LibraryPagerEmptyScreen(
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.AutoStories, null,
-                        tint = androidx.compose.ui.graphics.Color(0xFFFF5C63), modifier = Modifier.width(52.dp).aspectRatio(1f),
+                        tint = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.width(52.dp).aspectRatio(1f),
                     )
                     androidx.compose.material3.Text(
                         if (filtered) "No ${MugiCollections.label} books here" else "No books in this category yet",
@@ -388,7 +388,7 @@ private fun LibraryPagerEmptyScreen(
                     )
                     androidx.compose.material3.Button(
                         onClick = { if (filtered) { MugiCollections.pick(MugiCollections.ALL); MugiCollections.pickStatus(null) } else if (elsewhere != null) onElsewhere() else openBrowse() },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(androidx.compose.ui.graphics.Color(0xFFFF5C63)), contentColor = androidx.compose.ui.graphics.Color(0xFF0A0A0B)),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = eu.kanade.presentation.components.mugiMain(eu.kanade.presentation.components.MugiAccent.now), contentColor = androidx.compose.ui.graphics.Color(0xFF0A0A0B)),
                         modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
                     ) {
                         androidx.compose.material3.Text(if (filtered) "Show all books" else if (elsewhere != null) "Open ${elsewhere.first}" else "Find a book", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp)

@@ -182,7 +182,7 @@ fun MugiSourceHealthSummary(ids: List<Long>, title: String, modifier: Modifier =
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(40.dp).mugiReadGlassPanel(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFF5C63))
+                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = eu.kanade.presentation.components.MugiAccent.now)
                 else Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color(0xFFF5F6F8), modifier = Modifier.size(22.dp))
             }
         }
@@ -254,7 +254,7 @@ fun MugiSourceHealthLine(ids: List<Long>, title: String, modifier: Modifier = Mo
                 .clickable(enabled = !checking && ids.isNotEmpty(), onClickLabel = "Check sources now") { MugiSourceHealth.checkAll(ids) },
             contentAlignment = Alignment.Center,
         ) {
-            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFF5C63))
+            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = eu.kanade.presentation.components.MugiAccent.now)
             else Icon(Icons.Outlined.Refresh, contentDescription = "Check sources now", tint = Color(0xFFF5F6F8), modifier = Modifier.size(22.dp))
         }
     }

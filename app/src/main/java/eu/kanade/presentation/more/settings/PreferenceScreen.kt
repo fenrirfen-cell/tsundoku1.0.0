@@ -27,7 +27,13 @@ fun PreferenceScreen(
     items: List<Preference>,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** MugiVerse: stands above the cards. */
+    top: (@Composable () -> Unit)? = null,
 ) {
+    if (mugiSettingCards()) {
+        MugiPreferenceCards(items, modifier, contentPadding, top)
+        return
+    }
     val state = rememberLazyListState()
     val highlightKey = SearchableSettings.highlightKey
     if (highlightKey != null) {
@@ -81,6 +87,10 @@ fun PreferenceScreen(
         }
     }
 }
+
+/** Read's settings in the Modern look: every page is made of cards. */
+@Composable
+internal fun mugiSettingCards(): Boolean = LocalMugiReadSettings.current && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
 
 private fun List<Preference>.findHighlightedIndex(highlightKey: String): Int {
     return flatMap {

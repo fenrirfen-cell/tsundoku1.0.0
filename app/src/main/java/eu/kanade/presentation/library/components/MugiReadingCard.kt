@@ -179,7 +179,7 @@ internal fun MugiContinueReadingPager(
             Spacer(Modifier.weight(1f))
             // Atlas expansion: Smart Rediscovery for the regular Library only (never in Secret Reading)
             if (!secret && !modern) MugiRediscoverLink(Color(0xFFE2BA72))
-            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) Color(0xFFFF5C63) else Color(0xFFE2BA72))
+            MugiHistoryLink(if (secret) MugiLibraryAccent.Secret else if (modern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFE2BA72))
         }
         if (modern) {
             if (count > 0) MugiContinueCards(
@@ -828,7 +828,7 @@ private fun langOf(s: eu.kanade.tachiyomi.source.Source?): String =
  */
 @Composable
 internal fun MugiContinueUtilityRow(secret: Boolean, onRefresh: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
-    val ice = if (secret) MugiLibraryAccent.Secret else Color(0xFFFF5C63)
+    val ice = if (secret) MugiLibraryAccent.Secret else eu.kanade.presentation.components.MugiAccent.now
     val text = Color(0xFFF5F6F8)
     val divider = Color(0x33FFFFFF)
     // (screen width, not BoxWithConstraints: this row may be measured for intrinsics)

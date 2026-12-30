@@ -91,7 +91,7 @@ import eu.kanade.domain.manga.model.readingMode
 import tachiyomi.presentation.core.util.collectAsState
 
 /** The reader accent: ice blue in MugiVerse Modern, Fenrir red otherwise (Voyage unchanged). */
-val FenrirAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFFFF5C63) else Color(0xFFFF4D57)
+val FenrirAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) eu.kanade.presentation.components.MugiAccent.now else Color(0xFFFF4D57)
 
 /** Text / icons on a filled reader accent: dark ink on ice blue, white on red. */
 val FenrirOnAccent: Color get() = if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) Color(0xFF2A0508) else Color.White

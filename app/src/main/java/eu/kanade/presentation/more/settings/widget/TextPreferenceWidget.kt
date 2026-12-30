@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.widget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,41 @@ fun TextPreferenceWidget(
     widget: @Composable (() -> Unit)? = null,
     onPreferenceClick: (() -> Unit)? = null,
 ) {
+    val look = eu.kanade.presentation.more.settings.LocalMugiRow.current
+    if (look != null) {
+        // what you picked stands on the right; a long answer goes under the name
+        val short = look.choice && widget == null && subtitle != null && subtitle.length <= 18 && '\n' !in subtitle
+        BasePreferenceWidget(
+            modifier = modifier, title = title,
+            subcomponent = if (!short && !subtitle.isNullOrBlank()) {
+                {
+                    Text(
+                        subtitle, color = if (look.choice) eu.kanade.presentation.components.MugiScreenColors.Accent else Color(0xFFB4B5BA),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 10,
+                    )
+                }
+            } else {
+                null
+            },
+            onClick = onPreferenceClick,
+            widget = widget ?: if (onPreferenceClick != null) {
+                {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        if (short) {
+                            Text(
+                                subtitle.orEmpty(), color = eu.kanade.presentation.components.MugiScreenColors.Accent, maxLines = 1,
+                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = PrefsVerticalPadding / 8),
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF8E9096))
+                    }
+                }
+            } else {
+                null
+            },
+        )
+        return
+    }
     BasePreferenceWidget(
         modifier = modifier,
         title = title,

@@ -589,7 +589,7 @@ fun LibraryContent(
                 if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (!secretMode || view.unlocked)) {
                     MugiBookFilters(
                         books = currentCat?.let { c -> baseItemsFor(c).map { it.libraryManga } }.orEmpty(),
-                        accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFFFF5C63),
+                        accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now,
                         secret = secretMode,
                         onQuickSources = { quickSources = true },
                     )
@@ -688,7 +688,7 @@ fun LibraryContent(
                     color = androidx.compose.ui.graphics.Color(0xFFF5F6F8), fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 androidx.compose.material3.Text(
-                    "Undo", color = androidx.compose.ui.graphics.Color(0xFFFF5C63), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+                    "Undo", color = eu.kanade.presentation.components.MugiAccent.now, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.heightIn(min = 48.dp).clickable { scope.launch { eu.kanade.tachiyomi.data.library.MugiMetadata.undoLastSort() } }.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
                 androidx.compose.material3.Text(
@@ -796,7 +796,7 @@ fun LibraryContent(
                 onDispose { MugiWheel.detach() }
             }
             MugiWheelPreview(
-                accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFFFF5C63),
+                accent = if (secretMode) androidx.compose.ui.graphics.Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now,
                 // Read-wheel handoff: the card sits above the island; the held page fills the area above it
                 // owner (Dec 16): once released the preview takes the screen — the Library header and the dock step
                 // away (LibraryTab / HomeScreen read MugiWheel.pinned), leaving only the system bars
@@ -915,7 +915,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Refresh, contentDescription = "Check for new chapters",
-                        tint = androidx.compose.ui.graphics.Color(0xFFFF5C63), modifier = Modifier.size(22.dp),
+                        tint = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -932,7 +932,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Link, contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color(0xFFFF5C63), modifier = Modifier.size(16.dp),
+                        tint = eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.size(16.dp),
                     )
                     androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
                     androidx.compose.material3.Text(
@@ -950,7 +950,7 @@ fun MugiLibraryShortcuts(voyageStrip: Boolean, onRefresh: (() -> Unit)? = null, 
 @Composable
 private fun MugiStripButton(label: String, lock: Boolean, voyage: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (voyage) 8.dp else 12.dp)
-    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else androidx.compose.ui.graphics.Color(0xFFFF5C63)
+    val tint = if (voyage) androidx.compose.ui.graphics.Color(0xFFF1CF7E) else eu.kanade.presentation.components.MugiAccent.now
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)
@@ -1038,7 +1038,7 @@ private fun MugiCheckBanner(secret: Boolean) {
     val st by eu.kanade.tachiyomi.mugi.MugiLibraryCheck.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val accent = if (secret) androidx.compose.ui.graphics.Color(0xFFFF797D) else androidx.compose.ui.graphics.Color(0xFFFF5C63)
+    val accent = if (secret) androidx.compose.ui.graphics.Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     val ink = androidx.compose.ui.graphics.Color(0xFFF5F6F8)
     val muted = androidx.compose.ui.graphics.Color(0xFFAEAEB1)
     val s = st

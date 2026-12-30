@@ -65,7 +65,7 @@ fun MugiToTopHost(modifier: Modifier = Modifier, bottom: Dp? = null, content: @C
                 ) {
                     Icon(
                         Icons.Outlined.ArrowUpward, contentDescription = "Return to top",
-                        tint = if (secret) Color(0xFFFF797D) else Color(0xFFFF5C63), modifier = Modifier.size(24.dp),
+                        tint = if (secret) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now, modifier = Modifier.size(24.dp),
                     )
                 }
             }

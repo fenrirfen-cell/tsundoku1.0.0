@@ -60,7 +60,7 @@ object MugiScreenColors {
     val Gold get() = if (m) MugiIslandLook.Rim else Color(0xFFD4AF65)
     /** Private Library mode (Modern): the Read pages' accent turns the private red (owner Dec 17). */
     private val private get() = m && MugiIslandLook.secretNow()
-    val Accent get() = if (private) Color(0xFFFF797D) else Color(0xFFFF5C63)
+    val Accent get() = if (private) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
     val OnAccent get() = if (private) Color(0xFF2A0508) else Color(0xFF2A0508)
     val BrightGold get() = if (m) Accent else Color(0xFFFFD478)
     val DarkGold get() = if (m) MugiIslandLook.Rim else Color(0xFFA87832)

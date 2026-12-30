@@ -202,7 +202,7 @@ class ReaderActivity : BaseActivity() {
                 isFocusable = true
                 setContent {
                     val modern = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern
-                    val accent = if (modern) ComposeColor(0xFFFF5C63) else ComposeColor(0xFFE0B25A)
+                    val accent = if (modern) eu.kanade.presentation.components.MugiAccent.now else ComposeColor(0xFFE0B25A)
                     androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier.background(ComposeColor(0xFF0A0A0B))),
                         contentAlignment = androidx.compose.ui.Alignment.Center,
@@ -1614,7 +1614,7 @@ class ReaderActivity : BaseActivity() {
                             viewModel.dismissFullerVersion()
                             startActivity(newIntent(this@ReaderActivity, full.mangaId, full.id))
                             finish()
-                        }) { androidx.compose.material3.Text("Open the full one", color = androidx.compose.ui.graphics.Color(0xFFFF5C63)) }
+                        }) { androidx.compose.material3.Text("Open the full one", color = eu.kanade.presentation.components.MugiAccent.now) }
                         androidx.compose.material3.TextButton(onClick = viewModel::dismissFullerVersion) {
                             androidx.compose.material3.Text("✕", color = androidx.compose.ui.graphics.Color(0xFFB0B8C4))
                         }

@@ -108,7 +108,7 @@ private object P {
     val Text = Color(0xFFF5F6F8)
     val Muted = Color(0xFFB4B5BA)
     val Border = Color(0xFF313133)
-    val Accent = Color(0xFFFF5C63)
+    val Accent get() = eu.kanade.presentation.components.MugiAccent.now
     val OnAccent = Color(0xFF2A0508)
     val Warn = Color(0xFFFFB547)
     val Glass = Brush.verticalGradient(listOf(Color(0xE8272729), Color(0xF0151517)))
@@ -443,7 +443,7 @@ private fun PlusBridge(mangaId: Long, aniListId: Int, title: String, anime: List
             item {
                 Text(
                     if (muOn) "MangaUpdates notes: on · Turn off" else "MangaUpdates notes: off · Turn on",
-                    color = Color(0xFFFF5C63), fontSize = 13.sp,
+                    color = eu.kanade.presentation.components.MugiAccent.now, fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
                         muOn = !muOn; kbPrefs.edit().putBoolean("mu_lookups", muOn).apply()
                     }.padding(8.dp),
