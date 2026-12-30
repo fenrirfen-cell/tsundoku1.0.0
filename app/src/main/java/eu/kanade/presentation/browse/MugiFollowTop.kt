@@ -49,10 +49,14 @@ internal class MugiFollowTop {
         if (away != to) animate(away, to, animationSpec = tween(200)) { v, _ -> away = v }
     }
 
+    /** Which way the finger moved it last. */
+    private var down = false
+
     /** How much of a movement the header takes for itself; the page gets the rest. Pure (tested through [step]). */
     private fun take(y: Float): Offset {
         val was = away
         away = step(was, y, most)
+        if (y != 0f) down = y < 0f
         return Offset(0f, was - away)
     }
 
@@ -61,10 +65,12 @@ internal class MugiFollowTop {
         override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) take(available.y) else Offset.Zero
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0f) take(available.y) else Offset.Zero
 
-        /** Never left half way. */
+        /**
+         * Never left half way: it goes on the way you were moving it. (Going back to the nearest end undid a short drag, and
+         * at the very top it could stay away however often you pulled.)
+         */
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            // speed left over on the way up = the page ran into its top: the header comes back, also when all of it was away
-            if (available.y > 0f) easeTo(shown = true) else if (away > 0f && away < most) easeTo(shown = away < most / 2)
+            settle(away, most, down, available.y)?.let { easeTo(shown = it) }
             return Velocity.Zero
         }
     }
@@ -81,6 +87,14 @@ internal class MugiFollowTop {
     companion object {
         /** [away] pixels are out of sight; a finger moves by [y] (down the page = less than 0). */
         internal fun step(away: Float, y: Float, most: Float): Float = (away - y).coerceIn(0f, most)
+
+        /** When the finger is gone: true = show it, false = put it away, null = it's fine. [left] > 0: the page ran into its top. */
+        internal fun settle(away: Float, most: Float, down: Boolean, left: Float): Boolean? = when {
+            away <= 0f -> null
+            left > 0f -> true
+            away < most -> !down
+            else -> null
+        }
     }
 }
 
