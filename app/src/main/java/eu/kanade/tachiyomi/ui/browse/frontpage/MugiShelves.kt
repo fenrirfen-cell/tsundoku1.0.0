@@ -21,6 +21,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -133,7 +134,7 @@ internal object MugiShelfFill {
         val source = source(id) ?: return@withContext Page(emptyList(), false, false)
         val first = ask(source, kind, genre, n)
         // novel plugins say "nothing" when something went wrong, often only because they were still starting
-        if (n > 1 || genre != null || first.books.isNotEmpty() || !first.ok) return@withContext first
+        if (n > 1 || genre != null || first.books.isNotEmpty() || !first.ok || kind != Kind.POPULAR) return@withContext first
         kotlinx.coroutines.delay(1_500)
         ask(source, kind, genre, n)
     }
@@ -190,8 +191,11 @@ internal object MugiShelfFill {
 
 /** The rows of one source's page (owner-approved pictures, Dec 28: "tap an extension" and "rows everywhere"). */
 internal object MugiSourceShelves {
-    /** Longer than this isn't worth a blank page: the source's own lists fill in, and its front page is there next time. */
-    private const val FRONT_WAIT_MS = 6_000L
+    /**
+     * How long the rows of its website may take once its Popular is here. Later than that the source's own lists fill in, and
+     * its front page is there next time (6 seconds before; owner, Dec 30: novel plugins load slow).
+     */
+    private const val FRONT_WAIT_MS = 2_500L
     private const val KEEP_MS = 10 * 60_000L
 
     val pages = mutableStateMapOf<Long, List<MugiShelf>>()
@@ -203,6 +207,7 @@ internal object MugiSourceShelves {
         pages.remove(id)
         genres.remove(id)
         synchronized(at) { at.remove(id) }
+        prefs()?.edit()?.remove("$id")?.apply()
     }
 
     /** Asked for new ones: the rows stay until the new ones are here. */
@@ -212,6 +217,8 @@ internal object MugiSourceShelves {
         val id = source.id
         val now = System.currentTimeMillis()
         if (pages[id] != null && now - (synchronized(at) { at[id] } ?: 0L) < KEEP_MS) return@withContext
+        // what was here last time, also after the app was closed, before the plugin has even started
+        if (pages[id] == null) rememberedPage(id)?.let { pages[id] = it }
         val has = MugiShelfFill.has(source)
         genres[id] = if (Kind.GENRES in has) MugiShelfFill.genres(source) else emptyList()
         if (pages[id] == null) {
@@ -220,17 +227,54 @@ internal object MugiSourceShelves {
         }
         // goes on when you leave, so coming back finds it
         val visit = scope.async { MugiFrontLoad.rows(source) }
+        // its Popular is asked for anyway (both share one answer): show it the moment it's here
+        val popular = MugiShelfFill.list(id, Kind.POPULAR).books.take(30)
+        if (pages[id] == null && popular.isNotEmpty()) pages[id] = plan(source, emptyList(), has).map { if (it.kind == Kind.POPULAR) it.copy(books = popular) else it }
         val front = withTimeoutOrNull(FRONT_WAIT_MS) { visit.await() } ?: MugiFrontLoad.last(id)
-        val plan = plan(source, front, has)
+        val plan = plan(source, front, has).map { if (it.kind == Kind.POPULAR && it.books == null && popular.isNotEmpty()) it.copy(books = popular) else it }
         pages[id] = plan
-        for (shelf in plan) {
-            if (shelf.books != null || shelf.kind == Kind.GENRES) continue
-            val books = MugiShelfFill.list(id, shelf.kind).books.take(30)
-            pages[id] = pages[id].orEmpty().mapNotNull { if (it.name != shelf.name) it else if (books.isEmpty()) null else it.copy(books = books) }
+        // the rest together, not one after the other
+        coroutineScope {
+            plan.filter { it.books == null && it.kind != Kind.GENRES }.forEach { shelf ->
+                launch {
+                    val books = MugiShelfFill.list(id, shelf.kind).books.take(30)
+                    synchronized(at) { pages[id] = pages[id].orEmpty().mapNotNull { if (it.name != shelf.name) it else if (books.isEmpty()) null else it.copy(books = books) } }
+                }
+            }
         }
+        remember(id, pages[id].orEmpty())
         // nothing at all (site down): not kept, so trying again really tries
         if (pages[id].orEmpty().none { !it.books.isNullOrEmpty() }) pages.remove(id) else synchronized(at) { at[id] = if (MugiFrontLoad.soon(id)) now - KEEP_MS + 20_000 else now }
     }
+
+    private fun prefs() = runCatching {
+        Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_source_pages"), android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+
+    private fun remember(id: Long, page: List<MugiShelf>) {
+        if (page.none { !it.books.isNullOrEmpty() }) return
+        val all = org.json.JSONArray()
+        page.forEach { s ->
+            val books = org.json.JSONArray()
+            s.books.orEmpty().take(12).forEach { books.put(org.json.JSONArray().put(it.manga.id).put(it.chapter.orEmpty())) }
+            all.put(org.json.JSONObject().put("n", s.name).put("k", s.kind.name).put("l", s.look.name).put("m", s.more).put("b", books))
+        }
+        prefs()?.edit()?.putString("$id", all.toString())?.apply()
+    }
+
+    /** The times are left out: "3h" would be a lie by now. The genre row comes with the plugin itself. */
+    private suspend fun rememberedPage(id: Long): List<MugiShelf>? = runCatching {
+        val all = org.json.JSONArray(prefs()?.getString("$id", null) ?: return null)
+        val get = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+        (0 until all.length()).mapNotNull { i ->
+            val s = all.getJSONObject(i)
+            val b = s.getJSONArray("b")
+            val books = (0 until b.length()).mapNotNull { n -> b.getJSONArray(n).let { one -> get.await(one.getLong(0))?.let { m -> MugiShelfBook(m, one.optString(1).ifEmpty { null }) } } }
+            val look = MugiRowPlan.Look.valueOf(s.getString("l"))
+            if (books.isEmpty() && look != MugiRowPlan.Look.GENRES) null
+            else MugiShelf(s.getString("n"), Kind.valueOf(s.getString("k")), look, if (look == MugiRowPlan.Look.GENRES) null else MugiShelfFill.shown(books), s.optBoolean("m"))
+        }.takeIf { p -> p.any { !it.books.isNullOrEmpty() } }
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     private fun plan(source: CatalogueSource, front: List<MugiFrontLoad.Row>, has: List<Kind>): List<MugiShelf> {
         val was = pages[source.id].orEmpty()

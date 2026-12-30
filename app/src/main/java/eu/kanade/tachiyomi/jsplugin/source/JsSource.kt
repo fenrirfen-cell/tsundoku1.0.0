@@ -206,7 +206,7 @@ class JsSource(
             }
             if (existing != null) return@withLock existing
 
-            val runtime = PluginRuntime(pluginId, context, jsDispatcher, baseUrl)
+            val runtime = PluginRuntime(pluginId, context, jsDispatcher, baseUrl, protobuf = listOf("rotobuf", "etchProto", "arseProto").any { it in jsCode })
             val newInstance = try {
                 runtime.executePlugin(jsCode)
             } catch (e: Exception) {

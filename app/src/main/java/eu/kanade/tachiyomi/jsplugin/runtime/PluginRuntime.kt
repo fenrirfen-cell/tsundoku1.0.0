@@ -22,8 +22,9 @@ class PluginRuntime(
     private val context: Context,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val siteUrl: String? = null,
+    protobuf: Boolean = true,
 ) {
-    private val libraryProvider = JSLibraryProvider(pluginId, siteUrl)
+    private val libraryProvider = JSLibraryProvider(pluginId, siteUrl, protobuf)
 
     /**
      * Execute plugin code and return an instance ready to call methods.

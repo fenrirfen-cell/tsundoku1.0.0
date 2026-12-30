@@ -46,6 +46,8 @@ import javax.crypto.spec.SecretKeySpec
 class JSLibraryProvider(
     private val pluginId: String,
     private val siteUrl: String? = null,
+    /** The part for sites that answer in protobuf: few plugins need it, and reading it made every start slower. */
+    private val protobuf: Boolean = true,
 ) {
     private val networkHelper: NetworkHelper = Injekt.get()
     private val client = networkHelper.client
@@ -84,7 +86,7 @@ class JSLibraryProvider(
         // Inject the protobuf runtime bundle, then the minimal JS runtime (polyfills + require).
         // require('cheerio') prefers the native bundle once globalThis.__useNativeCheerio is set.
         val runtimeJs = buildString {
-            append(loadProtobufJsBundle())
+            if (protobuf) append(loadProtobufJsBundle())
             append('\n')
             append("globalThis.__useNativeCheerio = false;\n")
             append(getMinimalRuntime())

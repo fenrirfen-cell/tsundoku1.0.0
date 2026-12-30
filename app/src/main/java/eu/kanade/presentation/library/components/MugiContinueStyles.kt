@@ -191,16 +191,22 @@ private fun Covers(entries: List<ContinueEntry>, front: Int, wide: Dp, enabled: 
     // which book is in the middle, with everything between while you slide
     val at = remember { androidx.compose.animation.core.Animatable(front.toFloat()) }
     var sliding by remember { mutableStateOf(false) }
+    // where the finger is right now: the drawing follows a moment later, and a quick swipe was over before it did
+    val hand = remember { floatArrayOf(0f) }
     val turn by rememberUpdatedState(onFront)
     LaunchedEffect(front, sliding) { if (!sliding && at.value != front.toFloat()) at.animateTo(front.toFloat(), androidx.compose.animation.core.spring(stiffness = 260f)) }
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { 150.dp.toPx() }
     Box(
         Modifier.fillMaxWidth().height(305.dp).draggable(
-            state = androidx.compose.foundation.gestures.rememberDraggableState { dx -> scope.launch { at.snapTo((at.value - dx / step).coerceIn(-0.3f, entries.lastIndex + 0.3f)) } },
+            state = androidx.compose.foundation.gestures.rememberDraggableState { dx ->
+                hand[0] = (hand[0] - dx / step).coerceIn(-0.3f, entries.lastIndex + 0.3f)
+                val to = hand[0]
+                scope.launch { at.snapTo(to) }
+            },
             orientation = androidx.compose.foundation.gestures.Orientation.Horizontal, enabled = enabled,
-            onDragStarted = { sliding = true },
+            onDragStarted = { hand[0] = at.value; sliding = true },
             onDragStopped = { v ->
-                turn(mugiCoverStop(at.value, v / step, entries.size))
+                turn(mugiCoverStop(hand[0], v / step, entries.size))
                 sliding = false
             },
         ),
