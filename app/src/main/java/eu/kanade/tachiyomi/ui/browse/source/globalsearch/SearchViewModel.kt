@@ -9,7 +9,6 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isNovelSource
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import mihon.core.viewmodel.StateViewModel
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
@@ -28,7 +26,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.util.concurrent.Executors
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -40,8 +37,8 @@ abstract class SearchViewModel(
     private val preferences: SourcePreferences = Injekt.get(),
 ) : StateViewModel<SearchViewModel.State>(initialState) {
 
-    private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
     private var searchJob: Job? = null
+    private val ANSWER_MS = 30_000L
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
     private val disabledSources = sourcePreferences.disabledSources.get()
@@ -186,7 +183,7 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
+                        val page = answer {
                             eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(tachiyomi.data.source.FirstPages.hostOf(source)) { source.getSearchManga(1, query, source.getFilterList()) }
                         }
 
@@ -229,9 +226,34 @@ abstract class SearchViewModel(
         }
     }
 
+    /**
+     * Every source that was asked gets its answer written down, in one step. Before, a source that failed often enough to be
+     * paused was no longer "selected", and two that answered at the same moment overwrote each other: either one was then
+     * waited for forever (owner, Dec 30: the search never finished).
+     */
     private fun updateItem(source: Source, result: SearchItemResult) {
-        if (source !in getSelectedSources()) return
-        updateItems(state.value.items + (source to result))
+        mutableState.update {
+            if (source !in it.items.keys) return@update it
+            val items = it.items + (source to result)
+            it.copy(items = items.toSortedMap(sortComparator(items)))
+        }
+    }
+
+    private val atOnce = kotlinx.coroutines.sync.Semaphore(5)
+
+    /** Five sources at a time, and none may keep the search waiting longer than [ANSWER_MS]; its turn starts the clock. */
+    private suspend fun <T> answer(ask: suspend () -> T): T {
+        atOnce.acquire()
+        // on its own, so one that can't be stopped doesn't hold up the rest
+        val job = viewModelScope.async(kotlinx.coroutines.Dispatchers.IO) { ask() }
+        try {
+            return kotlinx.coroutines.withTimeout(ANSWER_MS) { job.await() }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw java.net.SocketTimeoutException("No answer in ${ANSWER_MS / 1000} seconds")
+        } finally {
+            job.cancel()
+            atOnce.release()
+        }
     }
 
     fun setMigrateDialog(currentId: Long, target: Manga) {
