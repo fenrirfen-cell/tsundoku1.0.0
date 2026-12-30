@@ -60,7 +60,12 @@ data object BrowseTab : Tab {
 
     override suspend fun onReselect(navigator: Navigator) {
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern) {
-            MugiHomeState.searching.value = true
+            if (mugiSearchInGlass() && MugiHomeState.source.value != eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList.ID) {
+                val hide = uy.kohesive.injekt.Injekt.get<eu.kanade.domain.base.BasePreferences>().hideMangaUi.get()
+                navigator.push(MugiSearchScreen(MugiHomeState.source.value, eu.kanade.presentation.library.components.MugiRecentSources.novels.value || hide))
+            } else {
+                MugiHomeState.searching.value = true
+            }
             return
         }
         val hideMangaUi = Injekt.get<BasePreferences>().hideMangaUi.get()

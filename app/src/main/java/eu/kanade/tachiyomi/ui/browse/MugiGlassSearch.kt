@@ -1,0 +1,666 @@
+package eu.kanade.tachiyomi.ui.browse
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.browse.FenrirSearchKind
+import eu.kanade.presentation.browse.MugiGlassBookCard
+import eu.kanade.presentation.browse.MugiGlassBookLine
+import eu.kanade.presentation.browse.MugiGlassCover
+import eu.kanade.presentation.browse.MugiShelfActions
+import eu.kanade.presentation.browse.MugiUninstalledSearch
+import eu.kanade.presentation.browse.components.SourceIcon
+import eu.kanade.presentation.browse.mugiCoversAcross
+import eu.kanade.presentation.browse.mugiTagsOf
+import eu.kanade.presentation.components.LocalMugiGlass
+import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.MugiTopAction
+import eu.kanade.presentation.components.MugiTopCircle
+import eu.kanade.presentation.components.mugiBackdrop
+import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.presentation.components.mugiGlassSolid
+import eu.kanade.presentation.library.components.MugiDropUi
+import eu.kanade.presentation.library.components.MugiGlassSheet
+import eu.kanade.presentation.library.components.MugiSheetTitle
+import eu.kanade.presentation.library.components.MugiSourceOrder
+import eu.kanade.presentation.library.components.MugiSourcePause
+import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.AllGlobalSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import kotlinx.coroutines.launch
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.source.model.Pin
+import tachiyomi.domain.source.model.Source
+import tachiyomi.presentation.core.components.MugiSwitch
+import tachiyomi.presentation.core.util.collectAsState
+
+/** Search opened from a source's page: that source is picked. */
+internal data class MugiSearchScreen(val sourceId: Long?, val novels: Boolean) : Screen() {
+    @Composable
+    override fun Content() = MugiGlassSearch("", sourceId, if (novels) FenrirSearchKind.Novels else FenrirSearchKind.Manga)
+}
+
+/** Whether Search is drawn in glass: the regular side only. */
+internal fun mugiSearchInGlass() = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
+
+/** What one source found, kept while the page is there: going into a book and back asks nothing again. */
+internal class MugiOneSearch : ViewModel() {
+    class Found(val books: List<MugiShelfBook>?, val ok: Boolean = true)
+
+    val found = mutableStateMapOf<String, Found>()
+
+    fun key(id: Long, words: String, tag: String?) = "$id|${words.trim().lowercase()}|${tag?.lowercase()}"
+
+    /** [tag] counts only without words: then it's the source's own list of that genre, when it has one. */
+    fun ask(id: Long, words: String, tag: String?, again: Boolean = false) {
+        val key = key(id, words, tag)
+        if (!again && found[key] != null) return
+        found[key] = Found(null)
+        viewModelScope.launch {
+            val page = when {
+                words.isNotBlank() -> MugiShelfFill.search(id, words.trim())
+                tag != null -> MugiShelfFill.list(id, Kind.GENRES, tag).takeIf { it.books.isNotEmpty() } ?: MugiShelfFill.list(id, Kind.POPULAR)
+                else -> MugiShelfFill.list(id, Kind.POPULAR)
+            }
+            found[key] = Found(page.books, page.ok)
+        }
+    }
+
+    companion object {
+        val Factory = viewModelFactory { initializer { MugiOneSearch() } }
+    }
+}
+
+private const val ALL = -1L
+
+/** Search (owner-approved, Dec 30): one box for a name or a tag, one source at a time or all of them. */
+@Composable
+internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: FenrirSearchKind) {
+    val nav = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keys = LocalFocusManager.current
+    var kind by rememberSaveable { mutableStateOf(startKind) }
+    var words by rememberSaveable { mutableStateOf(first) }
+    // what is really looked for: a moment after you stop typing, or right away with the key
+    var asked by rememberSaveable { mutableStateOf(first) }
+    var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var filters by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<MugiAdding?>(null) }
+    var opening by remember { mutableStateOf<Long?>(null) }
+
+    val manga = mugiInstalledSources(false)
+    val novel = mugiInstalledSources(true)
+    val sources = remember(manga, novel, kind) {
+        val mine = when (kind) {
+            FenrirSearchKind.Manga -> manga
+            FenrirSearchKind.Novels -> novel
+            FenrirSearchKind.Both -> if (manga != null && novel != null) (manga + novel).distinctBy { it.id } else null
+        }
+        mine?.sortedBy { it.name.lowercase() }?.let { l -> MugiSourceOrder.all(l, { Pin.Actual in it.pin }) { it.id } }
+    }
+    // from Home: your first source, like its page; with a name already (from a book) everywhere at once
+    var picked by rememberSaveable { mutableStateOf(startSource ?: if (first.isNotBlank()) ALL else null) }
+    val tab = picked?.takeIf { p -> p == ALL || sources == null || sources.any { it.id == p } } ?: sources?.firstOrNull()?.id ?: ALL
+    val source = sources?.firstOrNull { it.id == tab }
+    val byId = remember(sources) { sources.orEmpty().associateBy { it.id } }
+
+    val one = viewModel<MugiOneSearch>(factory = MugiOneSearch.Factory)
+    val everywhere: SearchViewModel = when (kind) {
+        FenrirSearchKind.Manga -> viewModel<GlobalSearchViewModel>(key = "all-m", factory = GlobalSearchViewModel.Factory, extras = CreationExtras { set(GlobalSearchViewModel.INITIAL_QUERY_KEY, "") })
+        FenrirSearchKind.Novels -> viewModel<NovelGlobalSearchViewModel>(key = "all-n", factory = NovelGlobalSearchViewModel.Factory, extras = CreationExtras { set(NovelGlobalSearchViewModel.INITIAL_QUERY_KEY, "") })
+        FenrirSearchKind.Both -> viewModel<AllGlobalSearchViewModel>(key = "all-b", factory = AllGlobalSearchViewModel.Factory, extras = CreationExtras { set(AllGlobalSearchViewModel.INITIAL_QUERY_KEY, "") })
+    }
+    val all by everywhere.state.collectAsState()
+
+    LaunchedEffect(words) {
+        if (words.trim() == asked.trim()) return@LaunchedEffect
+        // every source at once only when you say so
+        if (words.isNotBlank()) {
+            if (tab == ALL) return@LaunchedEffect
+            kotlinx.coroutines.delay(700)
+            if (words.trim().length < 2) return@LaunchedEffect
+        }
+        asked = words
+    }
+    LaunchedEffect(tab, asked, kind) {
+        if (tab == ALL && asked.isNotBlank()) {
+            everywhere.updateSearchQuery(asked.trim())
+            everywhere.search()
+        }
+    }
+    LaunchedEffect(source?.id) { if (source != null) one.ask(source.id, "", null) }
+    LaunchedEffect(source?.id, asked, tags) { if (source != null && (asked.isNotBlank() || tags.isNotEmpty())) one.ask(source.id, asked, tags.firstOrNull()) }
+
+    fun go(q: String) {
+        val text = q.trim()
+        words = text
+        asked = text
+        keys.clearFocus()
+        if (text.isNotEmpty()) MugiRecentSearches.add(text)
+    }
+
+    val isNovel = source?.id?.let { id -> novel?.any { it.id == id } } ?: (kind == FenrirSearchKind.Novels)
+    val popular = source?.let { one.found[one.key(it.id, "", null)] }
+    val busy = asked.isNotBlank() || tags.isNotEmpty()
+    val result = if (source == null) null else if (busy) one.found[one.key(source.id, asked, tags.firstOrNull().takeIf { asked.isBlank() })] else popular
+    val books = result?.books?.let { l -> if (tags.isEmpty()) l else l.filter { b -> mugiTagsOf(b.manga, isNovel).map { it.trim().lowercase() }.let { mine -> tags.all { it.lowercase() in mine } } || (asked.isBlank() && tags.size == 1 && MugiSearchRule.fromGenre(result, popular)) } }
+    LaunchedEffect(result) { result?.books?.let { l -> MugiBookFacts.ask(l.map { it.manga.title }, isNovel) } }
+
+    val open: (Manga) -> Unit = { b ->
+        if (asked.isNotBlank()) MugiRecentSearches.add(asked.trim())
+        MugiDropUi.open(b) { nav.push(MangaScreen(b.id, true)) }
+    }
+    val actions = remember { MugiShelfActions(onOpen = { open(it) }, onHold = { adding = MugiAdding(it) }) }
+
+    DisposableEffect(Unit) {
+        MugiGlass.over++
+        onDispose { MugiGlass.over-- }
+    }
+    CompositionLocalProvider(LocalMugiGlass provides true) {
+        val look = MugiBookLook.now
+        val front = (books ?: popular?.books)?.firstOrNull()?.manga ?: all.items.values.firstNotNullOfOrNull { (it as? SearchItemResult.Success)?.result?.firstOrNull() }
+        Box(Modifier.fillMaxSize().mugiBackdrop(front?.asMangaCover())) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+                Bar(words, first.isBlank(), { words = it }, { go(words) }, nav::pop, { words = ""; asked = ""; tags = emptyList() }, busy || words.isNotEmpty()) { filters = true }
+                if (!sources.isNullOrEmpty()) Tabs(sources, tab) { id ->
+                    picked = id
+                    if (words.trim() != asked.trim()) asked = words
+                }
+                val list = rememberLazyListState()
+                LaunchedEffect(tab, asked, tags) { list.scrollToItem(0) }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val covers = mugiCoversAcross(maxWidth.value)
+                    val across = if (look == MugiBookLook.COVERS) covers else if (maxWidth >= 600.dp) 2 else 1
+                    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 6.dp, bottom = if (busy && source != null) 110.dp else 40.dp)) {
+                        if (!busy) recent({ go(it) })
+                        if (source == null) {
+                            if (busy) boxes(all, covers, byId, novel.orEmpty(), actions, { picked = it }) { everywhere.retryPausedSources() }
+                            if (busy) item(key = "more") { NotInstalled(asked.trim(), when (kind) { FenrirSearchKind.Novels -> true; FenrirSearchKind.Manga -> false; else -> null }, all.total > 0 && all.progress >= all.total) }
+                        } else {
+                            // tags: as soon as it opens, and the ones that fit what you type
+                            val typed = words.trim()
+                            val known = (popular?.books.orEmpty() + if (busy) result?.books.orEmpty() else emptyList()).distinctBy { it.manga.id }.map { mugiTagsOf(it.manga, isNovel) }
+                            val chips = if (tags.isNotEmpty() || (typed.isNotEmpty() && typed.length < 2)) emptyList() else MugiBookFind.tags(known, tags, typed)
+                            if (chips.isNotEmpty()) item(key = "tags") { TagChips(chips) { tags = tags + it; words = ""; asked = "" } }
+                            if (busy) {
+                                if (books == null) {
+                                    item(key = "wait") { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = MugiGlass.progress, strokeWidth = 2.5.dp) } }
+                                } else if (books.isEmpty()) {
+                                    item(key = "none") { None(source.name, asked.trim(), result.ok, tags, { tags = tags - it }) { one.ask(source.id, asked, tags.firstOrNull(), again = true) } }
+                                } else {
+                                    item(key = "count") { Count(books.size, tags, look) { tags = tags - it } }
+                                    results(books, look, across, isNovel, actions) { b ->
+                                        CardButtons(opening == b.id, eu.kanade.presentation.browse.marked(b), {
+                                            if (opening == null) {
+                                                opening = b.id
+                                                MugiRecentSearches.takeIf { asked.isNotBlank() }?.add(asked.trim())
+                                                scope.launch { try { if (!mugiReadNow(context, b)) open(b) } finally { opening = null } }
+                                            }
+                                        }) { adding = MugiAdding(b) }
+                                    }
+                                }
+                            } else if (popular?.books?.isNotEmpty() == true) {
+                                item(key = "popular") { Popular(source.name, popular.books, covers, isNovel, actions) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (busy && source != null && asked.isNotBlank()) Row(
+                Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(12.dp).fillMaxWidth().height(66.dp).mugiGlassSolid(CircleShape).padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (books?.isEmpty() == true) "Look everywhere?" else "Not the one?", color = MugiGlass.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier.height(50.dp).clip(CircleShape).background(MugiGlass.main).clickable(role = Role.Button) { picked = ALL; keys.clearFocus() }.padding(start = 16.dp, end = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Public, contentDescription = null, tint = MugiGlass.onMain, modifier = Modifier.size(19.dp))
+                    Text("Search all sources", color = MugiGlass.onMain, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+        if (filters) Filters(kind, { kind = it; FenrirSearchKind.remember(it); if (picked != ALL) picked = null }, all, everywhere) { filters = false }
+    }
+    adding?.let { MugiAddBook(it) { s -> nav.push(s) } }
+}
+
+internal object MugiSearchRule {
+    /** The books came from the source's own list of a genre: they have it, also when nobody wrote it down with them. */
+    fun fromGenre(result: MugiOneSearch.Found, popular: MugiOneSearch.Found?): Boolean =
+        result.books?.map { it.manga.id } != popular?.books?.map { it.manga.id }
+}
+
+@Composable
+private fun Bar(words: String, focusFirst: Boolean, onWords: (String) -> Unit, onGo: () -> Unit, onBack: () -> Unit, onClear: () -> Unit, clear: Boolean, onFilter: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    var been by rememberSaveable { mutableStateOf(false) }
+    // the keyboard comes by itself the first time only, not when you're back from a book
+    LaunchedEffect(Unit) {
+        if (focusFirst && !been) runCatching { focus.requestFocus() }
+        been = true
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).height(58.dp).mugiGlass(CircleShape).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        MugiTopCircle(MugiTopAction(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack))
+        BasicTextField(
+            words, onWords, singleLine = true, modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
+            textStyle = TextStyle(color = MugiGlass.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(MugiGlass.ink),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onGo() }),
+            decorationBox = { inner -> Box { if (words.isEmpty()) Text("Name or tag", color = MugiGlass.soft, fontSize = 17.sp); inner() } },
+        )
+        if (clear) Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear" }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Close, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(22.dp))
+        }
+        MugiTopCircle(MugiTopAction(Icons.Outlined.FilterList, "Filters", onFilter))
+    }
+}
+
+/** All, then your sources in your order. */
+@Composable
+private fun Tabs(sources: List<Source>, picked: Long, onPick: (Long) -> Unit) {
+    val row = rememberLazyListState()
+    val at = if (picked == ALL) 0 else sources.indexOfFirst { it.id == picked } + 1
+    LaunchedEffect(at) { if (row.layoutInfo.visibleItemsInfo.none { it.index == at && it.offset >= 0 && it.offset + it.size <= row.layoutInfo.viewportEndOffset }) row.animateScrollToItem((at - 1).coerceAtLeast(0)) }
+    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 6.dp)) {
+        item(key = ALL) { Tab(picked == ALL, "All", null) { onPick(ALL) } }
+        items(sources, key = { it.id }) { s -> Tab(s.id == picked, s.name, s) { onPick(s.id) } }
+    }
+}
+
+@Composable
+private fun Tab(on: Boolean, name: String, source: Source?, onClick: () -> Unit) {
+    Box(Modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }, contentAlignment = Alignment.Center) {
+        Row(Modifier.height(36.dp).mugiGlass(CircleShape, on).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (source != null) Box(Modifier.padding(end = 7.dp).size(18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = source, modifier = Modifier.fillMaxSize()) }
+            Text(name, color = MugiGlass.ink, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+        }
+    }
+}
+
+@Composable
+private fun Head(text: String, modifier: Modifier = Modifier) =
+    Text(text, color = MugiGlass.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = modifier.semantics { heading() })
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.recent(onGo: (String) -> Unit) = item(key = "recent") {
+    val list = MugiRecentSearches.list.value
+    // what you searched for says what you read
+    if (list.isEmpty() || eu.kanade.tachiyomi.vault.Vault.hidesLibraryMarks()) return@item
+    Column(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 6.dp, bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Head("Recent searches", Modifier.weight(1f))
+            Text(
+                "Clear all", color = MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).clickable(role = Role.Button) { MugiRecentSearches.clear() }.padding(horizontal = 10.dp, vertical = 12.dp),
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            list.forEach { q ->
+                Row(Modifier.height(40.dp).mugiGlass(CircleShape).clickable(role = Role.Button) { onGo(q) }.padding(start = 12.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(17.dp))
+                    Text(q, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 7.dp).widthIn(max = 230.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagChips(all: List<Pair<String, Int>>, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 6.dp, bottom = 16.dp)) {
+        Head("Tags", Modifier.padding(bottom = 10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            all.forEach { (name, n) ->
+                Row(Modifier.height(40.dp).mugiGlass(CircleShape).clickable(role = Role.Button, onClickLabel = "Only $name") { onPick(name) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("$n", color = MugiGlass.soft, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Picked(tags: List<String>, onOff: (String) -> Unit) = tags.forEach { t ->
+    Row(Modifier.height(40.dp).mugiGlass(CircleShape, on = true).clickable(role = Role.Button, onClickLabel = "Take off $t") { onOff(t) }.padding(start = 14.dp, end = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Icon(Icons.Outlined.Close, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+    }
+}
+
+@Composable
+private fun Count(n: Int, tags: List<String>, look: MugiBookLook, onOff: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (n == 1) "1 book" else "$n books", color = MugiGlass.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.weight(1f).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Picked(tags, onOff) }
+        Box(
+            Modifier.size(width = 46.dp, height = 44.dp).mugiGlass(CircleShape).clickable(role = Role.Button) { MugiBookLook.use(look.next) }
+                .semantics { contentDescription = "${look.title}. Show ${look.next.title.lowercase()} instead" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(look.icon, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(21.dp)) }
+    }
+}
+
+@Composable
+private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 14.dp).mugiGlass(RoundedCornerShape(26.dp)), content = content)
+
+private fun LazyListScope.results(books: List<MugiShelfBook>, look: MugiBookLook, across: Int, novel: Boolean, actions: MugiShelfActions, buttons: @Composable (Manga) -> Unit) {
+    if (look == MugiBookLook.CARDS) {
+        items(books.chunked(across), key = { "r-${it.first().manga.id}" }) { row ->
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { MugiGlassBookCard(it, novel, actions, Modifier.weight(1f), buttons) }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        return
+    }
+    // one page of a search: short enough to lie on one panel
+    item(key = "books-$look") {
+        Panel {
+            if (look == MugiBookLook.COVERS) CoverRows(books, across, novel, actions)
+            else books.chunked(across).forEachIndexed { i, row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { MugiGlassBookLine(it, novel, actions, i > 0, Modifier.weight(1f)) }
+                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverRows(books: List<MugiShelfBook>, across: Int, novel: Boolean, actions: MugiShelfActions) {
+    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        books.chunked(across).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { MugiGlassCover(it, novel, actions, Modifier.weight(1f)) }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Popular(name: String, books: List<MugiShelfBook>, across: Int, novel: Boolean, actions: MugiShelfActions) = Panel {
+    Head("Popular on $name", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
+    CoverRows(books.take(across * 3), across, novel, actions)
+}
+
+/** Read and +, at the bottom of a card. */
+@Composable
+private fun CardButtons(opening: Boolean, mine: Boolean, onRead: () -> Unit, onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(MugiGlass.main).clickable(role = Role.Button, onClick = onRead), contentAlignment = Alignment.Center) {
+            if (opening) CircularProgressIndicator(Modifier.size(20.dp), color = MugiGlass.onMain, strokeWidth = 2.dp)
+            else Text("Read", color = MugiGlass.onMain, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            Modifier.size(46.dp).mugiGlass(CircleShape, tint = false).clickable(role = Role.Button, onClick = onAdd).semantics { contentDescription = if (mine) "In your Library" else "Add to Library" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (mine) Icons.Outlined.Check else Icons.Outlined.Add, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(23.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun None(name: String, words: String, ok: Boolean, tags: List<String>, onOff: (String) -> Unit, onAgain: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 10.dp)) {
+        if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) { Picked(tags, onOff) }
+        Text(
+            if (!ok) "$name didn't answer" else if (words.isEmpty()) "Nothing on $name with ${tags.joinToString(" and ")}" else "Nothing on $name for \"$words\"",
+            color = MugiGlass.ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold,
+        )
+        Text(
+            if (!ok) "The site may be down, or your internet is." else if (words.isEmpty()) "Take off a tag or pick another one." else "Try fewer words or another name for it, or look in every plugin you have.",
+            color = MugiGlass.soft, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp),
+        )
+        if (!ok) Word("Try again", Modifier.padding(top = 14.dp), onAgain)
+    }
+}
+
+@Composable
+private fun Word(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Box(modifier.heightIn(min = 44.dp).mugiGlass(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+    }
+
+/** One box for each source, with what it found. */
+private fun LazyListScope.boxes(
+    state: SearchViewModel.State, across: Int, byId: Map<Long, Source>, novels: List<Source>, actions: MugiShelfActions, onSource: (Long) -> Unit, onRetry: () -> Unit,
+) {
+    if (state.progress < state.total) item(key = "far") {
+        Text("Looked in ${state.progress} of ${state.total} plugins", color = MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 17.dp, bottom = 10.dp, top = 4.dp))
+    }
+    val shown = state.items.entries.filter { (_, r) -> r is SearchItemResult.Loading || !state.onlyShowHasResults || (r is SearchItemResult.Success && !r.isEmpty) }
+    if (shown.isEmpty() && state.total > 0) item(key = "nothing") {
+        Column(Modifier.padding(horizontal = 17.dp, vertical = 10.dp)) {
+            Text("Nothing found for \"${state.searchQuery.orEmpty()}\"", color = MugiGlass.ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Try fewer words or another name for it.", color = MugiGlass.soft, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    items(shown, key = { "s-${it.key.id}" }) { (source, r) ->
+        val found = (r as? SearchItemResult.Success)?.result
+        val novel = novels.any { it.id == source.id }
+        Panel {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(role = Role.Button, onClickLabel = "Only ${source.name}") { onSource(source.id) }.padding(start = 14.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                byId[source.id]?.let { Box(Modifier.padding(end = 10.dp).size(28.dp).clip(RoundedCornerShape(8.dp))) { SourceIcon(source = it, modifier = Modifier.fillMaxSize()) } }
+                Text(source.name, color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (found != null) Text("${found.size}", color = MugiGlass.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
+                Spacer(Modifier.weight(0.01f))
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(24.dp))
+            }
+            when {
+                r is SearchItemResult.Loading -> Row(Modifier.padding(start = 13.dp, end = 13.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(across) { Box(Modifier.weight(1f).aspectRatio(0.7f).clip(RoundedCornerShape(14.dp)).background(MugiGlass.line)) }
+                }
+                found.isNullOrEmpty() -> Text(if (found == null) "Didn't answer" else "Nothing found", color = MugiGlass.soft, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp))
+                else -> {
+                    val books = remember(found) { found.take(across).map { MugiShelfBook(it) } }
+                    LaunchedEffect(books) { MugiBookFacts.ask(books.map { it.manga.title }, novel) }
+                    CoverRows(books, across, novel, actions)
+                }
+            }
+        }
+    }
+    item(key = "paused") {
+        @Suppress("UNUSED_VARIABLE") val v = MugiSourcePause.version.value
+        val broken = MugiSourcePause.pausedIds()
+        val login = MugiSourcePause.needsLoginIds() - broken
+        if (broken.isEmpty() && login.isEmpty()) return@item
+        Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            fun many(n: Int) = if (n == 1) "1 plugin" else "$n plugins"
+            Text(
+                listOfNotNull(
+                    broken.size.takeIf { it > 0 }?.let { "${many(it)} skipped: not working right now" },
+                    login.size.takeIf { it > 0 }?.let { "${many(it)} skipped: needs a login or a check on its site" },
+                ).joinToString(". "),
+                color = MugiGlass.soft, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f).padding(end = 10.dp),
+            )
+            Word("Try again", onClick = onRetry)
+        }
+    }
+}
+
+/** What plugins you haven't installed have, when that's turned on in Filters. It starts by itself when the others are done. */
+@Composable
+private fun NotInstalled(words: String, novels: Boolean?, done: Boolean) {
+    val context = LocalContext.current
+    if (!MugiUninstalledSearch.on.value) return
+    val st by MugiUninstalledSearch.state.collectAsState()
+    val mine = st.query == words
+    LaunchedEffect(words, done) { if (done && words.isNotEmpty() && !mine) MugiUninstalledSearch.start(context, words, novels) }
+    Panel {
+        Head("Not installed", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
+        Row(Modifier.padding(start = 16.dp, end = 11.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    !mine -> "Starts when your own plugins are done."
+                    st.running -> "Looked in ${st.done} of ${st.total}"
+                    st.hits.isEmpty() -> "None of the ${st.total} others had it."
+                    else -> "Found on ${st.hits.size} of ${st.total}."
+                },
+                color = MugiGlass.soft, fontSize = 14.sp, modifier = Modifier.weight(1f),
+            )
+            if (mine && st.running) Word("Stop") { MugiUninstalledSearch.cancel() }
+        }
+        if (mine) st.hits.forEach { hit ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(MugiGlass.line))
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 11.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(hit.sourceName, color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(hit.titles.joinToString(" · "), color = MugiGlass.soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                when (hit.ext.pkgName) {
+                    in st.installed -> Text("Installed", color = MugiGlass.soft, fontSize = 14.sp)
+                    in st.installing -> Text("Installing", color = MugiGlass.soft, fontSize = 14.sp)
+                    else -> Word("Install") { MugiUninstalledSearch.install(hit.ext) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Filters(kind: FenrirSearchKind, onKind: (FenrirSearchKind) -> Unit, state: SearchViewModel.State, model: SearchViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    @Composable
+    fun Label(text: String) = Text(text, color = MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+    @Composable
+    fun Key(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+        Box(modifier.height(46.dp).mugiGlassKey(CircleShape, on).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(text, color = MugiGlass.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    @Composable
+    fun Switch(name: String, line: String, on: Boolean, onClick: () -> Unit) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MugiGlass.line))
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable(role = Role.Switch, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(name, color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                Text(line, color = MugiGlass.soft, fontSize = 13.sp)
+            }
+            MugiSwitch(checked = on, onCheckedChange = { onClick() })
+        }
+    }
+    MugiGlassSheet(onDismiss) {
+        MugiSheetTitle("Filters")
+        Label("Show")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FenrirSearchKind.entries.forEach { k -> Key(k.label, k == kind, Modifier.weight(1f)) { if (k != kind) onKind(k) } } }
+        Label("When you search all sources")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Key("Pinned", state.sourceFilter == SourceFilter.PinnedOnly, Modifier.weight(1f)) { model.setSourceFilter(SourceFilter.PinnedOnly) }
+            Key("All of them", state.sourceFilter == SourceFilter.All, Modifier.weight(1f)) { model.setSourceFilter(SourceFilter.All) }
+        }
+        // only for who made groups of their own
+        if (state.pinGroups.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.pinGroups.forEach { g -> Key(g, state.sourceFilter == SourceFilter.Group(g), Modifier) { model.setSourceFilter(SourceFilter.Group(g)) } }
+        }
+        Spacer(Modifier.height(16.dp))
+        Switch("Only plugins with results", "Hides the ones that found nothing", state.onlyShowHasResults) { model.toggleFilterResults() }
+        Switch("Search plugins you haven't installed", "Still being tested. Takes longer", MugiUninstalledSearch.on.value) {
+            val next = !MugiUninstalledSearch.on.value
+            MugiUninstalledSearch.setEnabled(context, next)
+            if (!next) MugiUninstalledSearch.cancel()
+        }
+    }
+}

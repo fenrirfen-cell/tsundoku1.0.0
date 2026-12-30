@@ -30,6 +30,11 @@ class AllGlobalSearchScreen(
             return
         }
 
+        if (extensionFilter == null && eu.kanade.tachiyomi.ui.browse.mugiSearchInGlass()) {
+            eu.kanade.tachiyomi.ui.browse.MugiGlassSearch(searchQuery, null, eu.kanade.presentation.browse.FenrirSearchKind.Both)
+            return
+        }
+
         val navigator = LocalNavigator.currentOrThrow
 
         val viewModel = viewModel<AllGlobalSearchViewModel>(

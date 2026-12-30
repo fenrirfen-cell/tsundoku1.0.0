@@ -505,12 +505,12 @@ private fun Maker(shelved: MugiShelfBook, author: String?, actions: MugiShelfAct
 
 /** A big card on the book's own colors. */
 @Composable
-internal fun MugiGlassBookCard(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier = Modifier, buttons: (@Composable () -> Unit)? = null) {
+internal fun MugiGlassBookCard(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier = Modifier, buttons: (@Composable (Manga) -> Unit)? = null) {
     val book = live(shelved.manga)
     val told = told(book, novel)
     val blur = rememberMugiBlur(book.asMangaCover())
     Row(
-        modifier.height(206.dp).mugiBookGlass(blur, PanelRound).opens(book, actions).padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+        modifier.height(if (buttons != null) 236.dp else 206.dp).mugiBookGlass(blur, PanelRound).opens(book, actions).padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp)) {
@@ -536,7 +536,7 @@ internal fun MugiGlassBookCard(shelved: MugiShelfBook, novel: Boolean, actions: 
                     }
                 }
             }
-            buttons?.invoke()
+            buttons?.invoke(book)
         }
         Cover(book, Modifier.fillMaxHeight().aspectRatio(124f / 178f), shape = RoundedCornerShape(15.dp))
     }

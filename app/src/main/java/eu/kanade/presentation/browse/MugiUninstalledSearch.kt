@@ -95,7 +95,13 @@ object MugiUninstalledSearch {
 
     private fun prefs(context: Context) = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_uninstalled_search"), Context.MODE_PRIVATE)
     fun enabled(context: Context) = prefs(context).getBoolean("on", false)
-    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("on", on).apply()
+    fun setEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("on", on).apply()
+        this.on.value = on
+    }
+
+    /** The same switch, for pages that follow it. */
+    val on by lazy { androidx.compose.runtime.mutableStateOf(runCatching { enabled(Injekt.get<android.app.Application>()) }.getOrDefault(false)) }
 
     fun cancel() { job?.cancel(); _state.update { it.copy(running = false, finished = true) } }
 

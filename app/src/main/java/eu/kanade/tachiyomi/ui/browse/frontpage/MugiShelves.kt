@@ -138,11 +138,19 @@ internal object MugiShelfFill {
         ask(source, kind, genre, n)
     }
 
-    private suspend fun ask(source: CatalogueSource, kind: Kind, genre: String?, n: Int): Page = withContext(Dispatchers.IO) {
+    /** What a source finds for these words. */
+    suspend fun search(id: Long, words: String): Page {
+        val source = source(id) ?: return Page(emptyList(), false, false)
+        return books(source) { InteractiveRateLimitBypass.bypassing(FirstPages.hostOf(source)) { source.getSearchManga(1, words, filters(source)) } }
+    }
+
+    private suspend fun ask(source: CatalogueSource, kind: Kind, genre: String?, n: Int): Page = books(source) { page(source, kind, genre, n) }
+
+    private suspend fun books(source: CatalogueSource, from: suspend () -> MangasPage?): Page = withContext(Dispatchers.IO) {
         val id = source.id
         try {
             withTimeout(WAIT_MS) {
-                val p = page(source, kind, genre, n) ?: return@withTimeout Page(emptyList(), false)
+                val p = from() ?: return@withTimeout Page(emptyList(), false)
                 val seen = HashSet<String>()
                 val books = Injekt.get<NetworkToLocalManga>()(p.mangas.map { it.toDomainManga(id, source.isNovelSource()) }.filter { seen.add(it.url) })
                 Page(shown(books.distinctBy { it.id }.map { MugiShelfBook(it) }), p.hasNextPage)

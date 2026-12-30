@@ -382,7 +382,7 @@ internal fun MugiReadHome() {
                                 title = open.name,
                                 // the dot already says it works: words only when something is wrong
                                 line = status.label.takeIf { trouble(status) },
-                                left = MugiTopAction(Icons.Outlined.Search, "Search ${open.name}", bar.search),
+                                left = MugiTopAction(Icons.Outlined.Search, "Search ${open.name}") { if (mugiSearchInGlass()) nav?.push(MugiSearchScreen(open.id, novels)) else bar.search() },
                                 onTitle = { details = true },
                                 titleEnd = { Dot(status.color, Modifier.padding(start = 7.dp)) },
                                 insets = false, capsule = true,
@@ -425,7 +425,7 @@ internal fun MugiReadHome() {
                 NameRow {
                     MugiTopBar(
                         title = if (hideManga) "Home" else if (novels) "Novels" else "Manga",
-                        left = MugiTopAction(Icons.Outlined.Search, "Search all sources") { searching = true },
+                        left = MugiTopAction(Icons.Outlined.Search, "Search all sources") { if (mugiSearchInGlass()) nav?.push(MugiSearchScreen(null, novels)) else searching = true },
                         line = mixed.size.takeIf { MugiHomeRows.together.value && !MugiHomeRows.own.value && it > 1 }?.let { "From $it sources" },
                         onTitle = flip.takeIf { !hideManga },
                         titleEnd = {
