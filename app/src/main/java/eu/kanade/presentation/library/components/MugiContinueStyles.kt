@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -94,7 +95,7 @@ import kotlin.math.sign
 internal enum class MugiReadStyle(val title: String) {
     CARD("Card"), COVERS("3D"), POSTER("Poster"), LIST("List"), SPINES("Spines");
 
-    val pages: Boolean get() = this == CARD || this == COVERS || this == POSTER
+    val pages: Boolean get() = this == CARD || this == POSTER
 
     companion object {
         private const val KEY = "continue_style"
@@ -141,7 +142,7 @@ internal fun mugiCoverPlace(d: Float): Triple<Float, Float, Float> {
 internal fun MugiContinueStyles(entries: List<ContinueEntry>, pager: PagerState, enabled: Boolean, go: ContinueActions) {
     val style = MugiReadStyle.now
     var front by remember { mutableIntStateOf(pager.currentPage) }
-    // List and Spines have no pages to swipe: they keep their own place, and hand it over when the style changes
+    // List, Spines and 3D have no pages to swipe: they keep their own place, and hand it over when the style changes
     if (style.pages) {
         LaunchedEffect(Unit) { if (front != pager.currentPage && front in entries.indices) pager.scrollToPage(front) }
         LaunchedEffect(pager) { androidx.compose.runtime.snapshotFlow { pager.isScrollInProgress to pager.currentPage }.collect { (_, p) -> front = p } }
@@ -164,7 +165,7 @@ internal fun MugiContinueStyles(entries: List<ContinueEntry>, pager: PagerState,
                 userScrollEnabled = enabled, key = { entries[it].mangaId }, verticalAlignment = Alignment.Top, beyondViewportPageCount = 1,
             ) { i -> Poster(entries[i], page, go) }
             MugiReadStyle.COVERS -> Column {
-                Covers(entries, pager, wide, enabled, go)
+                Covers(entries, front.coerceIn(entries.indices), wide, enabled, go) { front = it }
                 Info(shown, front, entries.size, go)
             }
             MugiReadStyle.SPINES -> Column {
@@ -182,22 +183,36 @@ private fun Cover(cover: MangaCover, modifier: Modifier = Modifier) =
 
 /** Turning covers; the one in front has the edges of its new chapters behind it. */
 @Composable
-private fun Covers(entries: List<ContinueEntry>, pager: PagerState, wide: Dp, enabled: Boolean, go: ContinueActions) {
+private fun Covers(entries: List<ContinueEntry>, front: Int, wide: Dp, enabled: Boolean, go: ContinueActions, onFront: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     val width = 194.dp
     val shape = RoundedCornerShape(22.dp)
     val still = LocalContext.current.let { c -> remember { mugiReduceMotion(c) } }
-    HorizontalPager(
-        state = pager, pageSize = PageSize.Fixed(width), contentPadding = PaddingValues(horizontal = (wide - width) / 2), userScrollEnabled = enabled,
-        key = { entries[it].mangaId }, verticalAlignment = Alignment.Top, beyondViewportPageCount = 3, modifier = Modifier.height(305.dp),
-    ) { i ->
-        val e = entries[i]
+    // which book is in the middle, with everything between while you slide
+    val at = remember { androidx.compose.animation.core.Animatable(front.toFloat()) }
+    var sliding by remember { mutableStateOf(false) }
+    val turn by rememberUpdatedState(onFront)
+    LaunchedEffect(front, sliding) { if (!sliding && at.value != front.toFloat()) at.animateTo(front.toFloat(), androidx.compose.animation.core.spring(stiffness = 260f)) }
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 150.dp.toPx() }
+    Box(
+        Modifier.fillMaxWidth().height(305.dp).draggable(
+            state = androidx.compose.foundation.gestures.rememberDraggableState { dx -> scope.launch { at.snapTo((at.value - dx / step).coerceIn(-0.3f, entries.lastIndex + 0.3f)) } },
+            orientation = androidx.compose.foundation.gestures.Orientation.Horizontal, enabled = enabled,
+            onDragStarted = { sliding = true },
+            onDragStopped = { v ->
+                turn(mugiCoverStop(at.value, v / step, entries.size))
+                sliding = false
+            },
+        ),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        entries.forEachIndexed { i, e -> if (abs(i - front) <= 4) androidx.compose.runtime.key(e.mangaId) {
         val fresh = go.fresh(e)
         Box(
-            Modifier.zIndex(-abs(i - pager.currentPage).toFloat()).size(width, 291.dp).graphicsLayer {
-                val d = (i - pager.currentPage) - pager.currentPageOffsetFraction
+            Modifier.zIndex(-abs(i - front).toFloat()).size(width, 291.dp).graphicsLayer {
+                val d = i - at.value
                 val (x, size, turn) = mugiCoverPlace(d)
-                translationX = x.dp.toPx() - d * width.toPx()
+                translationX = x.dp.toPx()
                 scaleX = size
                 scaleY = size
                 rotationY = if (still) 0f else turn
@@ -211,8 +226,8 @@ private fun Covers(entries: List<ContinueEntry>, pager: PagerState, wide: Dp, en
                         if (n % 2 == 0) Color(0xFFF4EFE6) else Color(0xFF8F8F96), topLeft = Offset(n * 3.dp.toPx(), n * 2.dp.toPx()), size = size, cornerRadius = CornerRadius(22.dp.toPx()),
                     )
                 }.clip(shape).background(Color(0xFF1A1A1C))
-                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = if (i == pager.currentPage) "Book details" else "Bring to the front") {
-                        if (i == pager.currentPage) go.info(e) else scope.launch { pager.animateScrollToPage(i) }
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = if (i == front) "Book details" else "Bring to the front") {
+                        if (i == front) go.info(e) else onFront(i)
                     }.semantics { contentDescription = e.title },
             ) {
                 Cover(e.cover, Modifier.matchParentSize())
@@ -220,8 +235,12 @@ private fun Covers(entries: List<ContinueEntry>, pager: PagerState, wide: Dp, en
                 if (fresh > 0) MugiNewTag(fresh, big = true, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp))
             }
         }
+        } }
     }
 }
+
+/** Pure (tested): the book that comes to the front when you let go at [at], moving [speed] books a second. */
+internal fun mugiCoverStop(at: Float, speed: Float, count: Int): Int = kotlin.math.round(at - (speed * 0.18f).coerceIn(-1.4f, 1.4f)).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
 
 /** The light on a cover's glass. */
 @Composable

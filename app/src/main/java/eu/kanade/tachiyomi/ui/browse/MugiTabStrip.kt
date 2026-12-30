@@ -105,6 +105,25 @@ internal object MugiTabRule {
 
     const val AtOnce = 4
 
+    /** Where the tab in your hand stands: with the finger, inside the strip ([all] wide) and inside what can be seen. */
+    fun inView(hand: Float, mine: Int, all: Int, left: Int, right: Int): Float {
+        val least = left.toFloat().coerceAtLeast(0f)
+        val most = minOf(all - mine, right - mine).toFloat()
+        return hand.coerceIn(least, maxOf(least, most))
+    }
+
+    /** Where the row has to be so the tab you just put down can be seen whole: its page of four, or as little as it takes. */
+    fun show(index: Int, place: Float, mine: Int, scroll: Int, pages: List<Int>?, start: Int, from: Int, view: Int): Int {
+        if (index < 0) return scroll
+        if (pages != null) return pages.getOrNull(index / AtOnce) ?: scroll
+        val left = (start + place).toInt()
+        return when {
+            left - scroll < from -> (left - from).coerceAtLeast(0)
+            left + mine - scroll > view -> left + mine - view
+            else -> scroll
+        }
+    }
+
     /** The new order written into the full list: the ones that aren't shown here (not working right now) keep their own place. */
     fun merge(all: List<Long>, shown: List<Long>): List<Long> {
         val next = shown.iterator()
@@ -126,6 +145,8 @@ internal fun MugiTabStrip(
     gapDp: androidx.compose.ui.unit.Dp = 8.dp,
     /** Where the strip may come to rest instead of beside each tab (pages of four). */
     pages: List<Int>? = null,
+    /** On while a tab is in your hand: the row must not be slid by the same finger. */
+    holding: androidx.compose.runtime.MutableState<Boolean>,
     tab: @Composable (id: Long, held: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -143,32 +164,53 @@ internal fun MugiTabStrip(
     val moved by rememberUpdatedState(onMoved)
     LaunchedEffect(ids) { if (held == null) moving = null }
 
-    fun total() = order.sumOf { widths[it] ?: 0 } + gap * (order.size - 1).coerceAtLeast(0)
+    val startLive by rememberUpdatedState(start)
+    val fromLive by rememberUpdatedState(from)
+    val viewLive by rememberUpdatedState(view)
+    val leavesLive by rememberUpdatedState(pages)
+    val side = with(density) { 12.dp.toPx() }
+    // where the finger has the tab; the tab itself never leaves the part you can see
+    var hand by remember { mutableFloatStateOf(0f) }
+    // while a tab is in your hand the row is moved only from here. Left to itself it took the finger over after a moment,
+    // and from then on nothing moved any more (owner's video, Dec 30)
+    LaunchedEffect(held != null) { holding.value = held != null }
+
     fun drag(by: Float) {
         val id = held ?: return
-        // never under Home, never past the last one
-        val least = (scroll.value + from() - start).toFloat().coerceAtLeast(0f)
-        x = (x + by).coerceIn(least, maxOf(least, (total() - (widths[id] ?: 0)).toFloat()))
-        val was = moving ?: return
-        val now = MugiTabRule.order(was, id, x, widths, gap)
-        if (now != was) {
-            moving = now
+        val now = moving ?: return
+        val mine = widths[id] ?: 0
+        val all = now.sumOf { widths[it] ?: 0 } + gap * (now.size - 1).coerceAtLeast(0)
+        hand += by
+        x = MugiTabRule.inView(hand, mine, all, scroll.value + fromLive() - startLive, scroll.value + viewLive() - startLive - side.toInt())
+        val next = MugiTabRule.order(now, id, x, widths, gap)
+        if (next != now) {
+            moving = next
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
     // near an end: the strip comes along, and the tab stays under the finger
     LaunchedEffect(held) {
+        var last = 0L
         while (held != null) {
-            withFrameNanos { }
+            val passed = withFrameNanos { t -> (if (last == 0L) 0L else t - last).also { last = t } } / 1_000_000_000f
             val id = held ?: break
-            val left = start + x - scroll.value - from()
-            val right = view() - (start + x + (widths[id] ?: 0) - scroll.value)
+            val left = startLive + x - scroll.value - fromLive()
+            val right = viewLive() - side - (startLive + x + (widths[id] ?: 0) - scroll.value)
+            val fast = with(density) { 520.dp.toPx() } * passed.coerceAtMost(0.05f)
             val want = when {
-                left < edge && scroll.value > 0 -> -(edge - left.coerceAtLeast(0f)) / edge * 14f
-                right < edge && scroll.value < scroll.maxValue -> (edge - right.coerceAtLeast(0f)) / edge * 14f
+                left < edge && scroll.value > 0 -> -(edge - left.coerceAtLeast(0f)) / edge * fast
+                right < edge && scroll.value < scroll.maxValue -> (edge - right.coerceAtLeast(0f)) / edge * fast
                 else -> 0f
             }
-            if (want != 0f) drag(scroll.scrollBy(want))
+            if (want == 0f) continue
+            try {
+                var went = 0f
+                scroll.scroll(androidx.compose.foundation.MutatePriority.PreventUserInput) { went = scrollBy(want) }
+                drag(went)
+            } catch (e: CancellationException) {
+                // something else moved the row: only this step is lost
+                currentCoroutineContext().ensureActive()
+            }
         }
     }
 
@@ -226,6 +268,10 @@ internal fun MugiTabStrip(
                                     spot?.snapTo(x)
                                     held = null
                                     if (end != null && end != latest) moved(end) else moving = null
+                                    // it can't land out of sight: the row goes to where it is now
+                                    val now = end ?: latest
+                                    val show = MugiTabRule.show(now.indexOf(id), to, widths[id] ?: 0, scroll.value, leavesLive, startLive, fromLive(), viewLive())
+                                    if (show != scroll.value) scope.launch { scroll.animateScrollTo(show, spring(stiffness = Spring.StiffnessMediumLow)) }
                                     spot?.animateTo(to, spring(stiffness = Spring.StiffnessMediumLow))
                                 }
                                 Unit
@@ -233,6 +279,7 @@ internal fun MugiTabStrip(
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     x = spots[id]?.value ?: 0f
+                                    hand = x
                                     moving = latest
                                     held = id
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)

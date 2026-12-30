@@ -107,7 +107,7 @@ fun MugiTopBar(
             // as wide as what is left between the two sides, so a long name never runs under a button
             Modifier.align(Alignment.Center).padding(horizontal = 104.dp)
                 .then(
-                    if (onTitle != null) Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onTitle).heightIn(min = 48.dp).padding(horizontal = 10.dp)
+                    if (onTitle != null) Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onTitle).heightIn(min = 48.dp).padding(horizontal = if (capsule) 2.dp else 10.dp)
                     else Modifier,
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,7 +115,7 @@ fun MugiTopBar(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    title, color = if (LocalMugiGlass.current) MugiGlass.ink else Ink, fontSize = if (LocalMugiGlass.current) 22.sp else 21.sp, lineHeight = 25.sp,
+                    title, color = if (LocalMugiGlass.current) MugiGlass.ink else Ink, fontSize = if (LocalMugiGlass.current && !capsule) 22.sp else if (capsule) 20.sp else 21.sp, letterSpacing = if (capsule) 0.sp else androidx.compose.ui.unit.TextUnit.Unspecified, lineHeight = 25.sp,
                     fontWeight = if (LocalMugiGlass.current) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                 )

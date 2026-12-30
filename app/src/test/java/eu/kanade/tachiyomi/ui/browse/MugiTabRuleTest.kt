@@ -49,4 +49,18 @@ class MugiTabRuleTest {
         eu.kanade.presentation.browse.mugiCoversAcross(379f) shouldBe 3
         eu.kanade.presentation.browse.mugiCoversAcross(700f) shouldBe 5
     }
+
+    @Test fun `the tab in your hand stays in sight and so does the one you put down`() {
+        // the finger is past the right edge, then under Home
+        MugiTabRule.inView(900f, 100, 5000, 200, 550) shouldBe 450f
+        MugiTabRule.inView(50f, 100, 5000, 200, 550) shouldBe 200f
+        // the strip ends before the edge does
+        MugiTabRule.inView(900f, 100, 400, 200, 550) shouldBe 300f
+        // four at a time: the page it is on now
+        MugiTabRule.show(5, 0f, 80, 0, listOf(0, 345, 690), 53, 53, 411) shouldBe 345
+        // else only as far as it takes
+        MugiTabRule.show(1, 100f, 80, 300, null, 53, 53, 411) shouldBe 100
+        MugiTabRule.show(9, 900f, 80, 300, null, 53, 53, 411) shouldBe 622
+        MugiTabRule.show(3, 400f, 80, 300, null, 53, 53, 411) shouldBe 300
+    }
 }

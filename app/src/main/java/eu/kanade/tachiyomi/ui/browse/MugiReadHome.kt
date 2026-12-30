@@ -523,13 +523,14 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
     val between = with(density) { gapDp.roundToPx() }
     val house = with(density) { (12 + 36).dp.roundToPx() }
     val side = with(density) { 12.dp.roundToPx() }
+    val holding = remember { mutableStateOf(false) }
     val room = (if (row.view > 0) row.view else with(density) { screen.dp.roundToPx() }) - house - between - side
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
     val font = androidx.compose.material3.LocalTextStyle.current
     val names = (working + waiting).map { if (it == MugiAniList.ID) "AniList" else byId[it]?.name.orEmpty() }
     val sizes = if (!fit) emptyList() else remember(names, room, density) {
         val more = with(density) { (15 + 4 + 14).dp.roundToPx() }
-        val each = names.map { measure.measure(it, font.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)), maxLines = 1).size.width + more + 1 }
+        val each = names.map { measure.measure(it, font.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)), maxLines = 1).size.width + more + 1 }
         MugiTabRule.fit(each + with(density) { 36.dp.roundToPx() }, room, between)
     }
     val wide = remember(sizes, working, waiting) { (working + waiting).withIndex().associate { (i, id) -> id to (sizes.getOrNull(i) ?: 0) } }
@@ -584,19 +585,24 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
             Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
+                    // the next four wait out of sight, not with a sliver at the edge
+                    if (fit) drawRect(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - side - 1f, endX = size.width - side + between),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
                     if (scroll.value > 0) {
                         drawRect(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = row.home.toFloat(), endX = row.home + fade),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                         )
                     }
-                }.horizontalScroll(scroll),
+                }.horizontalScroll(scroll, enabled = !holding.value),
             horizontalArrangement = Arrangement.spacedBy(gapDp), verticalAlignment = Alignment.CenterVertically) {
             val before = if (fit) house else row.full
             Spacer(Modifier.width(with(density) { before.toDp() }))
             MugiTabStrip(
                 working, scroll, start = before + between, from = { (if (fit) house else row.home) + between }, view = { row.view },
-                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) }, widths = row.widths, open = open, gapDp = gapDp, pages = leaves,
+                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) }, widths = row.widths, open = open, gapDp = gapDp, pages = leaves, holding = holding,
             ) { id, held -> Tab(id, held) }
             if (waiting.isNotEmpty()) {
                 if (!fit) Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))
@@ -676,7 +682,7 @@ private fun tabInk() = if (LocalMugiGlass.current) MugiGlass.ink else White
 
 @Composable
 private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier, small: Boolean = false) =
-    Text(text, color = if (LocalMugiGlass.current) MugiGlass.ink else if (on) accent else White, fontSize = if (small) 12.sp else 13.5.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    Text(text, color = if (LocalMugiGlass.current) MugiGlass.ink else if (on) accent else White, fontSize = if (small) 12.sp else 13.5.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = if (small) 0.sp else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 @Composable
 private fun HomeTab(

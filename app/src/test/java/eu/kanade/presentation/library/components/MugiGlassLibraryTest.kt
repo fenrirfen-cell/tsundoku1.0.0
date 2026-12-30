@@ -76,4 +76,11 @@ class MugiGlassLibraryTest {
         lt shouldBe -rt
         mugiCoverPlace(9f).second shouldBe 0.65f
     }
+
+    @Test fun `letting go of the turning covers brings the nearest one, and a flick the next`() {
+        mugiCoverStop(1.2f, 0f, 7) shouldBe 1
+        mugiCoverStop(1.2f, -4f, 7) shouldBe 2
+        mugiCoverStop(1.0f, 6f, 7) shouldBe 0
+        mugiCoverStop(6.3f, -9f, 7) shouldBe 6
+    }
 }
