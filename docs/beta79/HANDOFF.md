@@ -94,3 +94,5 @@ kotlinc + jsoup 1.23.1 built from its GitHub source (plus google/re2j and empty 
 - Full build with unit tests: run 52603073050 passed. Phone: new81 25/25, Fold 24/25, src80 14/15 (both misses are the test's scrolling), logo82 10/10 and its films show no logo.
 - Seen, not fixed: after Android closed the app, opening Read shows "Loading your voyage" for a moment with white bars (light-mode test phone).
 - To release: needs the owner's clear yes. Then the usual recipe (library -> friends-reading, main -> feature/atlas-4, line "82: ..." in .github/beta-request.txt). whats-new.md is written on feature/beta79-test.
+
+**Newest handoff: `docs/beta84/HANDOFF.md` (Dec 29, 19:05). Start there.**

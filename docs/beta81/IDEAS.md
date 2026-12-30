@@ -115,3 +115,4 @@ Not done on purpose: marks for the same book in another source, telling AniList 
 - Dec 29 18:52 owner, screenshot of Comix: "the very top online look weird" -> the "Online ⌄" line is gone (dot only; words when something is wrong). Also: the site's line of stars is taken off the story (`storyOf`).
 - Dec 29 18:55 beta 83 is out (r1004). 18:57 owner asked to see the plugin top and the clean story: `plugin-top-and-story.png` (chat).
 - Dec 29 19:00 owner, video 40067: a tap on a plugin threw the tab row back to its start. Each page had its own `HomeTabs` state; now one `TabRow` for all, and the picked tab is only moved as far as needed to see it.
+- Dec 29 19:03 owner: hands beta 84 to another Claude (usage). Everything is in `docs/beta84/HANDOFF.md`.
