@@ -184,6 +184,11 @@ internal data class MugiShelfScreen(
                 },
             )
         }
+        // the regular side in glass (owner, Dec 30); the Private Library keeps its look
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) {
+            MugiGlassShelfPage(page, title, line, novel, actions) { nav.pop() }
+            return
+        }
         val lines = rememberLazyListState()
         val grid = rememberLazyGridState()
         // near the end: the next page

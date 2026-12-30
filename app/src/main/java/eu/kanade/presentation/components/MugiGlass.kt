@@ -83,7 +83,10 @@ object MugiGlass {
     /** A source's page (or AniList's) is open on Home and drawn in glass. Home itself keeps its look. */
     var plugin by mutableStateOf(false)
 
-    val light: Boolean get() = look.light && page
+    /** Pages over Home that are in glass too (a row's whole list, Search). */
+    var over by androidx.compose.runtime.mutableIntStateOf(0)
+
+    val light: Boolean get() = look.light && (page || over > 0)
 
     val ink: Color get() = when {
         !light -> Color(0xFFF5F5F7)
@@ -295,17 +298,17 @@ internal object MugiBlur {
 
 /** The page behind the glass. */
 @Composable
-fun Modifier.mugiBackdrop(): Modifier {
+fun Modifier.mugiBackdrop(own: MangaCover? = null): Modifier {
     val context = LocalContext.current
     val look = MugiGlass.look
     val dial = MugiBackdrop.dial.value
-    val book = dial ?: MugiBackdrop.page.value ?: MugiBackdrop.cover.value
+    val book = own ?: dial ?: MugiBackdrop.page.value ?: MugiBackdrop.cover.value
     var now by remember { mutableStateOf(if (look == MugiLook.BOOK) MugiBackdrop.cached(book) else null) }
     var before by remember { mutableStateOf<ImageBitmap?>(null) }
     val turn = remember { Animatable(1f) }
     LaunchedEffect(look, book?.let(MugiBackdrop::key)) {
         // the dial flies past books: only the one it rests on is worth a picture
-        if (dial != null) kotlinx.coroutines.delay(90)
+        if (dial != null && own == null) kotlinx.coroutines.delay(90)
         val next = when (look) {
             MugiLook.BOOK -> book?.let { MugiBackdrop.of(context, it) }
             MugiLook.PICTURE -> MugiBackdrop.picture(context)

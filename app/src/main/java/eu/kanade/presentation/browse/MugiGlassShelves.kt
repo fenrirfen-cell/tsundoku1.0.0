@@ -72,8 +72,10 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.components.MugiBackdrop
 import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.mugiBookGlass
 import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.presentation.components.rememberMugiBlur
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
@@ -476,5 +478,99 @@ internal fun MugiGlassGenreShelf(name: String, genres: List<String>, picked: Str
         Spacer(Modifier.height(6.dp))
         if (books != null && books.isEmpty()) Quiet("Nothing here right now.", Modifier.padding(horizontal = 16.dp, vertical = 20.dp), 14f)
         else androidx.compose.runtime.key(picked) { CoverPages(books, novel, actions) }
+    }
+}
+
+// ---- a whole list of books: cards and lines (covers are above) ----
+
+internal fun mugiTagsOf(book: Manga, novel: Boolean): List<String> =
+    book.genre.orEmpty().filter { it.isNotBlank() }.ifEmpty { MugiBookFacts.of(book.title, novel)?.genres.orEmpty() }.ifEmpty { MugiBookFacts.ownOf(book)?.genres.orEmpty() }
+
+internal fun mugiAuthorOf(book: Manga, novel: Boolean): String? =
+    book.author?.takeIf { it.isNotBlank() } ?: MugiBookFacts.of(book.title, novel)?.author ?: MugiBookFacts.ownOf(book)?.author
+
+/** Who made it; in a list from several sources, where it's from. */
+@Composable
+private fun Maker(shelved: MugiShelfBook, author: String?, actions: MugiShelfActions, modifier: Modifier = Modifier) {
+    val from = actions.sourceOf?.invoke(shelved.manga.source)
+    if (from == null) {
+        author?.let { Quiet(it, modifier) }
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        eu.kanade.presentation.browse.components.SourceIcon(source = from, modifier = Modifier.size(15.dp).clip(RoundedCornerShape(4.dp)))
+        Quiet(from.name + if (shelved.from.size > 1) " +${shelved.from.size - 1}" else "", Modifier.padding(start = 6.dp))
+    }
+}
+
+/** A big card on the book's own colors. */
+@Composable
+internal fun MugiGlassBookCard(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier = Modifier, buttons: (@Composable () -> Unit)? = null) {
+    val book = live(shelved.manga)
+    val told = told(book, novel)
+    val blur = rememberMugiBlur(book.asMangaCover())
+    Row(
+        modifier.height(206.dp).mugiBookGlass(blur, PanelRound).opens(book, actions).padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp)) {
+            Maker(shelved, told.author, actions)
+            Text(
+                actions.titleOf(book), color = MugiGlass.ink, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
+                val genres = genresOf(book, told)
+                when {
+                    told.story != null -> Text(told.story, color = MugiGlass.ink.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (buttons != null) 2 else 4, overflow = TextOverflow.Ellipsis)
+                    told.waiting -> Waiting(0.95f, 0.88f, 0.6f)
+                    genres.isNotEmpty() -> Quiet(genres.joinToString(" · "))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 5.dp)) {
+                told.facts?.score?.let { Text(rating(it), color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold) }
+                (told.state ?: listOfNotNull(shelved.chapter?.let(::brief), shelved.ago).joinToString(" · ").ifEmpty { null })?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Book, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(15.dp))
+                        Text(it, color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp))
+                    }
+                }
+            }
+            buttons?.invoke()
+        }
+        Cover(book, Modifier.fillMaxHeight().aspectRatio(124f / 178f), shape = RoundedCornerShape(15.dp))
+    }
+}
+
+/** One line of a list: the cover, who made it, its rating and its first tags. */
+@Composable
+internal fun MugiGlassBookLine(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, line: Boolean, modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null) {
+    val book = live(shelved.manga)
+    val facts = MugiBookFacts.of(book.title, novel)
+    Column(modifier.opens(book, actions).padding(horizontal = 14.dp)) {
+        if (line) Box(Modifier.fillMaxWidth().height(1.dp).background(MugiGlass.line))
+        Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(book, Modifier.size(78.dp, 112.dp), badge = false, shape = RoundedCornerShape(13.dp))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(actions.titleOf(book), color = MugiGlass.ink, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Maker(shelved, mugiAuthorOf(book, novel), actions, Modifier.padding(top = 3.dp))
+                Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    facts?.score?.let { Text(rating(it), color = MugiGlass.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    (facts?.status ?: shelved.chapter?.let(::brief) ?: shelved.ago)?.let { Quiet(it) }
+                    if (marked(book)) Quiet("In Library")
+                }
+                val tags = mugiTagsOf(book, novel).take(2)
+                if (tags.isNotEmpty()) {
+                    Row(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tags.forEach { t ->
+                            Box(Modifier.weight(1f, fill = false).height(24.dp).clip(CircleShape).background(MugiGlass.ink.copy(alpha = 0.12f)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(t, color = MugiGlass.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+            end?.invoke()
+        }
     }
 }

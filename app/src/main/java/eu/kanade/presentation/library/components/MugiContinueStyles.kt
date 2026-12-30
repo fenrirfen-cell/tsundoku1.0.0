@@ -431,13 +431,16 @@ internal fun MugiStyleSheet(covers: List<MangaCover>, onDismiss: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MugiReadStyle.entries.forEach { s ->
                 val on = s == MugiReadStyle.now
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                // the picture and its name are one button
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(17.dp)).clickable(role = Role.Button, onClickLabel = s.title) { MugiReadStyle.use(s) }.semantics { selected = on },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Box(
-                        Modifier.fillMaxWidth().height(88.dp).mugiGlassKey(RoundedCornerShape(17.dp), on).clickable(role = Role.Button, onClickLabel = s.title) { MugiReadStyle.use(s) }
-                            .semantics { selected = on; contentDescription = s.title },
+                        Modifier.fillMaxWidth().height(88.dp).mugiGlassKey(RoundedCornerShape(17.dp), on),
                         contentAlignment = Alignment.Center,
                     ) { Small(s, covers) }
-                    Text(s.title, color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 7.dp))
+                    Text(s.title, color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 7.dp, bottom = 4.dp))
                 }
             }
         }

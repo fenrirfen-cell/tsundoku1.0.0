@@ -198,7 +198,7 @@ internal object MugiAniList {
     /** Looks like any other book in the rows; its number is never one of the app's own (those are above 0). */
     private fun shelved(all: List<MugiAniListBook>): List<MugiShelfBook> = all.map { b ->
         synchronized(books) { books[-1_000L - b.id] = b }
-        MugiBookFacts.tell(b.title, b.novel, MugiBookFacts.Facts(b.story, b.authors.firstOrNull(), b.score, b.status))
+        MugiBookFacts.tell(b.title, b.novel, MugiBookFacts.Facts(b.story, b.authors.firstOrNull(), b.score, b.status, b.genres))
         MugiShelfBook(
             Manga.create().copy(
                 id = -1_000L - b.id, source = ID, url = "al:${b.id}", title = b.title, author = b.authors.firstOrNull(), description = b.story,
