@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.more.settings.mugiPlainCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +125,7 @@ class MugiSmartSorterScreen : Screen() {
             val r = report
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = tachiyomi.presentation.core.components.rememberToTopList(careful = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "run") {
-                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Test run", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text("Moves nothing", color = muted, fontSize = 12.sp)
@@ -180,7 +181,7 @@ class MugiSmartSorterScreen : Screen() {
                         item(key = "unsure-h") { Text("Not sure · tap to pick", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
                         items(r.unsure.take(200), key = { "u" + it.manga.id }) { u ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).clickable(onClickLabel = "Pick a type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(10.dp), card).clickable(onClickLabel = "Pick a type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -201,7 +202,7 @@ class MugiSmartSorterScreen : Screen() {
                         items(dups, key = { "d" + it.keep.id + "-" + it.other.id }) { d ->
                             val sm = remember { Injekt.get<SourceManager>() }
                             fun ch(x: Double) = if (x < 0) "not started" else "Ch " + (if (x % 1.0 == 0.0) x.toInt().toString() else x.toString())
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(10.dp), card).padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(d.keep.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text("${sm.get(d.keep.source)?.name ?: "?"} · ${ch(d.keepRead)} ✓ keep", color = good, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
@@ -220,7 +221,7 @@ class MugiSmartSorterScreen : Screen() {
                         val on by eu.kanade.tachiyomi.data.library.MugiAltSources.autoFind.collectAsState()
                         val found by eu.kanade.tachiyomi.data.library.MugiAltSources.autoFound.collectAsState()
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp),
+                            Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -246,7 +247,7 @@ class MugiSmartSorterScreen : Screen() {
                         LaunchedEffect(progress == null) {
                             summaries = withContext(Dispatchers.IO) { runCatching { alts.sourceSummaries() }.getOrDefault(emptyList()) }
                         }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).padding(12.dp)) {
                             Text("Backups for a whole source", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text(
                                 "Looks for every book from one source in your other installed sources, one at a time with pauses, so nothing slows down. Exact titles only.",
@@ -296,7 +297,7 @@ class MugiSmartSorterScreen : Screen() {
                         LaunchedEffect(progress == null) {
                             list = withContext(Dispatchers.IO) { runCatching { alts.booksWithoutBackup() }.getOrDefault(emptyList()) }
                         }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).padding(12.dp)) {
                             Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Books without a backup", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -373,7 +374,7 @@ class MugiSmartSorterScreen : Screen() {
                         }
                     }
                     item(key = "resort") {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).padding(12.dp)) {
                             Text("Sort everything again", color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text(
                                 "Puts every book in your folder for its type, also books that were in the wrong folder before. Books you picked a type for keep your pick. Undo shows in the library.",
@@ -406,7 +407,7 @@ class MugiSmartSorterScreen : Screen() {
                         item(key = "check-tip") { Text("Each book's type and where the answer came from. Tap one to change it.", color = muted, fontSize = 12.sp) }
                         items(r.all, key = { "a" + it.manga.id }) { u ->
                             Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).clickable(onClickLabel = "Change type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(10.dp), card).clickable(onClickLabel = "Change type") { picking = u }.padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(u.manga.title, color = text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -425,7 +426,7 @@ class MugiSmartSorterScreen : Screen() {
                     val plugin = remember {
                         runCatching { Injekt.get<SourceManager>().getAll().any { it.isNovelSource && it.name.lowercase().replace(" ", "").contains("novelupdates") } }.getOrDefault(false)
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(card).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(10.dp), card).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val line: @Composable (String, String, Boolean) -> Unit = { name, state, ok ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(name, color = text, fontSize = 13.sp, modifier = Modifier.weight(1f))

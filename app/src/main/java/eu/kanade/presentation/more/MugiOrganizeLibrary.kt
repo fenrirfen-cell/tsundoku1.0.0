@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+import eu.kanade.presentation.more.settings.mugiPlainCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +128,7 @@ class MugiOrganizeLibraryScreen : Screen() {
                         items(list, key = { it.id }) { r ->
                             val on = picked[r.id] == true
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card).clickable { picked[r.id] = !on }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                Modifier.fillMaxWidth().mugiPlainCard(RoundedCornerShape(12.dp), card).clickable { picked[r.id] = !on }.padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(checked = on, onCheckedChange = { picked[r.id] = it })

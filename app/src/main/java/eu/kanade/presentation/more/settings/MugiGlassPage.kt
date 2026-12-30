@@ -63,7 +63,7 @@ internal fun MugiGlassPage(backdrop: Boolean = true, content: @Composable () -> 
     }
     remember { OpenPage() }
     val ink = MugiGlass.ink
-    val soft = MugiGlass.soft
+    val soft = MugiScreenColors.Secondary
     val accent = MugiScreenColors.Accent
     val onAccent = MugiScreenColors.OnAccent
     val solid = MugiIslandLook.Sheet

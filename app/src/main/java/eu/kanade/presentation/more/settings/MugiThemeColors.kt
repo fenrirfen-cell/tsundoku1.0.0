@@ -91,6 +91,8 @@ internal fun MugiThemes(ui: UiPreferences) {
     val book by produceState(MugiBackdrop.cached(MugiBackdrop.cover.value), MugiBackdrop.cover.value) { value = MugiBackdrop.cover.value?.let { MugiBackdrop.of(context, it) } }
     val photo by produceState(MugiBackdrop.mine, MugiBackdrop.pictures.intValue) { value = MugiBackdrop.picture(context) }
     val closed by eu.kanade.tachiyomi.vault.Vault.closedFlow.collectAsState()
+    // the row that holds this lays its parts on top of each other, so they stand in one column
+    Column(Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         MugiLook.entries.partition { !it.light }.toList().forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -109,6 +111,7 @@ internal fun MugiThemes(ui: UiPreferences) {
         }
     }
     if (look == MugiLook.COLOR) Box(Modifier.padding(top = 14.dp)) { MugiThemeColors(ui) }
+    }
 }
 
 /** The page as it will look, small: what's behind, a card on it, and two lines of words. */

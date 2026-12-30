@@ -222,6 +222,10 @@ internal fun MugiPartName(name: String) = Text(
 internal fun Modifier.mugiSettingPanel(shape: Shape): Modifier =
     if (MugiGlass.settings) mugiGlass(shape) else clip(shape).background(MugiIslandLook.Surface).border(1.dp, MugiIslandLook.Rim, shape)
 
+/** The same for the older pages, which have a color of their own outside the glass look. */
+internal fun Modifier.mugiPlainCard(shape: Shape, color: Color): Modifier =
+    if (MugiGlass.settings) mugiGlass(shape) else clip(shape).background(color)
+
 internal fun Modifier.mugiTileBody(shape: Shape, color: Color): Modifier =
     if (MugiGlass.settings) mugiGlassKey(shape) else clip(shape).background(color)
 

@@ -62,7 +62,9 @@ object MugiScreenColors {
     private val private get() = m && MugiIslandLook.secretNow()
     /** In the glass look what you picked is white, or the look's own dark red on a light one. */
     private val glass get() = m && MugiGlass.settings
-    val Accent get() = if (glass) (if (MugiGlass.light) MugiGlass.progress else MugiGlass.ink) else if (private) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
+    val Accent get() = if (glass) (if (MugiGlass.light) deeper(MugiGlass.progress) else MugiGlass.ink) else if (private) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
+    /** Settings is all small words: on a light look they are a little nearer to its ink, so they stay easy to read. */
+    private fun deeper(c: Color) = androidx.compose.ui.graphics.lerp(c, MugiGlass.ink, 0.45f)
     /** The older pages: always the theme color outside the glass look. */
     val Mark get() = if (glass) Accent else eu.kanade.presentation.components.MugiAccent.now
     val OnMark get() = if (glass) MugiGlass.onMain else Color(0xFF2A0508)
@@ -72,7 +74,7 @@ object MugiScreenColors {
     val BrightGold get() = if (m) Accent else Color(0xFFFFD478)
     val DarkGold get() = if (m) MugiIslandLook.Rim else Color(0xFFA87832)
     val Ivory get() = if (glass) MugiGlass.ink else if (m) Color(0xFFF5F6F8) else Color(0xFFF5E8D0)
-    val Secondary get() = if (glass) MugiGlass.soft else if (m) Color(0xFFB4B5BA) else Color(0xFFBDAE98)
+    val Secondary get() = if (glass) (if (MugiGlass.light) deeper(MugiGlass.soft) else MugiGlass.soft) else if (m) Color(0xFFB4B5BA) else Color(0xFFBDAE98)
     val ReadBackground get() = if (m) MugiIslandLook.base() else Color(0xFF160D08)
     val ReadSurface get() = if (m) MugiIslandLook.Surface else Color(0xFF28190F)
     val Red = Color(0xFFAB2028)
