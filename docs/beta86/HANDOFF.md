@@ -6,3 +6,4 @@
 - Known: in Storage & backup the private-backup texts are not on a card yet.
 - Phone check needs books: the flow turns Home to "Together" first, which fills the phone's own list.
 - Next: beta 87, real light looks. See NOTES.md.
+- RELEASED Dec 30, 2:41 AM New York: r1021 (main 181d3373 on feature/atlas-4, library ab8668f7 on friends-reading). Unit tests passed; phone flow set86 passed 15 of 15 on the same code.
