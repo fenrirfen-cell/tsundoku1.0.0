@@ -14,6 +14,7 @@ class ProfileStoreGuardTest {
     /** Not personal: the same for every profile on the phone. */
     private val global = setOf(
         "mugi_profile_data", // which profile was open, one-time sorting state
+        "mugi_read_bar", // how the bottom bar looks on this phone (its wheel, its glass)
         "fenrir_browse", // extension repository settings
         "fenrir_source_health", "fenrir_repo_health", // source/site reachability
     )

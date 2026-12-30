@@ -63,7 +63,8 @@ internal class MugiFollowTop {
 
         /** Never left half way. */
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            if (away > 0f && away < most) easeTo(shown = available.y > 0f || away < most / 2)
+            // speed left over on the way up = the page ran into its top: the header comes back, also when all of it was away
+            if (available.y > 0f) easeTo(shown = true) else if (away > 0f && away < most) easeTo(shown = away < most / 2)
             return Velocity.Zero
         }
     }

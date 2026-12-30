@@ -28,4 +28,14 @@ class MugiTabRuleTest {
     @Test fun `one that waits at the end keeps its own place`() {
         MugiTabRule.merge(listOf(1, 9, 2, 3), listOf(3, 1, 2)) shouldBe listOf(3L, 9L, 1L, 2L)
     }
+
+    @Test fun `lining up never cuts off the open tab`() {
+        // the nearest stop (100) would push the open tab over the right edge
+        MugiTabRule.rest(140, listOf(0, 100, 220), 400, 340..440, 50, 300) shouldBe 220
+        // without an open tab in view it's simply the nearest
+        MugiTabRule.rest(140, listOf(0, 100, 220), 400, null, 50, 300) shouldBe 100
+        MugiTabRule.rest(140, listOf(0, 100, 220), 400, 900..990, 50, 300) shouldBe 100
+        // no stop shows all of it: stay
+        MugiTabRule.rest(140, listOf(0, 100), 400, 340..440, 50, 300) shouldBe 140
+    }
 }

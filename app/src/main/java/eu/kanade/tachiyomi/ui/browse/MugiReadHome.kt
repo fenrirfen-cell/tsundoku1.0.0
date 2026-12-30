@@ -547,7 +547,7 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
             Spacer(Modifier.width(with(density) { row.full.toDp() }))
             MugiTabStrip(
                 working, scroll, start = row.full + between, from = { row.home + between }, view = { row.view },
-                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) }, widths = row.widths,
+                onMoved = { MugiSourceOrder.set(MugiTabRule.merge(ids, it)) }, widths = row.widths, open = open,
             ) { id, held -> Tab(id, held) }
             if (waiting.isNotEmpty()) {
                 Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))

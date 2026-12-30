@@ -66,6 +66,17 @@ internal object MugiTabRule {
         }
     }
 
+    /**
+     * Where the strip comes to rest: the nearest of [stops] (a whole tab beside Home). When the [open] tab can be seen
+     * whole now, between [from] and [view], it still is afterwards.
+     */
+    fun rest(scroll: Int, stops: List<Int>, max: Int, open: IntRange?, from: Int, view: Int): Int {
+        fun whole(s: Int) = open != null && open.first - s >= from && open.last - s <= view
+        val all = stops.map { it.coerceIn(0, max) }
+        val good = if (whole(scroll)) all.filter(::whole).ifEmpty { return scroll } else all
+        return good.minByOrNull { kotlin.math.abs(it - scroll) } ?: scroll
+    }
+
     /** The new order written into the full list: the ones that aren't shown here (not working right now) keep their own place. */
     fun merge(all: List<Long>, shown: List<Long>): List<Long> {
         val next = shown.iterator()
@@ -83,7 +94,7 @@ internal object MugiTabRule {
 internal fun MugiTabStrip(
     ids: List<Long>, scroll: ScrollState, start: Int, from: () -> Int, view: () -> Int, onMoved: (List<Long>) -> Unit,
     /** How wide each tab is, kept by the caller: a new page then starts with every tab in its place. */
-    widths: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Int>, tab: @Composable (id: Long, held: Boolean) -> Unit,
+    widths: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Int>, open: Long?, tab: @Composable (id: Long, held: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -134,6 +145,7 @@ internal fun MugiTabStrip(
     // (one job that waits: started again on every stop it also stopped its own movement, and could cut off a fling)
     val spotsNow by rememberUpdatedState(at)
     val startNow by rememberUpdatedState(start)
+    val openNow by rememberUpdatedState(open)
     LaunchedEffect(Unit) {
         fun busy() = scroll.isScrollInProgress || held != null
         while (true) {
@@ -144,7 +156,8 @@ internal fun MugiTabStrip(
             if (busy()) continue
             if (scroll.value > 0 && scroll.value < scroll.maxValue) {
                 val room = startNow - from()
-                val to = (listOf(0) + spotsNow.values.map { it + room }).minBy { kotlin.math.abs(it - scroll.value) }.coerceIn(0, scroll.maxValue)
+                val mine = openNow?.let { id -> spotsNow[id]?.let { startNow + it..startNow + it + (widths[id] ?: 0) } }
+                val to = MugiTabRule.rest(scroll.value, listOf(0) + spotsNow.values.map { it + room }, scroll.maxValue, mine, from(), view())
                 try {
                     if (to != scroll.value) scroll.animateScrollTo(to, spring(stiffness = Spring.StiffnessMediumLow))
                 } catch (e: CancellationException) {
