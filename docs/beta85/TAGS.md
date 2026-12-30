@@ -1,0 +1,16 @@
+# Tags on every cover (after beta 84, not in it)
+
+Owner, Dec 29 2026: 20:49 "How come this dont get tags" (books he is in the middle of, and ones he hasn't started) ->
+20:52 "Do b but improve it" (B = add both "Reading" and "Not started"). The improved picture was sent to him in the chat
+(`tags-improved.png`; not here, it shows his own Library). **Waiting for his yes to the improved look.** Colors: `tag-colors.webp`.
+
+## The look
+- **Quiet glass** for the everyday ones: "Reading" (two pages), "Not started" (a circle). Smaller (word 9 dp instead of 10.5, about 15 dp high), the cover blurred behind it, tint 0x0E0E11 at about 52%, thin white rim at about 25%, white word.
+- **Color with a dark word** (0x141416) for what he should notice: new FFB37A, Caught up 8FC7F5, Finished 7FD8A0, On a break FFD27A, Dropped FF8A8E. Same place, a little bigger. Never a red filled in the app's own accent.
+- Top left of the cover like now; on the small covers of a list inside the bottom edge like now.
+
+## Where in the code
+- `MugiCoverMarks` in `MugiDropped.kt`: `decide` gets READING (something read, not all, nothing new) and NOT_STARTED (nothing read); order: Dropped, On a break, new, Finished, Caught up, Reading, Not started. `inLibrary` then shows all of them.
+- In sources and on Home: a saved book that isn't started keeps saying "In Library" (that's what matters there); one you're reading says "Reading".
+- Drawing: `Mark`, `MugiCoverMark`, `MugiCoverStrip` in `BrowseBadges.kt`. A live blur per cover is too heavy in a grid: draw the tint a little darker without blur, or blur once.
+- The switch "Marks on covers" (Home > Edit Home) turns all of it off, like now. Tests: `MugiDroppedTest`.
