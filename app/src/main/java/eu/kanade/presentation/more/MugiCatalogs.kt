@@ -478,9 +478,20 @@ object MugiCatalogs {
     private const val MD_INCLUDES = "includes[]=author&includes[]=artist&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic"
 
     suspend fun mangaDex(search: String): Outcome {
-        val url = "https://api.mangadex.org/manga?title=${enc(search)}&limit=8&$MD_INCLUDES"
+        val url = "https://api.mangadex.org/manga?title=${enc(search)}&limit=8&order[relevance]=desc&$MD_INCLUDES"
         val (text, ok) = get("mangadex", 1_500, "md|$url", 14) { req(url) }
         return Outcome(parse(text).obj()?.get("data").arr().mapNotNull { parseMangaDex(it.obj()) }, ok)
+    }
+
+    /** Smart Sort's MangaDex evidence: what language the book was first made in (Japanese, Korean or Chinese). */
+    suspend fun mangaDexAsTracks(search: String): List<TrackSearch> = mangaDex(search).hits.map { c ->
+        TrackSearch.create(7L).apply {
+            remote_id = 0L
+            title = c.names.firstOrNull().orEmpty()
+            synonyms = c.names.drop(1)
+            publishing_type = when (c.kind) { "MANHWA" -> "Manhwa"; "MANHUA" -> "Manhua"; "MANGA" -> "Manga"; else -> "" }
+            tracking_url = ""
+        }
     }
 
     suspend fun mangaDexById(uuid: String): Outcome {

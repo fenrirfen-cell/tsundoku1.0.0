@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -541,13 +542,27 @@ object MugiMetadata {
         val alts = altTitles(manga)
         val ours = listOf(title) + alts
         val tm = Injekt.get<TrackerManager>()
+        // AniList and MangaUpdates are asked at the same time, and one that doesn't answer is passed over (you may be waiting)
+        val (alHits, muHits) = kotlinx.coroutines.coroutineScope {
+            val al = async {
+                if (v.settled() || ids.anilist != null) return@async emptyList()
+                val words = title.split(' ').filter { it.isNotBlank() }
+                kotlinx.coroutines.withTimeoutOrNull(6_000) {
+                    anilist(title, null, novel).ifEmpty {
+                        // very long titles often find nothing: try the first words
+                        if (words.size > 8) anilist(words.take(7).joinToString(" "), null, novel) else emptyList()
+                    }
+                }.orEmpty()
+            }
+            val mu = async {
+                if (v.settled() || ids.mu != null) return@async emptyList()
+                kotlinx.coroutines.withTimeoutOrNull(6_000) { eu.kanade.presentation.more.MugiCatalogs.mangaUpdatesAsTracks(title, novel) }.orEmpty()
+            }
+            al.await() to mu.await()
+        }
         // 1) AniList (public)
         if (!v.settled() && ids.anilist == null) {
-            val words = title.split(' ').filter { it.isNotBlank() }
-            val hits = anilist(title, null, novel).ifEmpty {
-                // very long titles often find nothing: try the first words
-                if (words.size > 8) anilist(words.take(7).joinToString(" "), null, novel) else emptyList()
-            }
+            val hits = alHits
             val scored = hits.map { h -> h to ours.maxOf { bestMatch(it, h.names) } }.sortedByDescending { it.second }
             val top = scored.firstOrNull()
             val rival = scored.getOrNull(1)
@@ -559,11 +574,15 @@ object MugiMetadata {
         }
         // 2) MangaUpdates (public)
         if (!v.settled() && ids.mu == null) run {
-            val hits = eu.kanade.presentation.more.MugiCatalogs.mangaUpdatesAsTracks(title, novel)
-            pick(ours, hits, novel)?.let { (r, m) ->
+            pick(ours, muHits, novel)?.let { (r, m) ->
                 ids.mu = r.remote_id
                 kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaUpdates") }
             }
+        }
+        // 2b) MangaDex (public, comics only): the language a book was first made in tells manga, manhwa and manhua apart
+        if (!novel && !v.settled() && !eu.kanade.tachiyomi.vault.Vault.isPrivate(manga.id)) {
+            val hits = kotlinx.coroutines.withTimeoutOrNull(6_000) { eu.kanade.presentation.more.MugiCatalogs.mangaDexAsTracks(title) }.orEmpty()
+            pick(ours, hits, novel)?.let { (r, m) -> kindOf(r.publishing_type).takeIf { fits(it, novel) }?.let { v.add(it, m, "MangaDex") } }
         }
         // 3) MangaBaka (public)
         if (!v.settled() && ids.baka == null) tm.get(TrackerManager.MANGABAKA)?.let { mb ->
@@ -686,7 +705,7 @@ object MugiMetadata {
             }
         }
         val b = v.best()
-        return if (b != null && b.value >= 1.0 && v.share() >= 0.66) {
+        return if (b != null && b.value >= 0.85 && v.share() >= 0.66) {
             // a Japanese work published as a vertical full-colour webtoon goes with the webtoons
             val k = if (b.key == Kind.MANGA && ids.longStrip) Kind.WEBTOON else b.key
             base.copy(kind = k, confidence = v.share() * minOf(1.0, b.value / 1.5), maybe = emptyList(),

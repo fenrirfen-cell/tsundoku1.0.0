@@ -62,7 +62,12 @@ object MugiAddToLibrary {
         if (eu.kanade.tachiyomi.vault.Vault.isPrivate(mangaId) || eu.kanade.tachiyomi.vault.Vault.currentView().secret) return null
         val asked = scope.async {
             runCatching {
-                Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)?.let { eu.kanade.tachiyomi.data.library.MugiMetadata.resolve(it) }
+                Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)?.let {
+                    // not found a while ago (often: no internet just then) is asked again, not kept for the whole day
+                    val old = eu.kanade.tachiyomi.data.library.MugiMetadata.cached(mangaId)
+                    val again = old != null && old.kind == null && System.currentTimeMillis() - old.checkedAt > 120_000
+                    eu.kanade.tachiyomi.data.library.MugiMetadata.resolve(it, force = again)
+                }
             }
             Unit
         }
