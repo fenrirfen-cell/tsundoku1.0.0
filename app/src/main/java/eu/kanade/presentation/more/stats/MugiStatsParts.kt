@@ -171,7 +171,7 @@ internal fun MugiReadingCard(onClick: () -> Unit) {
 /** What stands on top of Home; you choose in Edit Home (owner, Dec 29: "let the user decide"). */
 enum class MugiHomeCardKind(val word: String, val line: String) {
     KEEP("Keep reading", "Book and streak"),
-    WEEK("Week in covers", "A cover a day"),
+    WEEK("Your week", "A cover a day"),
     OFF("Off", "Only your rows"),
 }
 

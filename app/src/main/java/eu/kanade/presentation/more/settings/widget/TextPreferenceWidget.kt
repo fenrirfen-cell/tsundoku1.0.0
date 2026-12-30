@@ -36,7 +36,9 @@ fun TextPreferenceWidget(
             subcomponent = if (!short && !subtitle.isNullOrBlank()) {
                 {
                     Text(
-                        subtitle, color = if (look.choice) eu.kanade.presentation.components.MugiScreenColors.Accent else Color(0xFFB4B5BA),
+                        subtitle,
+                        // a long line explains; a short one is what you picked
+                        color = if (look.choice && subtitle.length <= 34) eu.kanade.presentation.components.MugiScreenColors.Accent else Color(0xFFB4B5BA),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 10,
                     )
                 }

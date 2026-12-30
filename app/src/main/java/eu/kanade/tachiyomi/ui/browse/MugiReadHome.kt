@@ -946,7 +946,7 @@ private fun HomeKind(name: String, line: String, colors: List<Long>, on: Boolean
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             colors.forEach { Box(Modifier.size(width = 21.dp, height = 30.dp).clip(RoundedCornerShape(5.dp)).background(Color(it))) }
         }
-        Text(name, color = if (on) accent else White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 9.dp))
+        Text(name, color = if (on) accent else White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
         Text(line, color = Soft, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

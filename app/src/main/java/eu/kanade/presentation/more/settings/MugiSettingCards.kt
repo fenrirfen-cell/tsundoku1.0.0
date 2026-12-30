@@ -274,7 +274,10 @@ internal fun MugiPreferenceCards(items: List<Preference>, modifier: Modifier, co
 /** The top of a settings page: back, the name in the middle, and what the page can do on the right. */
 @Composable
 internal fun MugiSettingsTop(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    // what you scroll goes away under the name instead of standing behind it
+    val page = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val under = androidx.compose.ui.graphics.Brush.verticalGradient(0f to page, 0.82f to page.copy(alpha = 0.97f), 1f to page.copy(alpha = 0f))
+    Box(Modifier.fillMaxWidth().background(under).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (onBack != null) Box(Modifier.align(Alignment.CenterStart)) { MugiTopCircle(MugiTopAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)) }
         Text(
             title, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
