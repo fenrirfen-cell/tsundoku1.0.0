@@ -130,7 +130,7 @@ private fun PairCard(pair: MugiRowStyles.Pick, on: Boolean, books: List<MugiShel
     val second = pair.second ?: pair.first
     val shape = RoundedCornerShape(18.dp)
     Column(modifier.choice(shape, on).clickable(role = Role.RadioButton) { MugiRowStyles.use(pair) }.semantics { selected = on }.padding(bottom = 8.dp)) {
-        Box(Modifier.fillMaxWidth().height(122.dp)) {
+        Box(Modifier.fillMaxWidth().height(140.dp)) {
             // your own books in both looks, small; nothing in it can be tapped
             CompositionLocalProvider(LocalMugiOwnColors provides false) {
                 val some = remember(books) { MugiFeed(books.take(6), true, 0) {} }
