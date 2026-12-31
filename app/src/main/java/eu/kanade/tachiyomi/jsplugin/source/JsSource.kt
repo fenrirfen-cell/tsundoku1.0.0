@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.lang.normalizeHtmlDescription
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -57,16 +58,229 @@ class JsSource(
     // Single-thread executor for JS execution to avoid JNI caching issues
     // QuickJS caches the JNI environment on the thread that creates it,
     // so all operations must happen on the same thread
-    private val jsExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "JsSource-$pluginId").apply { isDaemon = true }
-    }
-    private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
+    /**
+     * One running copy of the plugin. QuickJS does one call at a time, and the wait for the website counts as part of the
+     * call: with a single copy all rows of a page stood in line (owner, Dec 31: novel pages load slower than manga ones).
+     */
+    private inner class Lane(val number: Int) {
+        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "JsSource-$pluginId-$number").apply { isDaemon = true } }
+        val dispatcher = executor.asCoroutineDispatcher()
 
-    // Cached runtime instance to avoid recreating for every method call
-    @Volatile private var cachedInstance: eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance? = null
-    private val instanceLock = Any()
-    private val instanceMutex = kotlinx.coroutines.sync.Mutex()
-    private var lastUsed = System.currentTimeMillis()
+        // Cached runtime instance to avoid recreating for every method call
+        @Volatile var cachedInstance: eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance? = null
+        val instanceLock = Any()
+        val instanceMutex = kotlinx.coroutines.sync.Mutex()
+
+        @Volatile var lastUsed = System.currentTimeMillis()
+
+        /** Calls that are running or waiting here. */
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /**
+         * Get or create a cached plugin instance to avoid expensive re-initialization.
+         * Must be called from dispatcher to ensure proper JNI environment.
+         */
+        private suspend fun getOrCreateInstance(): eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance = withContext(
+            dispatcher,
+        ) {
+            // instanceMutex serializes check-create-assign; instanceLock additionally guards
+            // cachedInstance so invalidateInstance (any thread) can't race these accesses.
+            instanceMutex.withLock {
+                val now = System.currentTimeMillis()
+                val existing = synchronized(instanceLock) {
+                    val current = cachedInstance
+                    when {
+                        current == null -> null
+                        (now - lastUsed) < INSTANCE_TIMEOUT_MS -> {
+                            lastUsed = now
+                            current
+                        }
+                        else -> {
+                            runCatching { current.close() }
+                            cachedInstance = null
+                            if (number > 0) running.decrementAndGet()
+                            null
+                        }
+                    }
+                }
+                if (existing != null) return@withLock existing
+
+                val runtime = PluginRuntime(pluginId, context, dispatcher, baseUrl, protobuf = listOf("rotobuf", "etchProto", "arseProto").any { it in jsCode })
+                val newInstance = try {
+                    runtime.executePlugin(jsCode)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Failed to execute plugin" }
+                    throw e
+                }
+
+                if (!siteOverride.isNullOrBlank()) {
+                    val escapedSiteOverride = escapeJsString(siteOverride)
+                    newInstance.execute(
+                        """
+                        if (globalThis.plugin) {
+                            globalThis.plugin.site = '$escapedSiteOverride';
+                            globalThis.plugin.sourceSite = globalThis.plugin.site;
+                        }
+                        """.trimIndent(),
+                    )
+                }
+
+                synchronized(instanceLock) {
+                    lastUsed = System.currentTimeMillis()
+                    cachedInstance = newInstance
+                    if (number > 0) running.incrementAndGet()
+                }
+                newInstance
+            }
+        }
+
+        /**
+         * Invalidate the cached instance (call on errors).
+         * [expected] guards against closing a runtime that was already replaced: a failing call
+         * holding an old instance must not kill the fresh one a concurrent caller created.
+         */
+        fun invalidateInstance(expected: eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance? = null) {
+            synchronized(instanceLock) {
+                if (expected != null && cachedInstance !== expected) return
+                val gone = cachedInstance ?: return
+                runCatching { gone.close() }
+                cachedInstance = null
+                if (number > 0) running.decrementAndGet()
+            }
+        }
+
+        suspend fun executePluginMethodAttempt(methodCall: String): String {
+            val instance = try {
+                getOrCreateInstance()
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Failed to create plugin instance" }
+                throw e
+            }
+
+            val token = "tsundoku_${System.nanoTime()}"
+            val escapedSiteOverride = siteOverride
+                ?.takeIf { it.isNotBlank() }
+                ?.let { escapeJsString(it) }
+            try {
+                if (escapedSiteOverride != null) {
+                    instance.execute(
+                        """
+                        if (globalThis.plugin) {
+                            globalThis.plugin.site = '$escapedSiteOverride';
+                            globalThis.plugin.sourceSite = globalThis.plugin.site;
+                        }
+                        """.trimIndent(),
+                    )
+                }
+                logcat(LogPriority.INFO) { "JsSource[$pluginId]: Executing: $methodCall" }
+
+                // Store result in global variable, handle Promise resolution in JS
+                instance.execute(
+                    """
+                    (function() {
+                        globalThis.__tsundoku_result_$token = null;
+                        globalThis.__tsundoku_error_$token = null;
+                        globalThis.__tsundoku_done_$token = false;
+
+                        try {
+                            var maybePromise = ($methodCall);
+                            Promise.resolve(maybePromise).then(function(result) {
+                                try {
+                                    globalThis.__tsundoku_result_$token = JSON.stringify(result);
+                                } catch(e) {
+                                    globalThis.__tsundoku_result_$token = 'null';
+                                }
+                                globalThis.__tsundoku_done_$token = true;
+                            }).catch(function(e) {
+                                globalThis.__tsundoku_error_$token = (e && e.stack) ? (String(e) + '\n' + e.stack) : String(e);
+                                globalThis.__tsundoku_done_$token = true;
+                            });
+                        } catch(e) {
+                            globalThis.__tsundoku_error_$token = (e && e.stack) ? (String(e) + '\n' + e.stack) : String(e);
+                            globalThis.__tsundoku_done_$token = true;
+                        }
+                    })();
+                    """.trimIndent(),
+                )
+
+                // Poll for completion with proper async waiting
+                // QuickJS asyncFunction needs actual time to execute Kotlin coroutines
+                var attempts = 0
+                val maxAttempts = 600 // 30 seconds max (600 * 50ms)
+                while (attempts < maxAttempts) {
+                    val done = instance.execute("globalThis.__tsundoku_done_$token") as? Boolean ?: false
+                    if (done) break
+                    attempts++
+                    // Give async functions time to execute their Kotlin coroutines
+                    kotlinx.coroutines.delay(50)
+                    // Also process JS microtasks
+                    instance.execute("null")
+                }
+
+                if (attempts >= maxAttempts) {
+                    logcat(LogPriority.WARN) { "JsSource[$pluginId]: Execution timed out after ${maxAttempts * 50}ms" }
+                }
+
+                // Read results FIRST before cleanup
+                val error = instance.execute("globalThis.__tsundoku_error_$token") as? String
+                val jsonResult = instance.execute("globalThis.__tsundoku_result_$token") as? String
+
+                // Cleanup global variables AFTER reading
+                instance.execute(
+                    """
+                    delete globalThis.__tsundoku_result_$token;
+                    delete globalThis.__tsundoku_error_$token;
+                    delete globalThis.__tsundoku_done_$token;
+                    if (globalThis.__clearCheerioCache) {
+                        globalThis.__clearCheerioCache();
+                    }
+                    """.trimIndent(),
+                )
+
+                // Check for errors - "null" string from error means no error, not "Plugin error: null"
+                if (!error.isNullOrEmpty() && error != "null") {
+                    throw Exception("Plugin error while executing [$methodCall]: $error")
+                }
+
+                logcat(LogPriority.INFO) { "JsSource[$pluginId]: Result: ${jsonResult?.take(200)}" }
+                return jsonResult ?: "null"
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Error executing: $methodCall" }
+                // Invalidate on critical errors so the dead runtime isn't reused
+                val message = e.message.orEmpty()
+                if (message.contains("SyntaxError", ignoreCase = true) ||
+                    message.contains("vm is not cached", ignoreCase = true) ||
+                    message.contains("context is destroyed", ignoreCase = true)
+                ) {
+                    invalidateInstance(expected = instance)
+                }
+                throw e
+            }
+        }
+    }
+
+    private val lanes = List(LANES) { lazy { Lane(it) } }
+    private val laneLock = Any()
+
+    /**
+     * Where the next call goes. Lists ([side]) may use the extra copies when the first is busy; everything else stays with
+     * the first one, because some plugins remember things between calls.
+     */
+    private fun lane(side: Boolean): Lane = synchronized(laneLock) {
+        val first = lanes[0].value
+        val pick = if (!side || first.calls.get() == 0) {
+            first
+        } else {
+            val open = lanes.drop(1).filter { it.isInitialized() }.map { it.value }
+            open.firstOrNull { it.calls.get() == 0 && it.cachedInstance != null }
+                ?: lanes.drop(1).firstOrNull { !it.isInitialized() || (it.value.calls.get() == 0 && it.value.cachedInstance == null) }
+                    ?.takeIf { running.get() < SIDE_MOST }?.value
+                ?: (open + first).filter { it === first || it.cachedInstance != null || it.calls.get() > 0 }.minBy { it.calls.get() }
+        }
+        pick.calls.incrementAndGet()
+        pick
+    }
+
 
     // Chapter list may aggregate parseNovel + N parsePage calls; re-deriving it would refetch every page.
     private val chaptersCache = java.util.concurrent.ConcurrentHashMap<String, Pair<List<SChapter>, Long>>()
@@ -88,6 +302,13 @@ class JsSource(
     @Volatile private var pluginSettingsJsonCache: String? = null
 
     companion object {
+        /** Copies of one plugin that may run beside each other, and of all plugins together besides the first ones. */
+        private const val LANES = 3
+        private const val SIDE_MOST = 4
+        private const val SIDE_KEEP_MS = 60_000L
+        private val running = java.util.concurrent.atomic.AtomicInteger(0)
+        private val sideScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
         private const val INSTANCE_TIMEOUT_MS = 15 * 60_000L // starting a plugin again takes a while, and an old one isn't freed before the next call anyway
 
         // Sentinel handed to plugin.resolveUrl to discover its base/prefix join shape.
@@ -179,88 +400,31 @@ class JsSource(
     }
 
     /**
-     * Get or create a cached plugin instance to avoid expensive re-initialization.
-     * Must be called from jsDispatcher to ensure proper JNI environment.
-     */
-    private suspend fun getOrCreateInstance(): eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance = withContext(
-        jsDispatcher,
-    ) {
-        // instanceMutex serializes check-create-assign; instanceLock additionally guards
-        // cachedInstance so invalidateInstance (any thread) can't race these accesses.
-        instanceMutex.withLock {
-            val now = System.currentTimeMillis()
-            val existing = synchronized(instanceLock) {
-                val current = cachedInstance
-                when {
-                    current == null -> null
-                    (now - lastUsed) < INSTANCE_TIMEOUT_MS -> {
-                        lastUsed = now
-                        current
-                    }
-                    else -> {
-                        runCatching { current.close() }
-                        cachedInstance = null
-                        null
-                    }
-                }
-            }
-            if (existing != null) return@withLock existing
-
-            val runtime = PluginRuntime(pluginId, context, jsDispatcher, baseUrl, protobuf = listOf("rotobuf", "etchProto", "arseProto").any { it in jsCode })
-            val newInstance = try {
-                runtime.executePlugin(jsCode)
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Failed to execute plugin" }
-                throw e
-            }
-
-            if (!siteOverride.isNullOrBlank()) {
-                val escapedSiteOverride = escapeJsString(siteOverride)
-                newInstance.execute(
-                    """
-                    if (globalThis.plugin) {
-                        globalThis.plugin.site = '$escapedSiteOverride';
-                        globalThis.plugin.sourceSite = globalThis.plugin.site;
-                    }
-                    """.trimIndent(),
-                )
-            }
-
-            synchronized(instanceLock) {
-                lastUsed = System.currentTimeMillis()
-                cachedInstance = newInstance
-            }
-            newInstance
-        }
-    }
-
-    /**
-     * Invalidate the cached instance (call on errors).
-     * [expected] guards against closing a runtime that was already replaced: a failing call
-     * holding an old instance must not kill the fresh one a concurrent caller created.
-     */
-    private fun invalidateInstance(expected: eu.kanade.tachiyomi.jsplugin.runtime.PluginInstance? = null) {
-        synchronized(instanceLock) {
-            if (expected != null && cachedInstance !== expected) return
-            runCatching { cachedInstance?.close() }
-            cachedInstance = null
-        }
-    }
-
-    /**
      * Close the cached QuickJS runtime to free native memory without killing the executor.
      * Safe while the source may still be referenced; the next call recreates the runtime.
      */
-    suspend fun releaseRuntime() = withContext(jsDispatcher) {
-        invalidateInstance()
+    suspend fun releaseRuntime() {
+        lanes.filter { it.isInitialized() }.forEach { l -> withContext(l.value.dispatcher) { l.value.invalidateInstance() } }
+    }
+
+    /** The extra copies are only for filling a page: they go again when nothing used them for a while. */
+    private fun closeSoon(lane: Lane) {
+        sideScope.launch {
+            kotlinx.coroutines.delay(SIDE_KEEP_MS)
+            if (lane.calls.get() == 0 && System.currentTimeMillis() - lane.lastUsed >= SIDE_KEEP_MS - 500) {
+                runCatching { withContext(lane.dispatcher) { if (lane.calls.get() == 0) lane.invalidateInstance() } }
+            }
+        }
     }
 
     /**
      * Force cleanup of resources. Call when navigating away.
      */
     fun cleanup() {
-        invalidateInstance()
-        jsExecutor.shutdown()
+        lanes.filter { it.isInitialized() }.forEach {
+            it.value.invalidateInstance()
+            it.value.executor.shutdown()
+        }
     }
 
     fun withSiteOverride(site: String?): JsSource {
@@ -280,127 +444,27 @@ class JsSource(
      * QuickJS-KT doesn't always properly await Promises returned from evaluate().
      * We use a global variable approach to store the result after Promise resolution.
      */
-    private suspend fun executePluginMethod(methodCall: String): String = withContext(jsDispatcher) {
+    private suspend fun executePluginMethod(methodCall: String, side: Boolean = false): String {
+        val lane = lane(side)
         try {
-            executePluginMethodAttempt(methodCall)
-        } catch (e: Exception) {
-            // The runtime can be closed under an in-flight call (releaseRuntime after a plugin
-            // update, instance timeout); the attempt already invalidated it, so retry once.
-            if (e.message.orEmpty().contains("context is destroyed", ignoreCase = true)) {
-                logcat(LogPriority.WARN) { "JsSource[$pluginId]: runtime closed mid-call, retrying: $methodCall" }
-                executePluginMethodAttempt(methodCall)
-            } else {
-                throw e
-            }
-        }
-    }
-
-    private suspend fun executePluginMethodAttempt(methodCall: String): String {
-        val instance = try {
-            getOrCreateInstance()
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Failed to create plugin instance" }
-            throw e
-        }
-
-        val token = "tsundoku_${System.nanoTime()}"
-        val escapedSiteOverride = siteOverride
-            ?.takeIf { it.isNotBlank() }
-            ?.let { escapeJsString(it) }
-        try {
-            if (escapedSiteOverride != null) {
-                instance.execute(
-                    """
-                    if (globalThis.plugin) {
-                        globalThis.plugin.site = '$escapedSiteOverride';
-                        globalThis.plugin.sourceSite = globalThis.plugin.site;
+            return withContext(lane.dispatcher) {
+                try {
+                    lane.executePluginMethodAttempt(methodCall)
+                } catch (e: Exception) {
+                    // The runtime can be closed under an in-flight call (releaseRuntime after a plugin
+                    // update, instance timeout); the attempt already invalidated it, so retry once.
+                    if (e.message.orEmpty().contains("context is destroyed", ignoreCase = true)) {
+                        logcat(LogPriority.WARN) { "JsSource[$pluginId]: runtime closed mid-call, retrying: $methodCall" }
+                        lane.executePluginMethodAttempt(methodCall)
+                    } else {
+                        throw e
                     }
-                    """.trimIndent(),
-                )
-            }
-            logcat(LogPriority.INFO) { "JsSource[$pluginId]: Executing: $methodCall" }
-
-            // Store result in global variable, handle Promise resolution in JS
-            instance.execute(
-                """
-                (function() {
-                    globalThis.__tsundoku_result_$token = null;
-                    globalThis.__tsundoku_error_$token = null;
-                    globalThis.__tsundoku_done_$token = false;
-
-                    try {
-                        var maybePromise = ($methodCall);
-                        Promise.resolve(maybePromise).then(function(result) {
-                            try {
-                                globalThis.__tsundoku_result_$token = JSON.stringify(result);
-                            } catch(e) {
-                                globalThis.__tsundoku_result_$token = 'null';
-                            }
-                            globalThis.__tsundoku_done_$token = true;
-                        }).catch(function(e) {
-                            globalThis.__tsundoku_error_$token = (e && e.stack) ? (String(e) + '\n' + e.stack) : String(e);
-                            globalThis.__tsundoku_done_$token = true;
-                        });
-                    } catch(e) {
-                        globalThis.__tsundoku_error_$token = (e && e.stack) ? (String(e) + '\n' + e.stack) : String(e);
-                        globalThis.__tsundoku_done_$token = true;
-                    }
-                })();
-                """.trimIndent(),
-            )
-
-            // Poll for completion with proper async waiting
-            // QuickJS asyncFunction needs actual time to execute Kotlin coroutines
-            var attempts = 0
-            val maxAttempts = 600 // 30 seconds max (600 * 50ms)
-            while (attempts < maxAttempts) {
-                val done = instance.execute("globalThis.__tsundoku_done_$token") as? Boolean ?: false
-                if (done) break
-                attempts++
-                // Give async functions time to execute their Kotlin coroutines
-                kotlinx.coroutines.delay(50)
-                // Also process JS microtasks
-                instance.execute("null")
-            }
-
-            if (attempts >= maxAttempts) {
-                logcat(LogPriority.WARN) { "JsSource[$pluginId]: Execution timed out after ${maxAttempts * 50}ms" }
-            }
-
-            // Read results FIRST before cleanup
-            val error = instance.execute("globalThis.__tsundoku_error_$token") as? String
-            val jsonResult = instance.execute("globalThis.__tsundoku_result_$token") as? String
-
-            // Cleanup global variables AFTER reading
-            instance.execute(
-                """
-                delete globalThis.__tsundoku_result_$token;
-                delete globalThis.__tsundoku_error_$token;
-                delete globalThis.__tsundoku_done_$token;
-                if (globalThis.__clearCheerioCache) {
-                    globalThis.__clearCheerioCache();
                 }
-                """.trimIndent(),
-            )
-
-            // Check for errors - "null" string from error means no error, not "Plugin error: null"
-            if (!error.isNullOrEmpty() && error != "null") {
-                throw Exception("Plugin error while executing [$methodCall]: $error")
             }
-
-            logcat(LogPriority.INFO) { "JsSource[$pluginId]: Result: ${jsonResult?.take(200)}" }
-            return jsonResult ?: "null"
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "JsSource[$pluginId]: Error executing: $methodCall" }
-            // Invalidate on critical errors so the dead runtime isn't reused
-            val message = e.message.orEmpty()
-            if (message.contains("SyntaxError", ignoreCase = true) ||
-                message.contains("vm is not cached", ignoreCase = true) ||
-                message.contains("context is destroyed", ignoreCase = true)
-            ) {
-                invalidateInstance(expected = instance)
-            }
-            throw e
+        } finally {
+            lane.lastUsed = System.currentTimeMillis()
+            lane.calls.decrementAndGet()
+            if (lane.number > 0) closeSoon(lane)
         }
     }
 
@@ -412,7 +476,7 @@ class JsSource(
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         try {
             val currentResult =
-                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })")
+                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })", side = true)
             val parsed = parseMangasPage(currentResult, page)
             maybeMore(parsed)
         } catch (e: Exception) {
@@ -424,7 +488,7 @@ class JsSource(
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
         try {
             val currentResult =
-                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: true, filters: plugin.filters })")
+                executePluginMethod("plugin.popularNovels($page, { showLatestNovels: true, filters: plugin.filters })", side = true)
             val parsed = parseMangasPage(currentResult, page)
             maybeMore(parsed)
         } catch (e: Exception) {
@@ -455,14 +519,14 @@ class JsSource(
 
             if (query.isNotBlank()) {
                 // Use searchNovels for text search
-                val currentResult = executePluginMethod("plugin.searchNovels('$escapedQuery', $page)")
+                val currentResult = executePluginMethod("plugin.searchNovels('$escapedQuery', $page)", side = true)
                 val parsed = parseMangasPage(currentResult, page)
                 maybeMore(parsed)
             } else if (hasActiveFilters) {
                 // Use popularNovels with user-modified filters
                 val filtersJs = convertFiltersToJs(filters)
                 val currentResult =
-                    executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: $filtersJs })")
+                    executePluginMethod("plugin.popularNovels($page, { showLatestNovels: false, filters: $filtersJs })", side = true)
                 val parsed = parseMangasPage(currentResult, page)
                 maybeMore(parsed)
             } else {
@@ -470,6 +534,7 @@ class JsSource(
                 val currentResult =
                     executePluginMethod(
                         "plugin.popularNovels($page, { showLatestNovels: false, filters: plugin.filters })",
+                        side = true,
                     )
                 val parsed = parseMangasPage(currentResult, page)
                 maybeMore(parsed)
@@ -651,13 +716,29 @@ class JsSource(
         return listOf(Page(0, chapter.url, ""))
     }
 
+    private fun filterPrefs() = context.getSharedPreferences("mugi_plugin_filters", android.content.Context.MODE_PRIVATE)
+
+    /** Another version, other code or another site: asked again. */
+    private val filterStamp: String get() = "$version|${jsCode.hashCode()}|${siteOverride.orEmpty()}"
+
+    private fun keptFilters(): String? = runCatching {
+        filterPrefs().getString(pluginId, null)?.takeIf { it.startsWith("$filterStamp\n") }?.substringAfter('\n')
+    }.getOrNull()
+
+    private fun keepFilters(json: String) {
+        // nothing found is never kept: the plugin may only have been starting
+        if (json.length > 4) runCatching { filterPrefs().edit().putString(pluginId, "$filterStamp\n$json").apply() }
+    }
+
     override fun getFilterList(): FilterList {
         return try {
             // Synchronous interface, so the first call must runBlocking into JS. Cache the raw
             // JSON but re-parse per call; Filter instances are stateful.
+            // Also kept for the next start of the app: a page shouldn't wait for the plugin to start only to know its genres.
             val result = filtersJsonCache
+                ?: keptFilters()?.also { filtersJsonCache = it }
                 ?: runBlocking { executePluginMethod("plugin.filters || {}") }
-                    .also { filtersJsonCache = it }
+                    .also { filtersJsonCache = it; keepFilters(it) }
             parseFiltersFromJson(result)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error getting filters for ${plugin.name}" }

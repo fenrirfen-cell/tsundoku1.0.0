@@ -295,7 +295,10 @@ private val Gold = Color(0xFFF5C45E)
 
 /** The story itself: some sites start with a line of stars, votes and bookmarks (seen on Comix, Dec 29). */
 internal fun storyOf(text: String?): String? = text?.trim()?.lines()
-    ?.dropWhile { it.isBlank() || it.trim().first() in "★☆⭐✩✪" }?.joinToString(" ") { it.trim() }?.trim()?.takeIf { it.isNotEmpty() }
+    ?.dropWhile { it.isBlank() || it.trim().first() in "★☆⭐✩✪" }?.joinToString(" ") { it.trim() }?.replaceFirst(Counts, "")?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Others start with counts: "Views: 340 Chapters: 51" (seen on Novel Archive, Dec 31). */
+private val Counts = Regex("""^(?:(?:total )?(?:views|chapters|words|rating|ratings|votes|likes|bookmarks|followers|readers|favorites|rank)\s*:\s*#?\d[\d.,]*(?:/\d+)?\s?[kmb]?(?![\w])[\s|·•,;–-]*)+""", RegexOption.IGNORE_CASE)
 
 /** "Chapter 120" takes the room the name needs. */
 internal fun brief(chapter: String) = chapter.replace(Regex("""^chapter\s+(?=\d)""", RegexOption.IGNORE_CASE), "Ch. ")

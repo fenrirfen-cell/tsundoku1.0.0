@@ -1,0 +1,190 @@
+package eu.kanade.tachiyomi.ui.browse
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import eu.kanade.presentation.browse.MugiGenrePick
+import eu.kanade.presentation.browse.mugiRowIcon
+import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.source.model.Source
+
+private val Choices = listOf(
+    Kind.POPULAR to "Popular", Kind.LATEST to "Just updated", Kind.NEW to "New series", Kind.AL_TOP to "Top rated", Kind.GENRES to "A genre", Kind.FINISHED to "Finished",
+)
+
+/** Puts a new row at the end of your own Home: from all your sources, in its usual look. Holding its name changes the rest. */
+internal fun mugiAddRow(page: String, all: List<String>, kind: Kind, genre: String?, novels: Boolean) {
+    val id = System.currentTimeMillis()
+    // rows you put in your own order: this one goes behind all of them
+    MugiRowSetup.of(page).let { if (it.order.isNotEmpty()) MugiRowSetup.set(page, it.copy(order = all + "r$id")) }
+    MugiMyRows.add(MugiMyRows.Row(id, kind, genre, if (kind == Kind.AL_TOP) MugiAniList.ID else null, firstLook(kind), novels))
+}
+
+/** Pure (tested): a book for each of the six, one that belongs there when it's known, and none twice. */
+internal fun <T : Any> mugiOnePer(own: List<List<T>>, rest: List<T>, id: (T) -> Any): List<T?> {
+    val used = HashSet<Any>()
+    val first = own.map { l -> l.firstOrNull { id(it) !in used }?.also { used += id(it) } }
+    val left = rest.filter { id(it) !in used }.distinctBy(id).iterator()
+    return first.map { it ?: if (left.hasNext()) left.next() else null }
+}
+
+/**
+ * The end of your own Home (owner-approved picture B, Dec 31): a thin line with a small +. Tapped, the six kinds of rows as
+ * round covers; one more tap and the row is there. [shown]: books that are on the page already, for covers.
+ */
+@Composable
+internal fun MugiAddRowLine(open: Boolean, onOpen: (Boolean) -> Unit, sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onAdd: (Kind, String?) -> Unit) {
+    val into = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var genres by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open) genres = false }
+    val bar = with(LocalDensity.current) { 150.dp.toPx() }
+    BackHandler(open) { if (genres) genres = false else onOpen(false) }
+    // it opens under the line: the page goes up until all of it is above the bar
+    LaunchedEffect(open, genres) {
+        if (!open) return@LaunchedEffect
+        delay(320)
+        into.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + bar))
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(into).onSizeChanged { size = it }) {
+        val turn by animateFloatAsState(if (open) 45f else 0f, label = "plus")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val ink = MugiGlass.ink
+            Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, ink.copy(alpha = 0.24f)))))
+            Box(
+                Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { onOpen(!open) }.semantics { contentDescription = if (open) "Close" else "Add a row" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(30.dp).mugiGlassKey(CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, tint = MugiGlass.soft, modifier = Modifier.size(18.dp).rotate(turn))
+                }
+            }
+            Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(ink.copy(alpha = 0.24f), Color.Transparent))))
+        }
+        AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            if (genres) Genres(sources) { onAdd(Kind.GENRES, it) } else Round(sources, novels, shown) { if (it == Kind.GENRES) genres = true else onAdd(it, null) }
+        }
+    }
+}
+
+@Composable
+private fun Round(sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onPick: (Kind) -> Unit) {
+    val ids = sources.map { it.id }
+    LaunchedEffect(ids, novels) { if (ids.isNotEmpty()) MugiHomeMix.load(ids, novels) }
+    LaunchedEffect(novels) { MugiAniList.load(novels) }
+    val mix = MugiHomeMix.mix(novels)?.shelves.orEmpty()
+    val top = MugiAniList.shelf(Kind.AL_TOP, novels)?.books.orEmpty()
+    val mine = MugiMyRows.rows.value.filter { it.novels == novels }
+    val own = Choices.map { (k, _) ->
+        if (k == Kind.AL_TOP) top else mix.filter { it.kind == k }.flatMap { it.books.orEmpty() } + mine.filter { it.kind == k }.flatMap { MugiMyRows.books[it.id].orEmpty() }
+    }
+    val art = mugiOnePer(own, shown + mix.flatMap { it.books.orEmpty() } + top) { it.manga.id }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        val across = if (maxWidth >= 600.dp) 6 else 3
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Choices.withIndex().chunked(across).forEach { line ->
+                Row(Modifier.fillMaxWidth()) { line.forEach { (i, c) -> One(c.first, c.second, art[i], Modifier.weight(1f)) { onPick(c.first) } } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun One(kind: Kind, name: String, book: MugiShelfBook?, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 97.dp).fillMaxWidth(0.86f).aspectRatio(1f)) {
+            Box(Modifier.fillMaxSize().border(1.4.dp, MugiGlass.ink.copy(alpha = 0.68f), CircleShape).padding(4.dp).clip(CircleShape).background(MugiGlass.line)) {
+                if (book != null) AsyncImage(book.manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            }
+            Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(MugiGlass.base).padding(1.5.dp).clip(CircleShape).background(if (MugiGlass.light) Color.White else Color(0xFF2B2B2E)), contentAlignment = Alignment.Center) {
+                Icon(mugiRowIcon(kind, name), contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(15.dp))
+            }
+        }
+        Text(name, color = MugiGlass.ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Which genre: four at a time and a search, like the genres row. */
+@Composable
+private fun Genres(sources: List<Source>, onPick: (String) -> Unit) {
+    val ids = sources.map { it.id }
+    val names by produceState<List<String>?>(null, ids) { value = withContext(Dispatchers.IO) { mugiGenresFrom(ids) } }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).mugiGlass(RoundedCornerShape(26.dp)).padding(bottom = 10.dp)) {
+        when (val n = names) {
+            null -> Spacer(Modifier.fillMaxWidth().height(98.dp))
+            else -> if (n.isEmpty()) Text("None of your sources has a genre list.", color = MugiGlass.soft, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) else MugiGenrePick("Which genre?", n, onPick)
+        }
+    }
+}
+
+internal fun mugiGenresFrom(ids: List<Long>): List<String> =
+    ids.flatMap { i -> MugiShelfFill.source(i)?.let { s -> runCatching { MugiShelfFill.genres(s) }.getOrNull() }.orEmpty() }
+        .groupBy { it.lowercase() }.values.sortedByDescending { it.size }.map { it.first() }.take(60)

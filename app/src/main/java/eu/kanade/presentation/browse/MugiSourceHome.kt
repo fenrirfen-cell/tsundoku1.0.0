@@ -52,13 +52,13 @@ internal fun mugiSourceRows(source: CatalogueSource): List<MugiShelf>? {
 internal fun mugiPageOf(source: Long) = "s$source"
 
 /** What holding a row's name does on a page that keeps its setup in [MugiRowSetup]. */
-internal fun mugiRowEdit(page: String, all: List<String>, shown: List<String>, id: String, look: MugiRowPlan.Look, onRemove: (() -> Unit)? = null): MugiRowEdit {
+internal fun mugiRowEdit(page: String, all: List<String>, shown: List<String>, id: String, look: MugiRowPlan.Look, onRemove: (() -> Unit)? = null, from: MugiRowFrom? = null): MugiRowEdit {
     val at = shown.indexOf(id)
     val mine = MugiRowSetup.of(page).styles[id]
     return MugiRowEdit(
         mine ?: MugiRowStyles.pick.value.at(at), at, mine != null, { MugiRowSetup.style(page, id, it) },
         look, { l: MugiRowPlan.Look -> MugiRowSetup.look(page, id, l) }.takeIf { look != MugiRowPlan.Look.GENRES },
-        { MugiRowSetup.move(page, all, shown, id, -1) }.takeIf { at > 0 }, { MugiRowSetup.move(page, all, shown, id, 1) }.takeIf { at >= 0 && at < shown.lastIndex }, onRemove,
+        { MugiRowSetup.move(page, all, shown, id, -1) }.takeIf { at > 0 }, { MugiRowSetup.move(page, all, shown, id, 1) }.takeIf { at >= 0 && at < shown.lastIndex }, onRemove, from,
     ) { MugiRowSetup.show(page, id, false) }
 }
 

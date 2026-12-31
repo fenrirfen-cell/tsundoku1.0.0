@@ -181,7 +181,6 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
     val named = MugiShelfActions(onOpen = open, sourceOf = { id: Long -> byId[id] })
     val forYou = MugiShelfActions(onOpen = open, onHold = { held = it }, sourceOf = { id: Long -> byId[id] })
     val picked = remember(novels) { mutableStateOf(emptyList<String>()) }
-    var adding by remember { mutableStateOf<Kind?>(null) }
     var asking by remember { mutableStateOf(false) }
 
     // nothing read yet: the first book on the page gives the colors
@@ -201,8 +200,8 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
             }
             MugiForYou.load(ids, novels, again = true)
         }) {
-            if (own && rows.isEmpty()) {
-                Empty(sources.isEmpty(), { HomeCard(novels, push) }, { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { adding = it; asking = true }
+            if (own && rows.isEmpty() && !asking) {
+                Empty(sources.isEmpty(), { HomeCard(novels, push) }, { push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }, { asking = true }) { mugiAddRow(page, emptyList(), it, null, novels) }
                 return@MugiPull
             }
             val order = rows.map { it.id }
@@ -211,14 +210,17 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                 if (MugiHomeRows.card.value != MugiHomeCardKind.OFF) item(key = "card") { HomeCard(novels, push) }
                 when {
                     !ready -> Unit
+                    own && rows.isEmpty() -> Unit
                     !any && !own -> item(key = "none") { HomeNote("No ${if (novels) "novel" else "manga"} sources yet", "Add one and its books show up here.", "Add sources", onAdd) }
                     shown.isEmpty() && rows.isNotEmpty() -> item(key = "off") { HomeNote("Every row is turned off", "Turn one back on, or pick a source above.", "Show all rows") { MugiRowSetup.set(page, setup.copy(off = emptySet())) } }
                     shown.isEmpty() && latest && !mixing -> item(key = "nolatest") { HomeNote("No new-books list", "None of these sources have one. Popular works on all of them.", "Show popular") { MugiHomeRows.setLatest(false) } }
                     shown.isEmpty() -> item(key = "nothing") { HomeNote("Nothing loaded", "Your sources didn't answer. Check your internet and try again.", "Try again") { MugiDiscoverBooks.again() } }
                 }
                 items(shown, key = { it.id }, contentType = { it.shelf.look }) { r ->
-                    r.mine?.let { m -> LaunchedEffect(m.id, ids, round) { MugiMyRows.load(m, ids, again = round != seenRound.value) } }
-                    val edit = mugiRowEdit(page, order, now, r.id, r.shelf.look, r.mine?.let { m -> { MugiMyRows.remove(m.id) } })
+                    r.mine?.let { m -> LaunchedEffect(m.id, m.from, ids, round) { MugiMyRows.load(m, ids, again = round != seenRound.value) } }
+                    val edit = mugiRowEdit(page, order, now, r.id, r.shelf.look, r.mine?.let { m -> { MugiMyRows.remove(m.id) } }, r.mine?.takeIf { it.kind != Kind.NEW && it.kind != Kind.AL_TOP }?.let { m ->
+                        eu.kanade.presentation.browse.MugiRowFrom(m.from, sources, if (m.kind == Kind.AL_POPULAR) Kind.POPULAR else m.kind, m.genre, m.kind == Kind.POPULAR || m.kind == Kind.AL_POPULAR) { MugiMyRows.from(m, it) }
+                    })
                     if (r.shelf.look == Look.GENRES) {
                         LaunchedEffect(r.genres) { r.genres.flatMap { it.second }.distinct().forEach { if (it !in many) many[it] = canMany(it) } }
                         if (r.genres.isNotEmpty()) MugiGlassGenreShelf(
@@ -232,22 +234,15 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                     }
                 }
                 if (own) item(key = "add") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 56.dp).mugiGlass(CircleShape).clickable(role = Role.Button) { asking = true },
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(20.dp))
-                        Text("Add another row", color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                    MugiAddRowLine(asking, { asking = it }, sources, novels, if (asking) shown.flatMap { it.shelf.books.orEmpty().take(4) } else emptyList()) { kind, genre ->
+                        mugiAddRow(page, order, kind, genre, novels)
+                        asking = false
                     }
                 }
             }
         }
     }
     held?.let { MugiForYouSheet(it, novels, nav?.lastItem ?: return@let, push) { held = null } }
-    // sheets lie over the page and stay dark
-    CompositionLocalProvider(LocalMugiGlass provides false) {
-        if (asking) AddRow(sources, novels, adding) { asking = false; adding = null }
-    }
 }
 
 /** Change this page, for Home. */

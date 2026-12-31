@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -150,8 +151,11 @@ internal fun MugiPageColors(on: Boolean, shelves: List<MugiShelf>?) {
     DisposableEffect(Unit) { onDispose { MugiBackdrop.page.value = null } }
 }
 
+/** Where a row you made is from: one of [sources], or null for all of them together. */
+internal class MugiRowFrom(val now: Long?, val sources: List<tachiyomi.domain.source.model.Source>, val kind: Kind, val genre: String?, val aniList: Boolean, val onPick: (Long?) -> Unit)
+
 /** What holding a row's name can do. A null step means there's nowhere to go. */
-internal class MugiRowEdit(val style: MugiStyle, val turn: Int, val ownStyle: Boolean, val onStyle: (MugiStyle?) -> Unit, val look: Look, val onLook: ((Look) -> Unit)?, val up: (() -> Unit)?, val down: (() -> Unit)?, val onRemove: (() -> Unit)? = null, val onHide: () -> Unit)
+internal class MugiRowEdit(val style: MugiStyle, val turn: Int, val ownStyle: Boolean, val onStyle: (MugiStyle?) -> Unit, val look: Look, val onLook: ((Look) -> Unit)?, val up: (() -> Unit)?, val down: (() -> Unit)?, val onRemove: (() -> Unit)? = null, val from: MugiRowFrom? = null, val onHide: () -> Unit)
 
 /** On Home the page keeps the colors of the book you read; elsewhere the big card in front gives them. */
 internal val LocalMugiOwnColors = androidx.compose.runtime.staticCompositionLocalOf { true }
@@ -253,11 +257,26 @@ private fun Title(
 private fun RowMenu(open: Boolean, edit: MugiRowEdit, onClose: () -> Unit) {
     var looks by remember(open) { mutableStateOf(false) }
     var styles by remember(open) { mutableStateOf(false) }
+    var places by remember(open) { mutableStateOf(false) }
     androidx.compose.material3.DropdownMenu(
         expanded = open, onDismissRequest = onClose, modifier = Modifier.width(214.dp), shape = RoundedCornerShape(20.dp),
         containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet, border = androidx.compose.foundation.BorderStroke(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim),
     ) {
-        if (styles) {
+        val from = edit.from
+        if (places && from != null) {
+            // only the ones that have such a list
+            val able by androidx.compose.runtime.produceState(emptyList<tachiyomi.domain.source.model.Source>(), from.sources.map { it.id }, from.kind, from.genre) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    from.sources.filter { s ->
+                        val src = MugiShelfFill.source(s.id) ?: return@filter false
+                        runCatching { from.kind in MugiShelfFill.has(src) && (from.genre == null || MugiShelfFill.genres(src).any { it.equals(from.genre, true) }) }.getOrDefault(false)
+                    }
+                }
+            }
+            MugiMenuRow("All my sources", on = from.now == null) { from.onPick(null); onClose() }
+            able.forEach { s -> MugiMenuRow(s.name, on = from.now == s.id) { from.onPick(s.id); onClose() } }
+            if (from.aniList) MugiMenuRow("AniList", on = from.now == eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList.ID) { from.onPick(eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList.ID); onClose() }
+        } else if (styles) {
             MugiMenuRow("Same as the others", on = !edit.ownStyle) { edit.onStyle(null); onClose() }
             MugiStyle.entries.forEach { s -> MugiMenuRow(s.title, on = edit.ownStyle && s == edit.style) { edit.onStyle(s); onClose() } }
         } else if (looks) {
@@ -266,6 +285,7 @@ private fun RowMenu(open: Boolean, edit: MugiRowEdit, onClose: () -> Unit) {
             MugiMenuRow("Style: ${edit.style.title}", Icons.Outlined.GridView) { styles = true }
         } else {
             MugiMenuRow("How it looks", Icons.Outlined.GridView) { if (edit.onLook != null) looks = true else styles = true }
+            if (from != null) MugiMenuRow("Where it is from", Icons.Outlined.Layers) { places = true }
             edit.up?.let { MugiMenuRow("Move up", Icons.Outlined.ArrowUpward) { it(); onClose() } }
             edit.down?.let { MugiMenuRow("Move down", Icons.Outlined.ArrowDownward) { it(); onClose() } }
             MugiMenuRow("Hide this row", Icons.Outlined.VisibilityOff) { edit.onHide(); onClose() }
@@ -667,6 +687,27 @@ internal fun MugiGlassGenreShelf(
 }
 
 private const val FOUR = eu.kanade.tachiyomi.ui.browse.MugiTabRule.AtOnce
+
+/** Picking one genre: [ask], a search, and four at a time. */
+@Composable
+internal fun MugiGenrePick(ask: String, genres: List<String>, onPick: (String) -> Unit) {
+    var finding by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf("") }
+    val line = remember(genres, words) {
+        val w = words.trim().lowercase()
+        if (w.isEmpty()) MugiTaste.yoursFirst(genres, MugiTaste.now.value.tags) { it } else genres.filter { w in it.lowercase() }.sortedBy { if (it.lowercase().startsWith(w)) 0 else 1 }
+    }
+    val pages = rememberPagerState { (line.size + FOUR - 1) / FOUR }
+    LaunchedEffect(words) { if (pages.currentPage > 0) pages.scrollToPage(0) }
+    if (finding) {
+        androidx.activity.compose.BackHandler { finding = false; words = "" }
+        Find(words, { words = it }, InPanel) { finding = false; words = "" }
+    } else {
+        Title(ask, iconOf(Kind.GENRES, ask), null, InPanel, tools = { Tool(Icons.Outlined.Search, "Find a genre") { finding = true } })
+    }
+    Fours(line, emptySet(), pages, 14.dp, onPick)
+    MugiDots(pages)
+}
 
 /** Pages of four that fill the line, like the plugins on top. */
 @Composable

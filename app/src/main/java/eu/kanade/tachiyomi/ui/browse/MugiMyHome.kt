@@ -147,6 +147,17 @@ internal object MugiMyRows {
 
     fun add(r: Row) = set(rows.value + r)
     fun change(r: Row) = set(rows.value.map { if (it.id == r.id) r else it })
+    /** The same row from another place: its books are asked again. */
+    fun from(r: Row, id: Long?) {
+        if (r.from == id) return
+        books.remove(r.id)
+        at.remove(r.id)
+        prefs()?.edit()?.remove("my_books_${r.id}")?.apply()
+        // AniList has its own lists
+        val kind = if (id == MugiAniList.ID) Kind.AL_POPULAR else if (r.kind == Kind.AL_POPULAR) Kind.POPULAR else r.kind
+        change(r.copy(from = id, kind = kind))
+    }
+
     fun remove(id: Long) {
         set(rows.value.filter { it.id != id })
         books.remove(id)
@@ -464,7 +475,7 @@ internal fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDism
     }
 }
 
-private fun firstLook(k: Kind) = when (k) { Kind.POPULAR, Kind.AL_POPULAR -> Look.BIG; Kind.LATEST -> Look.LIST; else -> Look.COVERS }
+internal fun firstLook(k: Kind) = when (k) { Kind.POPULAR, Kind.AL_POPULAR -> Look.BIG; Kind.LATEST -> Look.LIST; else -> Look.COVERS }
 
 private val Looks = listOf(Look.BIG to "Big cards", Look.COVERS to "Covers", Look.LIST to "List")
 
