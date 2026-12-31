@@ -10,8 +10,8 @@ import kotlinx.coroutines.withContext
 
 /** What you read most, from the books in your Library (owner, Dec 30: picks for you). Never leaves the phone. */
 internal object MugiTaste {
-    /** [tags]: your genres, the most first. [last]: the books you're in, the newest first. */
-    class Taste(val tags: List<String>, val last: List<MugiReadingStats.Now>)
+    /** [tags]: your genres, the most first. [last]: the books you're in, the newest first. [begun]: every book you opened. */
+    class Taste(val tags: List<String>, val last: List<MugiReadingStats.Now>, val begun: Set<Long> = emptySet())
 
     private val None = Taste(emptyList(), emptyList())
     val now = mutableStateOf(None)
@@ -33,7 +33,7 @@ internal object MugiTaste {
         } catch (_: Exception) {
             return@withContext
         }
-        now.value = Taste(all.genres.sortedByDescending { it.second }.map { it.first }.filter { !notGenre(it) }.take(12), all.nows)
+        now.value = Taste(all.genres.sortedByDescending { it.second }.map { it.first }.filter { !notGenre(it) }.take(12), all.nows, all.books.keys)
         at = System.currentTimeMillis()
     }
 
@@ -54,7 +54,7 @@ internal object MugiTaste {
     /** Books you don't have, aren't in and didn't turn down. */
     fun fresh(books: List<MugiShelfBook>): List<MugiShelfBook> {
         val no = MugiForYou.no.value
-        val open = now.value.last.map { it.book.id }.toSet()
+        val open = now.value.begun
         return books.filter { !it.manga.favorite && it.manga.id !in open && MugiRowPlan.same(it.manga.title) !in no }
     }
 }
