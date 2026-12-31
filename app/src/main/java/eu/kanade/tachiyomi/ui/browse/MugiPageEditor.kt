@@ -89,10 +89,11 @@ internal class MugiPageChanges(val onOrder: (List<String>) -> Unit, val onShow: 
 @Composable
 internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, more: Pair<String, () -> Unit>? = null, onClose: () -> Unit) {
     val before = remember { MugiGlass.look }
+    val head = remember { MugiHeads.look.value }
 
     // kept from the start: every change makes new ones
     val first = remember { changes.undo }
-    val cancel = { first(); MugiGlass.use(before); onClose() }
+    val cancel = { first(); MugiGlass.use(before); MugiHeads.use(head); onClose() }
     BackHandler { cancel() }
     val plugin = remember { MugiGlass.plugin }
     DisposableEffect(Unit) {
@@ -137,6 +138,7 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
                         Text(more.first, color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                item(key = "head") { MugiHeadPicker(eu.kanade.presentation.library.components.MugiRecentSources.novels.value) }
                 item(key = "style") {
                     val some = rows.filter { it.on }.firstNotNullOfOrNull { r -> r.books?.takeIf { it.size >= 4 } } ?: rows.flatMap { it.books.orEmpty() }.distinctBy { it.manga.id }.take(6)
                     MugiStylePicker(remember(some.take(6).map { it.manga.id }) { some.take(6) }, eu.kanade.presentation.library.components.MugiRecentSources.novels.value)

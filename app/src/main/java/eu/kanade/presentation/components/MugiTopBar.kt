@@ -143,7 +143,7 @@ fun MugiTopCircle(action: MugiTopAction) {
 
 /** Friends and ⋯ in one shape; alone, ⋯ is a circle. */
 @Composable
-private fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?) {
+internal fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?, flat: Boolean = false) {
     val context = LocalContext.current
     val private by Vault.unlocked.collectAsState()
     val friends = !private && EmbeddedHost.friendsAvailable?.invoke() == true
@@ -156,7 +156,8 @@ private fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(
     if (!friends && !private && !more) return
     Box(modifier) {
         Row(
-            Modifier.height(48.dp).topGlass(),
+            // in a panel of its own the two need no shape
+            if (flat) Modifier.height(48.dp) else Modifier.height(48.dp).topGlass(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val ink = if (LocalMugiGlass.current) MugiGlass.ink else Ink
@@ -174,7 +175,7 @@ private fun MugiFriendsMore(modifier: Modifier, menu: (@Composable ColumnScope.(
             Text(
                 if (count > 99) "99+" else "$count",
                 color = MugiScreenColors.OnAccent, fontSize = 12.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-5).dp).clip(CircleShape).background(MugiScreenColors.Accent)
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = if (flat) (-1).dp else 3.dp, y = if (flat) 2.dp else (-5).dp).clip(CircleShape).background(MugiScreenColors.Accent)
                     .widthIn(min = 20.dp).padding(horizontal = 5.dp),
             )
         }

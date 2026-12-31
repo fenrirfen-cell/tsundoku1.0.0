@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -338,6 +339,14 @@ internal fun MugiReadHome() {
         openId = null
         MugiRecentSources.setNovels(!MugiRecentSources.novels.value)
     }
+    // Manga and Novels in the panel: back to the plugin you had open on that side
+    val onSide: (Boolean) -> Unit = { to ->
+        if (to != novels) {
+            val back = MugiHeads.turn(to, openId, MugiAniList.ID)
+            MugiRecentSources.setNovels(to)
+            openId = back
+        }
+    }
     val onTab: (Long?) -> Unit = { id ->
         if (id != null && id != MugiAniList.ID) MugiRecentSources.opened(id)
         openId = if (openId == id) null else id
@@ -387,7 +396,20 @@ internal fun MugiReadHome() {
                 top = { bar ->
                     val status = rememberMugiSourceStatus()(open.id)
                     var details by remember { mutableStateOf(false) }
-                    Column(follow.modifier) {
+                    if (LocalMugiGlass.current) Column(follow.modifier) {
+                        NameRow {
+                            MugiHead(
+                                novels, hideManga, onSide, "Search ${open.name}", { if (mugiSearchInGlass()) nav?.push(MugiSearchScreen(open.id, novels)) else bar.search() },
+                                line = "${open.name}: ${status.label}".takeIf { trouble(status) }, onLine = { details = true },
+                                menu = { close ->
+                                    MugiMenuRow("Filter", Icons.Outlined.FilterList) { close(); bar.filter() }
+                                    MugiMenuRow("About ${open.name}", Icons.Outlined.Info) { close(); details = true }
+                                    MugiMenuLine()
+                                    menu(close)
+                                },
+                            ) { HomeTabs(row, mine, broken, openId, onTab, panel = true) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) } }
+                        }
+                    } else Column(follow.modifier) {
                         NameRow {
                             MugiTopBar(
                                 title = open.name,
@@ -418,7 +440,13 @@ internal fun MugiReadHome() {
             }
             androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.components.LocalMugiGlass provides glassAni) {
             Column(Modifier.fillMaxSize()) {
-                Column(follow.modifier) {
+                if (glassAni) Column(follow.modifier) {
+                    NameRow {
+                        MugiHead(novels, hideManga, onSide, "Search AniList", { searching = true }, menu = menu) {
+                            HomeTabs(row, mine, broken, openId, onTab, panel = true) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
+                        }
+                    }
+                } else Column(follow.modifier) {
                 NameRow {
                     MugiTopBar(
                         title = "AniList", line = if (glassAni) null else if (novels) "Find novels" else "Find manga",
@@ -437,7 +465,14 @@ internal fun MugiReadHome() {
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalMugiGlass provides glassHome) {
             Column(Modifier.fillMaxSize()) {
-                Column(follow.modifier) {
+                if (glassHome) Column(follow.modifier) {
+                    NameRow {
+                        MugiHead(
+                            novels, hideManga, onSide, "Search all sources", { if (mugiSearchInGlass()) nav?.push(MugiSearchScreen(null, novels)) else searching = true }, menu = menu,
+                            tabs = if (sources.isNotEmpty() || aniListOn) { { HomeTabs(row, mine, broken, null, onTab, panel = true) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) } } } else null,
+                        )
+                    }
+                } else Column(follow.modifier) {
                 NameRow {
                     MugiTopBar(
                         title = if (hideManga) "Home" else if (novels) "Novels" else "Manga",
@@ -533,6 +568,9 @@ private class TabRow {
     var full by mutableStateOf(0)
     var home by mutableStateOf(0)
     var view by mutableStateOf(0)
+
+    /** Where the row itself starts: in the panel not at the edge of the screen. */
+    var left = 0
     val spots = HashMap<Long, IntRange>()
     val widths = androidx.compose.runtime.mutableStateMapOf<Long, Int>()
 }
@@ -542,7 +580,7 @@ private class TabRow {
  * full list. Hold a tab and drag it anywhere. Tabs that scroll away fade out beside Home.
  */
 @Composable
-private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open: Long?, onTab: (Long?) -> Unit, onAll: () -> Unit) {
+private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open: Long?, onTab: (Long?) -> Unit, panel: Boolean = false, onAll: () -> Unit) {
     val status = rememberMugiSourceStatus()
     val accent = MugiScreenColors.Accent
     val aniListOn by MugiHomeRows.aniList
@@ -557,16 +595,23 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
     // on a phone exactly four show and none is cut off; slide for the next four (owner, Dec 30)
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val fit = screen < 600 && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
-    val gapDp = if (fit) 5.dp else 8.dp
+    // in the panel: circles, or names without a shape around each
+    val round = panel && MugiHeads.look.value == MugiHeadLook.ROUND
+    val gapDp = if (fit) if (panel) 2.dp else 5.dp else 8.dp
     val between = with(density) { gapDp.roundToPx() }
-    val house = with(density) { (12 + 36).dp.roundToPx() }
+    // inside the panel the row starts closer to its edge
     val side = with(density) { 12.dp.roundToPx() }
+    val across = if (row.view > 0) row.view else with(density) { (screen - if (panel) 24 else 0).dp.roundToPx() }
+    // five circles as wide as each other, Home among them; on a wide screen as many as there's room for
+    val cell = if (!round) 0 else if (fit) (across - side * 2 - between * 4) / 5 else with(density) { 76.dp.roundToPx() }
+    val house = if (round) side + cell else with(density) { (12 + 36).dp.roundToPx() }
     val holding = remember { mutableStateOf(false) }
-    val room = (if (row.view > 0) row.view else with(density) { screen.dp.roundToPx() }) - house - between - side
+    val room = across - house - between - side
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
     val font = androidx.compose.material3.LocalTextStyle.current
     val names = (working + waiting).map { if (it == MugiAniList.ID) "AniList" else byId[it]?.name.orEmpty() }
-    val sizes = if (!fit) emptyList() else remember(names, room, density) {
+    val short = remember(names) { mugiShortNames(names) }
+    val sizes = if (!fit) emptyList() else if (round) List(names.size + 1) { cell } else remember(names, room, density) {
         val more = with(density) { (15 + 4 + 14).dp.roundToPx() }
         val each = names.map { measure.measure(it, font.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)), maxLines = 1).size.width + more + 1 }
         MugiTabRule.fit(each + with(density) { 36.dp.roundToPx() }, room, between)
@@ -598,16 +643,27 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
     fun Tab(id: Long, held: Boolean) {
         val on = id == open
         val s = byId[id]
-        val where = Modifier.onGloballyPositioned { c -> spots[id] = (c.positionInRoot().x.toInt() + scroll.value).let { it..it + c.size.width } }
+        val where = Modifier.onGloballyPositioned { c -> spots[id] = (c.positionInRoot().x.toInt() - row.left + scroll.value).let { it..it + c.size.width } }
+        if (round) {
+            val ui = if (s == null) null else status(id)
+            RoundTab(on, held, s?.name.orEmpty().ifEmpty { "AniList" } + if (ui != null && trouble(ui)) ", ${ui.label}" else "", short.getOrElse((working + waiting).indexOf(id)) { "" }, cell, { onTab(id) }, where) {
+                if (s == null) Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(23.dp).clip(RoundedCornerShape(6.dp)))
+                else Box {
+                    Box(Modifier.size(23.dp).clip(RoundedCornerShape(6.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
+                    if (ui != null && trouble(ui)) Dot(ui.color, Modifier.align(Alignment.BottomEnd))
+                }
+            }
+            return
+        }
         if (s == null) {
-            HomeTab(on, accent, "AniList", { onTab(id) }, held = held, modifier = where, wide = wide[id].takeIf { fit }) {
+            HomeTab(on, accent, "AniList", { onTab(id) }, held = held, modifier = where, wide = wide[id].takeIf { fit }, flat = panel) {
                 Icon(painterResource(R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(if (fit) 15.dp else 18.dp).clip(RoundedCornerShape(if (fit) 4.dp else 5.dp)))
                 TabWord("AniList", on, accent, Modifier.padding(start = if (fit) 4.dp else 7.dp), fit)
             }
             return
         }
         val ui = status(id)
-        HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(id) }, held = held, modifier = where, wide = wide[id].takeIf { fit }) {
+        HomeTab(on, accent, s.name + if (trouble(ui)) ", ${ui.label}" else "", { onTab(id) }, held = held, modifier = where, wide = wide[id].takeIf { fit }, flat = panel) {
             Box {
                 Box(Modifier.size(if (fit) 15.dp else 18.dp).clip(RoundedCornerShape(5.dp))) { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) }
                 // only when there's something to know; a working source needs no dot
@@ -616,7 +672,7 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
             TabWord(s.name, on, accent, if (fit) Modifier.padding(start = 4.dp) else Modifier.padding(start = 7.dp).widthIn(max = 150.dp), fit)
         }
     }
-    Box(Modifier.fillMaxWidth().onSizeChanged { row.view = it.width }) {
+    Box(Modifier.fillMaxWidth().onSizeChanged { row.view = it.width }.onGloballyPositioned { row.left = it.positionInRoot().x.toInt() }) {
         // tabs fade out before the house instead of going under a dark patch, so the light behind the top stays whole
         val fade = if (fit) between.toFloat() else with(density) { 12.dp.toPx() }
         Row(
@@ -646,7 +702,8 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
                 if (!fit) Box(Modifier.size(1.dp, 20.dp).background(Color(0x40FFFFFF)))
                 waiting.forEach { id -> androidx.compose.runtime.key(id) { Box(Modifier.graphicsLayer { alpha = 0.55f }) { Tab(id, false) } } }
             }
-            HomeTab(false, accent, "All sources", onAll, wide = sizes.lastOrNull().takeIf { fit }) { Icon(Icons.Outlined.Add, contentDescription = null, tint = tabInk(), modifier = Modifier.size(18.dp)) }
+            if (round) RoundTab(false, false, "All sources", "All", cell, onAll) { Icon(Icons.Outlined.Add, contentDescription = null, tint = tabInk(), modifier = Modifier.size(20.dp)) }
+            else HomeTab(false, accent, "All sources", onAll, wide = sizes.lastOrNull().takeIf { fit }, flat = panel) { Icon(Icons.Outlined.Add, contentDescription = null, tint = tabInk(), modifier = Modifier.size(18.dp)) }
             // the last page is as long as the others, so it stops at its own first tab
             val last = sizes.chunked(MugiTabRule.AtOnce).lastOrNull().orEmpty()
             val left = room - last.sum() - between * (last.size - 1).coerceAtLeast(0) + side - between
@@ -654,7 +711,8 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.onSizeChanged { row.home = it.width; row.full = maxOf(row.full, it.width) }.padding(start = 12.dp)) {
-                HomeTab(open == null, accent, "Home", { onTab(null) }, wide = with(density) { 36.dp.roundToPx() }.takeIf { fit }) {
+                if (round) RoundTab(open == null, false, "Home", "Home", cell, { onTab(null) }) { Icon(Icons.Filled.Home, contentDescription = null, tint = tabInk(), modifier = Modifier.size(21.dp)) }
+                else HomeTab(open == null, accent, "Home", { onTab(null) }, wide = with(density) { 36.dp.roundToPx() }.takeIf { fit }, flat = panel) {
                     Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null && !LocalMugiGlass.current) accent else tabInk(), modifier = Modifier.size(17.dp))
                     if (!fit) androidx.compose.animation.AnimatedVisibility(
                         !moved, enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut(),
@@ -722,9 +780,22 @@ private fun tabInk() = if (LocalMugiGlass.current) MugiGlass.ink else White
 private fun TabWord(text: String, on: Boolean, accent: Color, modifier: Modifier, small: Boolean = false) =
     Text(text, color = if (LocalMugiGlass.current) MugiGlass.ink else if (on) accent else White, fontSize = if (small) 12.sp else 13.5.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = if (small) 0.sp else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
+/** One circle of the round row, as wide as the others. */
+@Composable
+private fun RoundTab(on: Boolean, held: Boolean, label: String, name: String, wide: Int, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+    val lift by animateFloatAsState(if (held) 1f else 0f, label = "tabLift")
+    Box(
+        modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { wide.toDp() })
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClickLabel = label, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label; selected = on }
+            .graphicsLayer { scaleX = 1f + 0.06f * lift; scaleY = 1f + 0.06f * lift; translationY = -4.dp.toPx() * lift },
+        contentAlignment = Alignment.TopCenter,
+    ) { MugiRoundTab(on, held, name, icon) }
+}
+
 @Composable
 private fun HomeTab(
-    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, wide: Int? = null,
+    on: Boolean, accent: Color, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, held: Boolean = false, wide: Int? = null, flat: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val glass = LocalMugiGlass.current
@@ -740,7 +811,7 @@ private fun HomeTab(
     ) {
         Row(
             Modifier.heightIn(min = if (wide != null) 36.dp else 34.dp).then(if (wide != null) Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { wide.toDp() }) else Modifier)
-                .then(if (glass) Modifier.mugiGlass(shape, on || held) else Modifier.mugiPick(on, shape, accent, if (held) Color(0xFF2C2D33) else MugiIslandLook.Chip))
+                .then(if (flat) Modifier.mugiFlatTab(on, held) else if (glass) Modifier.mugiGlass(shape, on || held) else Modifier.mugiPick(on, shape, accent, if (held) Color(0xFF2C2D33) else MugiIslandLook.Chip))
                 .then(if (glass) Modifier else if (held) Modifier.border(2.dp, White, shape) else if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, shape))
                 .padding(horizontal = if (wide != null) 6.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
