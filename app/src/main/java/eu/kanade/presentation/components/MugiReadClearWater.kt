@@ -1539,7 +1539,7 @@ fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, m
     Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             // nothing behind it can be blurred here, so it's solid enough to read over a list
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().height(ReadFoldDockHeight).mugiFrostedGlass(shape, false, blur = false).readBarColor(false).padding(horizontal = 8.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().height(ReadFoldDockHeight).mugiFrostedGlass(shape, false, blur = false).then(if (MugiGlass.light) Modifier else Modifier.readBarColor(false)).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ReadBarPages(pages, accent, wheelOn = true)
