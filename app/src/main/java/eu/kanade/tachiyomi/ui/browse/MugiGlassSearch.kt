@@ -107,6 +107,7 @@ import eu.kanade.presentation.library.components.MugiGlassSheet
 import eu.kanade.presentation.library.components.MugiSheetTitle
 import eu.kanade.presentation.library.components.MugiSourceOrder
 import eu.kanade.presentation.library.components.MugiSourcePause
+import eu.kanade.presentation.util.OpenWhileClosed
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
@@ -127,8 +128,8 @@ import tachiyomi.domain.source.model.Source
 import tachiyomi.presentation.core.components.MugiSwitch
 import tachiyomi.presentation.core.util.collectAsState
 
-/** Search opened from a source's page: that source is picked. */
-internal data class MugiSearchScreen(val sourceId: Long?, val novels: Boolean) : Screen() {
+/** Search opened from a source's page: that source is picked. Open while Keep closed is on (owner, Dec 31): it hides your last searches and what's in your Library then. */
+internal data class MugiSearchScreen(val sourceId: Long?, val novels: Boolean) : Screen(), OpenWhileClosed {
     @Composable
     override fun Content() = MugiGlassSearch("", sourceId, if (novels) FenrirSearchKind.Novels else FenrirSearchKind.Manga)
 }
