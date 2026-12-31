@@ -51,7 +51,7 @@ import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.MugiBackdrop
 import eu.kanade.presentation.components.MugiFriendsMore
 import eu.kanade.presentation.components.MugiGlass
-import eu.kanade.presentation.components.mugiBookGlass
+import eu.kanade.presentation.components.mugiColorPanel
 import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.presentation.components.rememberMugiBlur
 import eu.kanade.tachiyomi.R
@@ -119,7 +119,7 @@ private fun Modifier.panel(look: MugiHeadLook): Modifier = when (look) {
     }
     MugiHeadLook.BOOK -> {
         val cover = MugiBackdrop.page.value ?: MugiBackdrop.cover.value
-        if (cover == null) mugiGlass(Round) else mugiBookGlass(rememberMugiBlur(cover), Round)
+        if (cover == null) mugiGlass(Round) else mugiColorPanel(rememberMugiBlur(cover), Round)
     }
 }
 
@@ -168,7 +168,7 @@ private fun Word(name: String, on: Boolean, onClick: () -> Unit) {
             .semantics { selected = on; if (on) heading() }.padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name, color = if (on) MugiGlass.ink else MugiGlass.ink.copy(alpha = if (MugiGlass.light) 0.5f else 0.46f), fontSize = size.sp, lineHeight = 27.sp, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1)
+        Text(name, color = if (on) MugiGlass.ink else MugiGlass.ink.copy(alpha = if (MugiHeads.look.value == MugiHeadLook.BOOK) 0.66f else if (MugiGlass.light) 0.5f else 0.46f), fontSize = size.sp, lineHeight = 27.sp, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1)
     }
 }
 

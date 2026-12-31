@@ -374,13 +374,13 @@ fun Modifier.mugiBackdrop(own: MangaCover? = null): Modifier {
     return drawBehind { drawMugiBackdrop(look, now, before, turn.value) }
 }
 
-private fun DrawScope.drawFilled(image: ImageBitmap, alpha: Float, area: Size = size) {
+private fun DrawScope.drawFilled(image: ImageBitmap, alpha: Float, area: Size = size, filter: androidx.compose.ui.graphics.ColorFilter? = null) {
     val scale = max(area.width / image.width, area.height / image.height)
     val w = (area.width / scale).toInt().coerceIn(1, image.width)
     val h = (area.height / scale).toInt().coerceIn(1, image.height)
     drawImage(
         image, IntOffset((image.width - w) / 2, (image.height - h) / 2), IntSize(w, h), IntOffset.Zero, IntSize(area.width.toInt() + 1, area.height.toInt() + 1),
-        alpha = alpha, filterQuality = FilterQuality.High,
+        alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.High,
     )
 }
 
@@ -455,6 +455,26 @@ internal fun rememberMugiBlur(cover: MangaCover): ImageBitmap? {
     val context = LocalContext.current
     val blur by androidx.compose.runtime.produceState(MugiBackdrop.cached(cover), MugiBackdrop.key(cover)) { value = MugiBackdrop.of(context, cover) }
     return blur
+}
+
+/** A blurred cover is made dark for whole pages; on a small panel its colors may really be seen. */
+private val Vivid = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+    androidx.compose.ui.graphics.ColorMatrix().apply {
+        setToSaturation(1.5f)
+        timesAssign(androidx.compose.ui.graphics.ColorMatrix().apply { setToScale(1.42f, 1.42f, 1.42f, 1f) })
+    },
+)
+
+/** A panel in the colors of a book: strong in a dark look, a soft wash of them in a light one. */
+internal fun Modifier.mugiColorPanel(blur: ImageBitmap?, shape: Shape): Modifier = clip(shape).drawBehind {
+    if (blur != null) {
+        drawFilled(blur, 1f, filter = Vivid)
+        drawRect(if (MugiGlass.light) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.14f))
+    }
+    val w = 1.dp.toPx()
+    translate(w / 2, w / 2) {
+        drawOutline(shape.createOutline(Size(size.width - w, size.height - w), layoutDirection, this), if (MugiGlass.light) Color(0xB3FFFFFF) else Color(0x3DFFFFFF), style = Stroke(w))
+    }
 }
 
 /** Glass over a book's own colors. [solid]: it lies on a sharp cover, so nothing of that may show through. */
