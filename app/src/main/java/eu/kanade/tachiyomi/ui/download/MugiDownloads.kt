@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.download
 
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Stop
@@ -47,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,25 +72,36 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.components.MugiFriendsBar
 import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiMenuRow
+import eu.kanade.presentation.components.MugiReadPages
 import eu.kanade.presentation.components.MugiTabs
 import eu.kanade.presentation.components.MugiTopAction
 import eu.kanade.presentation.components.MugiTopCircle
 import eu.kanade.presentation.components.drawMugiGlass
 import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.presentation.components.mugiGlassSolid
 import eu.kanade.presentation.library.components.MugiGlassBar
+import eu.kanade.presentation.library.components.MugiShelves
 import eu.kanade.presentation.more.settings.MugiGlassPage
+import eu.kanade.tachiyomi.EmbeddedHost
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.translation.TranslationService
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.tachiyomi.vault.Vault
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.novel.TDMR
 import tachiyomi.presentation.core.components.rememberToTopList
@@ -137,11 +152,29 @@ private fun Page(initialTab: Int) {
     val rows = queue?.let { if (novels) it.novels else it.manga }.orEmpty()
     val failed = if (show == Show.ACTIVE) emptyList() else rows.filter { it.status == Download.State.ERROR }
     val busy = if (show == Show.ERRORS) emptyList() else rows.filter { it.status == Download.State.DOWNLOADING }
-    val waiting = if (show == Show.ERRORS) emptyList() else rows.filter { it.status == Download.State.QUEUE }
+    val queued = if (show == Show.ERRORS) emptyList() else rows.filter { it.status == Download.State.QUEUE }
     val errorLabel = stringResource(MR.strings.download_notifier_title_error)
 
     val list = rememberToTopList(careful = true)
     LaunchedEffect(tab) { list.scrollToItem(0) }
+
+    // while you drag, and until the queue has the new order, the page shows yours
+    var dragged by remember { mutableStateOf<List<DownloadQueueViewModel.Row>?>(null) }
+    val waiting = if (novels) queued else dragged ?: queued
+    val nowWaiting by rememberUpdatedState(waiting)
+    val reorder = rememberReorderableLazyListState(list) { from, to ->
+        val order = nowWaiting.toMutableList()
+        val i = order.indexOfFirst { "b|${it.download.chapterId}" == from.key }
+        val j = order.indexOfFirst { "b|${it.download.chapterId}" == to.key }
+        if (i >= 0 && j >= 0) {
+            order.add(j, order.removeAt(i))
+            dragged = order
+        }
+    }
+    LaunchedEffect(queued, tab) { if (!reorder.isAnyItemDragging) dragged = null }
+    val canDrag = !novels && show == Show.ALL && waiting.size > 1
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Header(onBack = { navigator.pop() }) { close ->
             var part by remember { mutableStateOf(Part.MAIN) }
@@ -187,7 +220,7 @@ private fun Page(initialTab: Int) {
         )
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).panels(list), state = list,
-            contentPadding = PaddingValues(top = 6.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 116.dp),
         ) {
             if (tab == 2) {
                 val bad = tasks.filter { it.errorMessage != null }
@@ -281,10 +314,14 @@ private fun Page(initialTab: Int) {
                         onClose = { model.cancel(all) }, menu = { close -> BookMoves(model, d.mangaId, all, d.mangaId in paused, close) },
                     )
                 } else items(waiting, key = { "b|${it.download.chapterId}" }) { r ->
-                    Line(
-                        model, r.download.mangaId, r.download.mangaTitle, r.download.chapterName, if (running) "Waiting" else stringResource(MR.strings.paused),
-                        line = r !== waiting.first(), onClose = { model.cancel(listOf(r.download)) }, menu = { close -> ChapterMoves(model, r.download, close) },
-                    )
+                    ReorderableItem(reorder, key = "b|${r.download.chapterId}", enabled = canDrag) { lifted ->
+                        Line(
+                            model, r.download.mangaId, r.download.mangaTitle, r.download.chapterName, if (running) "Waiting" else stringResource(MR.strings.paused),
+                            line = !lifted && r !== waiting.first(), onClose = { model.cancel(listOf(r.download)) }, menu = { close -> ChapterMoves(model, r.download, close) },
+                            lifted = lifted,
+                            handle = if (!canDrag) null else Modifier.draggableHandle(onDragStopped = { dragged?.let { order -> if (order != queued) model.dropManga(order.map { it.download }) else dragged = null } }),
+                        )
+                    }
                 }
             }
             if (failed.isNotEmpty()) section("c", "Didn't work", end = { WordKey("Try again") { model.tryAgain(failed.map { it.download }) } }) {
@@ -305,6 +342,36 @@ private fun Page(initialTab: Int) {
             if (queue != null && busy.isEmpty() && next == 0 && failed.isEmpty()) item(key = "none") { NothingHere(stringResource(MR.strings.information_no_downloads)) }
         }
     }
+    BottomBar(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** The bar of the reading side, none of its buttons lit: this page lies on top of them. */
+@Composable
+private fun BottomBar(modifier: Modifier) {
+    val navigator = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val activity = remember(context) { generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<ComponentActivity>().firstOrNull() }
+    val closed by Vault.closedFlow.collectAsState()
+    val seen = MugiShelves.unseen
+    MugiFriendsBar(
+        onPage = { page ->
+            navigator.popUntilRoot()
+            // the page's own scope ends with it, so the activity's takes over
+            activity?.lifecycleScope?.launch {
+                HomeScreen.openTab(
+                    when (page) {
+                        MugiReadPages.Page.HOME -> HomeScreen.Tab.Browse()
+                        MugiReadPages.Page.UPDATES -> HomeScreen.Tab.Updates
+                        MugiReadPages.Page.SETTINGS -> HomeScreen.Tab.More(toDownloads = false)
+                        else -> HomeScreen.Tab.Library()
+                    },
+                )
+            }
+        },
+        onWorlds = { activity?.let { Vault.leaveRead(); EmbeddedHost.leaveToHost(it) } },
+        modifier = modifier, updates = if (closed) 0 else seen,
+    )
 }
 
 @Composable
@@ -411,11 +478,11 @@ private fun Modifier.panels(list: LazyListState): Modifier = drawBehind {
 @Composable
 private fun Line(
     model: DownloadQueueViewModel, mangaId: Long?, title: String, chapter: String?, state: String, line: Boolean = false, bar: Float? = null,
-    onClose: (() -> Unit)?, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?,
+    onClose: (() -> Unit)?, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?, lifted: Boolean = false, handle: Modifier? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     if (mangaId != null) LaunchedEffect(mangaId) { model.findCover(mangaId) }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).then(if (lifted) Modifier.mugiGlassSolid(RoundedCornerShape(20.dp)) else Modifier)) {
         if (line) Box(Modifier.fillMaxWidth().height(1.dp).background(MugiGlass.line))
         Row(
             Modifier.fillMaxWidth().then(if (menu != null) Modifier.clickable(role = Role.Button, onClickLabel = "More for $title") { open = true } else Modifier)
@@ -431,6 +498,9 @@ private fun Line(
                 if (!chapter.isNullOrBlank()) Text(chapter, color = MugiGlass.soft, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (bar != null) MugiGlassBar(bar, Modifier.padding(vertical = 5.dp).fillMaxWidth())
                 Text(state, color = MugiGlass.soft, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (handle != null) Box(handle.size(width = 40.dp, height = 48.dp).semantics { contentDescription = "Drag to move $title" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = MugiGlass.soft, modifier = Modifier.size(22.dp))
             }
             if (onClose != null) Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Cancel", onClick = onClose).semantics { contentDescription = "Cancel $title" },

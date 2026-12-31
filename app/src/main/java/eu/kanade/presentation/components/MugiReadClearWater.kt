@@ -1523,15 +1523,18 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
 }
 
 /**
- * The Library's bar on the Friends page, which the Watch side draws: the same buttons, none lit (Friends opens from the top of the pages). [onPage] gets
+ * The Library's bar on the Friends page (and on Downloads), which the Watch side draws: the same buttons, none lit (Friends opens from the top of the pages). [onPage] gets
  * the page to go back to the Library on.
  */
 @Composable
-fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier) {
+fun MugiFriendsBar(
+    onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, modifier: Modifier = Modifier,
+    updates: Int = eu.kanade.presentation.library.components.MugiShelves.unseen,
+) {
     val accent = eu.kanade.presentation.components.MugiAccent.now
     val pages = MugiReadPages(
         current = MugiReadPages.Page.FRIENDS,
-        updates = eu.kanade.presentation.library.components.MugiShelves.unseen,
+        updates = updates,
         home = !eu.kanade.tachiyomi.mugi.MugiSafety.isKids,
         open = onPage,
     )

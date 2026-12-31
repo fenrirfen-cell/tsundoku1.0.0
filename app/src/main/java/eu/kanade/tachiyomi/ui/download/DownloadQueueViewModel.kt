@@ -288,6 +288,12 @@ class DownloadQueueViewModel(
         reorderSubsetKeepingOthers(novelsNow().groupBy { it.mangaId }.values.sortedBy { by(it, startedWith[it.first().mangaId] ?: it.size) }.flatten())
     }
 
+    /** The new order after dragging; one that finished or was cancelled meanwhile isn't put back. */
+    fun dropManga(order: List<Download>) {
+        val left = downloadManager.queueState.value.map { it.chapterId }.toSet()
+        reorderSubsetKeepingOthers(order.filter { it.chapterId in left })
+    }
+
     fun moveManga(top: Boolean, which: (Download) -> Boolean) {
         val (these, others) = mangaNow().partition(which)
         reorderSubsetKeepingOthers(if (top) these + others else others + these)
