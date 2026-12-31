@@ -43,7 +43,7 @@ internal object MugiRowSetup {
     }
 
     /** Pure (tested): in your order; a row you haven't placed stays behind the one it follows on the site. */
-    fun <T> arranged(rows: List<T>, order: List<String>, id: (T) -> String): List<T> {
+    fun <T : Any> arranged(rows: List<T>, order: List<String>, id: (T) -> String): List<T> {
         if (order.isEmpty()) return rows
         val byId = rows.associateBy(id)
         val out = order.mapNotNull { byId[it] }.toMutableList()
