@@ -159,7 +159,7 @@ internal object MugiShelfFill {
                     val g = all.firstOrNull { it.name.trim().equals(name, true) } ?: return null
                     if (!g.on) g.tap()
                 }
-                asked { source.getSearchManga(n, "", f) }
+                if (n == 1) FirstPages.other(source, "genre ${genre.orEmpty().lowercase()}") { source.getSearchManga(1, "", f) } else asked { source.getSearchManga(n, "", f) }
             }
             Kind.FINISHED -> {
                 val f = filters(source)

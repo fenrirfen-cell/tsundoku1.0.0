@@ -46,6 +46,12 @@ object FirstPages {
 
     suspend fun popular(source: Source): MangasPage = get(source, "${source.id}P") { source.getPopularManga(1) }
 
+    /**
+     * Another first page, like a genre's: For you, "Because you read" and the genres row often want the same one at the same
+     * moment (seen Dec 31: three times in a row for one page).
+     */
+    suspend fun other(source: Source, what: String, ask: suspend () -> MangasPage): MangasPage = get(source, "${source.id}:$what", ask)
+
     suspend fun latest(source: Source): MangasPage = get(source, "${source.id}L") { source.getLatestUpdates(1) }
 
     /** How long the popular list took, if it came by itself lately: a health check needn't ask again. */
@@ -59,6 +65,7 @@ object FirstPages {
         } else {
             entries.remove("${id}P")
             entries.remove("${id}L")
+            entries.keys.removeAll { it.startsWith("$id:") }
         }
         Unit
     }
@@ -68,6 +75,7 @@ object FirstPages {
         val host = hostOf(source) ?: return ask()
         val entry = synchronized(entries) {
             val now = clock()
+            entries.entries.removeAll { (k, e) -> ':' in k && !usable(e, now) }
             entries[key]?.takeIf { it.source === source && usable(it, now) } ?: Entry(source, now).also { e ->
                 e.page = scope.async(start = CoroutineStart.LAZY) {
                     try {

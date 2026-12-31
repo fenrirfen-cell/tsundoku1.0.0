@@ -716,7 +716,7 @@ class JsSource(
         return listOf(Page(0, chapter.url, ""))
     }
 
-    private fun filterPrefs() = context.getSharedPreferences("mugi_plugin_filters", android.content.Context.MODE_PRIVATE)
+    private fun filterPrefs() = context.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_plugin_filters"), android.content.Context.MODE_PRIVATE)
 
     /** Another version, other code or another site: asked again. */
     private val filterStamp: String get() = "$version|${jsCode.hashCode()}|${siteOverride.orEmpty()}"
