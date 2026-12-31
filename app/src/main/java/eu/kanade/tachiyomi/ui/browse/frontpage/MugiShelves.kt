@@ -315,6 +315,8 @@ internal object MugiSourceShelves {
         val get = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
         (0 until all.length()).mapNotNull { i ->
             val s = all.getJSONObject(i)
+            // a genre row from before beta 92
+            if (s.getString("k") == Kind.GENRES.name && s.optString("g").isNotEmpty()) return@mapNotNull null
             val b = s.getJSONArray("b")
             val books = (0 until b.length()).mapNotNull { n -> b.getJSONArray(n).let { one -> get.await(one.getLong(0))?.let { m -> MugiShelfBook(m, one.optString(1).ifEmpty { null }) } } }
             val look = MugiRowPlan.Look.valueOf(s.getString("l"))
@@ -338,12 +340,9 @@ internal object MugiSourceShelves {
         fun add(at: Int, name: String, kind: Kind, genre: String?) {
             if (page.none { it.name == name }) page.add(at.coerceAtMost(page.size), MugiShelf(name, kind, Look.COVERS, was.firstOrNull { it.name == name && it.kind == kind }?.books, true, listOf(source.id), genre))
         }
-        // picked for you, right under the big cards; then a row for the genres you read most, until the page is full
+        // picked for you, right under the big cards. No genre rows by themselves (owner, Dec 31): that's what the Genres row is for
         val mine = MugiTaste.now.value.tags
         if (mine.isNotEmpty()) add(1, "For you", Kind.FORYOU, null)
-        val offered = genres[source.id].orEmpty()
-        val yours = mine.mapNotNull { m -> offered.firstOrNull { it.equals(m, true) } }.ifEmpty { offered }
-        yours.take(2).forEach { if (page.size < MugiRowPlan.FULL) add(page.size, it, Kind.GENRES, it) }
         return page
     }
 
