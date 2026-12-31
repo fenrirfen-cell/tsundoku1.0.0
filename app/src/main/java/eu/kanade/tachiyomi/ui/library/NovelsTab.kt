@@ -100,6 +100,7 @@ data object NovelsTab : Tab {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        eu.kanade.presentation.more.settings.MugiChangePageHost(eu.kanade.presentation.more.settings.MugiChangePage.Page.LIBRARY)
         // Fenrir: Import a book (link with safety checks, page scan, or from the phone).
         var fenrirImportOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
         if (fenrirImportOpen) {

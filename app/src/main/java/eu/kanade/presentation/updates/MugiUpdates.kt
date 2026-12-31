@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SnackbarHostState
@@ -70,6 +71,14 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.FenrirBars
 import eu.kanade.presentation.components.FenrirIslandSnackbarHost
 import eu.kanade.presentation.components.MugiCardWords
+import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.MugiLineInk
+import eu.kanade.presentation.components.MugiSoft
+import eu.kanade.presentation.components.MugiWhite
+import eu.kanade.presentation.more.settings.MugiChangePage
+import eu.kanade.presentation.more.settings.MugiChangePageHost
+import eu.kanade.presentation.more.settings.MugiGlassPage
+import eu.kanade.tachiyomi.vault.Vault
 import eu.kanade.presentation.components.MugiGlowCard
 import eu.kanade.presentation.components.MugiGlowCover
 import eu.kanade.presentation.components.MugiPageTitle
@@ -141,7 +150,10 @@ internal fun MugiUpdateScreen(
         if (state.groupByNovel) listOf<Pair<LocalDate?, List<BookUpdates>>>(null to state.items.groupBy { it.update.mangaId }.map { (id, l) -> BookUpdates("all-$id", l) })
         else state.items.groupBy { it.update.dateFetch.toLocalDate() }.map { (day, all) -> day to all.groupBy { it.update.mangaId }.map { (id, l) -> BookUpdates("$day-$id", l) } }
     }
-    Box(Modifier.fillMaxSize().mugiReadScreenBackground()) {
+    val vaultOpen by Vault.unlocked.collectAsState()
+    MugiChangePageHost(MugiChangePage.Page.UPDATES)
+    // the regular side is in the glass look, so its theme shows here too
+    MugiGlassPage { Box(Modifier.fillMaxSize().then(if (vaultOpen) Modifier.mugiReadScreenBackground() else Modifier)) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = { scrollBehavior ->
@@ -156,6 +168,7 @@ internal fun MugiUpdateScreen(
                                 menu = { close ->
                                     MugiMenuRow(stringResource(MR.strings.action_filter), Icons.Outlined.FilterList, on = hasActiveFilters) { close(); onFilterClicked() }
                                     MugiMenuRow(if (state.groupByNovel) "Show day by day" else "One card per book", Icons.Outlined.ViewAgenda) { close(); onToggleGroupByNovel() }
+                                    if (!vaultOpen) MugiMenuRow("Change this page", Icons.Outlined.Tune) { close(); MugiChangePage.show(MugiChangePage.Page.UPDATES) }
                                     eu.kanade.presentation.vault.MugiKeepClosedRows(close)
                                 },
                             )
@@ -241,7 +254,7 @@ internal fun MugiUpdateScreen(
                 }
             }
         }
-    }
+    } }
 }
 
 /** Nothing of a list shows under a see-through top bar. */
@@ -288,9 +301,9 @@ private fun BookCard(
             MugiCardWords(book.first.mangaTitle) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (book.fresh > 0) Text("${book.fresh} new", color = MugiScreenColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (book.fresh > 0) Text(" · ", color = Color(0xFFE3E9F1), fontSize = 15.sp)
+                    if (book.fresh > 0) Text(" · ", color = MugiLineInk, fontSize = 15.sp)
                     Text(
-                        MugiUpdateWords.chapters(book.items.reversed().map { it.update.chapterName }), color = Color(0xFFE3E9F1), fontSize = 15.sp, lineHeight = 19.sp,
+                        MugiUpdateWords.chapters(book.items.reversed().map { it.update.chapterName }), color = MugiLineInk, fontSize = 15.sp, lineHeight = 19.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                 }
@@ -302,7 +315,7 @@ private fun BookCard(
             Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp, bottom = 6.dp)) {
                 book.items.forEach { item ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(16.dp)).background(if (item.selected) MugiScreenColors.Accent.copy(alpha = 0.2f) else Color(0x12FFFFFF))
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(16.dp)).background(if (item.selected) MugiScreenColors.Accent.copy(alpha = 0.2f) else if (MugiGlass.light) Color(0x80FFFFFF) else Color(0x12FFFFFF))
                             .combinedClickable(
                                 onClickLabel = "Read", onLongClick = { onSelect(item, !item.selected, true) },
                                 onClick = { if (selecting) onSelect(item, !item.selected, false) else onOpenChapter(item) },
@@ -316,7 +329,7 @@ private fun BookCard(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (item.update.bookmark) { Icon(Icons.Filled.Bookmark, "Bookmarked", tint = MugiScreenColors.Accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)) }
-                                Text(item.update.chapterName, color = if (item.update.read) Color(0xFF9AA7B6) else Color(0xFFF5F6F8), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.update.chapterName, color = if (item.update.read) (if (MugiGlass.light) MugiGlass.soft else Color(0xFF9AA7B6)) else MugiWhite, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             ReadSoFar(item)
                         }
@@ -333,7 +346,7 @@ private fun ReadSoFar(item: UpdatesItem) {
     val at = item.update.lastPageRead.takeIf { !item.update.read && it > 0 } ?: return
     Text(
         if (item.isNovel) stringResource(tachiyomi.i18n.novel.TDMR.strings.chapter_progress_novel, at.toInt()) else stringResource(MR.strings.chapter_progress, at + 1),
-        color = Color(0xFFB4B5BA), fontSize = 13.sp, maxLines = 1,
+        color = MugiSoft, fontSize = 13.sp, maxLines = 1,
     )
 }
 
@@ -341,8 +354,8 @@ private fun ReadSoFar(item: UpdatesItem) {
 @Composable
 private fun Download(items: List<UpdatesItem>, selecting: Boolean, onDownload: (List<UpdatesItem>, ChapterDownloadAction) -> Unit) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x21FFFFFF)))
-        CompositionLocalProvider(LocalContentColor provides Color(0xFFF5F6F8)) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (MugiGlass.light) MugiGlass.line else Color(0x21FFFFFF)))
+        CompositionLocalProvider(LocalContentColor provides MugiWhite) {
             ChapterDownloadIndicator(
                 enabled = !selecting,
                 downloadStateProvider = {

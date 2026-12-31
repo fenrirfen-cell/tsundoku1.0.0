@@ -453,20 +453,26 @@ internal fun MugiStyleSheet(covers: List<MangaCover>, onDismiss: () -> Unit) {
                 Text("Done", color = MugiGlass.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MugiReadStyle.entries.forEach { s ->
-                val on = s == MugiReadStyle.now
-                // the picture and its name are one button
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(17.dp)).clickable(role = Role.Button, onClickLabel = s.title) { MugiReadStyle.use(s) }.semantics { selected = on },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().height(88.dp).mugiGlassKey(RoundedCornerShape(17.dp), on),
-                        contentAlignment = Alignment.Center,
-                    ) { Small(s, covers) }
-                    Text(s.title, color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 7.dp, bottom = 4.dp))
-                }
+        MugiStylePictures(covers)
+    }
+}
+
+/** The five styles, each with a small picture of itself; tapping one changes Continue Reading at once. */
+@Composable
+internal fun MugiStylePictures(covers: List<MangaCover>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MugiReadStyle.entries.forEach { s ->
+            val on = s == MugiReadStyle.now
+            // the picture and its name are one button
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(17.dp)).clickable(role = Role.Button, onClickLabel = s.title) { MugiReadStyle.use(s) }.semantics { selected = on },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(88.dp).mugiGlassKey(RoundedCornerShape(17.dp), on),
+                    contentAlignment = Alignment.Center,
+                ) { Small(s, covers) }
+                Text(s.title, color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 7.dp, bottom = 4.dp))
             }
         }
     }

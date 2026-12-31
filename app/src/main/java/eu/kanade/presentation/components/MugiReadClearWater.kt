@@ -468,7 +468,7 @@ fun ClearWaterReadBar(
                 // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
                 // (not under clear glass: what is behind it is there to be seen)
                 if (modern && sideSwitch && !cover && !mugiClearIsland()) {
-                    val bg = if (MugiGlass.page) MugiGlass.base else MugiModernRead.Background
+                    val bg = if (MugiGlass.page || MugiGlass.settings) MugiGlass.base else MugiModernRead.Background
                     val top = -40.dp.toPx()
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(

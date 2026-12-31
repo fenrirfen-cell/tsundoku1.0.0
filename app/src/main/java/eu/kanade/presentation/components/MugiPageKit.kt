@@ -58,8 +58,14 @@ import androidx.compose.ui.unit.sp
 
 private val Pill = RoundedCornerShape(50)
 internal val MugiCardShape = RoundedCornerShape(20.dp)
-internal val MugiSoft = Color(0xFFB4B5BA)
-internal val MugiWhite = Color(0xFFF5F6F8)
+internal val MugiSoft get() = if (bright) MugiGlass.soft else Color(0xFFB4B5BA)
+internal val MugiWhite get() = if (bright) MugiGlass.ink else Color(0xFFF5F6F8)
+
+/** The words under a name. */
+internal val MugiLineInk get() = if (bright) MugiGlass.soft else Color(0xFFE3E9F1)
+
+/** On a page in one of the light looks: dark words, light cards. */
+private val bright get() = MugiGlass.settings && MugiGlass.light
 private val GlassLine = Color(0x47D1D1D4)
 
 /** The big page name with a short line under it. */
@@ -119,7 +125,7 @@ fun MugiPills(labels: List<String>, on: (Int) -> Boolean, onSelect: (Int) -> Uni
             ) {
                 BasicText(
                     label,
-                    style = TextStyle(color = if (lit) accent else Color(0xFFD6D7DB), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                    style = TextStyle(color = if (lit) accent else if (bright) MugiGlass.ink else Color(0xFFD6D7DB), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                     maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 )
@@ -171,8 +177,8 @@ fun MugiRoundButton(icon: ImageVector, description: String, filled: Boolean = fa
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) mugiMain(accent) else if (lit) Color(0x33FFFFFF) else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (filled) Color(0xFF17171A) else if (lit) accent else MugiWhite, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (filled) mugiMain(accent) else if (lit) Color(0x33FFFFFF) else if (bright) MugiGlass.line else Color(0x21FFFFFF)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (filled) (if (bright) MugiGlass.onMain else Color(0xFF17171A)) else if (lit) accent else MugiWhite, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -194,8 +200,8 @@ fun MugiGlowCard(
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(MugiCardShape).background(Color(0xCC252527))
-            .border(if (selected) 2.dp else 1.dp, if (selected) MugiScreenColors.Accent else Color(0x29FFFFFF), MugiCardShape),
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(MugiCardShape).background(if (bright) Color(0x99FFFFFF) else Color(0xCC252527))
+            .border(if (selected) 2.dp else 1.dp, if (selected) MugiScreenColors.Accent else if (bright) Color(0xBFFFFFFF) else Color(0x29FFFFFF), MugiCardShape),
     ) {
         if (picture != null) {
             val blurs = Build.VERSION.SDK_INT >= 31
@@ -209,7 +215,7 @@ fun MugiGlowCard(
                     content = picture,
                 )
             }
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0x70151517), Color(0xD1151517)))))
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(if (bright) listOf(Color(0xB3FFFFFF), Color(0xE0FFFFFF)) else listOf(Color(0x70151517), Color(0xD1151517)))))
         }
         if (selected) Box(Modifier.matchParentSize().background(MugiScreenColors.Accent.copy(alpha = 0.12f)))
         Row(
@@ -245,8 +251,8 @@ fun RowScope.MugiCardWords(name: String, lines: Int = 2, under: @Composable () -
 fun MugiCardLine(text: String, dot: Color? = null, extra: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (dot != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Text(text, color = Color(0xFFE3E9F1), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (extra != null) Text(extra, color = Color(0xFFB4B5BA), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(text, color = MugiLineInk, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (extra != null) Text(extra, color = MugiSoft, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

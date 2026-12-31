@@ -97,6 +97,12 @@ class DownloadQueueScreen(private val initialTab: Int = 0) : Screen() {
 
     @Composable
     override fun Content() {
+        // the glass look, for the regular reading side only
+        val vaultOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+        if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !vaultOpen) {
+            MugiDownloads(initialTab)
+            return
+        }
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val viewModel = viewModel<DownloadQueueViewModel>()
