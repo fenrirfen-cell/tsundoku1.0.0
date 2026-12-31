@@ -14,6 +14,7 @@ internal class MugiSourceGenres(filters: FilterList) {
                 else -> false
             }
         val left: Boolean get() = filter is Filter.TriState && filter.state == Filter.TriState.STATE_EXCLUDE
+        val many: Boolean get() = filter !is Filter.Select<*>
         val canLeaveOut: Boolean get() = filter is Filter.TriState
 
         fun tap() {
@@ -55,6 +56,9 @@ internal class MugiSourceGenres(filters: FilterList) {
             all = emptyList()
         }
     }
+
+    /** A genre list with boxes takes several at once; a dropdown only one. */
+    val several: Boolean get() = all.size > 1 && all[0].many
 
     /** What the Filter button says: the genre picked ("Action", "Action +2"), or null when none is. */
     val label: String?

@@ -83,7 +83,7 @@ internal object MugiAniList {
 
     fun shelf(kind: Kind, novels: Boolean): MugiShelf? {
         val mine = rows[key(kind, novels)]
-        return if (mine != null && mine.isEmpty()) null else MugiShelf(name(kind), kind, look(kind), mine, true)
+        return if (mine != null && mine.isEmpty()) null else MugiShelf(name(kind), kind, look(kind), mine, true, listOf(ID), if (novels) "n" else "m")
     }
 
     fun any(novels: Boolean): Boolean = kinds(novels).any { !rows[key(it, novels)].isNullOrEmpty() }

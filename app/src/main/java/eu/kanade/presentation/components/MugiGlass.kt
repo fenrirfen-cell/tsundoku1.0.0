@@ -81,7 +81,7 @@ object MugiGlass {
     /** A page in the glass look is showing: the bottom bar goes along with it. */
     var page by mutableStateOf(false)
 
-    /** A source's page (or AniList's) is open on Home and drawn in glass. Home itself keeps its look. */
+    /** Home, a source's page or AniList's is open and drawn in glass. */
     var plugin by mutableStateOf(false)
 
     /** Pages over Home that are in glass too (a row's whole list, Search). */
@@ -357,7 +357,8 @@ fun Modifier.mugiBackdrop(own: MangaCover? = null): Modifier {
         // the dial flies past books: only the one it rests on is worth a picture
         if (dial != null && own == null) kotlinx.coroutines.delay(90)
         val next = when (look) {
-            MugiLook.BOOK -> book?.let { MugiBackdrop.of(context, it) }
+            // a cover that can't be had: the book you read gives the colors
+            MugiLook.BOOK -> book?.let { MugiBackdrop.of(context, it) } ?: MugiBackdrop.cover.value?.takeIf { it !== book }?.let { MugiBackdrop.of(context, it) }
             MugiLook.PICTURE -> MugiBackdrop.picture(context)
             else -> null
         }
