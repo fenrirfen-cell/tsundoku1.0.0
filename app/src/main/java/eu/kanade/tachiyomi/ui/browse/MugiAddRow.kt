@@ -105,14 +105,24 @@ internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean
     LaunchedEffect(open) { if (open) genres = false }
     BackHandler(open) { if (genres) genres = false else onOpen(false) }
     // it opens under the line: the page goes up until all of it is above the bar
+    val closed = with(androidx.compose.ui.platform.LocalDensity.current) { 60.dp.roundToPx() }
     LaunchedEffect(open, genres) {
         if (!open) return@LaunchedEffect
-        delay(320)
-        val info = list.layoutInfo
-        val me = info.visibleItemsInfo.firstOrNull { it.key == KEY } ?: return@LaunchedEffect
-        // the room under the last row is as high as the bar
-        val under = me.offset + me.size - (info.viewportEndOffset - info.afterContentPadding)
-        if (under > 0) list.animateScrollBy(under.toFloat())
+        // it grows while it opens, on a slow phone for longer than the animation should take: go along until it's done
+        var tall = -1
+        var still = 0
+        repeat(25) {
+            delay(80)
+            val info = list.layoutInfo
+            val me = info.visibleItemsInfo.firstOrNull { it.key == KEY } ?: return@LaunchedEffect
+            // the room under the last row is as high as the bar
+            val under = me.offset + me.size - (info.viewportEndOffset - info.afterContentPadding)
+            if (under > 0) list.animateScrollBy(under.toFloat())
+            if (me.size == tall && under <= 0) still++ else still = 0
+            tall = me.size
+            // not before it has really grown
+            if (still >= 3 && me.size > closed) return@LaunchedEffect
+        }
     }
     Column(Modifier.fillMaxWidth()) {
         val turn by animateFloatAsState(if (open) 45f else 0f, label = "plus")
