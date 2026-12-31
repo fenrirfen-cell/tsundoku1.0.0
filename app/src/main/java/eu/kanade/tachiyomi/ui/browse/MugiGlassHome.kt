@@ -254,7 +254,7 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
 internal fun MugiHomeEditor(sources: List<Source>, novels: Boolean, onMore: () -> Unit, onClose: () -> Unit) {
     val page = mugiHomePage(novels)
     val rows = mugiHomeRows(sources, novels, {}, {})
-    MugiSetupEditor(page, rows.map { r -> MugiEditRow(r.id, r.label, r.shelf.kind, r.shelf.look, r.id !in MugiRowSetup.of(page).off, r.shelf.books) }, "More for Home" to onMore, onClose)
+    MugiSetupEditor(page, rows.map { r -> MugiEditRow(r.id, r.label, if (r.like != null) Kind.FORYOU else r.shelf.kind, r.shelf.look, r.id !in MugiRowSetup.of(page).off, r.shelf.books) }, "More for Home" to onMore, onClose)
 }
 
 /** Change this page, for any page that keeps its rows in [MugiRowSetup]. */

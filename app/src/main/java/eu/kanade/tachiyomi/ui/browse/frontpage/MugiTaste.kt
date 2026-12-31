@@ -51,9 +51,10 @@ internal object MugiTaste {
         return all.sortedBy { rank[name(it).lowercase()] ?: Int.MAX_VALUE }
     }
 
-    /** Books you don't have and didn't turn down. */
+    /** Books you don't have, aren't in and didn't turn down. */
     fun fresh(books: List<MugiShelfBook>): List<MugiShelfBook> {
         val no = MugiForYou.no.value
-        return books.filter { !it.manga.favorite && MugiRowPlan.same(it.manga.title) !in no }
+        val open = now.value.last.map { it.book.id }.toSet()
+        return books.filter { !it.manga.favorite && it.manga.id !in open && MugiRowPlan.same(it.manga.title) !in no }
     }
 }

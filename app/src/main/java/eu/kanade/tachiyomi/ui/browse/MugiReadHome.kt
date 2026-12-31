@@ -655,7 +655,7 @@ private fun HomeTabs(row: TabRow, sources: List<Source>, broken: Set<Long>, open
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.onSizeChanged { row.home = it.width; row.full = maxOf(row.full, it.width) }.padding(start = 12.dp)) {
                 HomeTab(open == null, accent, "Home", { onTab(null) }, wide = with(density) { 36.dp.roundToPx() }.takeIf { fit }) {
-                    Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null) accent else tabInk(), modifier = Modifier.size(17.dp))
+                    Icon(Icons.Filled.Home, contentDescription = null, tint = if (open == null && !LocalMugiGlass.current) accent else tabInk(), modifier = Modifier.size(17.dp))
                     if (!fit) androidx.compose.animation.AnimatedVisibility(
                         !moved, enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut(),
                     ) { TabWord("Home", open == null, accent, Modifier.padding(start = 7.dp)) }

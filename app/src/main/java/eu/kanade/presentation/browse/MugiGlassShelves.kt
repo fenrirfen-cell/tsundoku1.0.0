@@ -552,7 +552,8 @@ internal fun MugiGlassCover(shelved: MugiShelfBook, novel: Boolean, actions: Mug
             actions.titleOf(book), color = MugiGlass.ink, fontSize = 14.sp, lineHeight = 17.5.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = if (under != null || score != null) 3.dp else 8.dp, start = 1.dp),
         )
-        Text(tagLine(book, novel), color = MugiGlass.soft, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 1.dp))
+        // two when they fit under a cover, never half a word
+        Text(tagLine(book, novel).let { if (it.length > 18) it.substringBefore(" · ") else it }, color = MugiGlass.soft, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 1.dp))
     }
 }
 
