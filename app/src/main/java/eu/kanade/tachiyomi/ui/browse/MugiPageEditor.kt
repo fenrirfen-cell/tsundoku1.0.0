@@ -137,6 +137,10 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
                         Text(more.first, color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                item(key = "style") {
+                    val some = rows.filter { it.on }.firstNotNullOfOrNull { r -> r.books?.takeIf { it.size >= 4 } } ?: rows.flatMap { it.books.orEmpty() }.distinctBy { it.manga.id }.take(6)
+                    MugiStylePicker(remember(some.take(6).map { it.manga.id }) { some.take(6) }, MugiRecentSources.novels.value)
+                }
                 item(key = "theme") {
                     Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).padding(vertical = 13.dp)) {
                         Text("Theme", color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp).semantics { heading() })

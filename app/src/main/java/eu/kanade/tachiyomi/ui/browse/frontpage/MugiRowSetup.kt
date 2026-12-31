@@ -9,7 +9,7 @@ import uy.kohesive.injekt.api.get
 
 /** How you set up a page's rows: their order, how each looks, and the ones you turned off. Each page keeps its own (owner, Dec 30). */
 internal object MugiRowSetup {
-    data class Setup(val order: List<String> = emptyList(), val off: Set<String> = emptySet(), val looks: Map<String, Look> = emptyMap())
+    data class Setup(val order: List<String> = emptyList(), val off: Set<String> = emptySet(), val looks: Map<String, Look> = emptyMap(), val styles: Map<String, MugiStyle> = emptyMap())
 
     private fun prefs() = runCatching {
         Injekt.get<android.app.Application>().getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileData.scopedName("mugi_page_rows"), android.content.Context.MODE_PRIVATE)
@@ -28,6 +28,9 @@ internal object MugiRowSetup {
     fun seed(page: String, setup: Setup) { if (page !in all.value) set(page, setup) }
 
     fun look(page: String, id: String, look: Look) = of(page).let { set(page, it.copy(looks = it.looks + (id to look))) }
+
+    /** Only this row its own shape; null = like the others again. */
+    fun style(page: String, id: String, style: MugiStyle?) = of(page).let { set(page, it.copy(styles = if (style == null) it.styles - id else it.styles + (id to style))) }
     fun show(page: String, id: String, on: Boolean) = of(page).let { set(page, it.copy(off = if (on) it.off - id else it.off + id)) }
 
     /** One step up or down among the rows that are [shown] now. */
@@ -55,12 +58,13 @@ internal object MugiRowSetup {
         return out
     }
 
-    fun write(s: Setup): String = JSONObject().put("o", JSONArray(s.order)).put("x", JSONArray(s.off.toList())).put("l", JSONObject(s.looks.mapValues { it.value.name })).toString()
+    fun write(s: Setup): String = JSONObject().put("o", JSONArray(s.order)).put("x", JSONArray(s.off.toList())).put("l", JSONObject(s.looks.mapValues { it.value.name })).put("s", JSONObject(s.styles.mapValues { it.value.name })).toString()
 
     fun read(text: String): Setup = runCatching {
         val o = JSONObject(text)
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val l = o.optJSONObject("l")
-        Setup(list("o"), list("x").toSet(), l?.keys()?.asSequence()?.mapNotNull { k -> Look.entries.firstOrNull { it.name == l.getString(k) }?.let { k to it } }?.toMap().orEmpty())
+        Setup(list("o"), list("x").toSet(), l?.keys()?.asSequence()?.mapNotNull { k -> Look.entries.firstOrNull { it.name == l.getString(k) }?.let { k to it } }?.toMap().orEmpty(),
+            o.optJSONObject("s")?.let { st -> st.keys().asSequence().mapNotNull { k -> MugiStyle.entries.firstOrNull { it.name == st.getString(k) }?.let { k to it } }.toMap() }.orEmpty())
     }.getOrDefault(Setup())
 }

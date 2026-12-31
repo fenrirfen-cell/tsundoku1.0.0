@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiTaste
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowStyles
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiOwnTags
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
@@ -53,7 +54,9 @@ internal fun mugiPageOf(source: Long) = "s$source"
 /** What holding a row's name does on a page that keeps its setup in [MugiRowSetup]. */
 internal fun mugiRowEdit(page: String, all: List<String>, shown: List<String>, id: String, look: MugiRowPlan.Look, onRemove: (() -> Unit)? = null): MugiRowEdit {
     val at = shown.indexOf(id)
+    val mine = MugiRowSetup.of(page).styles[id]
     return MugiRowEdit(
+        mine ?: MugiRowStyles.pick.value.at(at), at, mine != null, { MugiRowSetup.style(page, id, it) },
         look, { l: MugiRowPlan.Look -> MugiRowSetup.look(page, id, l) }.takeIf { look != MugiRowPlan.Look.GENRES },
         { MugiRowSetup.move(page, all, shown, id, -1) }.takeIf { at > 0 }, { MugiRowSetup.move(page, all, shown, id, 1) }.takeIf { at >= 0 && at < shown.lastIndex }, onRemove,
     ) { MugiRowSetup.show(page, id, false) }

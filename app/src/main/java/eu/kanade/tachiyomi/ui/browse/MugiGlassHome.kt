@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowStyles
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
@@ -261,9 +262,10 @@ internal fun MugiHomeEditor(sources: List<Source>, novels: Boolean, onMore: () -
 @Composable
 internal fun MugiSetupEditor(page: String, rows: List<MugiEditRow>, more: Pair<String, () -> Unit>? = null, onClose: () -> Unit) {
     val was = remember(page) { MugiRowSetup.of(page) }
+    val looked = remember(page) { MugiRowStyles.pick.value }
     MugiPageEditor(
         rows,
-        MugiPageChanges({ MugiRowSetup.set(page, MugiRowSetup.of(page).copy(order = it)) }, { id, on -> MugiRowSetup.show(page, id, on) }, { id, l -> MugiRowSetup.look(page, id, l) }) { MugiRowSetup.set(page, was) },
+        MugiPageChanges({ MugiRowSetup.set(page, MugiRowSetup.of(page).copy(order = it)) }, { id, on -> MugiRowSetup.show(page, id, on) }, { id, l -> MugiRowSetup.look(page, id, l) }) { MugiRowSetup.set(page, was); MugiRowStyles.use(looked) },
         more, onClose,
     )
 }
