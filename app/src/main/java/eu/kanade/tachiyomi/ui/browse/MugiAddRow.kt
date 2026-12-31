@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,19 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -75,6 +71,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.model.Source
+
+/** This line in the list of Home. */
+private const val KEY = "add"
 
 private val Choices = listOf(
     Kind.POPULAR to "Popular", Kind.LATEST to "Just updated", Kind.NEW to "New series", Kind.AL_TOP to "Top rated", Kind.GENRES to "A genre", Kind.FINISHED to "Finished",
@@ -101,20 +100,21 @@ internal fun <T : Any> mugiOnePer(own: List<List<T>>, rest: List<T>, id: (T) -> 
  * round covers; one more tap and the row is there. [shown]: books that are on the page already, for covers.
  */
 @Composable
-internal fun MugiAddRowLine(open: Boolean, onOpen: (Boolean) -> Unit, sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onAdd: (Kind, String?) -> Unit) {
-    val into = remember { BringIntoViewRequester() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
+internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean) -> Unit, sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onAdd: (Kind, String?) -> Unit) {
     var genres by remember { mutableStateOf(false) }
     LaunchedEffect(open) { if (open) genres = false }
-    val bar = with(LocalDensity.current) { 150.dp.toPx() }
     BackHandler(open) { if (genres) genres = false else onOpen(false) }
     // it opens under the line: the page goes up until all of it is above the bar
     LaunchedEffect(open, genres) {
         if (!open) return@LaunchedEffect
         delay(320)
-        into.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + bar))
+        val info = list.layoutInfo
+        val me = info.visibleItemsInfo.firstOrNull { it.key == KEY } ?: return@LaunchedEffect
+        // the room under the last row is as high as the bar
+        val under = me.offset + me.size - (info.viewportEndOffset - info.afterContentPadding)
+        if (under > 0) list.animateScrollBy(under.toFloat())
     }
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(into).onSizeChanged { size = it }) {
+    Column(Modifier.fillMaxWidth()) {
         val turn by animateFloatAsState(if (open) 45f else 0f, label = "plus")
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = MugiGlass.ink

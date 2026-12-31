@@ -206,7 +206,8 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
             }
             val order = rows.map { it.id }
             val now = shown.map { it.id }
-            LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 150.dp)) {
+            val list = rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize(), state = list.withToTop(), contentPadding = PaddingValues(bottom = 150.dp)) {
                 if (MugiHomeRows.card.value != MugiHomeCardKind.OFF) item(key = "card") { HomeCard(novels, push) }
                 when {
                     !ready -> Unit
@@ -234,7 +235,7 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                     }
                 }
                 if (own) item(key = "add") {
-                    MugiAddRowLine(asking, { asking = it }, sources, novels, if (asking) shown.flatMap { it.shelf.books.orEmpty().take(4) } else emptyList()) { kind, genre ->
+                    MugiAddRowLine(list, asking, { asking = it }, sources, novels, if (asking) shown.flatMap { it.shelf.books.orEmpty().take(4) } else emptyList()) { kind, genre ->
                         mugiAddRow(page, order, kind, genre, novels)
                         asking = false
                     }
