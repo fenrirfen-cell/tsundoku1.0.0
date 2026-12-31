@@ -151,11 +151,11 @@ private enum class Part { FIND, NAMES, DETAILS }
 private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var part by remember(book.id) { mutableStateOf(Part.FIND) }
+    var part by remember(book.key) { mutableStateOf(Part.FIND) }
     var opening by remember { mutableStateOf(false) }
-    val asked = remember(book.id) { runCatching { MugiSourceFind.suitableSources(book.novel).first.size }.getOrDefault(0) }
-    var done by remember(book.id) { mutableStateOf(false) }
-    val result by produceState<MugiSourceFind.Result?>(null, book.id) {
+    val asked = remember(book.key) { runCatching { MugiSourceFind.suitableSources(book.novel).first.size }.getOrDefault(0) }
+    var done by remember(book.key) { mutableStateOf(false) }
+    val result by produceState<MugiSourceFind.Result?>(null, book.key) {
         if (asked > 0) runCatching { MugiSourceFind.checkFlow(context, book.work()).collect { value = it } }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         done = true
@@ -197,7 +197,7 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
         ) {
             when (part) {
                 Part.FIND -> {
-                    Label("AniList has no chapters. Read it from:")
+                    Label("${book.site} has no chapters. Read it from:")
                     hits.forEach { h ->
                         Line({ HitIcon(h) }, h.sourceName, if (sure(h)) "Found" else "Maybe: ${h.title}") { open(h) }
                     }
@@ -213,7 +213,7 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
                     }
                     Label("Or")
                     Line({ RowIcon(Icons.Outlined.Search) }, "Search by another name", "If none of these is right") { part = Part.NAMES }
-                    Line({ RowIcon(Icons.AutoMirrored.Outlined.MenuBook) }, "Book details", "Story, genres and its AniList page") { part = Part.DETAILS }
+                    Line({ RowIcon(Icons.AutoMirrored.Outlined.MenuBook) }, "Book details", "Story, genres and its ${book.site} page") { part = Part.DETAILS }
                 }
                 Part.NAMES -> {
                     Back { part = Part.FIND }
@@ -229,8 +229,8 @@ private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDi
                         color = Soft, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     if (book.genres.isNotEmpty()) Text(book.genres.joinToString(", "), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp))
-                    Text(book.story ?: "AniList has no story for it.", color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-                    Line({ RowIcon(Icons.Outlined.Public) }, "Open on AniList", "Characters and more like this") { go(WebViewScreen(url = book.web, initialTitle = book.title)) }
+                    Text(book.story ?: "${book.site} has no story for it.", color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                    Line({ RowIcon(Icons.Outlined.Public) }, "Open on ${book.site}", "Characters and more like this") { go(WebViewScreen(url = book.web, initialTitle = book.title)) }
                 }
             }
         }

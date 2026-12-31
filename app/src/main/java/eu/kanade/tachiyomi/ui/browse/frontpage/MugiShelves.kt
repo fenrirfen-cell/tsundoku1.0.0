@@ -172,6 +172,10 @@ internal object MugiShelfFill {
     class Page(val books: List<MugiShelfBook>, val next: Boolean, val ok: Boolean = true)
 
     suspend fun list(id: Long, kind: Kind, genre: String? = null, n: Int = 1): Page = withContext(Dispatchers.IO) {
+        MugiTracker.of(id)?.let {
+            MugiAniList.know()
+            return@withContext it.list(genre, n)
+        }
         // "n" or "m", then what was searched for
         if (id == MugiAniList.ID) return@withContext MugiAniList.more(kind, genre?.startsWith("n") == true, genre?.drop(1)?.ifEmpty { null }, n)
         val source = source(id) ?: return@withContext Page(emptyList(), false, false)

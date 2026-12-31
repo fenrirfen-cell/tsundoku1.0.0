@@ -93,7 +93,7 @@ object MugiCatalogs {
         "(public catalogs, no account needed). MangaDex data is used under its API policy: credit to MangaDex."
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val ua by lazy { "MugiVerse/${BuildConfig.VERSION_NAME} (Android; personal non-commercial book identification)" }
+    internal val ua by lazy { "MugiVerse/${BuildConfig.VERSION_NAME} (Android; personal non-commercial book identification)" }
     private val client get() = Injekt.get<NetworkHelper>().client
 
     // ------------------------------------------------------------------ pacing (shared with Smart Sort)

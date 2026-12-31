@@ -37,13 +37,16 @@ internal data class MugiAniListBook(
     val id: Int, val malId: Int?, val title: String, val names: List<String>, val authors: List<String>, val story: String?,
     val score: Int?, val status: String?, val statusCode: String?, val chapters: Int?, val volumes: Int?, val genres: List<String>,
     val cover: String?, val novel: Boolean, val country: String?,
+    /** Another tracker told about it: [id] is 0 then, and it has a [number] and a page there. */
+    val site: String = "AniList", val link: String? = null, val number: Long = 0,
 ) {
+    val key: String get() = if (site == "AniList") "al:$id" else "$site:$number"
     /** "232 ch · 24 vol" */
     val size: String? get() = listOfNotNull(chapters?.let { "$it ch" }, volumes?.let { "$it vol" }).joinToString(" · ").ifEmpty { null }
-    val web: String get() = "https://anilist.co/manga/$id"
+    val web: String get() = link ?: "https://anilist.co/manga/$id"
 
     fun work() = MugiSourceFind.Work(
-        key = "al:$id", title = title, names = names, authors = authors, novel = novel, releaseStatus = statusCode,
+        key = key, title = title, names = names, authors = authors, novel = novel, releaseStatus = statusCode,
         kind = if (novel) "NOVEL" else null,
     )
 }
@@ -89,6 +92,11 @@ internal object MugiAniList {
     fun any(novels: Boolean): Boolean = kinds(novels).any { !rows[key(it, novels)].isNullOrEmpty() }
 
     fun book(manga: Manga): MugiAniListBook? = synchronized(books) { books[manga.id] }
+
+    /** A book of another tracker, so tapping it works the same. */
+    fun keep(id: Long, book: MugiAniListBook) = synchronized(books) { books[id] = book }
+
+    suspend fun know() = marks()
 
     suspend fun load(novels: Boolean, again: Boolean = false) = busy.withLock {
         marks()
@@ -220,6 +228,8 @@ internal object MugiAniList {
     /** AniList's number of a book of yours, and where it is. Books of your Private Library are never in here. */
     private val yours = mutableStateOf<Map<Int, Long>>(emptyMap())
     private val yoursByName = mutableStateOf<Map<String, Long>>(emptyMap())
+    /** All of yours by name, also the ones AniList knows: other trackers have other numbers. */
+    private val everyName = mutableStateOf<Map<String, Long>>(emptyMap())
     private var marksAt = 0L
 
     private fun name(title: String, novel: Boolean) = (if (novel) "n|" else "m|") + MugiRowPlan.same(title)
@@ -232,12 +242,14 @@ internal object MugiAniList {
         yours.value = all.filter { it.identified && it.aniListId != null }.associate { it.aniListId!! to it.mangaId }
         // not looked up yet: the same name counts, unless two of yours have it
         val novel = runCatching { Injekt.get<GetLibraryManga>().await().associate { it.manga.id to it.manga.isNovel } }.getOrDefault(emptyMap())
+        everyName.value = all.filter { it.mangaId in novel }.groupBy { name(it.title, novel[it.mangaId] == true) }.filterValues { it.size == 1 }.mapValues { it.value[0].mangaId }
         yoursByName.value = all.filter { it.aniListId == null && it.mangaId in novel }.groupBy { name(it.title, novel[it.mangaId] == true) }.filterValues { it.size == 1 }.mapValues { it.value[0].mangaId }
     }
 
     /** Your copy, or null: not in your Library, or your Library is closed and nothing may be said about it. */
     fun mine(book: MugiAniListBook): Long? {
-        val id = yours.value[book.id] ?: book.names.firstNotNullOfOrNull { yoursByName.value[name(it, book.novel)] } ?: return null
+        val byName = if (book.id == 0) everyName.value else yoursByName.value
+        val id = yours.value[book.id] ?: book.names.firstNotNullOfOrNull { byName[name(it, book.novel)] } ?: return null
         return id.takeIf { eu.kanade.presentation.browse.components.mugiShownFavorite(it, true) }
     }
 

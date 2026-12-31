@@ -163,7 +163,7 @@ internal val LocalMugiOwnColors = androidx.compose.runtime.staticCompositionLoca
 @Composable
 internal fun MugiGlassShelfRow(
     shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, from: String? = null, badge: (@Composable () -> Unit)? = null, onHold: (() -> Unit)? = null,
-    edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, onAll: () -> Unit,
+    edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, tracker: eu.kanade.tachiyomi.ui.browse.frontpage.MugiTracker? = null, onAll: () -> Unit,
 ) {
     val all = onAll.takeIf { shelf.more && shelf.books != null }
     val icon = remember(shelf.kind, shelf.name) { iconOf(shelf.kind, shelf.name) }
@@ -172,7 +172,7 @@ internal fun MugiGlassShelfRow(
     // big cards are cards already: only the bands go around them
     val shell = if (shelf.look == Look.BIG && style == MugiStyle.BOXES) MugiStyle.OPEN else style
     MugiRowShell(shell) {
-        Title(shelf.name, icon, all, if (shell == MugiStyle.BOXES) InPanel else InOpen, from, badge, onHold, edit, like)
+        Title(shelf.name, icon, all, if (shell == MugiStyle.BOXES) InPanel else InOpen, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker)
         when (shelf.look) {
             Look.BIG -> MugiStyledBig(style, feed, novel, actions, edit?.turn ?: 0)
             Look.LIST -> Lines(feed, novel, actions, style)
@@ -212,11 +212,17 @@ internal fun MugiMore(feed: MugiFeed, at: Int, of: Int, ahead: Int = 2) {
 private fun Panel(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 16.dp).mugiGlass(PanelRound), content = content)
 
+/** A tracker's own picture. */
+@Composable
+internal fun MugiTrackerIcon(tracker: eu.kanade.tachiyomi.ui.browse.frontpage.MugiTracker, size: Dp, modifier: Modifier = Modifier) =
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(tracker.icon), contentDescription = null, modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.28f)))
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Title(
     name: String, icon: ImageVector, onAll: (() -> Unit)?, modifier: Modifier, from: String? = null, badge: (@Composable () -> Unit)? = null,
-    onHold: (() -> Unit)? = null, edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, tools: (@Composable () -> Unit)? = null,
+    onHold: (() -> Unit)? = null, edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, tracker: eu.kanade.tachiyomi.ui.browse.frontpage.MugiTracker? = null,
+    tools: (@Composable () -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val hold = onHold ?: edit?.let { { menu = true } }
@@ -231,9 +237,10 @@ private fun Title(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (like != null) AsyncImage(like, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.padding(vertical = 5.dp).size(30.dp, 43.dp).clip(RoundedCornerShape(7.dp)))
+            else if (tracker != null) MugiTrackerIcon(tracker, 35.dp, Modifier.padding(vertical = 6.dp))
             else Icon(icon, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                if (like != null) MugiQuiet("Because you read")
+                if (like != null) MugiQuiet("Because you read") else if (tracker != null) MugiQuiet(tracker.title)
                 Text(
                     name, color = MugiGlass.ink, fontSize = if (like != null) 17.sp else 20.sp, lineHeight = if (like != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold,
                     maxLines = if (like != null) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },

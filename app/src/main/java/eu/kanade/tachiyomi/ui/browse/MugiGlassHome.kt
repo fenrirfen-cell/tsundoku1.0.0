@@ -104,10 +104,10 @@ internal fun mugiHomeRows(sources: List<Source>, novels: Boolean, push: (Screen)
     }
     if (MugiHomeRows.own.value) {
         MugiMyRows.rows.value.filter { it.novels == novels }.forEach { r ->
-            val from = if (r.from == null) "All my sources" else if (r.from == MugiAniList.ID) "AniList" else byId[r.from]?.name ?: "Not installed"
-            val shelf = MugiMyRows.shelf(r).let { if (r.from == MugiAniList.ID) it.copy(ids = listOf(MugiAniList.ID), genre = if (novels) "n" else "m") else if (it.more) it.copy(ids = if (r.from == null) ids else listOf(r.from), genre = r.genre) else it }
+            val from = MugiMyRows.place(r, byId)
+            val shelf = MugiMyRows.shelf(r).let { if (r.from == MugiAniList.ID) it.copy(ids = listOf(MugiAniList.ID), genre = if (novels) "n" else "m") else if (it.more) it.copy(ids = if (r.from == null) ids else listOf(r.from), genre = r.ask) else it }
             rows += MugiHomeRow("r${r.id}", shelf, "${r.name} · $from", from, rowIcon(r.from, byId), mixed = r.from == null, note = "Nothing here right now".takeIf { shelf.books?.isEmpty() == true }, mine = r) {
-                if (r.from == MugiAniList.ID) openMugiAniListRow(r.kind, novels, push) else open(r.name, from, r.kind, if (r.from == null) ids else listOf(r.from), r.genre, shelf.books.orEmpty())
+                if (r.from == MugiAniList.ID) openMugiAniListRow(r.kind, novels, push) else open(r.name, from, r.kind, if (r.from == null) ids else listOf(r.from), r.ask, shelf.books.orEmpty())
             }
         }
     } else if (MugiHomeRows.together.value) {
@@ -219,7 +219,7 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                 }
                 items(shown, key = { it.id }, contentType = { it.shelf.look }) { r ->
                     r.mine?.let { m -> LaunchedEffect(m.id, m.from, ids, round) { MugiMyRows.load(m, ids, again = round != seenRound.value) } }
-                    val edit = mugiRowEdit(page, order, now, r.id, r.shelf.look, r.mine?.let { m -> { MugiMyRows.remove(m.id) } }, r.mine?.takeIf { it.kind != Kind.NEW && it.kind != Kind.AL_TOP }?.let { m ->
+                    val edit = mugiRowEdit(page, order, now, r.id, r.shelf.look, r.mine?.let { m -> { MugiMyRows.remove(m.id) } }, r.mine?.takeIf { it.kind != Kind.NEW && it.kind != Kind.AL_TOP && it.tracker == null }?.let { m ->
                         eu.kanade.presentation.browse.MugiRowFrom(m.from, sources, if (m.kind == Kind.AL_POPULAR) Kind.POPULAR else m.kind, m.genre, m.kind == Kind.POPULAR || m.kind == Kind.AL_POPULAR) { MugiMyRows.from(m, it) }
                     })
                     if (r.shelf.look == Look.GENRES) {
@@ -229,14 +229,14 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                         ) { r.all(it) }
                     } else {
                         Column {
-                            MugiGlassShelfRow(r.shelf, novels, if (r.shelf.kind == Kind.FORYOU || r.like != null) forYou else if (r.mixed) named else plain, r.from, r.badge, edit = edit, like = r.like) { r.all(emptyList()) }
+                            MugiGlassShelfRow(r.shelf, novels, if (r.shelf.kind == Kind.FORYOU || r.like != null) forYou else if (r.mixed) named else plain, r.from, r.badge, edit = edit, like = r.like, tracker = r.mine?.tracker) { r.all(emptyList()) }
                             if (r.note != null) Text(r.note, color = MugiGlass.soft, fontSize = 14.sp, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 14.dp))
                         }
                     }
                 }
                 if (own) item(key = "add") {
-                    MugiAddRowLine(list, asking, { asking = it }, sources, novels, if (asking) shown.flatMap { it.shelf.books.orEmpty().take(4) } else emptyList()) { kind, genre ->
-                        mugiAddRow(page, order, kind, genre, novels)
+                    MugiAddRowLine(list, asking, { asking = it }, sources, novels, if (asking) shown.flatMap { it.shelf.books.orEmpty().take(4) } else emptyList()) { kind, genre, tracker ->
+                        mugiAddRow(page, order, kind, genre, novels, tracker)
                         asking = false
                     }
                 }

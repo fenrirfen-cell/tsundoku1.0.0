@@ -83,6 +83,7 @@ import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiTracker
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -106,6 +107,12 @@ internal object MugiMyRows {
     /** [from]: a source; null = all of yours; [MugiAniList.ID] = AniList. */
     data class Row(val id: Long, val kind: Kind, val genre: String?, val from: Long?, val look: Look, val novels: Boolean) {
         val name get() = genre ?: nameOf(kind)
+
+        /** Another tracker: [genre] is the name of its list. */
+        val tracker get() = MugiTracker.of(from)
+
+        /** What the row's place is asked for. */
+        val ask: String? get() = if (tracker != null) (if (novels) "n" else "m") + genre.orEmpty() else genre
     }
 
     fun nameOf(kind: Kind) = when (kind) {
@@ -199,7 +206,7 @@ internal object MugiMyRows {
             MugiHomeMix.load(from, r.novels)
             MugiHomeMix.mix(r.novels)?.shelves?.firstOrNull { it.kind == Kind.NEW }?.books.orEmpty()
         } else {
-            val lists = coroutineScope { from.map { id -> async { runCatching { MugiShelfFill.list(id, r.kind, r.genre).books }.getOrDefault(emptyList()) } }.awaitAll() }
+            val lists = coroutineScope { from.map { id -> async { runCatching { MugiShelfFill.list(id, r.kind, r.ask).books }.getOrDefault(emptyList()) } }.awaitAll() }
             if (lists.size == 1) lists[0].take(24) else MugiHomeMix.mixed(lists, HashSet(), 24, popular = r.kind == Kind.POPULAR, least = 1)
         }
         // nothing came: what was there stays, and the next visit asks again
@@ -207,6 +214,8 @@ internal object MugiMyRows {
         books[r.id] = found
         if (found.isNotEmpty()) {
             at[r.id] = System.currentTimeMillis()
+            // books of a tracker aren't written down on the phone as books; its answers are
+            if (r.tracker != null) return
             prefs()?.edit()?.putString("my_books_${r.id}", found.joinToString(",") { it.manga.id.toString() })?.apply()
         }
     }
@@ -215,6 +224,9 @@ internal object MugiMyRows {
         val get = Injekt.get<GetManga>()
         prefs()?.getString("my_books_$id", null)?.split(",")?.mapNotNull { it.toLongOrNull() }?.mapNotNull { runCatching { get.await(it) }.getOrNull() }?.map { MugiShelfBook(it) }?.ifEmpty { null }
     }
+
+    /** Where a row is from, in words. */
+    fun place(r: Row, byId: Map<Long, Source>) = if (r.from == null) "All my sources" else if (r.from == MugiAniList.ID) "AniList" else r.tracker?.title ?: byId[r.from]?.name ?: "Not installed"
 
     fun shelf(r: Row): MugiShelf = if (r.from == MugiAniList.ID) {
         MugiShelf(r.name, r.kind, r.look, MugiAniList.shelf(r.kind, r.novels)?.books, true)
@@ -255,7 +267,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
             items(mine, key = { it.id }) { r ->
                 LaunchedEffect(r.id, ids, round) { MugiMyRows.load(r, ids, again = round != seenRound.value) }
                 val shelf = MugiMyRows.shelf(r)
-                val from = if (r.from == null) "All my sources" else if (r.from == MugiAniList.ID) "AniList" else byId[r.from]?.name ?: "Not installed"
+                val from = MugiMyRows.place(r, byId)
                 // no moving animation: at the very top it threw the whole page off the screen for a second (owner's video, Dec 30)
                 Column {
                     MugiShelfRow(
@@ -264,7 +276,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
                         if (r.from == MugiAniList.ID) {
                             openMugiAniListRow(r.kind, novels, push)
                         } else {
-                            val screen = MugiShelfScreen(r.name, from, r.kind.name, if (r.from == null) ids else listOf(r.from), r.genre, novels)
+                            val screen = MugiShelfScreen(r.name, from, r.kind.name, if (r.from == null) ids else listOf(r.from), r.ask, novels)
                             MugiShelfPage.open(screen, shelf.books.orEmpty())
                             push(screen)
                         }
@@ -292,7 +304,7 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
 internal fun rowIcon(from: Long?, byId: Map<Long, Source>): (@Composable () -> Unit)? = when (from) {
     null -> null
     MugiAniList.ID -> { { Icon(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize()) } }
-    else -> byId[from]?.let { s -> { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) } }
+    else -> MugiTracker.of(from)?.let { t -> { Icon(androidx.compose.ui.res.painterResource(t.icon), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize()) } } ?: byId[from]?.let { s -> { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) } }
 }
 
 @Composable
