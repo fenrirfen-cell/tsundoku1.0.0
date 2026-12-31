@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse
 
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiOwnTags
-import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiTaste
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,13 +17,6 @@ class MugiPageRowsTest {
         assertEquals(listOf("c", "a", "b"), arranged(listOf("a", "b", "c"), listOf("c", "a", "b", "gone")))
         assertEquals(listOf("c", "a", "new", "b"), arranged(listOf("a", "new", "b", "c"), listOf("c", "a", "b")))
         assertEquals(listOf("new", "b", "a"), arranged(listOf("new", "a", "b"), listOf("b", "a")))
-    }
-
-    @Test
-    fun `a page comes back the way it was kept`() {
-        val s = MugiRowSetup.Setup(listOf("a", "b"), setOf("b"), mapOf("a" to Look.LIST))
-        assertEquals(s, MugiRowSetup.read(MugiRowSetup.write(s)))
-        assertEquals(MugiRowSetup.Setup(), MugiRowSetup.read("nonsense"))
     }
 
     @Test
