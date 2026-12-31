@@ -134,10 +134,19 @@ object HomeScreen : Screen() {
         val isJoined by libraryPreferences.joinedLibrary.collectAsState()
         val hideMangaUi by basePreferences.hideMangaUi.collectAsState()
         val tabs = if (isJoined || hideMangaUi) JOINED_TABS else TABS
+        // where you were last, not always the Library
+        val start = remember { MugiLastPlace.start(eu.kanade.tachiyomi.mugi.MugiSafety.isKids, isJoined || hideMangaUi) }
         TabNavigator(
-            tab = NovelsTab,
+            tab = start,
             key = TabNavigatorKey,
         ) { tabNavigator ->
+            LaunchedEffect(tabNavigator.current) { MugiLastPlace.page(tabNavigator.current) }
+            // only what's open on the normal pages
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.snapshotFlow { eu.kanade.tachiyomi.ui.browse.MugiHomeState.source.value }.collect {
+                    if (!eu.kanade.tachiyomi.vault.Vault.unlocked.value) MugiLastPlace.source(it)
+                }
+            }
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 // Fenrir: like the Watch side, scrolling down tucks away the FENRIR READ header
