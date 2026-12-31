@@ -139,7 +139,7 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
                 }
                 item(key = "style") {
                     val some = rows.filter { it.on }.firstNotNullOfOrNull { r -> r.books?.takeIf { it.size >= 4 } } ?: rows.flatMap { it.books.orEmpty() }.distinctBy { it.manga.id }.take(6)
-                    MugiStylePicker(remember(some.take(6).map { it.manga.id }) { some.take(6) }, MugiRecentSources.novels.value)
+                    MugiStylePicker(remember(some.take(6).map { it.manga.id }) { some.take(6) }, eu.kanade.presentation.library.components.MugiRecentSources.novels.value)
                 }
                 item(key = "theme") {
                     Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).padding(vertical = 13.dp)) {
