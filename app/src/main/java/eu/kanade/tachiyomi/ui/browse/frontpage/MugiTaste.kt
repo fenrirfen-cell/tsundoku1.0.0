@@ -40,6 +40,7 @@ internal object MugiTaste {
     private val Kinds = setOf(
         "all", "any", "none", "manga", "manhwa", "manhua", "comic", "comics", "webtoon", "webtoons", "web comic", "webcomic", "novel", "novels", "light novel", "web novel",
         "one shot", "one-shot", "oneshot", "doujinshi", "long strip", "full color", "full colour", "uncensored", "official colored", "ongoing", "completed",
+        "adaptation", "anthology", "award winning", "4-koma", "fan colored", "user created",
     )
 
     /** Pure (tested): says what kind of book it is, or nothing at all, and not what it's about. */

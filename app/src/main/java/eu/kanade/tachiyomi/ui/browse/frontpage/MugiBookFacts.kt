@@ -159,8 +159,8 @@ internal object MugiBookFacts {
     private suspend fun look(titles: List<String>, novel: Boolean): Map<String, Facts> {
         val format = if (novel) "format_in:[NOVEL]" else "format_not_in:[NOVEL]"
         val query = titles.indices.joinToString(",", "query(", "){") { "\$s$it:String" } +
-            titles.indices.joinToString(" ") { "a$it:Page(perPage:4){media(search:\$s$it,type:MANGA,$format){...F}}" } +
-            "} fragment F on Media{title{romaji english native} synonyms averageScore status genres description(asHtml:false) " +
+            titles.indices.joinToString(" ") { "a$it:Page(perPage:4){media(search:\$s$it,type:MANGA,isAdult:false,$format){...F}}" } +
+            "} fragment F on Media{title{romaji english native} synonyms popularity averageScore status genres description(asHtml:false) " +
             "staff(perPage:3){edges{role node{name{full}}}}}"
         val body = buildJsonObject {
             put("query", query)
@@ -176,14 +176,18 @@ internal object MugiBookFacts {
         return read(text, titles)
     }
 
+    /**
+     * Fan comics are often named after the book they're about (owner, Dec 31: a wrong tag under a cover). Adult ones aren't
+     * asked for, a book of that kind has its own page; and of all with the same name it's the one most people know.
+     */
     internal fun read(text: String, titles: List<String>): Map<String, Facts> {
         val data = (Json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonObject ?: return emptyMap()
         return titles.withIndex().mapNotNull { (i, title) ->
             val want = MugiRowPlan.same(title)
-            val media = data["a$i"].at("media").all().firstOrNull { m ->
+            val media = data["a$i"].at("media").all().filter { m ->
                 val names = listOf("english", "romaji", "native").mapNotNull { m.at("title").at(it).word() } + m.at("synonyms").all().mapNotNull { it.word() }
                 names.any { MugiRowPlan.same(it) == want }
-            } ?: return@mapNotNull null
+            }.maxByOrNull { it.at("popularity").word()?.toIntOrNull() ?: 0 } ?: return@mapNotNull null
             val staff = media.at("staff").at("edges").all()
             val author = (staff.firstOrNull { it.at("role").word().orEmpty().contains("story", true) } ?: staff.firstOrNull())
                 .at("node").at("name").at("full").word()

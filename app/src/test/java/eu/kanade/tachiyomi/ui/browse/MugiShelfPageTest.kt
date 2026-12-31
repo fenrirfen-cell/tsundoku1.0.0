@@ -31,4 +31,11 @@ class MugiShelfPageTest {
         assertEquals(setOf("Ninth Bell"), facts.keys)
         assertEquals(MugiBookFacts.Facts("A bell & a door.", "Mara Quill", 88, "Ongoing"), facts["Ninth Bell"])
     }
+
+    @Test
+    fun `of two with the same name it is the one most people know`() {
+        val text = """{"data":{"a0":{"media":[{"title":{"romaji":"Paper Fox"},"popularity":40,"genres":["Drama"]},
+            {"title":{"romaji":"Kami Kitsune"},"synonyms":["Paper Fox"],"popularity":90000,"genres":["Action","Comedy"]}]}}}"""
+        assertEquals(listOf("Action", "Comedy"), MugiBookFacts.read(text, listOf("Paper Fox"))["Paper Fox"]?.genres)
+    }
 }

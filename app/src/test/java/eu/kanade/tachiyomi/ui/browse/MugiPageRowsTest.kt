@@ -23,6 +23,7 @@ class MugiPageRowsTest {
     fun `a kind of book is not a genre and yours come first`() {
         assertTrue(MugiTaste.notGenre("Manga"))
         assertTrue(MugiTaste.notGenre("<All>"))
+        assertTrue(MugiTaste.notGenre("Adaptation"))
         assertFalse(MugiTaste.notGenre("Action"))
         assertEquals(listOf("Magic", "Action", "Drama"), MugiTaste.yoursFirst(listOf("Action", "Drama", "Magic"), listOf("magic", "action")) { it })
     }
