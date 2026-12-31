@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
@@ -995,6 +996,10 @@ private fun MugiLibraryMenuRows(entry: FenrirReadMenu.Entry, ctx: android.conten
         MugiMenuRow("Surprise me", Icons.Outlined.CardGiftcard) { run { eu.kanade.tachiyomi.EmbeddedHost.voyage(ctx, "SURPRISE") } }
         MugiMenuRow("For you", Icons.Filled.AutoAwesome) { run(entry.forYou) }
         MugiMenuRow("Filter & sort", Icons.Outlined.FilterList, on = entry.hasFilters) { run(entry.filter) }
+        val vaultOpen by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
+        if (!vaultOpen) MugiMenuRow("Change this page", Icons.Outlined.Tune) {
+            run { eu.kanade.presentation.more.settings.MugiChangePage.show(eu.kanade.presentation.more.settings.MugiChangePage.Page.LIBRARY) }
+        }
         MugiMenuRow("Random book", Icons.Outlined.Casino) { run(entry.random) }
         MugiMenuRow("Check new chapters", Icons.Outlined.Refresh) { run(entry.checkNew) }
         MugiMenuRow("More options", Icons.Outlined.MoreHoriz) { more = true }

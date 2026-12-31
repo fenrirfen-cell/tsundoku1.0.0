@@ -468,7 +468,7 @@ fun ClearWaterReadBar(
                 // of showing half-visible under the clear glass (38713 @0:02–0:07), with or without a nav bar
                 // (not under clear glass: what is behind it is there to be seen)
                 if (modern && sideSwitch && !cover && !mugiClearIsland()) {
-                    val bg = if (MugiGlass.page) MugiGlass.base else MugiModernRead.Background
+                    val bg = if (MugiGlass.page || MugiGlass.settings) MugiGlass.base else MugiModernRead.Background
                     val top = -40.dp.toPx()
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1539,7 +1539,7 @@ fun MugiFriendsBar(onPage: (MugiReadPages.Page) -> Unit, onWorlds: () -> Unit, m
     Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             // nothing behind it can be blurred here, so it's solid enough to read over a list
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().height(ReadFoldDockHeight).mugiFrostedGlass(shape, false, blur = false).readBarColor(false).padding(horizontal = 8.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().height(ReadFoldDockHeight).mugiFrostedGlass(shape, false, blur = false).then(if (MugiGlass.light) Modifier else Modifier.readBarColor(false)).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ReadBarPages(pages, accent, wheelOn = true)

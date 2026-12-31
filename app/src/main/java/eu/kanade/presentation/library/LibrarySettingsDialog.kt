@@ -365,7 +365,7 @@ private fun ColumnScope.SortPage(
     }
 }
 
-private val displayModes = listOf(
+internal val libraryDisplayModes = listOf(
     MR.strings.action_display_grid to LibraryDisplayMode.CompactGrid,
     MR.strings.action_display_comfortable_grid to LibraryDisplayMode.ComfortableGrid,
     MR.strings.action_display_cover_only_grid to LibraryDisplayMode.CoverOnlyGrid,
@@ -378,7 +378,7 @@ private fun ColumnScope.DisplayPage(
 ) {
     val displayMode by viewModel.libraryPreferences.displayMode.collectAsState()
     SettingsChipRow(MR.strings.action_display_mode) {
-        displayModes.map { (titleRes, mode) ->
+        libraryDisplayModes.map { (titleRes, mode) ->
             FilterChip(
                 selected = displayMode == mode,
                 onClick = { viewModel.setDisplayMode(mode) },

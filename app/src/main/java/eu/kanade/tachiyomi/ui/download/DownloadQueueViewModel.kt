@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.model.asMangaCover
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.milliseconds
@@ -238,6 +239,72 @@ class DownloadQueueViewModel(
                 .flowOn(Dispatchers.Default)
                 .collect { novelItems -> _novelState.update { novelItems } }
         }
+    }
+
+    // ---------------------------------------------------------------- the glass look (MugiDownloads.kt)
+
+    /** A download as it is right now: a [Download] changes inside, so a list of only those never looks different. */
+    data class Row(val download: Download, val status: Download.State)
+
+    /** [books]: how many chapters each novel started with. */
+    data class GlassQueue(val manga: List<Row>, val novels: List<Row>, val books: Map<Long, Int>)
+
+    private val startedWith = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
+    /** Null until the queue is read. */
+    val glass = combine(downloadManager.queueState, eu.kanade.tachiyomi.vault.Vault.libraryView) { d, v -> d.filter { v.unlocked || it.mangaId !in v.privateIds } }
+        .flatMapLatest { all ->
+            if (all.isEmpty()) flowOf(emptyList<Row>()) else combine(all.map { it.statusFlow }) { states -> all.mapIndexed { i, d -> Row(d, states[i]) } }
+        }
+        .debounce(80.milliseconds)
+        .map { rows ->
+            val left = rows.filter { it.status != Download.State.DOWNLOADED }
+            val (novels, manga) = left.partition { it.download.source.isNovelSource() }
+            val now = novels.groupingBy { it.download.mangaId }.eachCount()
+            startedWith.keys.retainAll(now.keys)
+            now.forEach { (id, n) -> startedWith[id] = maxOf(startedWith[id] ?: 0, n) }
+            GlassQueue(manga, novels, startedWith.toMap())
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val covers = androidx.compose.runtime.mutableStateMapOf<Long, tachiyomi.domain.manga.model.MangaCover>()
+
+    suspend fun findCover(mangaId: Long) {
+        if (mangaId in covers) return
+        Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(mangaId)?.let { covers[mangaId] = it.asMangaCover() }
+    }
+
+    private fun mangaNow() = glass.value?.manga.orEmpty().map { it.download }
+    private fun novelsNow() = glass.value?.novels.orEmpty().map { it.download }
+
+    /** Inside each source, like the list by source did. */
+    fun <R : Comparable<R>> sortManga(by: (Download) -> R, reverse: Boolean) {
+        reorderSubsetKeepingOthers(mangaNow().groupBy { it.source.id }.values.flatMap { l -> l.sortedBy(by).let { if (reverse) it.reversed() else it } })
+    }
+
+    /** [by] gets a book's chapters and how many it started with. */
+    fun <R : Comparable<R>> sortNovels(by: (List<Download>, Int) -> R) {
+        reorderSubsetKeepingOthers(novelsNow().groupBy { it.mangaId }.values.sortedBy { by(it, startedWith[it.first().mangaId] ?: it.size) }.flatten())
+    }
+
+    fun moveManga(top: Boolean, which: (Download) -> Boolean) {
+        val (these, others) = mangaNow().partition(which)
+        reorderSubsetKeepingOthers(if (top) these + others else others + these)
+    }
+
+    fun moveNovel(mangaId: Long, top: Boolean) {
+        val (these, others) = novelsNow().partition { it.mangaId == mangaId }
+        reorderSubsetKeepingOthers(if (top) these + others else others + these)
+    }
+
+    fun cancelBook(mangaId: Long) = cancel(mangaNow().filter { it.mangaId == mangaId })
+
+    /** The ones that failed go back in line. */
+    fun tryAgain(failed: List<Download>) {
+        failed.forEach { it.clearError() }
+        // putting the queue back makes a running downloader look at them again; one that stands still does so when it starts
+        if (isDownloaderRunning.value) downloadManager.reorderQueue(downloadManager.queueState.value) else downloadManager.startDownloads()
     }
 
     override fun onCleared() {

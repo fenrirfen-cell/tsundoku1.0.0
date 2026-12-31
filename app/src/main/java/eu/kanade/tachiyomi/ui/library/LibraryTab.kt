@@ -96,6 +96,7 @@ data object LibraryTab : Tab {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        eu.kanade.presentation.more.settings.MugiChangePageHost(eu.kanade.presentation.more.settings.MugiChangePage.Page.LIBRARY)
 
         val viewModel = viewModel<LibraryViewModel>(
             factory = LibraryViewModel.Factory,
