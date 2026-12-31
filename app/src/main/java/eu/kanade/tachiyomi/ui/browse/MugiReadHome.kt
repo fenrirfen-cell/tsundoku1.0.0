@@ -120,6 +120,10 @@ import eu.kanade.presentation.browse.MugiShelfRow
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiHomeMix
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves
+import eu.kanade.presentation.more.settings.mugiPageBackdrop
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
@@ -318,6 +322,8 @@ internal fun MugiReadHome() {
     var searching by MugiHomeState.searching
     var choosing by remember { mutableStateOf(false) }
     var checks by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    val modern = EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
     val aniListOn by MugiHomeRows.aniList
     val onAniList = aniListOn && openId == MugiAniList.ID
     val open = sources.firstOrNull { it.id == openId }
@@ -326,6 +332,8 @@ internal fun MugiReadHome() {
 
     // files on this phone have no page of their own to mix in
     val mixed = MugiHomeRows.pick(sources.filter { it.id !in broken && it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, MugiHomeRows.off.value, MugiDiscoverBooks.SOURCES) { it.id }
+    // in glass the rows you turned off are kept with the page, so they can be turned on again there
+    val homeOf = if (!modern) mixed else MugiHomeRows.pick(sources.filter { it.id !in broken && it.id != 0L && it.id != tachiyomi.source.local.LocalNovelSource.ID }, if (MugiHomeRows.own.value || MugiHomeRows.together.value) MugiHomeRows.off.value else emptySet(), MugiDiscoverBooks.SOURCES) { it.id }
     val flip = {
         openId = null
         MugiRecentSources.setNovels(!MugiRecentSources.novels.value)
@@ -339,7 +347,9 @@ internal fun MugiReadHome() {
         MugiMenuRow("Extensions", Icons.Outlined.Extension) { close(); nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }
         MugiMenuRow("Migrate", Icons.Outlined.SwapHoriz) { close(); nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.MIGRATE)) }
         MugiMenuLine()
-        MugiMenuRow("Edit Home", Icons.Outlined.Tune) { close(); choosing = true }
+        if (!modern) MugiMenuRow("Edit Home", Icons.Outlined.Tune) { close(); choosing = true }
+        // files on this phone have no rows
+        else if (open == null || MugiSourceShelves.pages[open.id] != null) MugiMenuRow("Change this page", Icons.Outlined.Tune) { close(); changing = true }
         MugiMenuRow("Check again", Icons.Outlined.Refresh) {
             close()
             MugiDiscoverBooks.again()
@@ -358,10 +368,11 @@ internal fun MugiReadHome() {
     BackHandler(enabled = searching) { searching = false }
     androidx.compose.runtime.CompositionLocalProvider(eu.kanade.presentation.browse.LocalMugiFollowTop provides follow) {
     val glass = eu.kanade.presentation.components.MugiGlass.plugin
+    val glassHome = modern && !searching && open == null && !onAniList
     val glassAni = onAniList && !searching && open == null && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
     Box(
         Modifier.fillMaxSize()
-            .then(if (glass) Modifier.mugiBackdrop() else Modifier.mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier()))
+            .then(if (glassHome) Modifier.mugiPageBackdrop() else if (glass) Modifier.mugiBackdrop() else Modifier.mugiIslandPage().then(eu.kanade.presentation.browse.MugiHomeGlow.modifier()))
             .nestedScroll(follow.connection),
     ) {
         if (searching) {
@@ -420,29 +431,36 @@ internal fun MugiReadHome() {
             }
             }
         } else {
+            androidx.compose.runtime.DisposableEffect(glassHome) {
+                MugiGlass.plugin = glassHome
+                onDispose { MugiGlass.plugin = false }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalMugiGlass provides glassHome) {
             Column(Modifier.fillMaxSize()) {
                 Column(follow.modifier) {
                 NameRow {
                     MugiTopBar(
                         title = if (hideManga) "Home" else if (novels) "Novels" else "Manga",
                         left = MugiTopAction(Icons.Outlined.Search, "Search all sources") { if (mugiSearchInGlass()) nav?.push(MugiSearchScreen(null, novels)) else searching = true },
-                        line = mixed.size.takeIf { MugiHomeRows.together.value && !MugiHomeRows.own.value && it > 1 }?.let { "From $it sources" },
+                        line = mixed.size.takeIf { !glassHome && MugiHomeRows.together.value && !MugiHomeRows.own.value && it > 1 }?.let { "From $it sources" },
                         onTitle = flip.takeIf { !hideManga },
                         titleEnd = {
                             if (!hideManga) {
                                 Icon(
                                     Icons.Outlined.SwapHoriz, contentDescription = if (novels) "Switch to manga" else "Switch to novels",
-                                    tint = MugiScreenColors.Accent, modifier = Modifier.padding(start = 6.dp).size(22.dp),
+                                    tint = if (glassHome) MugiGlass.progress else MugiScreenColors.Accent, modifier = Modifier.padding(start = 6.dp).size(22.dp),
                                 )
                             }
                         },
-                        insets = false,
+                        insets = false, capsule = glassHome,
                         menu = menu,
                     )
                 }
                 if (sources.isNotEmpty() || aniListOn) HomeTabs(row, mine, broken, null, onTab) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.SOURCES)) }
                 }
-                if (MugiHomeRows.own.value && (sources.isNotEmpty() || aniListOn)) {
+                if (glassHome) {
+                    MugiGlassHome(homeOf, installed != null, sources.isNotEmpty(), novels, { onTab(it) }) { nav?.push(MugiSourcesScreen(MugiSourcesScreen.Page.EXTENSIONS)) }
+                } else if (MugiHomeRows.own.value && (sources.isNotEmpty() || aniListOn)) {
                     val ids = mixed.map { it.id }
                     MugiPull(refresh = { MugiMyRows.refresh(novels, ids) }) { HomeMine(mixed, novels) { nav?.push(it) } }
                 } else if (MugiHomeRows.together.value && mixed.isNotEmpty()) {
@@ -456,8 +474,28 @@ internal fun MugiReadHome() {
                     nav?.push(MangaScreen(it, true))
                 } }
             }
+            }
         }
     }
+    }
+    // over the page, so it's as you left it when you're done
+    if (changing && modern && !searching) {
+        val done = { changing = false }
+        val src = remember(open?.id) { open?.let { MugiShelfFill.source(it.id) } }
+        when {
+            open != null -> {
+                val page = eu.kanade.presentation.browse.mugiPageOf(open.id)
+                val off = MugiRowSetup.of(page).off
+                val rows = src?.let { eu.kanade.presentation.browse.mugiSourceRows(it) }.orEmpty()
+                MugiSetupEditor(page, rows.map { MugiEditRow(it.name, it.name, it.kind, it.look, it.name !in off, it.books) }, onClose = done)
+            }
+            onAniList -> {
+                val page = mugiAniListPage(novels)
+                val off = MugiRowSetup.of(page).off
+                MugiSetupEditor(page, mugiAniListRows(novels).map { MugiEditRow(it.kind.name, it.name, it.kind, it.look, it.kind.name !in off, it.books) }, onClose = done)
+            }
+            else -> MugiHomeEditor(homeOf, novels, { choosing = true }, done)
+        }
     }
     if (choosing) EditHome(mine) { choosing = false }
     if (checks) CheckSheet(mine) { checks = false }
@@ -796,13 +834,14 @@ internal fun HomeCard(novels: Boolean, push: (cafe.adriel.voyager.core.screen.Sc
 @Composable
 internal fun HomeNote(title: String, text: String, action: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(text, color = Soft, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+        val glass = LocalMugiGlass.current
+        Text(title, color = if (glass) MugiGlass.ink else White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (glass) MugiGlass.soft else Soft, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
         Box(
-            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(eu.kanade.presentation.components.mugiMain(MugiScreenColors.Accent))
+            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (glass) MugiGlass.main else eu.kanade.presentation.components.mugiMain(MugiScreenColors.Accent))
                 .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 26.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(action, color = Color(0xFF17171A), fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        ) { Text(action, color = if (glass) MugiGlass.onMain else Color(0xFF17171A), fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -954,8 +993,10 @@ private fun EditHome(sources: List<Source>, onDismiss: () -> Unit) {
                 ) { MugiHomeRows.setCard(k) }
             }
         }
-        Text(if (own) "Add rows on Home. Hold a row's name to move or remove it" else "Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        LazyColumn(
+        // in glass the rows are changed with Change this page
+        val here = EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
+        if (!here) Text(if (own) "Add rows on Home. Hold a row's name to move or remove it" else "Rows. Drag to move", color = Soft, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        if (!here) LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

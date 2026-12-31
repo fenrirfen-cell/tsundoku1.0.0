@@ -2,7 +2,7 @@ package eu.kanade.tachiyomi.ui.browse.frontpage
 
 /** Which look, name and place each row gets, on a source's page and on Home. The same thing is called the same everywhere. */
 object MugiRowPlan {
-    enum class Kind { FEATURED, POPULAR, LATEST, NEW, RECOMMENDED, FINISHED, GENRES, OTHER, AL_TRENDING, AL_POPULAR, AL_MANHWA, AL_TOP, AL_SEARCH }
+    enum class Kind { FEATURED, POPULAR, LATEST, NEW, RECOMMENDED, FINISHED, GENRES, FORYOU, OTHER, AL_TRENDING, AL_POPULAR, AL_MANHWA, AL_TOP, AL_SEARCH }
 
     /** Big colored cards, a list with chapters, covers, or genre buttons with covers. */
     enum class Look { BIG, LIST, COVERS, GENRES }
@@ -49,7 +49,7 @@ object MugiRowPlan {
             if (all.none { it.name == name }) all += Planned(name, k, Look.COVERS, r)
         }
         for (k in has) {
-            if (all.size >= 4) break
+            if (all.size >= FULL) break
             if (all.none { it.kind == k }) all += Planned(FillNames.getValue(k), k, if (k == Kind.GENRES) Look.GENRES else Look.COVERS, null, true)
         }
         val big = listOf(Kind.FEATURED, Kind.RECOMMENDED, Kind.POPULAR).firstNotNullOfOrNull { k -> all.firstOrNull { it.kind == k } }
@@ -57,9 +57,12 @@ object MugiRowPlan {
         return listOfNotNull(big?.copy(look = Look.BIG), list?.copy(look = Look.LIST)) + all.filter { it !== big && it !== list }
     }
 
+    /** So many rows a page gets when its site has less (owner, Dec 30: fuller plugin pages; 4 before). */
+    const val FULL = 7
+
     private val FillNames = mapOf(
         Kind.POPULAR to "Popular", Kind.LATEST to "Latest updates", Kind.GENRES to "Genres", Kind.FINISHED to "Finished",
-        Kind.NEW to "New series", Kind.RECOMMENDED to "Recommended", Kind.FEATURED to "Featured", Kind.OTHER to "More",
+        Kind.NEW to "New series", Kind.RECOMMENDED to "Recommended", Kind.FEATURED to "Featured", Kind.FORYOU to "For you", Kind.OTHER to "More",
     )
 
     /** "3 hours ago" is "3h" next to a chapter. */

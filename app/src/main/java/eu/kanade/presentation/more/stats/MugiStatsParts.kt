@@ -267,7 +267,7 @@ private fun RowScope.DayDot(day: LocalDate, read: Boolean, today: Boolean) {
 @Composable
 private fun WeekInCovers(r: MugiReading, onStats: () -> Unit) {
     Column(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Card).background(Brush.linearGradient(listOf(MugiScreenColors.Accent.copy(alpha = 0.18f), Color(0xFF1B1B1E))))
+        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Card).background(Color(0xFF1B1B1E)).background(Brush.linearGradient(listOf(MugiScreenColors.Accent.copy(alpha = 0.18f), Color(0xFF1B1B1E))))
             .border(1.dp, MugiIslandLook.Rim, Card).clickable(role = Role.Button, onClickLabel = "Open Statistics", onClick = onStats).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

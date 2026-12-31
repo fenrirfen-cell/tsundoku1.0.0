@@ -36,10 +36,16 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /** One book in a row. [from]: the sources that have it (Home mixes them). */
-internal class MugiShelfBook(val manga: Manga, val chapter: String? = null, val ago: String? = null, val from: List<Long> = listOf(manga.source))
+internal class MugiShelfBook(val manga: Manga, val chapter: String? = null, val ago: String? = null, val from: List<Long> = listOf(manga.source), val why: String? = null)
 
 /** One row of a page. [books] null = on their way. [more]: there is a longer list behind the arrow. */
-internal data class MugiShelf(val name: String, val kind: Kind, val look: Look, val books: List<MugiShelfBook>?, val more: Boolean)
+internal data class MugiShelf(
+    val name: String, val kind: Kind, val look: Look, val books: List<MugiShelfBook>?, val more: Boolean,
+    /** Where more books come from while you swipe; empty = what's here is all there is. */
+    val ids: List<Long> = emptyList(),
+    /** What the list is asked for: genres ("Action + Magic"), or AniList's side. */
+    val genre: String? = null,
+)
 
 /** What a source's own lists and filters can give, for the rows its front page doesn't have. */
 internal object MugiShelfFill {
@@ -65,13 +71,47 @@ internal object MugiShelfFill {
     }
 
     fun genres(source: CatalogueSource): List<String> {
-        val all = MugiSourceGenres(filters(source)).all.map { it.name.trim() }.filter { it.isNotEmpty() && !it.equals("all", true) }.distinct()
+        val all = MugiSourceGenres(filters(source)).all.map { it.name.trim() }.filter { it.isNotEmpty() && !MugiTaste.notGenre(it) }.distinct()
         if (all.size < 4) return emptyList()
         return all.sortedBy { g ->
             val at = First.indexOfFirst { it.equals(g, true) }
             if (at >= 0) at else if (Last.containsMatchIn(g)) 1000 else 100
         }
     }
+
+    /** Between genres that are picked together. */
+    const val AND = " + "
+
+    /** Whether this source can look for more than one genre at once. */
+    fun several(source: CatalogueSource): Boolean = MugiSourceGenres(filters(source)).several
+
+    /**
+     * For you, from one source (owner, Dec 30): the genres you read most, asked for in turns. A source without a genre list
+     * gives its popular books, and only the ones with one of your genres stay. Never a book you have or didn't want.
+     */
+    private suspend fun forYou(source: CatalogueSource, n: Int): Page {
+        val mine = MugiTaste.now.value.tags
+        if (mine.isEmpty()) return Page(emptyList(), false)
+        val offered = genres(source)
+        val tags = mine.mapNotNull { m -> offered.firstOrNull { it.equals(m, true) } }.take(3)
+        val novel = source.isNovelSource()
+        if (tags.isNotEmpty()) {
+            val tag = tags[(n - 1) % tags.size]
+            val p = ask(source, Kind.GENRES, tag, (n - 1) / tags.size + 1)
+            return Page(MugiTaste.fresh(p.books).map { it.because("You read a lot of $tag") }, p.next || n < tags.size, p.ok)
+        }
+        val p = ask(source, Kind.POPULAR, null, n)
+        withTimeoutOrNull(20_000) { MugiBookFacts.ask(p.books.map { it.manga.title }, novel) }
+        return Page(
+            MugiTaste.fresh(p.books).mapNotNull { b ->
+                val has = MugiBookFacts.tagsOf(b.manga, novel).map { it.lowercase() }
+                mine.take(4).firstOrNull { it.lowercase() in has }?.let { b.because("You read a lot of $it") }
+            },
+            p.next, p.ok,
+        )
+    }
+
+    private fun MugiShelfBook.because(why: String) = MugiShelfBook(manga, chapter, ago, from, why)
 
     /** Sets the source's status filter to finished; false when it has none. */
     private fun onlyFinished(filters: FilterList): Boolean {
@@ -114,8 +154,11 @@ internal object MugiShelfFill {
             Kind.LATEST -> if (!source.supportsLatest) null else if (n == 1) FirstPages.latest(source) else asked { source.getLatestUpdates(n) }
             Kind.GENRES -> {
                 val f = filters(source)
-                val g = MugiSourceGenres(f).all.firstOrNull { it.name.trim().equals(genre, true) } ?: return null
-                if (!g.on) g.tap()
+                val all = MugiSourceGenres(f).all
+                for (name in genre.orEmpty().split(AND)) {
+                    val g = all.firstOrNull { it.name.trim().equals(name, true) } ?: return null
+                    if (!g.on) g.tap()
+                }
                 asked { source.getSearchManga(n, "", f) }
             }
             Kind.FINISHED -> {
@@ -132,6 +175,7 @@ internal object MugiShelfFill {
         // "n" or "m", then what was searched for
         if (id == MugiAniList.ID) return@withContext MugiAniList.more(kind, genre?.startsWith("n") == true, genre?.drop(1)?.ifEmpty { null }, n)
         val source = source(id) ?: return@withContext Page(emptyList(), false, false)
+        if (kind == Kind.FORYOU) return@withContext forYou(source, n)
         val first = ask(source, kind, genre, n)
         // novel plugins say "nothing" when something went wrong, often only because they were still starting
         if (n > 1 || genre != null || first.books.isNotEmpty() || !first.ok || kind != Kind.POPULAR) return@withContext first
@@ -200,6 +244,7 @@ internal object MugiSourceShelves {
 
     val pages = mutableStateMapOf<Long, List<MugiShelf>>()
     val genres = mutableStateMapOf<Long, List<String>>()
+    val several = mutableStateMapOf<Long, Boolean>()
     private val at = HashMap<Long, Long>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -221,6 +266,8 @@ internal object MugiSourceShelves {
         if (pages[id] == null) rememberedPage(id)?.let { pages[id] = it }
         val has = MugiShelfFill.has(source)
         genres[id] = if (Kind.GENRES in has) MugiShelfFill.genres(source) else emptyList()
+        several[id] = MugiShelfFill.several(source)
+        withTimeoutOrNull(2_000) { MugiTaste.load() }
         if (pages[id] == null) {
             val last = MugiFrontLoad.remembered(id)
             if (last.isNotEmpty()) pages[id] = plan(source, last, has)
@@ -235,9 +282,9 @@ internal object MugiSourceShelves {
         pages[id] = plan
         // the rest together, not one after the other
         coroutineScope {
-            plan.filter { it.books == null && it.kind != Kind.GENRES }.forEach { shelf ->
+            plan.filter { it.books == null && it.look != Look.GENRES }.forEach { shelf ->
                 launch {
-                    val books = MugiShelfFill.list(id, shelf.kind).books.take(30)
+                    val books = MugiShelfFill.list(id, shelf.kind, shelf.genre).books.take(30)
                     synchronized(at) { pages[id] = pages[id].orEmpty().mapNotNull { if (it.name != shelf.name) it else if (books.isEmpty()) null else it.copy(books = books) } }
                 }
             }
@@ -257,7 +304,7 @@ internal object MugiSourceShelves {
         page.forEach { s ->
             val books = org.json.JSONArray()
             s.books.orEmpty().take(12).forEach { books.put(org.json.JSONArray().put(it.manga.id).put(it.chapter.orEmpty())) }
-            all.put(org.json.JSONObject().put("n", s.name).put("k", s.kind.name).put("l", s.look.name).put("m", s.more).put("b", books))
+            all.put(org.json.JSONObject().put("n", s.name).put("k", s.kind.name).put("l", s.look.name).put("m", s.more).put("g", s.genre.orEmpty()).put("b", books))
         }
         prefs()?.edit()?.putString("$id", all.toString())?.apply()
     }
@@ -272,7 +319,7 @@ internal object MugiSourceShelves {
             val books = (0 until b.length()).mapNotNull { n -> b.getJSONArray(n).let { one -> get.await(one.getLong(0))?.let { m -> MugiShelfBook(m, one.optString(1).ifEmpty { null }) } } }
             val look = MugiRowPlan.Look.valueOf(s.getString("l"))
             if (books.isEmpty() && look != MugiRowPlan.Look.GENRES) null
-            else MugiShelf(s.getString("n"), Kind.valueOf(s.getString("k")), look, if (look == MugiRowPlan.Look.GENRES) null else MugiShelfFill.shown(books), s.optBoolean("m"))
+            else MugiShelf(s.getString("n"), Kind.valueOf(s.getString("k")), look, if (look == MugiRowPlan.Look.GENRES) null else MugiShelfFill.shown(books), s.optBoolean("m"), lists(id, Kind.valueOf(s.getString("k"))), s.optString("g").ifEmpty { null })
         }.takeIf { p -> p.any { !it.books.isNullOrEmpty() } }
     }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
@@ -284,11 +331,23 @@ internal object MugiSourceShelves {
             books[row] = MugiShelfFill.shown(r.books.map { MugiShelfBook(it.manga, it.chapter, MugiRowPlan.short(it.ago)) })
             row
         }
-        return MugiRowPlan.page(rows, has).mapNotNull { p ->
+        val page = MugiRowPlan.page(rows, has).mapNotNull { p ->
             val mine = if (p.row != null) books[p.row] else was.firstOrNull { it.name == p.name && it.kind == p.kind }?.books
-            if (p.row != null && mine.isNullOrEmpty()) null else MugiShelf(p.name, p.kind, p.look, mine, p.kind in has || (mine?.size ?: 0) > SHOWN)
+            if (p.row != null && mine.isNullOrEmpty()) null else MugiShelf(p.name, p.kind, p.look, mine, p.kind in has || (mine?.size ?: 0) > SHOWN, if (p.kind in has) lists(source.id, p.kind) else emptyList())
+        }.toMutableList()
+        fun add(at: Int, name: String, kind: Kind, genre: String?) {
+            if (page.none { it.name == name }) page.add(at.coerceAtMost(page.size), MugiShelf(name, kind, Look.COVERS, was.firstOrNull { it.name == name && it.kind == kind }?.books, true, listOf(source.id), genre))
         }
+        // picked for you, right under the big cards; then a row for the genres you read most, until the page is full
+        val mine = MugiTaste.now.value.tags
+        if (mine.isNotEmpty()) add(1, "For you", Kind.FORYOU, null)
+        val offered = genres[source.id].orEmpty()
+        val yours = mine.mapNotNull { m -> offered.firstOrNull { it.equals(m, true) } }.ifEmpty { offered }
+        yours.take(2).forEach { if (page.size < MugiRowPlan.FULL) add(page.size, it, Kind.GENRES, it) }
+        return page
     }
+
+    private fun lists(id: Long, kind: Kind): List<Long> = if (kind in setOf(Kind.POPULAR, Kind.LATEST, Kind.FINISHED, Kind.GENRES, Kind.FORYOU)) listOf(id) else emptyList()
 
     /** With fewer books than this, everything is in view already: no arrow. */
     const val SHOWN = 6
@@ -393,7 +452,7 @@ internal object MugiHomeMix {
             val had = first.firstOrNull { it.kind == k }?.books.orEmpty()
             val more = mixed(parts.mapNotNull { it?.kinds?.get(k) }, used, MOST - had.size, k == Kind.POPULAR, if (had.isEmpty()) 4 else 1)
             val books = had + more
-            if (books.isEmpty()) null else MugiShelf(name(k), k, look(k), books, true)
+            if (books.isEmpty()) null else MugiShelf(name(k), k, look(k), books, true, if (k == Kind.POPULAR || k == Kind.LATEST) ids else emptyList())
         }
     }
 
@@ -409,7 +468,7 @@ internal object MugiHomeMix {
         val on = HashMap<String, LinkedHashSet<Long>>()
         lists.forEach { l -> l.forEach { on.getOrPut(MugiRowPlan.same(it.manga.title)) { LinkedHashSet() } += it.manga.source } }
         return MugiRowPlan.mix(lists, used, max, popular, least) { it.manga.title }
-            .map { b -> MugiShelfBook(b.manga, b.chapter, b.ago, (listOf(b.manga.source) + on[MugiRowPlan.same(b.manga.title)].orEmpty()).distinct()) }
+            .map { b -> MugiShelfBook(b.manga, b.chapter, b.ago, (listOf(b.manga.source) + on[MugiRowPlan.same(b.manga.title)].orEmpty()).distinct(), b.why) }
     }
 
     // ---- last time's books ----
@@ -440,7 +499,7 @@ internal object MugiHomeMix {
                     get.await(one.getLong(0))?.takeIf { it.source in ids }
                         ?.let { MugiShelfBook(it, one.optString(1).ifEmpty { null }, null, one.optString(2).split(",").mapNotNull { s -> s.toLongOrNull() }.ifEmpty { listOf(it.source) }) }
                 }
-                if (had.size < 4) null else MugiShelf(name(k), k, look(k), had, true)
+                if (had.size < 4) null else MugiShelf(name(k), k, look(k), had, true, if (k == Kind.POPULAR || k == Kind.LATEST) ids else emptyList())
             }
             if (shelves.isEmpty()) null else Mix(ids, shelves, 0)
         }.getOrNull()

@@ -67,6 +67,9 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.browse.MugiShelfActions
 import eu.kanade.presentation.browse.MugiShelfRow
 import eu.kanade.presentation.browse.components.SourceIcon
+import eu.kanade.presentation.components.LocalMugiGlass
+import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.components.MugiIslandLook
 import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.mugiMain
@@ -212,6 +215,12 @@ internal object MugiMyRows {
 private val Ink = Color(0xFFF5F6F8)
 private val Soft = Color(0xFFB4B5BA)
 
+@Composable
+private fun inkHere() = if (LocalMugiGlass.current) MugiGlass.ink else Ink
+
+@Composable
+private fun softHere() = if (LocalMugiGlass.current) MugiGlass.soft else Soft
+
 /** Your own rows, one after the other; holding a row's name moves, changes or removes it. */
 @Composable
 internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel.voyager.core.screen.Screen) -> Unit) {
@@ -269,14 +278,14 @@ internal fun HomeMine(sources: List<Source>, novels: Boolean, push: (cafe.adriel
 }
 
 /** The picture on a row's button: the source's, AniList's, or none for all of them together. */
-private fun rowIcon(from: Long?, byId: Map<Long, Source>): (@Composable () -> Unit)? = when (from) {
+internal fun rowIcon(from: Long?, byId: Map<Long, Source>): (@Composable () -> Unit)? = when (from) {
     null -> null
     MugiAniList.ID -> { { Icon(androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.brand_anilist), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize()) } }
     else -> byId[from]?.let { s -> { SourceIcon(source = s, modifier = Modifier.fillMaxSize()) } }
 }
 
 @Composable
-private fun Empty(none: Boolean, top: @Composable () -> Unit, onSources: () -> Unit, onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
+internal fun Empty(none: Boolean, top: @Composable () -> Unit, onSources: () -> Unit, onAdd: () -> Unit, onQuick: (Kind) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         top()
         androidx.compose.foundation.layout.Spacer(Modifier.size(46.dp))
@@ -285,10 +294,10 @@ private fun Empty(none: Boolean, top: @Composable () -> Unit, onSources: () -> U
             Card(13f, 52, 0xFF3D1F47, 0xFFD1495B)
             Card(0f, 0, 0xFF1C2B4A, 0xFFE07A5F)
         }
-        Text("Make it yours", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
-        Text(if (none) "First add a source, then pick what goes in here." else "Nothing shows up here by itself.\nYou pick what goes in.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Text("Make it yours", color = inkHere(), fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
+        Text(if (none) "First add a source, then pick what goes in here." else "Nothing shows up here by itself.\nYou pick what goes in.", color = softHere(), fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
         Main(if (none) "Add sources" else "Add a row", Modifier.padding(top = 20.dp), if (none) onSources else onAdd)
-        Text("Or tap one to start", color = Soft, fontSize = 13.5.sp, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
+        Text("Or tap one to start", color = softHere(), fontSize = 13.5.sp, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (if (none) listOf(Kind.AL_TOP to "Top rated on AniList") else listOf(Kind.POPULAR to "Popular", Kind.LATEST to "Updated", Kind.AL_TOP to "Top rated")).forEach { (k, w) -> Chip(w, false) { onQuick(k) } }
         }
@@ -307,13 +316,20 @@ private fun androidx.compose.foundation.layout.BoxScope.Card(turn: Float, x: Int
 @Composable
 private fun Main(text: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.heightIn(min = 50.dp).clip(CircleShape).background(mugiMain(MugiScreenColors.Accent)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 34.dp),
+        modifier.heightIn(min = 50.dp).clip(CircleShape).background(if (LocalMugiGlass.current) MugiGlass.main else mugiMain(MugiScreenColors.Accent)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 34.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color(0xFF17171A), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, color = if (LocalMugiGlass.current) MugiGlass.onMain else Color(0xFF17171A), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
 private fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
+    if (LocalMugiGlass.current) {
+        Box(
+            Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.mugiGlassKey(CircleShape, on).padding(horizontal = 15.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        return
+    }
     val accent = MugiScreenColors.Accent
     Box(
         Modifier.heightIn(min = 42.dp).mugiPick(on, CircleShape, accent, MugiIslandLook.Chip).then(if (on) Modifier else Modifier.border(1.dp, MugiIslandLook.Rim, CircleShape))
@@ -343,7 +359,7 @@ private fun Symbol(icon: ImageVector) = Icon(icon, contentDescription = null, ti
 /** Two questions, then your row as it will look. What was picked shows as a red word; tapping it goes back. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDismiss: () -> Unit) {
+internal fun AddRow(sources: List<Source>, novels: Boolean, first: Kind?, onDismiss: () -> Unit) {
     val id = remember { System.currentTimeMillis() }
     var kind by remember { mutableStateOf(first) }
     var genre by remember { mutableStateOf<String?>(null) }

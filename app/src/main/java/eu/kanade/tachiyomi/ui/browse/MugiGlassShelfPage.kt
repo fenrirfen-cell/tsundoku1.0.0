@@ -88,6 +88,7 @@ import eu.kanade.presentation.components.LocalMugiGlass
 import eu.kanade.presentation.components.mugiBackdrop
 import eu.kanade.presentation.components.mugiGlass
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import tachiyomi.domain.manga.model.asMangaCover
 import uy.kohesive.injekt.Injekt
@@ -144,14 +145,16 @@ internal object MugiBookFind {
 
 /** Behind a row's All button: the look button, and one search for names, writers and tags. */
 @Composable
-internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String, novel: Boolean, actions: MugiShelfActions, onBack: () -> Unit) {
+internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String, novel: Boolean, actions: MugiShelfActions, start: List<String> = emptyList(), onBack: () -> Unit) {
     val look = MugiBookLook.now
     val list = rememberLazyListState()
     var find by rememberSaveable { mutableStateOf(false) }
     var words by rememberSaveable { mutableStateOf("") }
-    var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var tags by rememberSaveable { mutableStateOf(start) }
     val busy = tags.isNotEmpty() || words.isNotBlank()
-    val books = page.books.toList()
+    // one you didn't want is gone at once
+    val no = MugiForYou.no.value
+    val books = if (page.kind == MugiRowPlan.Kind.FORYOU) page.books.filter { MugiRowPlan.same(it.manga.title) !in no } else page.books.toList()
     LaunchedEffect(books.size) { MugiBookFacts.ask(books.map { it.manga.title }, novel) }
     val shown = if (!busy) books else books.filter { MugiBookFind.hit(MugiBookFind.Book(actions.titleOf(it.manga), mugiAuthorOf(it.manga, novel), mugiTagsOf(it.manga, novel)), tags, words) }
 

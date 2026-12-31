@@ -117,7 +117,7 @@ internal class MugiShelfPage(val kind: Kind, val ids: List<Long>, val genre: Str
     }
 
     companion object {
-        val Lists = setOf(Kind.POPULAR, Kind.LATEST, Kind.GENRES, Kind.FINISHED, Kind.AL_SEARCH) + MugiAniList.Kinds
+        val Lists = setOf(Kind.POPULAR, Kind.LATEST, Kind.GENRES, Kind.FINISHED, Kind.FORYOU, Kind.AL_SEARCH) + MugiAniList.Kinds
 
         /** The last few, so going into a book and back finds the page as you left it. */
         private val kept = object : LinkedHashMap<String, MugiShelfPage>(8, 0.75f, true) {
@@ -160,9 +160,11 @@ internal data class MugiShelfScreen(
     val ids: List<Long>,
     val genre: String?,
     val novel: Boolean,
+    /** Tags that are picked already when it opens. */
+    val tags: List<String> = emptyList(),
 ) : Screen(), OpenWhileClosed {
     val kind: Kind get() = runCatching { Kind.valueOf(kindName) }.getOrDefault(Kind.OTHER)
-    val id: String get() = "$kindName|$title|$genre|" + ids.joinToString(",")
+    val id: String get() = "$kindName|$title|$genre|" + ids.joinToString(",") + tags.joinToString("+", "|")
 
     @Composable
     override fun Content() {
@@ -172,8 +174,11 @@ internal data class MugiShelfScreen(
         val shown = remember { if (ids.size > 1) Injekt.get<SourceManager>() else null }
         val names = remember(ids) { HashMap<Long, tachiyomi.domain.source.model.Source?>() }
         val onAniList = rememberMugiAniListTap { nav.push(it) }
+        var held by remember { mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
+        held?.let { MugiForYouSheet(it, novel, nav.lastItem, { s -> nav.push(s) }) { held = null } }
         val actions = remember(id) {
             MugiShelfActions(
+                onHold = { b: tachiyomi.domain.manga.model.Manga -> held = b }.takeIf { kind == Kind.FORYOU },
                 onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else eu.kanade.presentation.library.components.MugiDropUi.open(it) { nav.push(MangaScreen(it.id, true)) } },
                 sourceOf = shown?.let { all ->
                     { sid ->
@@ -186,7 +191,7 @@ internal data class MugiShelfScreen(
         }
         // the regular side in glass (owner, Dec 30); the Private Library keeps its look
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) {
-            MugiGlassShelfPage(page, title, line, novel, actions) { nav.pop() }
+            MugiGlassShelfPage(page, title, line, novel, actions, tags) { nav.pop() }
             return
         }
         val lines = rememberLazyListState()

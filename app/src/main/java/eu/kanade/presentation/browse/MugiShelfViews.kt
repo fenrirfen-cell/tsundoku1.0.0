@@ -149,9 +149,9 @@ internal fun MugiShelfTitle(name: String, onAll: (() -> Unit)?, line: String? = 
 @Composable
 internal fun MugiShelfRow(
     shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, icon: (@Composable () -> Unit)? = null,
-    onHoldTitle: (() -> Unit)? = null, onAll: () -> Unit,
+    onHoldTitle: (() -> Unit)? = null, edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, onAll: () -> Unit,
 ) {
-    if (LocalMugiGlass.current) return MugiGlassShelfRow(shelf, novel, actions, onAll)
+    if (LocalMugiGlass.current) return MugiGlassShelfRow(shelf, novel, actions, line, icon, onHoldTitle, edit, like, onAll)
     Column(Modifier.fillMaxWidth()) {
         MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, icon, onHoldTitle)
         when (shelf.look) {
@@ -642,7 +642,6 @@ internal fun MugiGenreShelf(
     name: String, genres: List<String>, picked: String, idsOf: (String) -> List<Long>, novel: Boolean, actions: MugiShelfActions,
     onPick: (String) -> Unit, onAll: () -> Unit,
 ) {
-    if (LocalMugiGlass.current) return MugiGlassGenreShelf(name, genres, picked, idsOf(picked), novel, actions, onPick, onAll)
     val ids = idsOf(picked)
     LaunchedEffect(ids, picked) { MugiShelfFill.genre(ids, picked) }
     val books = MugiShelfFill.genreBooks[MugiShelfFill.genreKey(ids, picked)]

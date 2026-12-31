@@ -108,6 +108,12 @@ internal object MugiBookFacts {
 
     fun of(title: String, novel: Boolean): Facts? = known[key(title, novel)]
 
+    /** A book's genres: its own, AniList's, or what its page said. The ones that only say what kind of book it is are left out. */
+    fun tagsOf(book: Manga, novel: Boolean): List<String> =
+        real(book.genre.orEmpty()).ifEmpty { real(of(book.title, novel)?.genres.orEmpty()) }.ifEmpty { real(ownOf(book)?.genres.orEmpty()) }
+
+    private fun real(all: List<String>) = all.map { it.trim() }.filter { it.isNotEmpty() && !MugiTaste.notGenre(it) }
+
     /** Something that came with the book already: not asked again. */
     fun tell(title: String, novel: Boolean, facts: Facts) {
         known[key(title, novel)] = facts

@@ -62,6 +62,7 @@ import eu.kanade.presentation.components.MugiScreenColors
 import eu.kanade.presentation.components.mugiMain
 import eu.kanade.presentation.more.MugiSourceFind
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniListBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
@@ -103,6 +104,14 @@ internal fun rememberMugiAniListTap(push: (Screen) -> Unit): (Manga) -> Unit {
     }
 }
 
+internal fun mugiAniListPage(novels: Boolean) = if (novels) "al-n" else "al-m"
+
+/** AniList's rows as you set them up, the ones you turned off too. */
+internal fun mugiAniListRows(novels: Boolean): List<eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf> {
+    val setup = MugiRowSetup.of(mugiAniListPage(novels))
+    return MugiRowSetup.arranged(MugiAniList.kinds(novels).mapNotNull { MugiAniList.shelf(it, novels) }, setup.order) { it.kind.name }.map { r -> setup.looks[r.kind.name]?.let { r.copy(look = it) } ?: r }
+}
+
 /** AniList's own tab on Home: the same cards and rows as everywhere. */
 @Composable
 internal fun MugiAniListFront(novels: Boolean, push: (Screen) -> Unit) {
@@ -115,14 +124,18 @@ internal fun MugiAniListFront(novels: Boolean, push: (Screen) -> Unit) {
     val tap = rememberMugiAniListTap(push)
     val actions = MugiShelfActions(onOpen = tap)
     val glass = eu.kanade.presentation.components.LocalMugiGlass.current
-    eu.kanade.presentation.browse.MugiPageColors(glass, MugiAniList.kinds(novels).mapNotNull { MugiAniList.shelf(it, novels) })
+    eu.kanade.presentation.browse.MugiPageColors(glass, mugiAniListRows(novels).filter { it.kind.name !in MugiRowSetup.of(mugiAniListPage(novels)).off })
     if (!glass) eu.kanade.presentation.browse.MugiHomeGlow.Of(MugiAniList.kinds(novels).firstNotNullOfOrNull { MugiAniList.shelf(it, novels)?.books?.ifEmpty { null } })
     eu.kanade.presentation.browse.MugiPull(refresh = { MugiAniList.load(novels, again = true) }) { LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState().withToTop(), contentPadding = PaddingValues(bottom = 130.dp)) {
         if (!MugiAniList.any(novels) && MugiAniList.failed.value && !loading) {
             item(key = "none") { HomeNote("AniList didn't answer", "It may be busy. Your sources still work.", "Try again") { again++ } }
         } else {
-            items(MugiAniList.kinds(novels), key = { it.name }, contentType = { MugiAniList.look(it) }) { kind ->
-                MugiAniList.shelf(kind, novels)?.let { MugiShelfRow(it, novels, actions) { openMugiAniListRow(kind, novels, push) } }
+            val rows = mugiAniListRows(novels)
+            val page = mugiAniListPage(novels)
+            val shown = rows.filter { it.kind.name !in MugiRowSetup.of(page).off }
+            items(shown, key = { it.kind.name }, contentType = { it.look }) { r ->
+                val edit = eu.kanade.presentation.browse.mugiRowEdit(page, rows.map { it.kind.name }, shown.map { it.kind.name }, r.kind.name, r.look)
+                MugiShelfRow(r, novels, actions, edit = edit) { openMugiAniListRow(r.kind, novels, push) }
             }
         }
     } }
