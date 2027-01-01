@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.isNovelSource
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves
@@ -57,6 +58,8 @@ internal fun mugiSourceRows(source: CatalogueSource): List<MugiShelf>? {
     if (eu.kanade.presentation.components.LocalMugiGlass.current || !eu.kanade.tachiyomi.vault.Vault.unlocked.value) {
         LaunchedEffect(novel, MugiRowSetup.sharedOff()) { MugiPluginExtras.load(novel) }
         rows += MugiPluginExtras.rows(rows, novel)
+        LaunchedEffect(source.id, MugiPluginRows.of(source.id, novel).size) { MugiPluginRows.load(source.id, novel) }
+        rows += MugiPluginRows.shelves(source.id, novel)
     }
     val setup = MugiRowSetup.of(mugiPageOf(source.id))
     return MugiRowSetup.arranged(rows, setup.order) { it.name }.map { r -> setup.looks[r.name]?.takeIf { r.look != MugiRowPlan.Look.GENRES }?.let { r.copy(look = it) } ?: r }
@@ -95,6 +98,7 @@ internal fun MugiSourceHome(
     val off = MugiRowSetup.of(page).off
     val shelves = all?.filter { it.name !in off }
     val novel = source.isNovelSource()
+    var adding by remember(source.id) { mutableStateOf(false) }
     var picked by rememberSaveable(source.id) { mutableStateOf(listOf<String>()) }
     LaunchedEffect(shelves) { if (shelves != null) onShelves(shelves) }
     val glass = eu.kanade.presentation.components.LocalMugiGlass.current
@@ -115,7 +119,7 @@ internal fun MugiSourceHome(
             val names = all.map { it.name }
             val shown = shelves.map { it.name }
             items(shelves, key = { it.name }, contentType = { it.look }) { shelf ->
-                val edit = mugiRowEdit(page, names, shown, shelf.name, shelf.look)
+                val edit = mugiRowEdit(page, names, shown, shelf.name, shelf.look, if (MugiPluginRows.added(shelf.name)) ({ MugiPluginRows.remove(shelf.name) }) else null)
                 if (shelf.look == MugiRowPlan.Look.GENRES) {
                     val listed = MugiSourceShelves.genres[source.id].orEmpty()
                     val own = if (listed.isEmpty()) MugiOwnTags.of(source.id) else null
@@ -129,7 +133,18 @@ internal fun MugiSourceHome(
                         MugiGenreShelf(shelf.name, genres, genre, { listOf(source.id) }, novel, actions, { picked = listOf(it) }) { onAll(shelf, listOf(genre), null) }
                     }
                 } else {
-                    MugiShelfRow(shelf, novel, actions, line = if (shelf.name in MugiPluginExtras.names) MugiPluginExtras.line(shelf.name, novel) else null, edit = edit) { onAll(shelf, emptyList(), null) }
+                    MugiShelfRow(shelf, novel, actions, line = MugiPluginRows.line(shelf.name) ?: if (shelf.name in MugiPluginExtras.names) MugiPluginExtras.line(shelf.name, novel) else null, edit = edit) { onAll(shelf, emptyList(), null) }
+                }
+            }
+            // the same + as on Home: a list of a tracker, a genre, the finished ones
+            if (glass) item(key = "add") {
+                eu.kanade.tachiyomi.ui.browse.MugiAddRowLine(
+                    listState, adding, { adding = it }, emptyList(), novel, if (adding) shelves.flatMap { it.books.orEmpty().take(4) } else emptyList(), plugin = source,
+                ) { kind, genre, tracker ->
+                    adding = false
+                    MugiPluginRows.add(source.id, kind, genre, tracker, novel)?.let { name ->
+                        MugiRowSetup.of(page).let { if (it.order.isNotEmpty()) MugiRowSetup.set(page, it.copy(order = names + name)) }
+                    }
                 }
             }
         }

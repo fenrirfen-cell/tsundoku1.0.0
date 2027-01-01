@@ -107,7 +107,7 @@ internal fun <T : Any> mugiOnePer(own: List<List<T>>, rest: List<T>, id: (T) -> 
  * round covers; one more tap and the row is there. [shown]: books that are on the page already, for covers.
  */
 @Composable
-internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean) -> Unit, sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onAdd: (Kind, String?, MugiTracker?) -> Unit) {
+internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean) -> Unit, sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, plugin: eu.kanade.tachiyomi.source.CatalogueSource? = null, onAdd: (Kind, String?, MugiTracker?) -> Unit) {
     var genres by remember { mutableStateOf(false) }
     var tracker by remember { mutableStateOf<MugiTracker?>(null) }
     LaunchedEffect(open) { if (open) { genres = false; tracker = null } }
@@ -148,8 +148,8 @@ internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean
             Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(ink.copy(alpha = 0.24f), Color.Transparent))))
         }
         AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            if (genres) Genres(sources) { onAdd(Kind.GENRES, it, null) } else Column {
-                Round(sources, novels, shown) { if (it == Kind.GENRES) genres = true else onAdd(it, null, null) }
+            if (genres) Genres(plugin?.let { listOf(it.id) } ?: sources.map { it.id }) { onAdd(Kind.GENRES, it, null) } else Column {
+                Round(sources, novels, shown, plugin) { if (it == Kind.GENRES) genres = true else onAdd(it, null, null) }
                 Trackers(novels, shown, tracker, { tracker = if (tracker == it) null else it }) { t, l -> onAdd(l.kind, l.name, t) }
             }
         }
@@ -157,22 +157,29 @@ internal fun MugiAddRowLine(list: LazyListState, open: Boolean, onOpen: (Boolean
 }
 
 @Composable
-private fun Round(sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, onPick: (Kind) -> Unit) {
+private fun Round(sources: List<Source>, novels: Boolean, shown: List<MugiShelfBook>, plugin: eu.kanade.tachiyomi.source.CatalogueSource?, onPick: (Kind) -> Unit) {
     val ids = sources.map { it.id }
     LaunchedEffect(ids, novels) { if (ids.isNotEmpty()) MugiHomeMix.load(ids, novels) }
     LaunchedEffect(novels) { MugiAniList.load(novels) }
-    val mix = MugiHomeMix.mix(novels)?.shelves.orEmpty()
+    val mix = if (plugin != null) emptyList() else MugiHomeMix.mix(novels)?.shelves.orEmpty()
+    // a plugin's own popular and new books are on its page already
+    val able by produceState(if (plugin == null) Choices else Choices.filter { it.first == Kind.AL_TOP }, plugin?.id) {
+        if (plugin != null) value = withContext(Dispatchers.IO) {
+            val has = runCatching { MugiShelfFill.has(plugin) }.getOrDefault(emptyList())
+            Choices.filter { (k, _) -> k == Kind.AL_TOP || (k == Kind.GENRES || k == Kind.FINISHED) && k in has }
+        }
+    }
     val top = MugiAniList.shelf(Kind.AL_TOP, novels)?.books.orEmpty()
     val mine = MugiMyRows.rows.value.filter { it.novels == novels }
-    val own = Choices.map { (k, _) ->
+    val own = able.map { (k, _) ->
         if (k == Kind.AL_TOP) top else mix.filter { it.kind == k }.flatMap { it.books.orEmpty() } + mine.filter { it.kind == k }.flatMap { MugiMyRows.books[it.id].orEmpty() }
     }
     val art = mugiOnePer(own, shown + mix.flatMap { it.books.orEmpty() } + top) { it.manga.id }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         val across = if (maxWidth >= 600.dp) 6 else 3
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Choices.withIndex().chunked(across).forEach { line ->
-                Row(Modifier.fillMaxWidth()) { line.forEach { (i, c) -> One(c.first, c.second, art[i], Modifier.weight(1f)) { onPick(c.first) } } }
+            able.withIndex().chunked(across).forEach { line ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { line.forEach { (i, c) -> One(c.first, c.second, art.getOrNull(i), Modifier.weight(1f)) { onPick(c.first) } } }
             }
         }
     }
@@ -225,8 +232,7 @@ private fun One(kind: Kind, name: String, book: MugiShelfBook?, modifier: Modifi
 
 /** Which genre: four at a time and a search, like the genres row. */
 @Composable
-private fun Genres(sources: List<Source>, onPick: (String) -> Unit) {
-    val ids = sources.map { it.id }
+private fun Genres(ids: List<Long>, onPick: (String) -> Unit) {
     val names by produceState<List<String>?>(null, ids) { value = withContext(Dispatchers.IO) { mugiGenresFrom(ids) } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).mugiGlass(RoundedCornerShape(26.dp)).padding(bottom = 10.dp)) {
         when (val n = names) {

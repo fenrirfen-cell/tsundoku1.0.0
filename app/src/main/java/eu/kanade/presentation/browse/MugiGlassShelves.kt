@@ -170,7 +170,7 @@ internal fun MugiGlassShelfRow(
     val feed = MugiFeed.of(shelf)
     val style = edit?.style ?: MugiRowStyles.pick.value.first
     MugiRowShell {
-        Title(shelf.name.removeSuffix(", everywhere"), icon, all, RowPad, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker, plain = shelf.kind == Kind.RECOMMENDED)
+        Title(eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(shelf.name), icon, all, RowPad, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker, plain = shelf.kind == Kind.RECOMMENDED)
         when (shelf.look) {
             Look.BIG -> MugiStyledBig(style, feed, novel, actions)
             Look.LIST -> Lines(feed, novel, actions)

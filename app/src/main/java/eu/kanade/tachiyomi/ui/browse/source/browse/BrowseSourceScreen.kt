@@ -588,14 +588,16 @@ data class BrowseSourceScreen(
                     },
                     onAll = { shelf, genres, own ->
                         val genre = genres.joinToString(eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill.AND).ifEmpty { null }
-                        val extra = shelf.name in eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.names
+                        val added = eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.line(shelf.name)
+                        val extra = added != null || shelf.name in eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.names
+                        val title = eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(shelf.name)
                         val screen = if (extra) {
-                            eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(shelf.name, eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.line(shelf.name, source.isNovelSource()).orEmpty(), shelf.kind.name, shelf.ids, shelf.genre, source.isNovelSource())
+                            eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(title, (added ?: eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.line(shelf.name, source.isNovelSource())).orEmpty(), shelf.kind.name, shelf.ids, shelf.genre, source.isNovelSource())
                         } else if (own != null) {
                             // no genre list to ask: its books, and only the ones with these
                             eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(genre ?: shelf.name, source.name, eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind.POPULAR.name, listOf(source.id), null, source.isNovelSource(), genres)
                         } else {
-                            eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(genre ?: shelf.name, source.name, shelf.kind.name, listOf(source.id), genre ?: shelf.genre, source.isNovelSource())
+                            eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(genre ?: title, source.name, shelf.kind.name, listOf(source.id), genre ?: shelf.genre, source.isNovelSource())
                         }
                         val first = own ?: if (genre == null) shelf.books.orEmpty() else emptyList()
                         eu.kanade.tachiyomi.ui.browse.MugiShelfPage.open(screen, first)

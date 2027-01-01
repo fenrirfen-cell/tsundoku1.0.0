@@ -522,7 +522,7 @@ internal fun MugiReadHome() {
                 val page = eu.kanade.presentation.browse.mugiPageOf(open.id)
                 val off = MugiRowSetup.of(page).off
                 val rows = src?.let { eu.kanade.presentation.browse.mugiSourceRows(it) }.orEmpty()
-                MugiSetupEditor(page, rows.map { MugiEditRow(it.name, it.name, it.kind, it.look, it.name !in off, it.books) }, onClose = done)
+                MugiSetupEditor(page, rows.map { MugiEditRow(it.name, eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(it.name), it.kind, it.look, it.name !in off, it.books) }, onClose = done)
             }
             onAniList -> {
                 val page = mugiAniListPage(novels)

@@ -185,7 +185,7 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
                         buildAnnotatedString {
                             append("Look for ")
                             pushStyle(SpanStyle(color = MugiGlass.progress, fontWeight = FontWeight.Bold))
-                            append(row?.name?.removeSuffix(", everywhere") ?: "a row")
+                            append(row?.name ?: "a row")
                             pop()
                         },
                         color = MugiGlass.soft, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp),
