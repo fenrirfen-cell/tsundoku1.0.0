@@ -22,6 +22,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.isNovelSource
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiSourceShelves
@@ -44,6 +45,11 @@ internal fun mugiSourceRows(source: CatalogueSource): List<MugiShelf>? {
     val rows = shelves.filter { it.kind != MugiRowPlan.Kind.FORYOU || MugiTaste.now.value.tags.isNotEmpty() }.toMutableList()
     if (rows.none { it.look == MugiRowPlan.Look.GENRES } && names.size >= 4) {
         rows.add(minOf(4, rows.size), MugiShelf("Genres", MugiRowPlan.Kind.GENRES, MugiRowPlan.Look.GENRES, null, true))
+    }
+    // not in the Private Library, and only once the plugin's own rows are there
+    if (eu.kanade.presentation.components.LocalMugiGlass.current || !eu.kanade.tachiyomi.vault.Vault.unlocked.value) {
+        LaunchedEffect(novel, MugiRowSetup.sharedOff()) { MugiPluginExtras.load(novel) }
+        rows += MugiPluginExtras.rows(rows, novel)
     }
     val setup = MugiRowSetup.of(mugiPageOf(source.id))
     return MugiRowSetup.arranged(rows, setup.order) { it.name }.map { r -> setup.looks[r.name]?.takeIf { r.look != MugiRowPlan.Look.GENRES }?.let { r.copy(look = it) } ?: r }
@@ -115,7 +121,7 @@ internal fun MugiSourceHome(
                         MugiGenreShelf(shelf.name, genres, genre, { listOf(source.id) }, novel, actions, { picked = listOf(it) }) { onAll(shelf, listOf(genre), null) }
                     }
                 } else {
-                    MugiShelfRow(shelf, novel, actions, edit = edit) { onAll(shelf, emptyList(), null) }
+                    MugiShelfRow(shelf, novel, actions, line = if (shelf.name in MugiPluginExtras.names) MugiPluginExtras.line(shelf.name, novel) else null, edit = edit) { onAll(shelf, emptyList(), null) }
                 }
             }
         }

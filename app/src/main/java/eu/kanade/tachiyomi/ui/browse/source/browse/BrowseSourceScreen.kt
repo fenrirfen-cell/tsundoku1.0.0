@@ -562,10 +562,15 @@ data class BrowseSourceScreen(
             if (above) bar()
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
             if (showHome) {
+                // books from AniList and the trackers aren't on this plugin: a sheet finds where to read them
+                val onAniList = eu.kanade.tachiyomi.ui.browse.rememberMugiAniListTap { navigator.push(it) }
+                val aniList = eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList.ID
+                var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
+                held?.let { h -> eu.kanade.tachiyomi.ui.browse.MugiExtraSheet(h, onFind = { onAniList(h) }) { held = null } }
                 val actions = remember(source.id, state.translateTitles, state.translatedTitles) {
                     eu.kanade.presentation.browse.MugiShelfActions(
-                        onOpen = { eu.kanade.presentation.library.components.MugiDropUi.open(it) { navigator.push(MangaScreen(it.id, true)) } },
-                        onHold = onMangaLong,
+                        onOpen = { if (it.source == aniList) onAniList(it) else eu.kanade.presentation.library.components.MugiDropUi.open(it) { navigator.push(MangaScreen(it.id, true)) } },
+                        onHold = { if (it.source == aniList) held = it else onMangaLong(it) },
                         titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
                     )
                 }
@@ -583,7 +588,10 @@ data class BrowseSourceScreen(
                     },
                     onAll = { shelf, genres, own ->
                         val genre = genres.joinToString(eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill.AND).ifEmpty { null }
-                        val screen = if (own != null) {
+                        val extra = shelf.name in eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.names
+                        val screen = if (extra) {
+                            eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(shelf.name, eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginExtras.line(shelf.name, source.isNovelSource()).orEmpty(), shelf.kind.name, shelf.ids, shelf.genre, source.isNovelSource())
+                        } else if (own != null) {
                             // no genre list to ask: its books, and only the ones with these
                             eu.kanade.tachiyomi.ui.browse.MugiShelfScreen(genre ?: shelf.name, source.name, eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind.POPULAR.name, listOf(source.id), null, source.isNovelSource(), genres)
                         } else {

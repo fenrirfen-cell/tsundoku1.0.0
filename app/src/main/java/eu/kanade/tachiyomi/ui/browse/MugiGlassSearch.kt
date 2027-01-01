@@ -119,6 +119,9 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.NovelGlobalSearchViewMo
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiStoryFacts
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiStoryLink
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
@@ -241,6 +244,10 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
     val books = result?.books?.let { l -> if (tags.isEmpty()) l else l.filter { b -> mugiTagsOf(b.manga, isNovel).map { it.trim().lowercase() }.let { mine -> tags.all { it.lowercase() in mine } } || (asked.isBlank() && tags.size == 1 && MugiSearchRule.fromGenre(result, popular)) } }
     LaunchedEffect(result) { result?.books?.let { l -> MugiBookFacts.ask(l.map { it.manga.title }, isNovel) } }
 
+    val storyOf = books?.firstOrNull()?.manga?.title.orEmpty()
+    var story by remember { mutableStateOf<MugiStoryFacts?>(null) }
+    LaunchedEffect(storyOf, asked, isNovel) { story = if (storyOf.isEmpty() || asked.isBlank()) null else MugiStoryLink.about(storyOf, isNovel) }
+
     val open: (Manga) -> Unit = { b ->
         if (asked.isNotBlank()) MugiRecentSearches.add(asked.trim())
         MugiDropUi.open(b) { nav.push(MangaScreen(b.id, true)) }
@@ -284,7 +291,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
                                     item(key = "none") { None(source.name, asked.trim(), result.ok, tags, { tags = tags - it }) { one.ask(source.id, asked, tags.firstOrNull(), again = true) } }
                                 } else {
                                     item(key = "count") { Count(books.size, tags, look) { tags = tags - it } }
-                                    results(books, look, across, isNovel, actions) { b ->
+                                    val buttons: @Composable (Manga) -> Unit = { b ->
                                         CardButtons(opening == b.id, eu.kanade.presentation.browse.marked(b), {
                                             if (opening == null) {
                                                 opening = b.id
@@ -293,6 +300,10 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
                                             }
                                         }) { adding = MugiAdding(b) }
                                     }
+                                    // the book you searched for, with the rest of its story right under it
+                                    val told = story?.takeIf { s -> s.story > 0 && asked.isNotBlank() && MugiRowPlan.same(books.first().manga.title) == MugiRowPlan.same(storyOf) }
+                                    if (told != null) item(key = "story") { StoryCard(books.first(), told, isNovel, actions, { nav.push(it) }, buttons) }
+                                    results(if (told != null) books.drop(1) else books, look, across, isNovel, actions, buttons)
                                 }
                             } else if (popular?.books?.isNotEmpty() == true) {
                                 item(key = "popular") { Popular(source.name, popular.books, covers, isNovel, actions) }
@@ -485,6 +496,23 @@ private fun Popular(name: String, books: List<MugiShelfBook>, across: Int, novel
 }
 
 /** Read and +, at the bottom of a card. */
+/** The first answer: smaller than a card, because the other books of its story stand under it. */
+@Composable
+private fun StoryCard(first: MugiShelfBook, story: MugiStoryFacts, novel: Boolean, actions: MugiShelfActions, push: (cafe.adriel.voyager.core.screen.Screen) -> Unit, buttons: @Composable (Manga) -> Unit) = Panel {
+    val tap = rememberMugiStoryTap(push)
+    eu.kanade.presentation.browse.MugiGlassBookLine(first, novel, actions, false)
+    Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { buttons(first.manga) }
+    Text(
+        "${story.story + 1} books in this story", color = MugiGlass.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 15.dp, bottom = 8.dp).semantics { heading() },
+    )
+    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+        items(story.before, key = { it.book.key }) { b -> eu.kanade.presentation.manga.MugiStoryCover(b.book.cover, b.name, b.place, width = 58.dp) { tap(b.book) } }
+        item(key = "here") { eu.kanade.presentation.manga.MugiStoryCover(first.manga.asMangaCover(), first.manga.title, "This book", here = true, width = 58.dp) {} }
+        items(story.after, key = { it.book.key }) { b -> eu.kanade.presentation.manga.MugiStoryCover(b.book.cover, b.name, b.place, width = 58.dp) { tap(b.book) } }
+    }
+}
+
 @Composable
 private fun CardButtons(opening: Boolean, mine: Boolean, onRead: () -> Unit, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -17,7 +17,12 @@ internal object MugiRowSetup {
 
     private val all = mutableStateOf(runCatching { prefs()?.all.orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to read(it) } }.toMap() }.getOrDefault(emptyMap()))
 
-    fun of(page: String): Setup = all.value[page] ?: Setup()
+    /** The extra rows of plugins are turned on and off for all plugins together. */
+    private const val SHARED = "s-all"
+    private fun plugin(page: String) = page.startsWith("s") && page.drop(1).toLongOrNull() != null
+    fun sharedOff(): Set<String> = all.value[SHARED]?.off ?: MugiPluginExtras.off
+
+    fun of(page: String): Setup = (all.value[page] ?: Setup()).let { if (plugin(page)) it.copy(off = it.off - MugiPluginExtras.names + sharedOff()) else it }
 
     fun set(page: String, setup: Setup) {
         all.value = all.value + (page to setup)
@@ -31,7 +36,10 @@ internal object MugiRowSetup {
 
     /** Only this row its own shape; null = like the others again. */
     fun style(page: String, id: String, style: MugiStyle?) = of(page).let { set(page, it.copy(styles = if (style == null) it.styles - id else it.styles + (id to style))) }
-    fun show(page: String, id: String, on: Boolean) = of(page).let { set(page, it.copy(off = if (on) it.off - id else it.off + id)) }
+    fun show(page: String, id: String, on: Boolean) = if (plugin(page) && id in MugiPluginExtras.names) {
+        if (on) MugiPluginExtras.again()
+        set(SHARED, Setup(off = if (on) sharedOff() - id else sharedOff() + id))
+    } else of(page).let { set(page, it.copy(off = if (on) it.off - id else it.off + id)) }
 
     /** One step up or down among the rows that are [shown] now. */
     fun move(page: String, all: List<String>, shown: List<String>, id: String, by: Int) {

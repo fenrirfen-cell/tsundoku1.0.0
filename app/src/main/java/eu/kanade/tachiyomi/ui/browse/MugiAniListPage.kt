@@ -104,6 +104,15 @@ internal fun rememberMugiAniListTap(push: (Screen) -> Unit): (Manga) -> Unit {
     }
 }
 
+/** The same for a book of a story, which isn't in any row. */
+@Composable
+internal fun rememberMugiStoryTap(push: (Screen) -> Unit): (MugiAniListBook) -> Unit {
+    var book by remember { mutableStateOf<MugiAniListBook?>(null) }
+    LaunchedEffect(Unit) { MugiAniList.know() }
+    book?.let { MugiAniListSheet(it, push) { book = null } }
+    return { b -> MugiAniList.mine(b)?.let { push(MangaScreen(it)) } ?: run { book = b } }
+}
+
 internal fun mugiAniListPage(novels: Boolean) = if (novels) "al-n" else "al-m"
 
 /** AniList's rows as you set them up, the ones you turned off too. */

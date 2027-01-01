@@ -94,6 +94,7 @@ import eu.kanade.presentation.library.components.FenrirRecs
 import eu.kanade.presentation.library.components.MugiBookLibraryKey
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.browse.MugiAniListSheet
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniListBook
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.coroutines.launch
@@ -372,6 +373,9 @@ internal fun MugiGlassStory(manga: Manga, link: MugiBookLink, onOpen: (Long) -> 
     // the source's own suggestions are many searches: only once you look at this row yourself
     val more by remember(manga.id, wanted) { if (wanted) FenrirRecs.rowsFor(manga) else kotlinx.coroutines.flow.MutableStateFlow(FenrirRecs.RecState(emptyList(), false)) }.collectAsState()
     val picks = facts?.like.orEmpty()
+    // one you have opens, for the rest a sheet finds where to read it
+    androidx.compose.runtime.LaunchedEffect(facts) { if (facts != null) MugiAniList.know() }
+    val tap: (MugiAniListBook) -> Unit = { b -> MugiAniList.mine(b)?.let(onOpen) ?: run { find = b } }
     Column(Modifier.fillMaxWidth().padding(start = MugiBookSide, end = MugiBookSide, top = 9.dp).mugiGlass(Panel).padding(bottom = 10.dp)) {
         Row(Modifier.padding(start = 7.dp, top = 2.dp)) {
             if (story) Word("Whole story", !showLike) { like = false }
@@ -384,7 +388,7 @@ internal fun MugiGlassStory(manga: Manga, link: MugiBookLink, onOpen: (Long) -> 
                 items(list.size) { i ->
                     val b = list[i].first
                     if (b == null) MugiStoryCover(manga.asMangaCover(), manga.title, "This book", here = true) {}
-                    else MugiStoryCover(b.book.cover, b.name, b.place) { find = b.book }
+                    else MugiStoryCover(b.book.cover, b.name, b.place) { tap(b.book) }
                 }
             }
         } else {
@@ -399,7 +403,7 @@ internal fun MugiGlassStory(manga: Manga, link: MugiBookLink, onOpen: (Long) -> 
                     }
                 }
             } else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(picks, key = { "a" + it.book.key }) { p -> MugiStoryCover(p.book.cover, p.name, p.place) { find = p.book } }
+                items(picks, key = { "a" + it.book.key }) { p -> MugiStoryCover(p.book.cover, p.name, p.place) { tap(p.book) } }
                 items(own, key = { "s" + it.sourceId + it.manga.url + it.manga.title }) { r ->
                     MugiStoryCover(r.manga.thumbnail_url, r.manga.title, r.tag ?: "On your source") {
                         if (r.sourceId == FenrirRecs.SEARCH_EVERYWHERE) navigator?.push(eu.kanade.presentation.library.components.fenrirFindEverywhere(r, manga.isNovel))

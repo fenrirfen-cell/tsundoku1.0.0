@@ -1,0 +1,96 @@
+package eu.kanade.tachiyomi.ui.browse.frontpage
+
+import androidx.compose.runtime.mutableStateMapOf
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Rows under a plugin's own ones (owner-approved, Dec 31): books like the ones you read, and what everyone reads now. They
+ * are the same on every plugin, so they're turned on and off once for all of them, and no book is in two rows.
+ */
+internal object MugiPluginExtras {
+    private class Extra(val name: String, val line: String, val kind: Kind, val on: Boolean, val from: MugiTracker?, val list: String?)
+
+    private const val READ = "Because you read"
+    private const val AGAIN = "Because you also read"
+    private val all = listOf(
+        Extra(READ, "", Kind.RECOMMENDED, true, null, null), Extra("Popular and new today", "AniList", Kind.AL_TRENDING, true, null, null),
+        Extra("Popular this week, everywhere", "MangaUpdates", Kind.AL_TRENDING, true, MugiTracker.UPDATES, "Popular this week"), Extra(AGAIN, "", Kind.RECOMMENDED, true, null, null),
+        Extra("Top rated, everywhere", "MyAnimeList", Kind.AL_TOP, false, MugiTracker.MAL, "Top rated"), Extra("Most read, everywhere", "MyAnimeList", Kind.POPULAR, false, MugiTracker.MAL, "Most read"),
+        Extra("Trending, everywhere", "Kitsu", Kind.AL_TRENDING, false, MugiTracker.KITSU, "Trending"),
+    )
+    val names = all.map { it.name }.toSet()
+    val off = all.filter { !it.on }.map { it.name }.toSet()
+
+    private val books = mutableStateMapOf<String, List<MugiShelfBook>>()
+    /** The book a row is about. */
+    private val about = mutableStateMapOf<String, String>()
+    private val at = HashMap<Boolean, Long>()
+    private val busy = Mutex()
+    private const val KEEP_MS = 30 * 60_000L
+    private fun key(name: String, novel: Boolean) = (if (novel) "n|" else "m|") + name
+
+    fun line(name: String, novel: Boolean): String? = about[key(name, novel)] ?: all.firstOrNull { it.name == name }?.line?.ifEmpty { null }
+
+    /** What your reading says is never shown while your books are kept closed. */
+    private fun mayShow(name: String) = (name != READ && name != AGAIN) || MugiTaste.now.value.tags.isNotEmpty()
+
+    /** Pure (tested): the rows after [own], without the books that are higher on the page already. */
+    fun apart(own: List<List<String>>, extra: List<Pair<String, List<Pair<String, MugiShelfBook>>>>): List<Pair<String, List<MugiShelfBook>>> {
+        val seen = own.flatten().toHashSet()
+        return extra.map { (name, list) -> name to list.filter { seen.add(it.first) }.map { it.second } }.filter { it.second.size >= 4 }
+    }
+
+    fun rows(own: List<MugiShelf>, novel: Boolean): List<MugiShelf> {
+        val no = eu.kanade.tachiyomi.ui.browse.MugiForYou.no.value
+        val hidden = MugiRowSetup.sharedOff()
+        val lists = all.filter { it.name !in hidden && mayShow(it.name) }.mapNotNull { e ->
+            books[key(e.name, novel)]?.let { l -> e.name to l.map { MugiRowPlan.same(it.manga.title) to it }.filter { it.first !in no } }
+        }
+        val shown = apart(own.map { r -> r.books.orEmpty().map { MugiRowPlan.same(it.manga.title) } }, lists).toMap()
+        // one that's turned off still has its place in "Change this page"
+        return all.filter { it.name in hidden && mayShow(it.name) || it.name in shown }.map { e ->
+            MugiShelf(
+                e.name, e.kind, Look.COVERS, shown[e.name] ?: books[key(e.name, novel)], e.from != null || e.kind == Kind.AL_TRENDING,
+                ids = if (e.from != null) listOf(e.from.id) else if (e.kind == Kind.AL_TRENDING) listOf(MugiAniList.ID) else emptyList(),
+                genre = if (e.from != null) (if (novel) "n" else "m") + e.list else if (e.kind == Kind.AL_TRENDING) (if (novel) "n" else "m") else null,
+            )
+        }
+    }
+
+    suspend fun load(novel: Boolean) = busy.withLock {
+        val now = System.currentTimeMillis()
+        if (at[novel]?.let { now - it < KEEP_MS } == true) return@withLock
+        withContext(Dispatchers.IO) {
+            MugiTaste.load()
+            MugiAniList.know()
+            val hidden = MugiRowSetup.sharedOff()
+            var any = false
+            val last = MugiTaste.now.value.last.filter { it.book.novel == novel }.map { it.book.title }.distinct()
+            var n = 0
+            for (title in last.take(5)) {
+                if (n == 2) break
+                val name = if (n == 0) READ else AGAIN
+                if (name in hidden) { n++; continue }
+                val like = MugiStoryLink.about(title, novel)?.like.orEmpty()
+                if (like.size < 4) continue
+                about[key(name, novel)] = title
+                books[key(name, novel)] = MugiAniList.shelved(like.map { it.book }).map { b -> MugiShelfBook(b.manga, b.chapter, b.ago, b.from, "Like $title") }
+                any = true
+                n++
+            }
+            for (e in all.filter { it.name !in hidden && it.name != READ && it.name != AGAIN }) {
+                val page = if (e.from != null) e.from.list((if (novel) "n" else "m") + e.list, 1) else MugiAniList.more(Kind.AL_TRENDING, novel, null, 1)
+                if (page.books.isNotEmpty()) { books[key(e.name, novel)] = page.books.take(24); any = true }
+            }
+            if (any) at[novel] = now
+        }
+    }
+
+    /** One was turned on: its books are asked for. */
+    fun again() = at.clear()
+}

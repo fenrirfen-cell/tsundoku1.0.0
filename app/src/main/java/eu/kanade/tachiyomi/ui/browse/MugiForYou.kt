@@ -196,3 +196,21 @@ private fun Choice(icon: ImageVector, name: String, line: String, onClick: () ->
         }
     }
 }
+
+/** Holding a book that isn't on this plugin: where to read it, or never again. */
+@Composable
+internal fun MugiExtraSheet(book: Manga, onFind: () -> Unit, onDone: () -> Unit) = eu.kanade.presentation.library.components.MugiGlassSheet(onDone) {
+    val g = eu.kanade.presentation.components.MugiGlass
+    Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(58.dp, 82.dp).clip(RoundedCornerShape(11.dp)))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(book.title, color = g.ink, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            MugiBookFacts.of(book.title, book.isNovel)?.let { f ->
+                Text(listOfNotNull(f.author, f.score?.let { "$it%" }, f.status).joinToString(" · "), color = g.soft, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+    }
+    eu.kanade.presentation.library.components.MugiSheetRow("Find where to read it", arrow = true) { onDone(); onFind() }
+    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+    eu.kanade.presentation.library.components.MugiSheetRow("Not for me") { MugiForYou.never(book); onDone() }
+}
