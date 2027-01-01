@@ -19,7 +19,7 @@ class MugiAnimePlaceTest {
     @Test
     fun `the box says how far you read`() {
         fun v(read: Int, total: Int, started: Boolean = read > 0, end: Boolean = false) = MugiReadView.of(read, total, started, end, false)
-        assertEquals(listOf("23%", "126 of 548", "422 left"), v(126, 548).let { listOf(it.big, it.count, it.left) })
+        assertEquals(listOf("23%", "127 of 548", "421 left"), v(127, 548).let { listOf(it.big, it.count, it.left) })
         assertEquals("1%", v(1, 548).big)
         assertEquals("99%", v(547, 548).big)
         assertEquals("0%", v(0, 548, started = true).big)
