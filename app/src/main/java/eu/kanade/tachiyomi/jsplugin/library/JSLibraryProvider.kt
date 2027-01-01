@@ -51,6 +51,9 @@ class JSLibraryProvider(
 ) {
     private val networkHelper: NetworkHelper = Injekt.get()
     private val client = networkHelper.client
+
+    /** Somebody is looking at an empty page: a site that is down has to say so soon (30 s before; owner, Jan 1). */
+    private val eager by lazy { client.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(14, java.util.concurrent.TimeUnit.SECONDS).build() }
     private val context: Context = Injekt.get()
 
     // Experimental: parse plugin HTML with bundled real cheerio (native JS) instead of the
@@ -361,7 +364,7 @@ class JSLibraryProvider(
                 // somebody is waiting for this: no turns, whatever address of the site it is
                 val waited = siteUrl?.toHttpUrlOrNull()?.host?.let { eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.isBypassed(it) } == true
                 val speedFetch = System.currentTimeMillis()
-                val call = client.newCall(requestBuilder.build())
+                val call = (if (waited) eager else client).newCall(requestBuilder.build())
                 val response = eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.onThisThread(waited) { call.execute() }
                 val speedHead = System.currentTimeMillis()
                 response.use { resp ->

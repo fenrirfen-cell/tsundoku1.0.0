@@ -1,5 +1,12 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.MugiGlass
+import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.mugiGlassKey
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -101,6 +108,7 @@ internal fun MugiSourceHome(
     ) {
         if (shelves == null) {
             // the first time, until the page is read
+            item(key = "slow") { MugiSlowSite(source) }
             item(key = "wait") { MugiShelfRow(MugiShelf("Popular", MugiRowPlan.Kind.POPULAR, MugiRowPlan.Look.BIG, null, false), novel, actions) {} }
             item(key = "wait2") { MugiShelfRow(MugiShelf("Latest updates", MugiRowPlan.Kind.LATEST, MugiRowPlan.Look.COVERS, null, false), novel, actions) {} }
         } else {
@@ -124,6 +132,37 @@ internal fun MugiSourceHome(
                     MugiShelfRow(shelf, novel, actions, line = if (shelf.name in MugiPluginExtras.names) MugiPluginExtras.line(shelf.name, novel) else null, edit = edit) { onAll(shelf, emptyList(), null) }
                 }
             }
+        }
+    }
+}
+
+/** After a few seconds of nothing: which site it is, and a way to look at it. */
+@Composable
+private fun MugiSlowSite(source: CatalogueSource) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var slow by remember(source.id) { mutableStateOf(false) }
+    LaunchedEffect(source.id) { kotlinx.coroutines.delay(6_000); slow = true }
+    if (!slow) return
+    val site = when (source) {
+        is eu.kanade.tachiyomi.jsplugin.source.JsSource -> source.baseUrl
+        is eu.kanade.tachiyomi.source.online.HttpSource -> runCatching { source.getHomeUrl() }.getOrNull()
+        else -> null
+    }
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp).mugiGlass(RoundedCornerShape(22.dp)).padding(start = 16.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            androidx.compose.material3.Text("${source.name} is slow right now", color = MugiGlass.ink, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            androidx.compose.material3.Text("Still trying. The site may be down.", color = MugiGlass.soft, fontSize = 13.sp)
+        }
+        if (site != null) {
+            androidx.compose.material3.Text(
+                "Open site", color = MugiGlass.ink, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.mugiGlassKey(androidx.compose.foundation.shape.CircleShape).clickable {
+                    runCatching { context.startActivity(eu.kanade.tachiyomi.ui.webview.WebViewActivity.newIntent(context, site, source.id, source.name)) }
+                }.padding(horizontal = 15.dp, vertical = 12.dp),
+            )
         }
     }
 }

@@ -274,9 +274,10 @@ internal class Told(val author: String?, val story: String?, val facts: MugiBook
 
 @Composable
 internal fun told(book: Manga, novel: Boolean): Told {
-    val ask = book.description.isNullOrBlank() && !MugiBookFacts.waiting(book.title, novel) && MugiBookFacts.of(book.title, novel)?.story == null
+    // few novels are on AniList, so their own page doesn't wait for it
+    val ask = book.description.isNullOrBlank() && (novel || !MugiBookFacts.waiting(book.title, novel)) && MugiBookFacts.of(book.title, novel)?.story == null
     LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
-    val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = a.story ?: o.story, genres = a.genres.ifEmpty { o.genres }) ?: o } ?: a }
+    val facts = MugiBookFacts.of(book.title, novel).let { a -> MugiBookFacts.ownOf(book)?.let { o -> a?.copy(story = (if (novel) o.story ?: a.story else a.story ?: o.story), genres = a.genres.ifEmpty { o.genres }) ?: o } ?: a }
     val state = when (book.status) {
         SManga.ONGOING.toLong() -> "Ongoing"
         SManga.COMPLETED.toLong() -> "Finished"
@@ -287,7 +288,7 @@ internal fun told(book: Manga, novel: Boolean): Told {
     return Told(
         book.author?.takeIf { it.isNotBlank() } ?: facts?.author,
         storyOf(book.description) ?: facts?.story,
-        facts, state, MugiBookFacts.waiting(book.title, novel) || (ask && MugiBookFacts.ownWaiting(book)),
+        facts, state, (if (novel) false else MugiBookFacts.waiting(book.title, novel)) || (ask && MugiBookFacts.ownWaiting(book)),
     )
 }
 

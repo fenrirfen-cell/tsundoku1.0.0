@@ -476,6 +476,14 @@ class JsSource(
     /** Fenrir: Make extension → Test. Runs a plugin call and lets its real error through. */
     suspend fun fenrirRawCall(methodCall: String): String = withContext(Dispatchers.IO) { executePluginMethod(methodCall) }
 
+    /** "No results" would be wrong for a site that doesn't answer. */
+    private fun unreachable(e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        if ("Could not reach the site" in e.message.orEmpty() || "(HTTP 0)" in e.message.orEmpty() || "status: 0" in e.message.orEmpty()) {
+            throw java.io.IOException("$name isn't answering. Check your internet, or open the site to see if it's down.")
+        }
+    }
+
     // CatalogueSource implementation
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
@@ -486,6 +494,7 @@ class JsSource(
             maybeMore(parsed)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getPopularManga for ${plugin.name}" }
+            unreachable(e)
             MangasPage(emptyList(), false)
         }
     }
@@ -498,6 +507,7 @@ class JsSource(
             maybeMore(parsed)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getLatestUpdates for ${plugin.name}" }
+            unreachable(e)
             MangasPage(emptyList(), false)
         }
     }
@@ -546,6 +556,7 @@ class JsSource(
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error in getSearchManga for ${plugin.name}" }
+            unreachable(e)
             MangasPage(emptyList(), false)
         }
     }

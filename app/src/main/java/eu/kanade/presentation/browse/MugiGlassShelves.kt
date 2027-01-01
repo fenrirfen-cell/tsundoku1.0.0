@@ -448,7 +448,7 @@ internal fun MugiAsk(books: List<MugiShelfBook>, from: Int, many: Int, novel: Bo
 @Composable
 internal fun mugiTagLine(book: Manga, novel: Boolean): String {
     val tags = mugiTagsOf(book, novel)
-    val ask = tags.isEmpty() && !MugiBookFacts.waiting(book.title, novel)
+    val ask = tags.isEmpty() && (novel || !MugiBookFacts.waiting(book.title, novel))
     LaunchedEffect(book.id, ask) { if (ask) MugiBookFacts.readOwn(book) }
     return tags.take(2).joinToString(" · ")
 }

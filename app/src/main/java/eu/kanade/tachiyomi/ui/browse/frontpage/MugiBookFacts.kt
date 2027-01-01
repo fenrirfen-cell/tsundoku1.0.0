@@ -57,7 +57,7 @@ internal object MugiBookFacts {
     fun ownOf(book: Manga): Facts? = own[book.id]
     fun ownWaiting(book: Manga): Boolean = book.id !in own
 
-    /** Only for a card you're looking at, one at a time for each source, and without the wait meant for background work. */
+    /** Only for a card you're looking at, a few at a time for each source, and without the wait meant for background work. */
     suspend fun readOwn(book: Manga) {
         if (book.id in own && gaveUp[book.id].let { it == null || System.currentTimeMillis() - it < GAVE_UP_MS }) return
         kotlinx.coroutines.delay(250)
@@ -65,6 +65,14 @@ internal object MugiBookFacts {
         if (source == null) {
             own[book.id] = null
             return
+        }
+        // a novel's page says it without the chapters; only what's missing there is asked from the plugin
+        val quick = MugiQuickPage.of(source, book.toSManga())
+        if (quick?.story != null) {
+            own[book.id] = Facts(plain(quick.story), quick.author, null, statusOf(quick.status), quick.genres)
+            gaveUp -= book.id
+            keep(book, book.toSManga().also { it.description = quick.story; it.author = quick.author; it.status = quick.status }, quick.genres)
+            if (quick.genres.isNotEmpty()) return
         }
         for (wait in longArrayOf(0, 5_000, 20_000)) {
             if (wait > 0) kotlinx.coroutines.delay(wait)
@@ -74,12 +82,12 @@ internal object MugiBookFacts {
                 }
             } ?: continue
             val genres = page.getGenres().orEmpty()
-            own[book.id] = Facts(plain(page.description), page.author?.takeIf { a -> a.isNotBlank() }, null, statusOf(page.status), genres)
+            own[book.id] = Facts(plain(page.description) ?: plain(quick?.story), page.author?.takeIf { a -> a.isNotBlank() }, null, statusOf(page.status), genres)
             gaveUp -= book.id
             keep(book, page, genres)
             return
         }
-        own[book.id] = null
+        if (own[book.id] == null) own[book.id] = null
         gaveUp[book.id] = System.currentTimeMillis()
     }
 
