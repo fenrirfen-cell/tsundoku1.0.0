@@ -568,7 +568,7 @@ private fun MangaScreenSmallImpl(
                 ) {
                     if (glass && mugiLink != null) {
                         item(key = MangaScreenItem.INFO_BOX, contentType = MangaScreenItem.INFO_BOX) {
-                            MugiGlassBookTop(state.manga, mugiLink, topPadding, onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
+                            MugiGlassBookTop(state.manga, mugiLink, mugiReading(state), topPadding, onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
                         }
                         item(key = MangaScreenItem.DESCRIPTION_WITH_TAG, contentType = MangaScreenItem.DESCRIPTION_WITH_TAG) {
                             MugiGlassAboutPart(state, nextUpdate, onTagSearch, onCopyTagToClipboard, onEditNotesClicked, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) { fenrirPopup = "bookmarks" }
@@ -1110,7 +1110,7 @@ fun MangaScreenLargeImpl(
                             .padding(bottom = mugiBookBottom(contentPadding.calculateBottomPadding())),
                     ) {
                         if (glass && mugiLink != null) {
-                            MugiGlassBookTop(state.manga, mugiLink, contentPadding.calculateTopPadding(), onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
+                            MugiGlassBookTop(state.manga, mugiLink, mugiReading(state), contentPadding.calculateTopPadding(), onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
                             MugiGlassAboutPart(state, nextUpdate, onTagSearch, onCopyTagToClipboard, onEditNotesClicked, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) { fenrirPopup = "bookmarks" }
                             MugiGlassStoryPart(state, mugiLink)
                         } else {
@@ -1718,9 +1718,14 @@ private fun MugiGlassChapterTop(
 }
 
 @Composable
+private fun mugiReading(state: MangaViewModel.State.Success): MugiReadView = remember(state.chapters, state.manga.status, state.isRefreshingData) {
+    val done = state.manga.status == eu.kanade.tachiyomi.source.model.SManga.COMPLETED.toLong() || state.manga.status == eu.kanade.tachiyomi.source.model.SManga.PUBLISHING_FINISHED.toLong()
+    MugiReadView.of(state.chapters.count { it.chapter.read }, state.chapters.size, state.chapters.fastAny { it.chapter.lastPageRead > 0 }, done, state.isRefreshingData)
+}
+
+@Composable
 private fun MugiGlassReadBar(state: MangaViewModel.State.Success, target: Chapter?, ordered: List<Chapter>, picked: Chapter?, modifier: Modifier, onRead: () -> Unit, onMore: () -> Unit) {
     val any = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } }
-    val done = remember(state.chapters) { if (state.chapters.isEmpty()) 0f else state.chapters.count { it.chapter.read }.toFloat() / state.chapters.size }
     val page = target?.lastPageRead?.takeIf { it > 0 }?.let { if (state.isNovel) " · $it%" else " · page ${it + 1}" }.orEmpty()
     MugiGlassBookBar(
         state.manga,
@@ -1732,6 +1737,6 @@ private fun MugiGlassReadBar(state: MangaViewModel.State.Success, target: Chapte
             else -> null
         },
         line = if (picked == null && target != null && any) "Ch. ${fenrirChapterNumber(target)}$page" else null,
-        fraction = if (any) done else 0f, onRead = onRead, onMore = onMore, modifier = modifier,
+        onRead = onRead, onMore = onMore, modifier = modifier,
     )
 }

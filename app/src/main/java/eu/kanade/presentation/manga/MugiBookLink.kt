@@ -47,6 +47,10 @@ internal object MugiAnimeChoice {
     fun anime(book: Long): Int = prefs.getInt("an_$book", 0)
     fun keepAnime(book: Long, aniList: Int) = edit { putInt("an_$book", aniList); remove("ep_$book"); remove("ch_$book") }
 
+    /** The box beside the cover: your reading instead of the anime. */
+    fun reading(book: Long): Boolean { version.intValue; return prefs.getBoolean("rd_$book", false) }
+    fun keepReading(book: Long, on: Boolean) = edit { putBoolean("rd_$book", on) }
+
     var spoilers: MugiSpoilers
         get() { version.intValue; return MugiSpoilers.entries.getOrElse(prefs.getInt("hide", 0)) { MugiSpoilers.ALL } }
         set(v) = edit { putInt("hide", v.ordinal) }
@@ -85,6 +89,18 @@ internal data class MugiAnimeView(
                 title, cover, all, seen, seasons, airing, now, "$seen of ${if (first) at.last else total} watched",
                 if (seasons.size > 1) at.name else now?.let { part(it.n) },
             )
+        }
+    }
+}
+
+/** How far you've read, for the box beside the cover. Pure (tested). */
+internal data class MugiReadView(val big: String, val small: String?, val fraction: Float, val count: String, val left: String?) {
+    companion object {
+        fun of(read: Int, total: Int, started: Boolean, finished: Boolean, loading: Boolean): MugiReadView = when {
+            total <= 0 -> if (loading) MugiReadView("Loading", null, 0f, "Looking for chapters", null) else MugiReadView("No chapters", null, 0f, "Nothing on this source yet", null)
+            read >= total -> MugiReadView(if (finished) "All read" else "Caught up", null, 1f, "$total of $total", if (finished) "The end" else "More to come")
+            read == 0 && !started -> MugiReadView("Not started", null, 0f, if (total == 1) "1 chapter" else "$total chapters", null)
+            else -> MugiReadView("${(read * 100 / total).coerceAtLeast(if (read > 0) 1 else 0)}%", "read", read.toFloat() / total, "$read of $total", "${total - read} left")
         }
     }
 }

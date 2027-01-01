@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse
 
 import eu.kanade.presentation.manga.MugiAnimeView
+import eu.kanade.presentation.manga.MugiReadView
 import eu.kanade.tachiyomi.EmbeddedHost
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAnimeEnds
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiAnimePlace
@@ -14,6 +15,19 @@ import org.junit.jupiter.api.Test
 class MugiAnimePlaceTest {
     private fun ends(start: String, end: String) = MugiAnimeEnds(MugiAnimePlace.marks(start), MugiAnimePlace.marks(end))
     private val fairy = ends("Vol 1, Chap 1 (S1) / Vol 36, Chap 300 (S2) / Vol 49, Chap 420 (Final Season)", "Vol 35, Chap 298  (S1+OVA ) / Vol 49, Chap 419 (S2) / Vol 63, Chap 545 (Final Season)")
+
+    @Test
+    fun `the box says how far you read`() {
+        fun v(read: Int, total: Int, started: Boolean = read > 0, end: Boolean = false) = MugiReadView.of(read, total, started, end, false)
+        assertEquals(listOf("23%", "126 of 548", "422 left"), v(126, 548).let { listOf(it.big, it.count, it.left) })
+        assertEquals("1%", v(1, 548).big)
+        assertEquals("99%", v(547, 548).big)
+        assertEquals("0%", v(0, 548, started = true).big)
+        assertEquals("Not started", v(0, 548).big)
+        assertEquals("Caught up", v(45, 45).big)
+        assertEquals("All read", v(45, 45, end = true).big)
+        assertEquals("No chapters", v(0, 0).big)
+    }
 
     @Test
     fun `a finished season says its chapter for sure`() {

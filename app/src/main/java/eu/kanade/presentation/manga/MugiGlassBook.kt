@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -75,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -175,7 +178,7 @@ internal fun Modifier.mugiGlassPiece(top: Boolean = false, bottom: Boolean = fal
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MugiGlassBookTop(
-    manga: Manga, link: MugiBookLink, topPadding: Dp, onCover: () -> Unit, onReviews: () -> Unit, doSearch: (String, Boolean) -> Unit, onEpisodes: () -> Unit,
+    manga: Manga, link: MugiBookLink, reading: MugiReadView, topPadding: Dp, onCover: () -> Unit, onReviews: () -> Unit, doSearch: (String, Boolean) -> Unit, onEpisodes: () -> Unit,
 ) {
     val context = LocalContext.current
     val title = manga.title.ifBlank { stringResource(MR.strings.unknown_title) }
@@ -203,11 +206,18 @@ internal fun MugiGlassBookTop(
         }
         Row(Modifier.fillMaxWidth().padding(top = from, start = 15.dp, end = 15.dp), verticalAlignment = Alignment.Bottom) {
             val shape = RoundedCornerShape(15.dp)
-            AsyncImage(
-                manga.asMangaCover(), contentDescription = stringResource(MR.strings.manga_cover), contentScale = ContentScale.Crop,
-                modifier = Modifier.size(width = 116.dp, height = cover).shadow(14.dp, shape).clip(shape).border(1.5.dp, Color.White, shape)
+            Box(
+                Modifier.size(width = 116.dp, height = cover).shadow(14.dp, shape).clip(shape).background(Brush.linearGradient(noCover(title))).border(1.5.dp, Color.White, shape)
                     .clickable(onClickLabel = "See the whole cover", onClick = onCover),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                // stands there until the picture comes, and stays when there is none
+                Text(
+                    title, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(10.dp).clearAndSetSemantics { },
+                )
+                AsyncImage(manga.asMangaCover(), contentDescription = stringResource(MR.strings.manga_cover), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
             Column(Modifier.weight(1f).padding(start = 13.dp).heightIn(min = cover), verticalArrangement = Arrangement.Bottom) {
                 Text(
                     title, color = Color.White, fontSize = if (title.length > 34) 18.sp else if (title.length > 16) 22.sp else 29.sp,
@@ -244,11 +254,20 @@ internal fun MugiGlassBookTop(
                         ),
                     )
                 }
-                link.view?.let { MugiAnimeCard(it, link, onEpisodes) }
+                val anime = link.view
+                val own = anime != null && MugiAnimeChoice.reading(manga.id)
+                if (anime != null && !own) MugiAnimeCard(anime, link, onEpisodes) { MugiAnimeChoice.keepReading(manga.id, true) }
+                else MugiReadCard(reading, if (own) ({ MugiAnimeChoice.keepReading(manga.id, false) }) else null)
             }
         }
     }
 }
+
+private val NoCover = listOf(
+    listOf(Color(0xFF5B3A78), Color(0xFF241733)), listOf(Color(0xFF2F5D7C), Color(0xFF12222F)), listOf(Color(0xFF7A3B46), Color(0xFF2C151A)),
+    listOf(Color(0xFF3C6B57), Color(0xFF14271F)), listOf(Color(0xFF80603A), Color(0xFF2E2114)),
+)
+private fun noCover(title: String) = NoCover[title.hashCode().mod(NoCover.size)]
 
 /** Seasons as pieces of one bar; a very long anime without seasons has one piece. */
 @Composable
@@ -264,41 +283,84 @@ internal fun MugiSeasonBar(view: MugiAnimeView, modifier: Modifier = Modifier, t
     }
 }
 
+private val BoxShape = RoundedCornerShape(17.dp)
+private fun Modifier.mugiBox() = fillMaxWidth().clip(BoxShape).background(Color(0xA6201A1D)).border(1.dp, Color(0x66FFFFFF), BoxShape)
+
 @Composable
-private fun MugiAnimeCard(view: MugiAnimeView, link: MugiBookLink, onEpisodes: () -> Unit) {
+private fun MugiAnimeCard(view: MugiAnimeView, link: MugiBookLink, onEpisodes: () -> Unit, onReading: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(17.dp)
     val now = view.now
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(Color(0xA6201A1D)).border(1.dp, Color(0x66FFFFFF), shape)
-            .clickable(role = Role.Button, onClickLabel = if (now == null) "All episodes" else "Play episode ${now.n} in Cinema") {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val small = maxWidth < 222.dp
+        Column(
+            Modifier.mugiBox().clickable(role = Role.Button, onClickLabel = if (now == null) "All episodes" else "Play episode ${now.n} in Cinema") {
                 if (now == null) onEpisodes() else context.mugiActivity()?.let { a -> scope.launch { link.play(a, now.n) } }
-            }.padding(start = 7.dp, end = 3.dp, top = 6.dp, bottom = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MugiEpisodePicture(now, view, link, Modifier.size(width = 66.dp, height = 40.dp), 26.dp)
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(if (now == null) "All watched" else "Ep. ${now.n}", color = Color.White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        now == null -> if (view.airing) "more to come" else "the whole anime"
-                        now.minutesLeft != null && now.fraction > 0f -> "${now.minutesLeft} min left"
-                        view.seen == 0 -> "start the anime"
-                        else -> "next for you"
-                    },
-                    color = Color(0xFFDAD7DF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+            }.padding(start = 7.dp, end = 7.dp, top = 6.dp, bottom = 3.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MugiEpisodePicture(now, view, link, Modifier.size(width = if (small) 40.dp else 62.dp, height = 40.dp), if (small) 24.dp else 26.dp)
+                Column(Modifier.weight(1f).padding(start = 7.dp, end = 3.dp)) {
+                    Text(if (now == null) "All watched" else "Ep. ${now.n}", color = Color.White, fontSize = if (small) 15.sp else 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            now == null -> if (view.airing) "more to come" else "the whole anime"
+                            now.minutesLeft != null && now.fraction > 0f -> "${now.minutesLeft} min left"
+                            view.seen == 0 -> "start the anime"
+                            else -> "next for you"
+                        },
+                        color = Color(0xFFDAD7DF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                MugiBoxSwitch(reading = false) { onReading() }
             }
-            Box(
-                Modifier.size(width = 36.dp, height = 42.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "All episodes", onClick = onEpisodes).semantics { contentDescription = "All episodes" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+            MugiSeasonBar(view, Modifier.fillMaxWidth().padding(horizontal = 1.dp).padding(top = 6.dp).height(6.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(view.count, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "All episodes", onClick = onEpisodes).semantics { contentDescription = "All episodes" }.padding(start = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(view.place ?: "Episodes", color = Color(0xFFDAD7DF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 88.dp))
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = Color(0xFFFF6B70), modifier = Modifier.size(16.dp))
+                }
+            }
         }
-        MugiSeasonBar(view, Modifier.fillMaxWidth().padding(start = 1.dp, end = 7.dp, top = 7.dp).height(6.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 1.dp, end = 7.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(view.count, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            view.place?.let { Text(it, color = Color(0xFFDAD7DF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp).padding(start = 4.dp)) }
+    }
+}
+
+/** How far you've read. Only to look at: Continue is the one button that reads on. [onAnime]: the book has an anime to switch to. */
+@Composable
+private fun MugiReadCard(view: MugiReadView, onAnime: (() -> Unit)?) = Column(Modifier.mugiBox().padding(start = 9.dp, end = 7.dp, top = 6.dp, bottom = 8.dp)) {
+    Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f)) {
+            Text(view.big, color = Color.White, fontSize = if (view.small != null) 24.sp else 19.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
+            view.small?.let { Text(it, color = Color(0xFFDAD7DF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp).alignByBaseline()) }
+        }
+        if (onAnime != null) MugiBoxSwitch(reading = true) { onAnime() }
+    }
+    Box(Modifier.fillMaxWidth().padding(end = 2.dp, top = 6.dp).height(6.dp).clip(CircleShape).background(Color(0x52FFFFFF))) {
+        if (view.fraction > 0f) Box(Modifier.fillMaxWidth(view.fraction.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFFFF5C61), Color(0xFFFF8A6B)))))
+    }
+    Row(Modifier.fillMaxWidth().padding(end = 2.dp, top = 5.dp)) {
+        Text(view.count, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        view.left?.let { Text(it, color = Color(0xFFDAD7DF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+}
+
+/** The anime or your reading: what the box shows. */
+@Composable
+private fun MugiBoxSwitch(reading: Boolean, onSwitch: () -> Unit) = Row(
+    Modifier.height(42.dp).clip(CircleShape).clickable(role = Role.Switch, onClickLabel = if (reading) "Show the anime" else "Show your reading", onClick = onSwitch)
+        .semantics { contentDescription = if (reading) "Show the anime" else "Show your reading" },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Row(Modifier.clip(CircleShape).background(Color(0x52000000)).border(1.dp, Color(0x50FFFFFF), CircleShape).padding(2.dp)) {
+        listOf(false to Icons.Outlined.Tv, true to Icons.AutoMirrored.Outlined.MenuBook).forEach { (book, icon) ->
+            val on = book == reading
+            Box(Modifier.size(width = 31.dp, height = 28.dp).clip(CircleShape).background(if (on) Color(0xFFF6F5F8) else Color.Transparent), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = if (on) Color(0xFF151517) else Color.White, modifier = Modifier.size(17.dp))
+            }
         }
     }
 }
@@ -399,9 +461,14 @@ internal fun MugiGlassStory(manga: Manga, link: MugiBookLink, onOpen: (Long) -> 
     androidx.compose.runtime.LaunchedEffect(facts) { if (facts != null) MugiAniList.know() }
     val tap: (MugiAniListBook) -> Unit = { b -> MugiAniList.mine(b)?.let(onOpen) ?: run { find = b } }
     Column(Modifier.fillMaxWidth().padding(start = MugiBookSide, end = MugiBookSide, top = 9.dp).mugiGlass(Panel).padding(bottom = 10.dp)) {
-        Row(Modifier.padding(start = 7.dp, top = 2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 7.dp, top = if (story || picks.isNotEmpty() || wanted) 2.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {
             if (story) Word("Whole story", !showLike) { like = false }
             Word("You may like", showLike) { like = true; wanted = true }
+            // nothing to show yet: the button stands on the same line, so there is no empty card
+            if (showLike && picks.isEmpty() && !wanted) {
+                Box(Modifier.weight(1f))
+                Text("Show books like this", color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp, end = 9.dp).mugiGlassKey(CircleShape).clickable(role = Role.Button) { wanted = true }.padding(horizontal = 13.dp, vertical = 9.dp))
+            }
         }
         if (!showLike && facts != null) {
             val list = facts.before.map { it to false } + (null to true) + facts.after.map { it to false }
@@ -417,11 +484,10 @@ internal fun MugiGlassStory(manga: Manga, link: MugiBookLink, onOpen: (Long) -> 
             val known = picks.map { it.book.title.lowercase() }.toSet()
             val own = more.rows.flatMap { r -> r.items }.filter { it.manga.title.lowercase() !in known }.distinctBy { it.manga.title.lowercase() }
             if (picks.isEmpty() && own.isEmpty()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (wanted) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
                         more.loading -> { CircularProgressIndicator(Modifier.size(18.dp), color = MugiGlass.progress, strokeWidth = 2.dp); Text("Looking for books like this", color = MugiGlass.soft, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)) }
-                        wanted -> Text("Nothing found for this one.", color = MugiGlass.soft, fontSize = 14.sp)
-                        else -> Text("Show books like this", color = MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.mugiGlassKey(CircleShape).clickable(role = Role.Button) { wanted = true }.padding(horizontal = 15.dp, vertical = 10.dp))
+                        else -> Text("Nothing found for this one.", color = MugiGlass.soft, fontSize = 14.sp)
                     }
                 }
             } else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -491,7 +557,7 @@ internal class MugiChapterHead(
 
 /** The bar that is always there: read, save, friends, and the rest. */
 @Composable
-internal fun MugiGlassBookBar(manga: Manga, title: String?, line: String?, fraction: Float, onRead: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MugiGlassBookBar(manga: Manga, title: String?, line: String?, onRead: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     var friends by remember { mutableStateOf(false) }
     val withFriends = mugiFriendsOn(manga)
     val shape = RoundedCornerShape(33.dp)
@@ -508,7 +574,6 @@ internal fun MugiGlassBookBar(manga: Manga, title: String?, line: String?, fract
                         if (line != null) Text(line, color = MugiGlass.onMain.copy(alpha = 0.72f), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (fraction > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fraction.coerceIn(0.04f, 1f)).height(4.dp).background(MugiGlass.progress).semantics { contentDescription = "${(fraction * 100).toInt()}% read" })
             }
             MugiBookLibraryKey(manga.id, Modifier.weight(0.75f).fillMaxHeight())
             if (withFriends) BarKey(Icons.Outlined.Groups, "Friends") { friends = true }
