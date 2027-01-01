@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -262,7 +263,10 @@ private fun Choice(name: String, on: Boolean, wide: Dp, tall: Dp, onClick: () ->
     Column(Modifier.width(wide).clip(RoundedCornerShape(19.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(18.dp)
         Box(Modifier.fillMaxWidth().height(tall).clip(shape).mugiPageBackdrop().clipToBounds()) {
-            CompositionLocalProvider(LocalMugiOwnColors provides false, eu.kanade.presentation.browse.LocalMugiStill provides true) { Box(Modifier.fillMaxSize().clearAndSetSemantics {}) { picture() } }
+            CompositionLocalProvider(LocalMugiOwnColors provides false, eu.kanade.presentation.browse.LocalMugiStill provides true) {
+                // drawn once and kept as a picture, so swiping through them stays light
+                Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.clearAndSetSemantics {}) { picture() }
+            }
             Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.progress else MugiGlass.line, shape).clickable(interactionSource = null, indication = null, onClick = onClick).clearAndSetSemantics {})
         }
         Text(name, color = if (on) MugiGlass.progress else MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp, bottom = 2.dp))
