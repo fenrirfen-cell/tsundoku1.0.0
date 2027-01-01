@@ -16,7 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -166,8 +167,8 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
             when (tab) {
                 0 -> {
                     Strip(MugiRowStyles.Sets, MugiRowStyles.Sets.indexOfFirst { it.second == pick && own.isEmpty() }) { (name, p) ->
-                        Choice(name, pick == p && own.isEmpty(), 122.dp, 166.dp, { pick = p; own = emptyMap() }) {
-                            Column(Modifier.fillMaxWidth().small(0.27f).padding(top = 18.dp)) {
+                        Choice(name, pick == p && own.isEmpty(), 112.dp, 138.dp, { pick = p; own = emptyMap() }) {
+                            Column(Modifier.fillMaxWidth().small(0.25f).padding(top = 18.dp)) {
                                 rows.filter { it.look != Look.LIST }.take(3).forEachIndexed { i, r -> Sample(r, p.at(i), pool, i, novel, Look.COVERS) }
                             }
                         }
@@ -215,7 +216,9 @@ private fun Sample(r: MugiEditRow, style: MugiStyle, pool: List<MugiShelfBook>, 
 @Composable
 private fun Panel(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-    Column(Modifier.fillMaxWidth().shadow(18.dp, shape).mugiGlassSolid(shape).then(if (MugiGlass.light) Modifier.background(Color(0xA6FFFFFF)) else Modifier).navigationBarsPadding().padding(top = 14.dp, bottom = 12.dp)) {
+    // the bar with Home and Library lies over the page's end
+    val bar = maxOf(eu.kanade.presentation.components.LocalMugiIslandInset.current, androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+    Column(Modifier.fillMaxWidth().shadow(18.dp, shape).mugiGlassSolid(shape).then(if (MugiGlass.light) Modifier.background(Color(0xA6FFFFFF)) else Modifier).padding(bottom = bar).padding(top = 14.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(CircleShape).background(MugiGlass.ink.copy(alpha = 0.08f)).padding(4.dp)) {
             listOf("Ready-made", "One look", "Row by row").forEachIndexed { i, t ->
                 val on = i == tab
@@ -228,12 +231,12 @@ private fun Panel(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Uni
         }
         Spacer(Modifier.height(12.dp))
         // the same height in all three, so the page above stays still
-        Column(Modifier.fillMaxWidth().heightIn(min = 234.dp)) { content() }
+        Column(Modifier.fillMaxWidth().heightIn(min = 206.dp)) { content() }
     }
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, color = MugiGlass.soft, fontSize = 13.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp))
+private fun Hint(text: String) = Text(text, color = MugiGlass.soft, fontSize = 13.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
 
 @Composable
 private fun <T> Strip(all: List<T>, at: Int, card: @Composable (T) -> Unit) {
@@ -243,7 +246,7 @@ private fun <T> Strip(all: List<T>, at: Int, card: @Composable (T) -> Unit) {
 
 @Composable
 private fun Looks(now: MugiStyle?, pool: List<MugiShelfBook>, novel: Boolean, onPick: (MugiStyle) -> Unit) = Strip(MugiRowStyles.All, MugiRowStyles.All.indexOf(now)) { l ->
-    Choice(l.title, l == now, 142.dp, 116.dp, { onPick(l) }) {
+    Choice(l.title, l == now, 142.dp, 112.dp, { onPick(l) }) {
         val feed = remember(pool.size) { MugiFeed(pool.drop(MugiRowStyles.All.indexOf(l)).ifEmpty { pool }.take(8), true, 0) {} }
         Column(Modifier.fillMaxWidth().small(0.36f).padding(top = 30.dp)) { MugiStyledCovers(l, feed, novel, Idle) }
     }

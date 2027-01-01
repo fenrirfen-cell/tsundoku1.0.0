@@ -309,7 +309,7 @@ private fun About(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActi
     val book = live(shelved.manga)
     val told = told(book, novel)
     val from = actions.sourceOf?.invoke(book.source)
-    val small = shelved.why ?: from?.name ?: told.author
+    val small = shelved.why ?: from?.name
     Column(modifier) {
         if (small != null) MugiQuiet(small)
         Name(actions.titleOf(book), 2, Modifier.padding(top = 2.dp), 18.sp)
@@ -320,11 +320,10 @@ private fun About(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActi
             }
         }
         MugiTagMarks(mugiGenresOf(book, told).take(2), Modifier.padding(top = 7.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 6.dp)) {
-            told.facts?.score?.let { Text(mugiRating(it), color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold) }
-            (told.state ?: shelved.chapter?.let(::brief))?.let { MugiQuiet(it, size = 13.5f) }
-            if (shelved.why != null && from != null) MugiQuiet(from.name, size = 13.5f)
-        }
+        // one short line, so the story keeps its room
+        val score = told.facts?.score
+        if (score != null) Text(mugiRating(score), color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        else shelved.chapter?.let(::brief)?.let { MugiQuiet(it, Modifier.padding(top = 6.dp), 13.5f) }
     }
 }
 
@@ -636,7 +635,7 @@ internal fun mugiFlowAt(away: Float): Float {
 @Composable
 private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big: Boolean) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val books = feed.books?.toList()
-    val wide = minOf(maxWidth / 2.62f, if (big) 168.dp else 150.dp)
+    val wide = minOf(maxWidth / 2.8f, if (big) 168.dp else 150.dp)
     val tall = wide / 0.69f
     val floor = 34.dp
     if (books == null) {
@@ -658,7 +657,7 @@ private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big:
     val open = rememberUpdatedState(actions)
     Column(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.fillMaxWidth().height(tall + floor).clipToBounds()
+            Modifier.fillMaxWidth().height(tall + floor + 8.dp).clipToBounds()
                 .semantics { role = Role.Button; contentDescription = actions.titleOf(front); onClick { open.value.onOpen(front); true } }
                 .pointerInput(Unit) {
                     // which cover was tapped: the one in front opens, one behind it comes to the front
@@ -681,12 +680,12 @@ private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big:
                     val book = live(books[n].manga)
                     val round = RoundedCornerShape(11.dp)
                     Column(
-                        Modifier.align(Alignment.TopCenter).zIndex(-abs(n - pager.currentPage).toFloat()).width(wide).graphicsLayer {
+                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp).zIndex(-abs(n - pager.currentPage).toFloat()).width(wide).graphicsLayer {
                             val away = n - pager.currentPage - pager.currentPageOffsetFraction
                             val deep = abs(away)
                             translationX = mugiFlowAt(away) * unit * density
                             transformOrigin = TransformOrigin(0.5f, 0.5f * tall.toPx() / size.height)
-                            cameraDistance = 6f
+                            cameraDistance = 16f
                             rotationY = -away.coerceIn(-1f, 1f) * 48f
                             val s = if (deep <= 1f) 1f - 0.13f * deep else (0.87f - 0.09f * (deep - 1f)).coerceAtLeast(0.5f)
                             scaleX = s
