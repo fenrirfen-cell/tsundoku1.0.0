@@ -435,7 +435,7 @@ private fun TabIcon(icon: ImageVector, label: String, selected: Boolean, onClick
 }
 
 /** Loads a chapter's pages: the downloaded files when there are some, otherwise from the source. */
-private suspend fun loadPages(source: Source, manga: Manga, chapter: Chapter): List<Page> = withContext(Dispatchers.IO) {
+internal suspend fun loadPages(source: Source, manga: Manga, chapter: Chapter): List<Page> = withContext(Dispatchers.IO) {
     val dm = Injekt.get<DownloadManager>()
     val downloaded = runCatching {
         dm.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.title, manga.source)
@@ -447,7 +447,7 @@ private suspend fun loadPages(source: Source, manga: Manga, chapter: Chapter): L
 }
 
 @Composable
-private fun PageImage(source: Source, page: Page, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
+internal fun PageImage(source: Source, page: Page, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     var gone by remember(page) { mutableStateOf(false) }
     val data by produceState<Any?>(initialValue = page.uri ?: page.imageUrl, page) {
@@ -1204,7 +1204,8 @@ private fun FenrirNovelPages(manga: Manga, source: Source, ordered: List<Chapter
 
 /** Chapters · Pages · Reviews. Sits under the reviews card and pins under the top bar when scrolled. */
 @Composable
-fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, modifier: Modifier = Modifier) {
+fun FenrirBookTabs(selected: FenrirBookTab, onSelect: (FenrirBookTab) -> Unit, modifier: Modifier = Modifier, pinned: Boolean = false) {
+    if (MugiBook.glass) return MugiGlassBookTabs(selected, onSelect, pinned)
     val modern = MugiBook.on
     Column(modifier.fillMaxWidth()) {
     Row(

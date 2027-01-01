@@ -5,6 +5,7 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.presentation.core.components.withToTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
+import eu.kanade.presentation.components.mugiBackdrop
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
@@ -172,7 +173,8 @@ fun MangaScreen(
     val mugiPrivateMode by eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState()
     // the private look only while the Private Library is open (owner, Dec 17). On the regular side a private book looks
     // like any other, so the page never gives it away (Dec 27); one read on its own there keeps the regular look too.
-    androidx.compose.runtime.SideEffect { MugiBook.secret.value = mugiPrivateMode }
+    // right away, so the page never starts in the other side's look
+    if (MugiBook.secret.value != mugiPrivateMode) MugiBook.secret.value = mugiPrivateMode
     // the page in its cover's colors; put back when you leave, so nothing outside the book page takes them
     val coverColors by androidx.compose.runtime.remember {
         uy.kohesive.injekt.Injekt.get<eu.kanade.domain.ui.UiPreferences>().coverColors
@@ -192,6 +194,7 @@ fun MangaScreen(
         }
     }
 
+    MugiThemed(MugiBook.modern && !mugiPrivateMode) {
     if (!isTabletUi) {
         MangaScreenSmallImpl(
             state = state,
@@ -301,6 +304,7 @@ fun MangaScreen(
             onInvertSelection = onInvertSelection,
         )
     }
+    }
 }
 
 @Composable
@@ -380,6 +384,7 @@ private fun MangaScreenSmallImpl(
 
     val chapterListState = rememberLazyListState()
     val scrollScope = rememberCoroutineScope()
+    val mugiMiddle = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.42f).roundToPx() }
     val context = LocalContext.current
     val scrollActions = remember(listItem, state.chapters, state.manga) {
         chapterScrollActions(
@@ -403,10 +408,28 @@ private fun MangaScreenSmallImpl(
         if (state.manga.sortDescending()) list.reversed() else list
     }
     val fenrirTarget = remember(state.chapters, state.manga) { state.chapters.getNextUnread(state.manga) }
+    // the glass page (regular side): its story, its anime, and where that stopped
+    val glass = MugiBook.glass
+    val mugiLink = if (glass) rememberMugiBookLink(state.manga) else null
+    val mugiResume = mugiResumeId(fenrirTarget, state.chapters)
+    fun mugiGo(chapter: Double) {
+        fenrirTab = FenrirBookTab.Chapters
+        val at = listItem.indexOfFirst { it is ChapterList.Item && it.chapter.chapterNumber == chapter }
+        if (at >= 0) scrollScope.launch { chapterListState.animateScrollToItem(at + mugiHeaderItems(state.manga.favorite, tablet = false), -mugiMiddle) }
+    }
     // Fenrir: on the Pages tab the button follows the chapter you pick; Continue asks when you went back.
     var fenrirPicked by remember(state.manga.id) { mutableStateOf<tachiyomi.domain.chapter.model.Chapter?>(null) }
     var fenrirPopup by remember(state.manga.id) { mutableStateOf<String?>(null) }
+    var mugiSheet by remember(state.manga.id) { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(fenrirTab) { if (fenrirTab != FenrirBookTab.Pages) fenrirPicked = null }
+    // a book you're reading opens at your chapter, once
+    var mugiOpened by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(state.manga.id, listItem.isEmpty()) {
+        if (!glass || mugiOpened || listItem.isEmpty()) return@LaunchedEffect
+        mugiOpened = true
+        val at = listItem.indexOfFirst { it is ChapterList.Item && it.id == mugiResume }
+        if (at >= 0 && fenrirTab == FenrirBookTab.Chapters) chapterListState.scrollToItem(at + mugiHeaderItems(state.manga.favorite, tablet = false), -mugiMiddle)
+    }
     val fenrirContext = androidx.compose.ui.platform.LocalContext.current
     val fenrirContinue = rememberFenrirContinue(state.manga, fenrirOrdered) {
         if (fenrirTarget != null) onContinueReading() else fenrirOrdered.firstOrNull()?.let(onChapterClicked)
@@ -417,7 +440,8 @@ private fun MangaScreenSmallImpl(
     val mugiScrolled = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
     val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
-        modifier = Modifier.mugiBookGlow { if (chapterListState.firstVisibleItemIndex > 0) 0f else 1f - chapterListState.firstVisibleItemScrollOffset / 1600f },
+        contentColor = if (glass) eu.kanade.presentation.components.MugiGlass.ink else androidx.compose.material3.contentColorFor(androidx.compose.material3.MaterialTheme.colorScheme.background),
+        modifier = if (glass) Modifier.mugiBackdrop(state.manga.asMangaCover()) else Modifier.mugiBookGlow { if (chapterListState.firstVisibleItemIndex > 0) 0f else 1f - chapterListState.firstVisibleItemScrollOffset / 1600f },
         containerColor = if (MugiBook.modern) Color.Transparent else if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
             val selectedChapterCount = remember(chapters) {
@@ -474,7 +498,11 @@ private fun MangaScreenSmallImpl(
             val selectedChapters = remember(chapters) {
                 chapters.filter { it.selected }
             }
-            if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu") && (!MugiBook.modern || mugiPastTop || (fenrirTab == FenrirBookTab.Pages && fenrirPicked != null))) {
+            if (glass && !isAnySelected && fenrirPopup != "menu") MugiGlassReadBar(state, fenrirTarget, fenrirOrdered, fenrirPicked.takeIf { fenrirTab == FenrirBookTab.Pages }, Modifier, {
+                val picked = fenrirPicked
+                if (fenrirTab == FenrirBookTab.Pages && picked != null) fenrirOpenAt(fenrirContext, state.manga.id, picked, 0) else fenrirContinue()
+            }) { fenrirPopup = "menu" }
+            if (!glass && !isAnySelected && !(MugiBook.on && fenrirPopup == "menu") && (!MugiBook.modern || mugiPastTop || (fenrirTab == FenrirBookTab.Pages && fenrirPicked != null))) {
                 val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } } // a page saved (Ch 187 · page 3) is Continue, not Start
                 FenrirBookBar(
                     continueLabel = when {
@@ -515,7 +543,7 @@ private fun MangaScreenSmallImpl(
         val topPadding = contentPadding.calculateTopPadding()
 
         PullRefresh(
-            modifier = readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
+            modifier = if (glass) Modifier.mugiFadeTop(topPadding) { if (chapterListState.firstVisibleItemIndex > 0) 1f else (chapterListState.firstVisibleItemScrollOffset - 300f) / 300f } else readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             onForceRefresh = onForceRefresh,
@@ -538,6 +566,15 @@ private fun MangaScreenSmallImpl(
                         bottom = mugiBookBottom(contentPadding.calculateBottomPadding()),
                     ),
                 ) {
+                    if (glass && mugiLink != null) {
+                        item(key = MangaScreenItem.INFO_BOX, contentType = MangaScreenItem.INFO_BOX) {
+                            MugiGlassBookTop(state.manga, mugiLink, topPadding, onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
+                        }
+                        item(key = MangaScreenItem.DESCRIPTION_WITH_TAG, contentType = MangaScreenItem.DESCRIPTION_WITH_TAG) {
+                            MugiGlassAboutPart(state, nextUpdate, onTagSearch, onCopyTagToClipboard, onEditNotesClicked, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) { fenrirPopup = "bookmarks" }
+                        }
+                        item(key = "mugi-story-card", contentType = "mugi-story-card") { MugiGlassStoryPart(state, mugiLink) }
+                    } else {
                     item(
                         key = MangaScreenItem.INFO_BOX,
                         contentType = MangaScreenItem.INFO_BOX,
@@ -663,12 +700,16 @@ private fun MangaScreenSmallImpl(
                             eu.kanade.presentation.library.components.FenrirReviewsCard(state.manga.title, state.isNovel) { fenrirTab = FenrirBookTab.Reviews }
                         }
                     }
+                    }
                     item(key = "fenrir-tabs", contentType = "fenrir-tabs") {
                         FenrirBookTabs(fenrirTab, { fenrirTab = it })
                     }
                     when (fenrirTab) {
                         FenrirBookTab.Chapters -> {
                     // Modern: where the chapters come from sits right above them
+                    if (glass) item(key = MangaScreenItem.CHAPTER_HEADER, contentType = MangaScreenItem.CHAPTER_HEADER) {
+                        MugiGlassChapterTop(state, chapters, fenrirOrdered, !isAnySelected, onFilterClicked, mugiLink, ::mugiGo, { mugiSheet = "find" }) { onMultiMarkAsReadClicked(it, true) }
+                    } else {
                     if (MugiBook.modern) item(key = "mugi-source-chips", contentType = "mugi-source-chips") { androidx.compose.foundation.layout.Column { MugiBookSources(state.manga, state.source.name) } }
                     item(key = "fenrir-skipped", contentType = "fenrir-skipped") {
                         FenrirSkippedChip(
@@ -695,6 +736,7 @@ private fun MangaScreenSmallImpl(
                     item(key = "fenrir-order", contentType = "fenrir-order") {
                         if (!MugiBook.modern) FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
                     }
+                    }
                     sharedChapterItems(
                         manga = state.manga,
                         chapters = listItem,
@@ -706,11 +748,14 @@ private fun MangaScreenSmallImpl(
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
                         isNovel = state.isNovel,
-                        resumeChapterId = mugiResumeId(fenrirTarget, state.chapters),
+                        resumeChapterId = mugiResume,
+                        glass = glass,
+                        animeStop = mugiLink?.spot?.exact,
+                        animeSure = mugiLink?.foundByYou != true,
                     )
                         }
                         FenrirBookTab.Pages -> item(key = "fenrir-pages", contentType = "fenrir-pages") {
-                            FenrirPagesTab(
+                            MugiTabCard(glass, dark = true) { FenrirPagesTab(
                                 manga = state.manga,
                                 source = state.source,
                                 ordered = fenrirOrdered,
@@ -718,13 +763,13 @@ private fun MangaScreenSmallImpl(
                                 isNovel = state.isNovel,
                                 onOpenChapter = onChapterClicked,
                                 onPickChapter = { fenrirPicked = it },
-                            )
+                            ) }
                         }
                         FenrirBookTab.Bookmarks -> {}
-                        FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiStoryTab(state.manga, remember(state.chapters) { state.chapters.sumOf { (if (it.chapter.read) 1_000_000L else 0L) + it.chapter.lastPageRead } }) }
+                        FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiTabCard(glass, dark = false) { MugiStoryTab(state.manga, remember(state.chapters) { state.chapters.sumOf { (if (it.chapter.read) 1_000_000L else 0L) + it.chapter.lastPageRead } }, animeShown = mugiLink?.view != null) } }
                         FenrirBookTab.Reviews -> item(key = "fenrir-reviews", contentType = "fenrir-reviews") {
                             androidx.compose.foundation.layout.Box(Modifier.fillParentMaxHeight()) {
-                                eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize())
+                                MugiTabCard(glass, dark = true) { eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize()) }
                             }
                         }
                     }
@@ -750,12 +795,12 @@ private fun MangaScreenSmallImpl(
                 }
             }
         }
-        if (fenrirTabsPinned) {
+        if (fenrirTabsPinned && !(glass && isAnySelected)) {
             androidx.compose.foundation.layout.Column(
-                Modifier.padding(top = topPadding).then(if (MugiBook.modern) Modifier.fillMaxWidth().background(MugiBook.Bg) else Modifier),
+                Modifier.padding(top = topPadding).then(if (glass) Modifier else if (MugiBook.modern) Modifier.fillMaxWidth().background(MugiBook.Bg) else Modifier),
             ) {
-                FenrirBookTabs(fenrirTab, { fenrirTab = it })
-                if (MugiBook.modern && fenrirTab == FenrirBookTab.Chapters && !isAnySelected) MugiPinnedSources(state.manga, state.source.name)
+                FenrirBookTabs(fenrirTab, { fenrirTab = it }, pinned = true)
+                if (!glass && MugiBook.modern && fenrirTab == FenrirBookTab.Chapters && !isAnySelected) MugiPinnedSources(state.manga, state.source.name)
             }
         }
         // Fenrir: 🔖 bookmarks and ⋯ reading options pop up above the bottom bar.
@@ -776,6 +821,7 @@ private fun MangaScreenSmallImpl(
                 onDismiss = { fenrirPopup = null },
             )
         }
+        if (mugiLink != null) MugiGlassBookSheets(mugiSheet, state.manga, state.source, fenrirOrdered, mugiLink, ::mugiGo, onChapterClicked) { mugiSheet = it }
         FenrirBookPopup(
             title = when (fenrirPopup) {
                 "bookmarks" -> "🔖 Bookmarks"
@@ -893,6 +939,7 @@ fun MangaScreenLargeImpl(
 
     val chapterListState = rememberLazyListState()
     val scrollScope = rememberCoroutineScope()
+    val mugiMiddle = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.42f).roundToPx() }
     val context = LocalContext.current
     val scrollActions = remember(listItem, state.chapters, state.manga) {
         chapterScrollActions(
@@ -916,10 +963,28 @@ fun MangaScreenLargeImpl(
         if (state.manga.sortDescending()) list.reversed() else list
     }
     val fenrirTarget = remember(state.chapters, state.manga) { state.chapters.getNextUnread(state.manga) }
+    // the glass page (regular side): its story, its anime, and where that stopped
+    val glass = MugiBook.glass
+    val mugiLink = if (glass) rememberMugiBookLink(state.manga) else null
+    val mugiResume = mugiResumeId(fenrirTarget, state.chapters)
+    fun mugiGo(chapter: Double) {
+        fenrirTab = FenrirBookTab.Chapters
+        val at = listItem.indexOfFirst { it is ChapterList.Item && it.chapter.chapterNumber == chapter }
+        if (at >= 0) scrollScope.launch { chapterListState.animateScrollToItem(at + mugiHeaderItems(state.manga.favorite, tablet = true), -mugiMiddle) }
+    }
     // Fenrir: on the Pages tab the button follows the chapter you pick; Continue asks when you went back.
     var fenrirPicked by remember(state.manga.id) { mutableStateOf<tachiyomi.domain.chapter.model.Chapter?>(null) }
     var fenrirPopup by remember(state.manga.id) { mutableStateOf<String?>(null) }
+    var mugiSheet by remember(state.manga.id) { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(fenrirTab) { if (fenrirTab != FenrirBookTab.Pages) fenrirPicked = null }
+    // a book you're reading opens at your chapter, once
+    var mugiOpened by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(state.manga.id, listItem.isEmpty()) {
+        if (!glass || mugiOpened || listItem.isEmpty()) return@LaunchedEffect
+        mugiOpened = true
+        val at = listItem.indexOfFirst { it is ChapterList.Item && it.id == mugiResume }
+        if (at >= 0 && fenrirTab == FenrirBookTab.Chapters) chapterListState.scrollToItem(at + mugiHeaderItems(state.manga.favorite, tablet = true), -mugiMiddle)
+    }
     val fenrirContext = androidx.compose.ui.platform.LocalContext.current
     val fenrirContinue = rememberFenrirContinue(state.manga, fenrirOrdered) {
         if (fenrirTarget != null) onContinueReading() else fenrirOrdered.firstOrNull()?.let(onChapterClicked)
@@ -927,7 +992,8 @@ fun MangaScreenLargeImpl(
 
     val readingBackdrop = if (MugiBook.modern) rememberHazeState() else null
     Scaffold(
-        modifier = Modifier.mugiBookGlow(),
+        contentColor = if (glass) eu.kanade.presentation.components.MugiGlass.ink else androidx.compose.material3.contentColorFor(androidx.compose.material3.MaterialTheme.colorScheme.background),
+        modifier = if (glass) Modifier.mugiBackdrop(state.manga.asMangaCover()) else Modifier.mugiBookGlow(),
         containerColor = if (MugiBook.modern) Color.Transparent else if (MugiBook.on) MugiBook.Bg else androidx.compose.material3.MaterialTheme.colorScheme.background,
         topBar = {
             val selectedChapterCount = remember(chapters) {
@@ -975,7 +1041,11 @@ fun MangaScreenLargeImpl(
                     chapters.filter { it.selected }
                 }
                 // Modern: Continue is beside the cover, which is always on screen here
-                if (!isAnySelected && !(MugiBook.on && fenrirPopup == "menu") && (!MugiBook.modern || (fenrirTab == FenrirBookTab.Pages && fenrirPicked != null))) {
+            if (glass && !isAnySelected && fenrirPopup != "menu") MugiGlassReadBar(state, fenrirTarget, fenrirOrdered, fenrirPicked.takeIf { fenrirTab == FenrirBookTab.Pages }, Modifier, {
+                val picked = fenrirPicked
+                if (fenrirTab == FenrirBookTab.Pages && picked != null) fenrirOpenAt(fenrirContext, state.manga.id, picked, 0) else fenrirContinue()
+            }) { fenrirPopup = "menu" }
+                if (!glass && !isAnySelected && !(MugiBook.on && fenrirPopup == "menu") && (!MugiBook.modern || (fenrirTab == FenrirBookTab.Pages && fenrirPicked != null))) {
                     val anyRead = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } } // a page saved (Ch 187 · page 3) is Continue, not Start
                     Box(Modifier.fillMaxWidth(0.5f)) {
                         FenrirBookBar(
@@ -1017,7 +1087,7 @@ fun MangaScreenLargeImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         PullRefresh(
-            modifier = readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
+            modifier = if (glass) Modifier else readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             onForceRefresh = onForceRefresh,
@@ -1039,6 +1109,11 @@ fun MangaScreenLargeImpl(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = mugiBookBottom(contentPadding.calculateBottomPadding())),
                     ) {
+                        if (glass && mugiLink != null) {
+                            MugiGlassBookTop(state.manga, mugiLink, contentPadding.calculateTopPadding(), onCoverClicked, { fenrirTab = FenrirBookTab.Reviews }, onSearch) { mugiSheet = "episodes" }
+                            MugiGlassAboutPart(state, nextUpdate, onTagSearch, onCopyTagToClipboard, onEditNotesClicked, onEditIntervalClicked, onTrackingClicked, onWebViewClicked, onWebViewLongClicked, onSearchChaptersClicked) { fenrirPopup = "bookmarks" }
+                            MugiGlassStoryPart(state, mugiLink)
+                        } else {
                         if (MugiBook.modern) MugiBookTop(
                             manga = state.manga,
                             lang = remember { state.source.lang },
@@ -1119,6 +1194,7 @@ fun MangaScreenLargeImpl(
                         if (!MugiBook.modern) {
                             androidx.compose.foundation.layout.Spacer(Modifier.height(96.dp))
                         }
+                        }
                     }
                 },
                 endContent = {
@@ -1135,7 +1211,7 @@ fun MangaScreenLargeImpl(
                                 bottom = mugiBookBottom(contentPadding.calculateBottomPadding()),
                             ),
                         ) {
-                            item(key = "fenrir-reviews-card", contentType = "fenrir-reviews-card") {
+                            if (!glass) item(key = "fenrir-reviews-card", contentType = "fenrir-reviews-card") {
                         run {
                             androidx.compose.runtime.remember(state.manga.id) {
                                 eu.kanade.presentation.library.components.FenrirRatings.hintWebnovel(
@@ -1152,7 +1228,10 @@ fun MangaScreenLargeImpl(
                     when (fenrirTab) {
                                 FenrirBookTab.Chapters -> {
                             // Modern: where the chapters come from sits right above them
-                            if (MugiBook.modern) item(key = "mugi-source-chips", contentType = "mugi-source-chips") { androidx.compose.foundation.layout.Column { MugiBookSources(state.manga, state.source.name) } }
+                            if (glass) item(key = MangaScreenItem.CHAPTER_HEADER, contentType = MangaScreenItem.CHAPTER_HEADER) {
+                        MugiGlassChapterTop(state, chapters, fenrirOrdered, !isAnySelected, onFilterButtonClicked, mugiLink, ::mugiGo, { mugiSheet = "find" }) { onMultiMarkAsReadClicked(it, true) }
+                    } else {
+                    if (MugiBook.modern) item(key = "mugi-source-chips", contentType = "mugi-source-chips") { androidx.compose.foundation.layout.Column { MugiBookSources(state.manga, state.source.name) } }
                             item(key = "fenrir-skipped", contentType = "fenrir-skipped") {
                                 FenrirSkippedChip(
                                     mangaId = state.manga.id,
@@ -1178,6 +1257,7 @@ fun MangaScreenLargeImpl(
                             item(key = "fenrir-order", contentType = "fenrir-order") {
                         if (!MugiBook.modern) FenrirChapterOrderRow(state.manga.sortDescending(), onToggleChapterOrder)
                     }
+                    }
                     sharedChapterItems(
                                 manga = state.manga,
                                 chapters = listItem,
@@ -1189,11 +1269,14 @@ fun MangaScreenLargeImpl(
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
                                 isNovel = state.isNovel,
-                                resumeChapterId = mugiResumeId(fenrirTarget, state.chapters),
+                                resumeChapterId = mugiResume,
+                        glass = glass,
+                        animeStop = mugiLink?.spot?.exact,
+                        animeSure = mugiLink?.foundByYou != true,
                             )
                                 }
                                 FenrirBookTab.Pages -> item(key = "fenrir-pages", contentType = "fenrir-pages") {
-                                    FenrirPagesTab(
+                                    MugiTabCard(glass, dark = true) { FenrirPagesTab(
                                         manga = state.manga,
                                         source = state.source,
                                         ordered = fenrirOrdered,
@@ -1201,13 +1284,13 @@ fun MangaScreenLargeImpl(
                                         isNovel = state.isNovel,
                                         onOpenChapter = onChapterClicked,
                                         onPickChapter = { fenrirPicked = it },
-                                    )
+                                    ) }
                                 }
                                 FenrirBookTab.Bookmarks -> {}
-                                FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiStoryTab(state.manga, remember(state.chapters) { state.chapters.sumOf { (if (it.chapter.read) 1_000_000L else 0L) + it.chapter.lastPageRead } }) }
+                                FenrirBookTab.Story -> item(key = "mugi-story", contentType = "mugi-story") { MugiTabCard(glass, dark = false) { MugiStoryTab(state.manga, remember(state.chapters) { state.chapters.sumOf { (if (it.chapter.read) 1_000_000L else 0L) + it.chapter.lastPageRead } }, animeShown = mugiLink?.view != null) } }
                                 FenrirBookTab.Reviews -> item(key = "fenrir-reviews", contentType = "fenrir-reviews") {
                             androidx.compose.foundation.layout.Box(Modifier.fillParentMaxHeight()) {
-                                eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize())
+                                MugiTabCard(glass, dark = true) { eu.kanade.presentation.library.components.FenrirReviewsPanel(state.manga.title, state.isNovel, Modifier.fillMaxSize()) }
                             }
                         }
                             }
@@ -1237,6 +1320,7 @@ fun MangaScreenLargeImpl(
                 onDismiss = { fenrirPopup = null },
             )
         }
+        if (mugiLink != null) MugiGlassBookSheets(mugiSheet, state.manga, state.source, fenrirOrdered, mugiLink, ::mugiGo, onChapterClicked) { mugiSheet = it }
         FenrirBookPopup(
             title = when (fenrirPopup) {
                 "bookmarks" -> "🔖 Bookmarks"
@@ -1281,6 +1365,8 @@ private fun mugiContinueLabel(next: tachiyomi.domain.chapter.model.Chapter?, cha
 
 // Items each layout's LazyColumn shows before the chapter rows.
 private fun mugiHeaderItems(saved: Boolean, tablet: Boolean): Int {
+    // glass: top, about, story, tabs, and the chapter card's first row; on the wide page only the last two are in the list
+    if (MugiBook.glass) return if (tablet) 2 else 5
     val mugi = eu.kanade.tachiyomi.EmbeddedHost.isMugi
     // tablet: reviews, tabs, (sources), skipped, count, order. Phone: the book's own part comes first
     val list = 5 + if (MugiBook.modern) 1 else 0
@@ -1403,7 +1489,15 @@ private fun LazyListScope.sharedChapterItems(
     isNovel: Boolean = false,
     /** MugiVerse Modern: the saved chapter Continue opens (marked "Resume"). */
     resumeChapterId: Long? = null,
+    /** The glass page: all rows lie on one card, with a line where the anime stopped. */
+    glass: Boolean = false,
+    animeStop: Double? = null,
+    animeSure: Boolean = true,
 ) {
+    // newest first: above the first chapter the anime had; oldest first: above the first one it didn't have
+    val numbers = if (animeStop == null) emptyList() else chapters.filterIsInstance<ChapterList.Item>()
+    val lineAt = if (animeStop == null || numbers.none { it.chapter.chapterNumber > animeStop } || numbers.none { it.chapter.chapterNumber in 0.0..animeStop }) null
+    else if (manga.sortDescending()) numbers.firstOrNull { it.chapter.chapterNumber in 0.0..animeStop }?.id else numbers.firstOrNull { it.chapter.chapterNumber > animeStop }?.id
     items(
         items = chapters,
         key = { item ->
@@ -1416,6 +1510,8 @@ private fun LazyListScope.sharedChapterItems(
     ) { item ->
         val haptic = LocalHapticFeedback.current
 
+        MugiRowOnCard(glass) {
+        if (lineAt != null && item is ChapterList.Item && item.id == lineAt) MugiAnimeLine(animeSure)
         when (item) {
             is ChapterList.MissingCount -> {
                 MissingChapterCountListItem(count = item.count)
@@ -1532,7 +1628,9 @@ private fun LazyListScope.sharedChapterItems(
                 }
             }
         }
+        }
     }
+    if (glass) item(key = "chapter-end", contentType = "chapter-end") { androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(horizontal = MugiBookSide).height(22.dp).mugiGlassPiece(bottom = true)) }
 }
 
 private fun onChapterItemClick(
@@ -1569,3 +1667,70 @@ private fun mugiBookBottom(scaffold: androidx.compose.ui.unit.Dp): androidx.comp
 /** MugiVerse Modern: the chapter Continue resumes, once the book has been started (book page handoff p.1). */
 private fun mugiResumeId(target: Chapter?, chapters: List<ChapterList.Item>): Long? =
     target?.takeIf { t -> t.lastPageRead > 0L || chapters.fastAny { it.chapter.read } }?.id
+
+@Composable
+private fun MugiRowOnCard(glass: Boolean, content: @Composable () -> Unit) {
+    if (glass) androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = MugiBookSide).mugiGlassPiece()) { content() } else content()
+}
+
+@Composable
+private fun MugiThemed(glass: Boolean, content: @Composable () -> Unit) = if (glass) MugiGlassBookTheme(content) else content()
+
+@Composable
+private fun MugiTabCard(glass: Boolean, dark: Boolean, content: @Composable () -> Unit) = if (glass) MugiGlassTabCard(dark, content) else content()
+
+@Composable
+private fun MugiGlassAboutPart(
+    state: MangaViewModel.State.Success, nextUpdate: Instant?, onTag: (String) -> Unit, onCopyTag: (String) -> Unit, onNotes: () -> Unit, onUpdate: (() -> Unit)?, onTracker: () -> Unit,
+    onWebsite: (() -> Unit)?, onWebsiteLong: (() -> Unit)?, onFind: (() -> Unit)?, onBookmarks: () -> Unit,
+) {
+    val sorted by remember { Injekt.get<LibraryPreferences>() }.sortMangaTags.changes().collectAsState(initial = false)
+    MugiGlassAbout(
+        state.manga.description, state.manga.genre.let { if (sorted && it != null) it.sortedBy { t -> t.lowercase() } else it }, state.manga.notes, nextUpdate, state.manga.fetchInterval < 0, state.trackingCount,
+        onTag, onCopyTag, onNotes, onUpdate, onTracker, onWebsite, onWebsiteLong, onFind, onBookmarks,
+    )
+}
+
+@Composable
+private fun MugiGlassStoryPart(state: MangaViewModel.State.Success, link: MugiBookLink) {
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        remember(state.manga.id) {
+            eu.kanade.presentation.library.components.FenrirRatings.hintWebnovel(state.manga.title, eu.kanade.presentation.library.components.FenrirRatings.webnovelUrlOf(state.manga))
+        }
+        MugiGlassStory(state.manga, link) { id -> navigator?.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(id)) }
+        if (state.manga.favorite) MugiOtherVersions(state.manga)
+    }
+}
+
+/** The chapter card's first row: the source, how many, the jump, the filter; and what the source has to say. */
+@Composable
+private fun MugiGlassChapterTop(
+    state: MangaViewModel.State.Success, chapters: List<ChapterList.Item>, ordered: List<Chapter>, enabled: Boolean, onFilter: () -> Unit, link: MugiBookLink?, go: (Double) -> Unit, find: () -> Unit,
+    onMarkRead: (List<Chapter>) -> Unit,
+) {
+    val missing = remember(chapters) { chapters.map { it.chapter.chapterNumber }.missingChaptersCount() }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = MugiBookSide, end = MugiBookSide, top = 9.dp).mugiGlassPiece(top = true)) {
+        MugiBookSources(state.manga, state.source.name, MugiChapterHead(chapters.size, missing, state.filterActive, enabled, onFilter, link?.let { mugiGoTo(it, ordered, go, find) }))
+        FenrirSkippedChip(mangaId = state.manga.id, ordered = ordered, onMarkRead = onMarkRead)
+    }
+}
+
+@Composable
+private fun MugiGlassReadBar(state: MangaViewModel.State.Success, target: Chapter?, ordered: List<Chapter>, picked: Chapter?, modifier: Modifier, onRead: () -> Unit, onMore: () -> Unit) {
+    val any = remember(state.chapters) { state.chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 } }
+    val done = remember(state.chapters) { if (state.chapters.isEmpty()) 0f else state.chapters.count { it.chapter.read }.toFloat() / state.chapters.size }
+    val page = target?.lastPageRead?.takeIf { it > 0 }?.let { if (state.isNovel) " · $it%" else " · page ${it + 1}" }.orEmpty()
+    MugiGlassBookBar(
+        state.manga,
+        title = when {
+            picked != null -> "Read Ch. ${fenrirChapterNumber(picked)}"
+            target != null && any -> "Continue"
+            target != null -> "Start Ch. ${fenrirChapterNumber(target)}"
+            ordered.isNotEmpty() -> "Read again"
+            else -> null
+        },
+        line = if (picked == null && target != null && any) "Ch. ${fenrirChapterNumber(target)}$page" else null,
+        fraction = if (any) done else 0f, onRead = onRead, onMore = onMore, modifier = modifier,
+    )
+}

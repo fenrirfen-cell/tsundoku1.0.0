@@ -1,6 +1,13 @@
 package eu.kanade.presentation.manga
 
+import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.components.mugiPick
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.height
@@ -56,10 +63,12 @@ import uy.kohesive.injekt.api.get
  * so nothing loads slower. "+ Add backup" looks for the title in your installed sources.
  */
 @Composable
-internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
+internal fun MugiBookSources(manga: Manga, mainSourceName: String, head: MugiChapterHead? = null) {
     if (!manga.favorite) {
         // not saved yet: only says where it comes from (backups belong to books in your library)
-        if (MugiBook.modern) {
+        if (head != null) {
+            MugiGlassHead(head, listOf(sourceChip(manga.source, mainSourceName)), manga.source, null, null, null, null)
+        } else if (MugiBook.modern) {
             MugiSourceChips(listOf(sourceChip(manga.source, mainSourceName)), manga.source, null, onPick = {}, onHold = {}, onPlus = null)
         }
         return
@@ -141,6 +150,7 @@ internal fun MugiBookSources(manga: Manga, mainSourceName: String) {
                 onManage = { managing = true },
                 onAdd = { adding = true },
                 onAdded = { version++ },
+                head = head,
             )
         } else MugiReadingSourceCard(
             manga = manga,
@@ -513,6 +523,7 @@ private fun MugiSourceRow(
     onManage: () -> Unit,
     onAdd: () -> Unit,
     onAdded: () -> Unit,
+    head: MugiChapterHead? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -521,7 +532,16 @@ private fun MugiSourceRow(
     val chips = sourceChips(manga, mainSourceName, backups)
     val day = remember { java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()) }
     Column(Modifier.fillMaxWidth()) {
-        MugiSourceChips(
+        if (head != null) MugiGlassHead(
+            head, chips, if (backups.isEmpty()) manga.source else picked, served ?: manga.source,
+            onPick = { id ->
+                if (backups.isNotEmpty() && id != picked) {
+                    picked = id
+                    readFrom(context, manga, id, chips.first { it.id == id }.name)
+                }
+            },
+            onAdd = onAdd, onManage = onManage.takeIf { backups.isNotEmpty() },
+        ) else MugiSourceChips(
             chips, if (backups.isEmpty()) manga.source else picked, served ?: manga.source,
             onPick = { id ->
                 if (backups.isNotEmpty() && id != picked) {
@@ -550,7 +570,7 @@ private fun MugiSourceRow(
             backups.isEmpty() && searching -> "Searching your sources…"
             backups.isEmpty() && result != null -> result
             backups.isEmpty() && tried != null -> "No backup found yet · searched ${day.format(java.util.Date(tried))}" + (next?.let { " · next try ${day.format(java.util.Date(it))}" } ?: "")
-            backups.isEmpty() -> "No backup yet. The app looks for one by itself on Wi-Fi."
+            backups.isEmpty() -> if (head != null) null else "No backup yet. The app looks for one by itself on Wi-Fi."
             picked == null && servedName != null && sourceHealth(manga.source)?.first == "Not loading" -> "$mainSourceName is down, so Auto is using $servedName."
             picked == null && servedName != null -> "Last read from $servedName (backup)."
             autoFound != null -> "Backup found for you: ${autoFound.first} · ${day.format(java.util.Date(autoFound.second))}"
@@ -1012,4 +1032,82 @@ internal fun latestLine(l: MugiAltSources.Latest, mainLatest: Double?): String {
         if (days == 0L) "updated today" else if (days == 1L) "updated yesterday" else "updated $days days ago"
     } else null
     return listOfNotNull("up to Ch. ${n(l.chapter)}", cmp, ago).joinToString(" · ")
+}
+
+/**
+ * The first row of the glass chapter card: where the chapters come from, how many, a jump to where the anime stopped, and
+ * the filter. Tapping the source opens the list right there: Auto, the main one, your backups.
+ */
+@Composable
+internal fun MugiGlassHead(
+    head: MugiChapterHead, chips: List<MugiSourceChip>, picked: Long?, using: Long?, onPick: ((Long?) -> Unit)?, onAdd: (() -> Unit)?, onManage: (() -> Unit)?,
+) {
+    val g = eu.kanade.presentation.components.MugiGlass
+    var open by remember { mutableStateOf(false) }
+    val auto = picked == null
+    val now = chips.firstOrNull { it.id != null && it.id == (picked ?: using) } ?: chips.first { it.id != null }
+    val round = androidx.compose.foundation.shape.CircleShape
+    val glass = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    fun glassKey(on: Boolean = false) = Modifier.mugiGlassKey(round, on)
+    Column(Modifier.fillMaxWidth().padding(start = 9.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clip(glass).then(if (onPick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Choose where it reads from") { open = !open } else Modifier)
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(width = 38.dp, height = 36.dp)) {
+                    now.source?.let { s -> Box(Modifier.size(33.dp).clip(RoundedCornerShape(9.dp))) { eu.kanade.presentation.browse.components.SourceIcon(source = s, modifier = Modifier.size(33.dp)) } }
+                    if (auto) Box(Modifier.align(Alignment.BottomEnd).size(17.dp).clip(round).background(Color(0xFFFF5C61)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                    } else if (now.dot != null) Box(Modifier.align(Alignment.BottomEnd).size(10.dp).clip(round).background(now.dot))
+                }
+                Column(Modifier.padding(start = 6.dp)) {
+                    Text(
+                        (if (head.chapters == 1) "1 chapter" else "${head.chapters} chapters") + if (head.missing > 0) " · ${head.missing} missing" else "",
+                        color = g.ink, fontSize = if (head.missing > 0) 14.sp else 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (auto) "Auto · " else "") + now.name, color = g.soft, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (onPick != null) androidx.compose.material3.Icon(
+                            if (open) androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp else androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null, tint = g.progress, modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            head.go?.let { (label, go) ->
+                Row(
+                    glassKey().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = go).heightIn(min = 40.dp).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Tv, contentDescription = null, tint = g.ink, modifier = Modifier.size(16.dp))
+                    Text(label, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+            Box(
+                Modifier.padding(start = 7.dp).then(glassKey(head.filtered)).clickable(enabled = head.enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Filter and order", onClick = head.onFilter).size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.FilterList, contentDescription = "Filter and order", tint = if (head.filtered) g.progress else g.ink, modifier = Modifier.size(20.dp)) }
+        }
+        if (open && onPick != null) Column(Modifier.fillMaxWidth().padding(start = 5.dp, top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            chips.forEach { c ->
+                val on = c.id == picked
+                Row(
+                    Modifier.fillMaxWidth().mugiGlassKey(glass, on).clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { open = false; onPick(c.id) }
+                        .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (c.source != null) Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp))) { eu.kanade.presentation.browse.components.SourceIcon(source = c.source, modifier = Modifier.size(24.dp)) }
+                    else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.AutoAwesome, contentDescription = null, tint = g.progress, modifier = Modifier.size(22.dp))
+                    Text(c.name, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 11.dp))
+                    c.state?.let { Text(if (c.id == null) "Picks one that works" else it, color = g.soft, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, contentDescription = "Picked", tint = g.ink, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                onAdd?.let { MugiSheetKey("Add backup", androidx.compose.material.icons.Icons.Filled.Add, false, Modifier.weight(1f)) { open = false; it() } }
+                onManage?.let { MugiSheetKey("Manage", null, false, Modifier.weight(1f)) { open = false; it() } }
+            }
+        }
+    }
 }

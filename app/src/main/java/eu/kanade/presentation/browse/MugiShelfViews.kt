@@ -151,7 +151,7 @@ internal fun MugiShelfRow(
     shelf: MugiShelf, novel: Boolean, actions: MugiShelfActions, line: String? = null, icon: (@Composable () -> Unit)? = null,
     onHoldTitle: (() -> Unit)? = null, edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, onAll: () -> Unit,
 ) {
-    if (LocalMugiGlass.current) return MugiGlassShelfRow(shelf, novel, actions, line, icon, onHoldTitle, edit, like, onAll)
+    if (LocalMugiGlass.current) return MugiGlassShelfRow(shelf, novel, actions, line, icon, onHoldTitle, edit, like, onAll = onAll)
     Column(Modifier.fillMaxWidth()) {
         MugiShelfTitle(shelf.name, onAll.takeIf { shelf.more && shelf.books != null }, line, icon, onHoldTitle)
         when (shelf.look) {

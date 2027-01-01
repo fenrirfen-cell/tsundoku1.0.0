@@ -114,10 +114,10 @@ fun MangaToolbar(
                 AppBarTitle(title, modifier = Modifier.alpha(titleAlphaProvider()))
             }
         },
-        modifier = modifier.then(if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) Modifier.mugiBookTopButtons((if (onClickDownload != null) 2 else 1)) { 1f - backgroundAlphaProvider() } else Modifier),
+        modifier = modifier.then(if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) Modifier.mugiBookTopButtons((if (onClickDownload != null) 2 else 1)) { if (eu.kanade.presentation.manga.MugiBook.glass) 1f else 1f - backgroundAlphaProvider() } else Modifier),
         // Modern (owner-approved Dec 27): see-through over the cover, black once you scroll
         backgroundColor = if (eu.kanade.presentation.manga.MugiBook.modern && !isActionMode) {
-            eu.kanade.presentation.manga.MugiBook.Bg.copy(alpha = backgroundAlphaProvider())
+            if (eu.kanade.presentation.manga.MugiBook.glass) androidx.compose.ui.graphics.Color.Transparent else eu.kanade.presentation.manga.MugiBook.Bg.copy(alpha = backgroundAlphaProvider())
         } else {
             MaterialTheme.colorScheme
                 .surfaceColorAtElevation(3.dp)

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.data.download.model.Download
 import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -101,6 +102,9 @@ fun MangaChapterListItem(
 
     // MugiVerse Modern: roomier rows, amber unread dot, thin divider under each chapter
     val modern = eu.kanade.presentation.manga.MugiBook.on
+    // the glass book page: rows of one glass card; the chapter you're in has a red outline and says where you are
+    val glass = eu.kanade.presentation.manga.MugiBook.glass
+    val g = eu.kanade.presentation.components.MugiGlass
     SwipeableActionsBox(
         modifier = Modifier.clipToBounds(),
         startActions = listOfNotNull(start),
@@ -116,7 +120,15 @@ fun MangaChapterListItem(
                     onLongClick = onLongClick,
                 )
                 .then(
-                    if (resume && eu.kanade.presentation.manga.MugiBook.modern) {
+                    if (glass && resume) {
+                        val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp).clip(shape).background(g.progress.copy(alpha = 0.26f), shape).border(1.25.dp, g.progress, shape)
+                    } else if (glass) {
+                        Modifier.drawBehind {
+                            val y = size.height - 0.5.dp.toPx()
+                            drawLine(g.line, androidx.compose.ui.geometry.Offset(15.dp.toPx(), y), androidx.compose.ui.geometry.Offset(size.width - 15.dp.toPx(), y), strokeWidth = 1.dp.toPx())
+                        }
+                    } else if (resume && eu.kanade.presentation.manga.MugiBook.modern) {
                         // owner (39050 / 39067): the resume chapter wears the reading island's glass (red in the Secret Library)
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -145,7 +157,7 @@ fun MangaChapterListItem(
                         Modifier
                     },
                 )
-                .padding(start = if (modern && resume) 12.dp else if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
+                .padding(start = if (glass) (if (resume) 9.dp else 15.dp) else if (modern && resume) 12.dp else if (modern) 20.dp else 16.dp, top = if (modern) 14.dp else 12.dp, end = if (modern) 12.dp else 8.dp, bottom = if (modern) 14.dp else 12.dp),
             verticalAlignment = if (modern) Alignment.CenterVertically else Alignment.Top,
         ) {
             Column(
@@ -157,7 +169,7 @@ fun MangaChapterListItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     var textHeight by remember { mutableIntStateOf(0) }
-                    if (!read) {
+                    if (!read && !glass) {
                         Icon(
                             imageVector = Icons.Filled.Circle,
                             contentDescription = stringResource(MR.strings.unread),
@@ -187,11 +199,11 @@ fun MangaChapterListItem(
                     }
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.let { if (glass) it.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else it },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
-                        color = LocalContentColor.current.copy(alpha = if (read) (if (modern) 0.8f else DISABLED_ALPHA) else 1f),
+                        color = LocalContentColor.current.copy(alpha = if (read) (if (glass) 0.62f else if (modern) 0.8f else DISABLED_ALPHA) else 1f),
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (backupSource != null) {
@@ -218,7 +230,7 @@ fun MangaChapterListItem(
                                 .copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
                         )
                     ProvideTextStyle(value = subtitleStyle) {
-                        if (modern && resume) {
+                        if (modern && resume && !glass) {
                             Text(
                                 text = "▶ Resume",
                                 maxLines = 1,
@@ -233,9 +245,9 @@ fun MangaChapterListItem(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (readProgress != null || scanlator != null) DotSeparatorText()
+                            if ((readProgress != null && !(glass && resume)) || scanlator != null) DotSeparatorText()
                         }
-                        if (readProgress != null) {
+                        if (readProgress != null && !(glass && resume)) {
                             Text(
                                 text = readProgress,
                                 maxLines = 1,
@@ -268,12 +280,16 @@ fun MangaChapterListItem(
                 }
             }
 
+            if (glass && resume) Text(
+                listOfNotNull("You are here", readProgress?.replaceFirstChar { it.lowercase() }).joinToString(" · "), color = g.ink, maxLines = 1,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.padding(start = 8.dp),
+            )
             if (modern && read) {
                 // book page handoff p.1: completed chapters get a cyan check beside the download button
                 Icon(
                     imageVector = Icons.Outlined.CheckCircle,
                     contentDescription = "Read",
-                    tint = eu.kanade.presentation.manga.MugiBook.Amber,
+                    tint = if (glass) g.soft else eu.kanade.presentation.manga.MugiBook.Amber,
                     modifier = Modifier.padding(start = 6.dp).size(18.dp),
                 )
             }

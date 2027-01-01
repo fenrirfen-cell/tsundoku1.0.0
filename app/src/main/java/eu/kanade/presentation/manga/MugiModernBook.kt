@@ -55,9 +55,13 @@ internal object MugiBook {
     /** Modern (owner, Dec 27): a faint color from the open book's cover, behind the top of the page only (none: plain black). */
     val tint = androidx.compose.runtime.mutableStateOf<eu.kanade.presentation.components.MugiTint?>(null)
     private val t get() = if (modern && !secret.value) tint.value else null
-    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else eu.kanade.presentation.components.MugiAccent.now
+    /** The book page is open in the glass look (never in the Private Library): its shared parts take the glass colors. */
+    val open = androidx.compose.runtime.mutableIntStateOf(0)
+    val glass: Boolean get() = modern && !secret.value
+    private val g: Boolean get() = glass && open.intValue > 0
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else if (g && eu.kanade.presentation.components.MugiGlass.light) eu.kanade.presentation.components.MugiGlass.progress else eu.kanade.presentation.components.MugiAccent.now
     // Modern (owner-approved Dec 27): black like every other page; buttons are always the app's red, never the cover's color
-    val Bg: Color get() = if (voyage) Color(0xFF071521) else if (secret.value) Color(0xFF12070A) else Color(0xFF0A0A0B)
+    val Bg: Color get() = if (voyage) Color(0xFF071521) else if (secret.value) Color(0xFF12070A) else if (g) eu.kanade.presentation.components.MugiGlass.base else Color(0xFF0A0A0B)
     /** The Cinema/Library island's body colour: the book page's top bar in Modern. */
     val IslandNavy: Color get() = Bg
     val GlowViolet: Color get() = Color(0xFF8E9096)
@@ -65,15 +69,15 @@ internal object MugiBook {
     val GlowRed = Color(0xFFFF797D)
     /** The light behind the top of the page: the cover's color, red in the Private Library, none for a gray cover. */
     val glowTop: Color get() = if (secret.value) GlowRed else t?.glow ?: Color.Transparent
-    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF241014) else Color(0xFF19191B)
-    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF1B0D10) else Color(0xFF1D1E21)
+    val Card: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF241014) else if (g) (if (eu.kanade.presentation.components.MugiGlass.light) Color(0x80FFFFFF) else Color(0x1AFFFFFF)) else Color(0xFF19191B)
+    val Sheet: Color get() = if (voyage) Color(0xFF0B1B29) else if (secret.value) Color(0xFF1B0D10) else if (g && eu.kanade.presentation.components.MugiGlass.light) eu.kanade.presentation.components.MugiGlass.base else Color(0xFF1D1E21)
     /** The theme accent: ice blue (Modern, #7DD3FC) or gold (Voyage / pirate). */
     val Amber: Color get() = if (voyage) Color(0xFFF3BD59) else glassAccent
     /** Text / icons drawn on the accent: dark ink on ice blue, dark brown on gold. */
     val OnAmber: Color get() = if (voyage) Color(0xFF2A1704) else Color(0xFF2A0508)
-    val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else Color(0xFFF4F4F5)
-    val Muted: Color get() = if (voyage) Color(0xFFC9C0AE) else Color(0xFFA1A1AA)
-    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else Color(0xFF2B2C30)
+    val Text: Color get() = if (voyage) Color(0xFFF7EBD6) else if (g) eu.kanade.presentation.components.MugiGlass.ink else Color(0xFFF4F4F5)
+    val Muted: Color get() = if (voyage) Color(0xFFC9C0AE) else if (g) eu.kanade.presentation.components.MugiGlass.soft else Color(0xFFA1A1AA)
+    val Border: Color get() = if (voyage) Color(0x8CD9A64F) else if (g) eu.kanade.presentation.components.MugiGlass.line else Color(0xFF2B2C30)
     val Brass = Color(0xFFD9A64F)
     val Walnut = Color(0xFF392217)
     // status colours follow the real state, not the theme
@@ -164,6 +168,13 @@ internal fun MugiBookActionRow(
     if (friendsSheet && manga != null) MugiBookFriendsSheet(manga) { friendsSheet = false }
 }
 
+/** Never for a private book you have open, and only when this build has Friends. */
+@androidx.compose.runtime.Composable
+internal fun mugiFriendsOn(manga: tachiyomi.domain.manga.model.Manga): Boolean {
+    val pass by eu.kanade.tachiyomi.vault.Vault.pass.collectAsState()
+    return !MugiBook.secret.value && pass?.mangaId != manga.id && eu.kanade.tachiyomi.EmbeddedHost.friendsAvailable?.invoke() == true
+}
+
 /** Friends format for a book (the kinds the Friends server knows). */
 private fun friendsFormat(manga: tachiyomi.domain.manga.model.Manga): String {
     return when (eu.kanade.presentation.library.components.MugiCollections.kindOf(manga)) {
@@ -180,7 +191,7 @@ private fun friendsFormat(manga: tachiyomi.domain.manga.model.Manga): String {
 /** Book page Friends sheet (owner-approved mockup, Dec 18): Share with friends · Read together · Send my extensions. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @androidx.compose.runtime.Composable
-private fun MugiBookFriendsSheet(manga: tachiyomi.domain.manga.model.Manga, onDismiss: () -> Unit) {
+internal fun MugiBookFriendsSheet(manga: tachiyomi.domain.manga.model.Manga, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun go(action: String) {
         onDismiss()
@@ -381,7 +392,8 @@ internal fun androidx.compose.ui.Modifier.mugiBookTopButtons(right: Int, strengt
     if (!MugiBook.modern) this else drawBehind {
         val a = strength().coerceIn(0f, 1f)
         if (a > 0f) {
-            val c = Color(0xFF0A0A0B).copy(alpha = 0.66f * a)
+            val light = MugiBook.glass && eu.kanade.presentation.components.MugiGlass.light
+            val c = (if (light) Color.White else Color(0xFF0A0A0B)).copy(alpha = (if (light) 0.72f else if (MugiBook.glass) 0.5f else 0.66f) * a)
             val h = 40.dp.toPx()
             val y = size.height - 32.dp.toPx() - h / 2
             val r = androidx.compose.ui.geometry.CornerRadius(h / 2)

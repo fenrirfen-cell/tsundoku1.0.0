@@ -68,7 +68,7 @@ object MugiBookStory {
 }
 
 @Composable
-internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
+internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null, animeShown: Boolean = false) {
     val context = LocalContext.current
     val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
     var bookAniList by remember(manga.id) { mutableStateOf(0) }
@@ -109,10 +109,10 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
             AsyncImage(manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xF0131315), Color(0xB3131315), Color(0x33131315)))))
             Column(Modifier.align(Alignment.CenterStart).padding(16.dp)) {
-                Text("Story Memory", color = MugiBook.Text, fontSize = 26.sp, fontFamily = MugiBook.Heading ?: androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.SemiBold)
+                Text("Story Memory", color = Color(0xFFF4F4F5), fontSize = 26.sp, fontFamily = MugiBook.Heading ?: androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.SemiBold)
                 Text(
                     cutoff?.let { "Through Chapter ${MugiBookStory.label(it)}" } ?: "Nothing finished yet",
-                    color = MugiBook.Text, fontSize = 14.sp,
+                    color = Color(0xFFF4F4F5), fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(12.dp))
                 if (cutoff != null) Text(
@@ -123,7 +123,8 @@ internal fun MugiStoryTab(manga: Manga, progressKey: Any? = null) {
                 )
             }
         }
-        adaptation?.let { a ->
+        // the glass page has the anime beside the cover already
+        adaptation?.takeIf { !animeShown }?.let { a ->
             Box(Modifier.fillMaxWidth().height(1.dp).background(MugiBook.Border))
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1F1F21))) {

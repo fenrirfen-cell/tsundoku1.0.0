@@ -87,6 +87,24 @@ object EmbeddedHost {
     /** Verified playback: Cinema's playback progress has a position for one of these exact ids (this profile). */
     var verifiedPlayback: ((Map<String, String>) -> Boolean)? = null
 
+    /** One season of a book's anime, by its public ids. [episodes] is null while it's still airing. */
+    class AnimePart(val aniList: Int, val mal: Int?, val title: String, val cover: String?, val episodes: Int?)
+
+    /** [n] counts from the very first episode of all seasons. */
+    data class AnimeEpisode(
+        val n: Int, val name: String?, val picture: String?, val story: String?, val date: String?,
+        val watched: Boolean, val fraction: Float, val minutesLeft: Int?,
+    )
+    class AnimeProgress(val episodes: List<AnimeEpisode>, val touchedAt: Long)
+
+    /** Set by the host: what this profile watched of an anime, read on this phone only. */
+    @JvmStatic
+    var animeProgress: (suspend (List<AnimePart>) -> AnimeProgress?)? = null
+
+    /** Set by the host: plays that episode in Cinema, from where you stopped. */
+    @JvmStatic
+    var playAnime: (suspend (Activity, List<AnimePart>, Int) -> Unit)? = null
+
     /**
      * Streams found, on request only: asks the covering add-ons for the exact id; returns a short label ("Streams
      * found (3)", "No streams found", …). Nothing is opened or played.

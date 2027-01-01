@@ -680,7 +680,7 @@ fun FenrirYouMayLike(manga: Manga, onOpenManga: (Long) -> Unit) {
 }
 
 /** Opens a search across your sources for a suggestion the current source doesn't have. */
-private fun fenrirFindEverywhere(rec: FenrirRec, novel: Boolean? = null): cafe.adriel.voyager.core.screen.Screen {
+internal fun fenrirFindEverywhere(rec: FenrirRec, novel: Boolean? = null): cafe.adriel.voyager.core.screen.Screen {
     val kind = when (novel) {
         true -> eu.kanade.presentation.browse.FenrirSearchKind.Novels
         false -> eu.kanade.presentation.browse.FenrirSearchKind.Manga

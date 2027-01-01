@@ -419,6 +419,44 @@ internal fun MugiBookLibraryButton(mangaId: Long, modifier: Modifier = Modifier)
     }
 }
 
+/** The same button in the glass bar at the bottom of a book: a tap saves or removes, holding it has the rest. */
+@Composable
+fun MugiBookLibraryKey(mangaId: Long, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    val shelf = rememberShelfState(mangaId, menu, speaks = true) {}
+    val shown = shelf.shown
+    val ink = eu.kanade.presentation.components.MugiGlass.ink
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+                .combinedClickable(
+                    role = Role.Button, onClickLabel = if (shown != Membership.NONE) "Remove from Library" else "Add to Library", onLongClickLabel = "Save privately, shelves",
+                    onLongClick = { menu = true }, onClick = { shelf.libraryTap() },
+                )
+                .semantics(mergeDescendants = true) {
+                    stateDescription = when (shown) {
+                        Membership.LIBRARY -> "In your Library"
+                        Membership.SECRET -> "In your Private Library"
+                        Membership.NONE -> "Not saved"
+                    }
+                },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                when (shown) {
+                    Membership.NONE -> Icons.Outlined.Add
+                    Membership.LIBRARY -> Icons.Outlined.Check
+                    Membership.SECRET -> Icons.Outlined.Lock
+                },
+                contentDescription = null, tint = ink, modifier = Modifier.size(24.dp),
+            )
+            Text("Library", color = ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        }
+        MugiLibraryMenu(shelf, menu) { menu = false }
+        shelf.Dialogs()
+    }
+}
+
 @Composable
 private fun CoverBack(modern: Boolean, coverData: Any?, modifier: Modifier) {
     if (modern) {

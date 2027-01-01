@@ -148,7 +148,7 @@ private enum class Part { FIND, NAMES, DETAILS }
 /** "AniList has no chapters. Read it from:" and the sources of yours that have it (owner-approved picture, Dec 28). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDismiss: () -> Unit) {
+internal fun MugiAniListSheet(book: MugiAniListBook, push: (Screen) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var part by remember(book.key) { mutableStateOf(Part.FIND) }
