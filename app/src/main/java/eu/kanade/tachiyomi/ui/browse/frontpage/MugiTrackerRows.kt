@@ -41,7 +41,8 @@ internal enum class MugiTracker(val id: Long, val title: String, val icon: Int, 
             MugiTrackerList("Top rated", Kind.AL_TOP, "manga", "★"), MugiTrackerList("Most read", Kind.POPULAR, "bypopularity", "★", mixed = true),
             MugiTrackerList("Manhwa", Kind.AL_MANHWA, "manhwa", "★"), MugiTrackerList("Manhua", Kind.AL_MANHWA, "manhua", "★"),
         ),
-        listOf(MugiTrackerList("Top rated", Kind.AL_TOP, "novels", "★"), MugiTrackerList("Most read", Kind.POPULAR, "bypopularity", "★", mixed = true)),
+        // its list of what's read most has no novels in the first hundred (the row was empty): the best novels, the most read first
+        listOf(MugiTrackerList("Top rated", Kind.AL_TOP, "novels", "★"), MugiTrackerList("Most read", Kind.POPULAR, "novels&by=readers", "★", mixed = true)),
     ),
     UPDATES(
         -7_318_003L, "MangaUpdates", R.drawable.brand_mangaupdates, "mangaupdates", 1_500,
@@ -76,14 +77,14 @@ internal enum class MugiTracker(val id: Long, val title: String, val icon: Int, 
         return MugiShelfFill.Page(books, more(text, n, per) && list.ask != "trending")
     }
 
-    private fun per(list: MugiTrackerList) = if (list.mixed) 100 else if (this == KITSU) 20 else 25
+    private fun per(list: MugiTrackerList) = if (list.ask.endsWith("readers")) 200 else if (list.mixed) 100 else if (this == KITSU) 20 else 25
 
     private suspend fun ask(list: MugiTrackerList, novel: Boolean, n: Int): String? {
         val per = per(list)
         val request = when (this) {
             MAL -> Request.Builder().url(
-                "https://api.myanimelist.net/v2/manga/ranking?ranking_type=${list.ask}&limit=$per&offset=${(n - 1) * per}" +
-                    "&fields=alternative_titles,mean,media_type,status,num_chapters,num_volumes,genres,synopsis,nsfw,authors%7Bfirst_name,last_name%7D",
+                "https://api.myanimelist.net/v2/manga/ranking?ranking_type=${list.ask.substringBefore('&')}&limit=$per&offset=${(n - 1) * per}" +
+                    "&fields=alternative_titles,mean,media_type,status,num_chapters,num_volumes,genres,synopsis,nsfw,authors%7Bfirst_name,last_name%7D" + if (list.ask.endsWith("readers")) ",num_list_users" else "",
             ).header("X-MAL-CLIENT-ID", MyAnimeListApi.PUBLIC_CLIENT_ID)
             UPDATES -> Request.Builder().url("https://api.mangaupdates.com/v1/series/search").post(updatesBody(list.ask, novel, n, per).toRequestBody("application/json".toMediaType()))
             KITSU -> Request.Builder().url(
@@ -108,7 +109,8 @@ internal enum class MugiTracker(val id: Long, val title: String, val icon: Int, 
     fun read(text: String, novel: Boolean): List<MugiAniListBook> = runCatching {
         val root = Json.parseToJsonElement(text)
         when (this) {
-            MAL -> root.at("data").all().mapNotNull { mal(it.at("node"), novel) }
+            // how many have it is only asked for when that is the order
+            MAL -> root.at("data").all().map { it.at("node") }.sortedByDescending { it.at("num_list_users").word()?.toLongOrNull() ?: 0L }.mapNotNull { mal(it, novel) }
             UPDATES -> root.at("results").all().mapNotNull { updates(it.at("record"), novel) }
             KITSU -> root.at("data").all().mapNotNull { kitsu(it, novel) }
         }.distinctBy { it.key }

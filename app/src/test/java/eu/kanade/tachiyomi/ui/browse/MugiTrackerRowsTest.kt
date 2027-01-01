@@ -37,4 +37,10 @@ class MugiTrackerRowsTest {
         assertEquals(listOf("https://kitsu.app/manga/paper-fox" to 84), MugiTracker.KITSU.read(text, false).map { it.web to it.score })
         assertEquals(emptyList<Any>(), MugiTracker.KITSU.read("<html>", false))
     }
+
+    @Test
+    fun `novels read most go first when how many read them is asked for`() {
+        fun n(id: Int, t: String, c: Int) = """{"node":{"id":$id,"title":"$t","media_type":"light_novel","num_list_users":$c}}"""
+        assertEquals(listOf("Big", "Mid", "Small"), MugiTracker.MAL.read("""{"data":[${n(1, "Small", 5)},${n(2, "Big", 900)},${n(3, "Mid", 70)}]}""", true).map { it.title })
+    }
 }

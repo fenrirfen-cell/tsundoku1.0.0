@@ -119,7 +119,7 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
     val rows = remember(all.map { it.id to it.on }, pool.size) { all.filter { it.on && (!it.books.isNullOrEmpty() || it.look == Look.GENRES) } }
     fun lookOf(i: Int): MugiStyle = own[rows[i].id] ?: pick.at(i)
     var tab by remember { mutableIntStateOf(if (own.isNotEmpty()) 2 else if (MugiRowStyles.Sets.any { it.second == pick }) 0 else if (pick.second == null) 1 else 0) }
-    var marked by remember { mutableStateOf(rows.firstOrNull { it.look != Look.LIST }?.id) }
+    var marked by remember { mutableStateOf((rows.firstOrNull { it.look == Look.COVERS } ?: rows.firstOrNull { it.look != Look.LIST })?.id) }
     val scroll = rememberScrollState()
     val tops = remember { HashMap<String, Int>() }
     BackHandler(onBack = onClose)
@@ -145,7 +145,7 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
                 Modifier.widthIn(max = 400.dp).fillMaxWidth(0.8f).fillMaxHeight().shadow(14.dp, frame).clip(frame).background(if (MugiGlass.light) Color(0xFF2A2018) else Color(0xFF3A3A40))
                     .padding(start = 5.dp, end = 5.dp, top = 5.dp).clip(RoundedCornerShape(topStart = 27.dp, topEnd = 27.dp)).mugiPageBackdrop(),
             ) {
-                CompositionLocalProvider(LocalMugiOwnColors provides false) {
+                CompositionLocalProvider(LocalMugiOwnColors provides false, eu.kanade.presentation.browse.LocalMugiStill provides true) {
                     Column(Modifier.fillMaxWidth().verticalScroll(scroll).small(0.76f).padding(top = 12.dp, bottom = 20.dp)) {
                         rows.forEachIndexed { i, r ->
                             val on = tab == 2 && marked == r.id
@@ -162,7 +162,12 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
                 }
             }
         }
-        LaunchedEffect(tab, marked) { if (tab == 2) tops[marked]?.let { scroll.animateScrollTo((it * 0.76f).toInt().coerceAtLeast(0)) } }
+        // where you see what you pick: the row it's for, or the first rows of covers (a list and the big book on top look alike in most)
+        LaunchedEffect(tab, marked, pick, own) {
+            kotlinx.coroutines.delay(60)
+            val at = if (tab == 2) marked else rows.firstOrNull { it.look == Look.COVERS }?.id
+            tops[at]?.let { scroll.animateScrollTo((it * 0.76f).toInt().coerceAtLeast(0)) }
+        }
         Panel(tab, { tab = it }) {
             when (tab) {
                 0 -> {
@@ -257,8 +262,8 @@ private fun Choice(name: String, on: Boolean, wide: Dp, tall: Dp, onClick: () ->
     Column(Modifier.width(wide).clip(RoundedCornerShape(19.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(18.dp)
         Box(Modifier.fillMaxWidth().height(tall).clip(shape).mugiPageBackdrop().clipToBounds()) {
-            CompositionLocalProvider(LocalMugiOwnColors provides false) { Box(Modifier.fillMaxSize().clearAndSetSemantics {}) { picture() } }
-            Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.progress else MugiGlass.line, shape).pointerInput(onClick) { detectTapGestures { onClick() } })
+            CompositionLocalProvider(LocalMugiOwnColors provides false, eu.kanade.presentation.browse.LocalMugiStill provides true) { Box(Modifier.fillMaxSize().clearAndSetSemantics {}) { picture() } }
+            Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.progress else MugiGlass.line, shape).clickable(interactionSource = null, indication = null, onClick = onClick).clearAndSetSemantics {})
         }
         Text(name, color = if (on) MugiGlass.progress else MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp, bottom = 2.dp))
     }

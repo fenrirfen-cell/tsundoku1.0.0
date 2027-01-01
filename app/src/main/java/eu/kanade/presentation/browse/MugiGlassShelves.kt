@@ -111,6 +111,8 @@ import tachiyomi.domain.manga.model.asMangaCover
 
 internal val Edge = 16.dp
 internal val PanelRound = RoundedCornerShape(26.dp)
+/** In a small picture of a row nothing moves: swiping there moves the list of pictures. */
+internal val LocalMugiStill = androidx.compose.runtime.staticCompositionLocalOf { false }
 internal val CoverRound = RoundedCornerShape(14.dp)
 
 private fun drawn(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
@@ -171,7 +173,7 @@ internal fun MugiGlassShelfRow(
     val style = edit?.style ?: MugiRowStyles.pick.value.first
     MugiRowShell {
         Title(eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(shelf.name), icon, all, RowPad, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker, plain = shelf.kind == Kind.RECOMMENDED)
-        when (shelf.look) {
+        if (shelf.books?.isEmpty() == true) MugiQuiet("Nothing here right now.", Modifier.padding(start = Edge, end = Edge, top = 2.dp, bottom = 4.dp), 14f) else when (shelf.look) {
             Look.BIG -> MugiStyledBig(style, feed, novel, actions)
             Look.LIST -> Lines(feed, novel, actions)
             else -> MugiStyledCovers(style, feed, novel, actions)
@@ -220,7 +222,7 @@ private fun Title(
             if (like != null) AsyncImage(like, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.padding(vertical = 5.dp).size(29.dp, 41.dp).clip(RoundedCornerShape(7.dp)))
             else if (tracker != null) MugiTrackerIcon(tracker, 30.dp, Modifier.padding(vertical = 6.dp))
             else Icon(icon, contentDescription = null, tint = MugiGlass.progress, modifier = Modifier.size(21.dp))
-            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+            Column(Modifier.weight(1f).padding(start = 9.dp, top = if (tracker != null || from != null || like != null) 7.dp else 0.dp)) {
                 if (like != null) MugiQuiet("Because you read", size = 12f)
                 Text(
                     name, color = MugiGlass.ink, fontSize = if (like != null) 16.5.sp else 19.sp, lineHeight = if (like != null) 20.sp else 23.sp, fontWeight = FontWeight.Bold,
@@ -390,7 +392,7 @@ private fun Lines(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) {
         val pager = rememberPagerState { parts.size }
         MugiAsk(books, pager.currentPage * each, each * 2, novel)
         MugiMore(feed, pager.currentPage, parts.size)
-        HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
+        HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
             Row(Modifier.fillMaxWidth()) {
                 parts.getOrNull(n).orEmpty().chunked(AtOnce).let { c -> c + List(columns - c.size) { emptyList() } }.forEach { col ->
                     Column(Modifier.weight(1f)) { col.forEachIndexed { i, b -> Line(b, novel, actions, i > 0) } }
