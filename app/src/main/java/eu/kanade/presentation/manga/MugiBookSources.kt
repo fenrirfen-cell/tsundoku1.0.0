@@ -1064,8 +1064,8 @@ internal fun MugiGlassHead(
                 }
                 Column(Modifier.padding(start = 6.dp)) {
                     Text(
-                        (if (head.chapters == 1) "1 chapter" else "${head.chapters} chapters") + if (head.missing > 0) " · ${head.missing} missing" else "",
-                        color = g.ink, fontSize = if (head.missing > 0) 14.sp else 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        (if (head.chapters == 1) "1 chapter" else "${head.chapters} chapters") + if (head.missing > 0 && head.go == null) " · ${head.missing} missing" else "",
+                        color = g.ink, fontSize = if (head.missing > 0 && head.go == null) 14.sp else 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text((if (auto) "Auto · " else "") + now.name, color = g.soft, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

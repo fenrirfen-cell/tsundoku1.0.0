@@ -1497,7 +1497,8 @@ private fun LazyListScope.sharedChapterItems(
     // newest first: above the first chapter the anime had; oldest first: above the first one it didn't have
     val numbers = if (animeStop == null) emptyList() else chapters.filterIsInstance<ChapterList.Item>()
     val lineAt = if (animeStop == null || numbers.none { it.chapter.chapterNumber > animeStop } || numbers.none { it.chapter.chapterNumber in 0.0..animeStop }) null
-    else if (manga.sortDescending()) numbers.firstOrNull { it.chapter.chapterNumber in 0.0..animeStop }?.id else numbers.firstOrNull { it.chapter.chapterNumber > animeStop }?.id
+    else if (manga.sortDescending()) numbers.filter { it.chapter.chapterNumber in 0.0..animeStop }.maxByOrNull { it.chapter.chapterNumber }?.id
+    else numbers.filter { it.chapter.chapterNumber > animeStop }.minByOrNull { it.chapter.chapterNumber }?.id
     items(
         items = chapters,
         key = { item ->
