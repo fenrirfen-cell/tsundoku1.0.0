@@ -91,7 +91,9 @@ class JSLibraryProvider(
             append("globalThis.__useNativeCheerio = false;\n")
             append(getMinimalRuntime())
         }
+        val speedRun = System.currentTimeMillis()
         runtime.evaluate<Any?>(runtimeJs, "runtime.js", asModule = false)
+        android.util.Log.i("MugiSpeed", "$pluginId RUNTIME ${System.currentTimeMillis() - speedRun}ms protobuf=$protobuf size=${runtimeJs.length}")
 
         // Optionally eval the real-cheerio bundle AFTER the polyfills above (it relies on Array.from,
         // Object.fromEntries, etc.). Isolated in its own try/catch so a parse/eval failure degrades
@@ -358,10 +360,13 @@ class JSLibraryProvider(
 
                 // somebody is waiting for this: no turns, whatever address of the site it is
                 val waited = siteUrl?.toHttpUrlOrNull()?.host?.let { eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.isBypassed(it) } == true
+                val speedFetch = System.currentTimeMillis()
                 val call = client.newCall(requestBuilder.build())
                 val response = eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.onThisThread(waited) { call.execute() }
+                val speedHead = System.currentTimeMillis()
                 response.use { resp ->
                     val responseBytes = resp.body?.bytes() ?: ByteArray(0)
+                    android.util.Log.i("MugiSpeed", "$pluginId FETCH head=${speedHead - speedFetch}ms net=${resp.receivedResponseAtMillis - resp.sentRequestAtMillis} body=${System.currentTimeMillis() - speedHead}ms ${responseBytes.size / 1024}KB code=${resp.code} waited=$waited hops=${generateSequence(resp.priorResponse) { it.priorResponse }.count()} $normalizedUrl")
                     val responseText = if (isBinaryBase64) {
                         Base64.encodeToString(responseBytes, Base64.NO_WRAP)
                     } else {
