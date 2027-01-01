@@ -31,7 +31,7 @@ class ToTopHost {
     val way: Way? get() = ways.lastOrNull()
 
     /** Pages with their own round button in that corner: this one sits above it. */
-    internal val corners = mutableIntStateOf(0)
+    val corners = mutableIntStateOf(0)
     val raised: Boolean get() = corners.intValue > 0
 
     companion object {

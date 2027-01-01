@@ -13,6 +13,12 @@ internal class HostRefCounter {
 
     fun isActive(host: String): Boolean = activeHosts.containsKey(host.normalizedRateLimitHost())
 
+    fun isSiteActive(host: String): Boolean {
+        if (activeHosts.isEmpty()) return false
+        val site = host.normalizedRateLimitHost().topPrivateDomainOrNull() ?: return false
+        return activeHosts.keys.any { it.topPrivateDomainOrNull() == site }
+    }
+
     suspend fun <T> track(host: String?, block: suspend () -> T): T {
         val normalized = host?.normalizedRateLimitHost() ?: return block()
         begin(normalized)

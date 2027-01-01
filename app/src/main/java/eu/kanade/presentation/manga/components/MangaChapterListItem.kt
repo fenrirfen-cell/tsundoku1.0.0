@@ -293,7 +293,8 @@ fun MangaChapterListItem(
                     modifier = Modifier.padding(start = 6.dp).size(18.dp),
                 )
             }
-            ChapterDownloadIndicator(
+            // read and not on the phone: the check says enough; holding the chapter still has Download
+            if (!(glass && read && downloadStateProvider() == Download.State.NOT_DOWNLOADED)) ChapterDownloadIndicator(
                 enabled = downloadIndicatorEnabled,
                 modifier = Modifier.padding(start = 4.dp),
                 downloadStateProvider = downloadStateProvider,

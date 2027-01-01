@@ -376,7 +376,7 @@ fun MangaToolbar(
                 // MugiVerse: a sheet with big buttons in place of the long list
                 AppBarActions(
                     actions = all.filterNot { it is AppBar.OverflowAction } +
-                        AppBar.Action(title = stringResource(MR.strings.action_menu_overflow_description), icon = Icons.Outlined.MoreVert, onClick = { menu = true }),
+                        AppBar.Action(title = stringResource(MR.strings.action_menu_overflow_description), icon = if (eu.kanade.presentation.manga.MugiBook.glass) Icons.Outlined.MoreHoriz else Icons.Outlined.MoreVert, onClick = { menu = true }),
                 )
                 if (menu) {
                     val rest = all.filterIsInstance<AppBar.OverflowAction>().toMutableList()

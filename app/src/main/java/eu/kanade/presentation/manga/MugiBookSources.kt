@@ -569,7 +569,7 @@ private fun MugiSourceRow(
             suggestion != null -> "Suggested backup: ${suggestion.sourceName}" + (suggestion.latest?.let { " · up to Ch. ${if (it % 1.0 == 0.0) it.toLong() else it}" } ?: "")
             backups.isEmpty() && searching -> "Searching your sources…"
             backups.isEmpty() && result != null -> result
-            backups.isEmpty() && tried != null -> "No backup found yet · searched ${day.format(java.util.Date(tried))}" + (next?.let { " · next try ${day.format(java.util.Date(it))}" } ?: "")
+            backups.isEmpty() && tried != null -> if (head != null) null else "No backup found yet · searched ${day.format(java.util.Date(tried))}" + (next?.let { " · next try ${day.format(java.util.Date(it))}" } ?: "")
             backups.isEmpty() -> if (head != null) null else "No backup yet. The app looks for one by itself on Wi-Fi."
             picked == null && servedName != null && sourceHealth(manga.source)?.first == "Not loading" -> "$mainSourceName is down, so Auto is using $servedName."
             picked == null && servedName != null -> "Last read from $servedName (backup)."
@@ -589,7 +589,7 @@ private fun MugiSourceRow(
                 }
                 Unit
             }
-            backups.isEmpty() && !searching -> "Search now" to {
+            backups.isEmpty() && !searching && head == null -> "Search now" to {
                 searching = true
                 result = null
                 scope.launch {

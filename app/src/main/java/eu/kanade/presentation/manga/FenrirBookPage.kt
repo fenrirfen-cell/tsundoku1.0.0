@@ -1545,20 +1545,13 @@ fun MugiReadingOptionsSheet(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // closes with its animation, then runs the action
     fun close(after: () -> Unit = {}) {
+        if (MugiBook.glass) { onDismiss(); after(); return }
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss(); after() }
     }
     val last = remember(ordered) { FenrirSpot.last(manga.id)?.let { (id, at) -> ordered.firstOrNull { it.id == id }?.let { it to at } } }
     // newest = the highest chapter number, whatever order the list is shown in
     val latest = remember(ordered) { ordered.maxByOrNull { it.chapterNumber } }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MugiBook.Sheet,
-        contentColor = MugiBook.Text,
-        // Voyage: a thin brass outline round the sheet
-        modifier = if (MugiBook.voyage) Modifier.border(1.5.dp, MugiBook.Brass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) else Modifier,
-        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = if (MugiBook.voyage) MugiBook.Brass else Color(0xFF55565E)) },
-    ) {
+    val body: @Composable () -> Unit = {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1618,6 +1611,22 @@ fun MugiReadingOptionsSheet(
                 chevron = true,
             ) { close(onOrderForAll) }
         }
+    }
+    // the glass page has glass sheets
+    if (MugiBook.glass) {
+        eu.kanade.presentation.library.components.MugiGlassSheet(onDismiss) { body() }
+        return
+    }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MugiBook.Sheet,
+        contentColor = MugiBook.Text,
+        // Voyage: a thin brass outline round the sheet
+        modifier = if (MugiBook.voyage) Modifier.border(1.5.dp, MugiBook.Brass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) else Modifier,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = if (MugiBook.voyage) MugiBook.Brass else Color(0xFF55565E)) },
+    ) {
+        body()
     }
 }
 

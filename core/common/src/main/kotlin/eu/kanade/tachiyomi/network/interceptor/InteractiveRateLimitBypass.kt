@@ -16,7 +16,8 @@ package eu.kanade.tachiyomi.network.interceptor
 object InteractiveRateLimitBypass {
     private val refCounter = HostRefCounter()
 
-    fun isBypassed(host: String): Boolean = refCounter.isActive(host)
+    /** Also for another address of the same site (api.example.com while example.com is being looked at). */
+    fun isBypassed(host: String): Boolean = refCounter.isActive(host) || refCounter.isSiteActive(host)
 
     private val here = ThreadLocal<Boolean>()
 

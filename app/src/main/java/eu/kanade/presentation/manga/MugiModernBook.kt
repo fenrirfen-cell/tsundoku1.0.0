@@ -59,7 +59,7 @@ internal object MugiBook {
     val open = androidx.compose.runtime.mutableIntStateOf(0)
     val glass: Boolean get() = modern && !secret.value
     private val g: Boolean get() = glass && open.intValue > 0
-    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else if (g && eu.kanade.presentation.components.MugiGlass.light) eu.kanade.presentation.components.MugiGlass.progress else eu.kanade.presentation.components.MugiAccent.now
+    val glassAccent: Color get() = if (secret.value) Color(0xFFFF797D) else if (g) eu.kanade.presentation.components.MugiGlass.progress else eu.kanade.presentation.components.MugiAccent.now
     // Modern (owner-approved Dec 27): black like every other page; buttons are always the app's red, never the cover's color
     val Bg: Color get() = if (voyage) Color(0xFF071521) else if (secret.value) Color(0xFF12070A) else if (g) eu.kanade.presentation.components.MugiGlass.base else Color(0xFF0A0A0B)
     /** The Cinema/Library island's body colour: the book page's top bar in Modern. */
@@ -199,17 +199,15 @@ internal fun MugiBookFriendsSheet(manga: tachiyomi.domain.manga.model.Manga, onD
             .filterIsInstance<android.app.Activity>().firstOrNull() ?: return
         eu.kanade.tachiyomi.EmbeddedHost.friendsBook?.invoke(activity, action, manga.title, manga.author?.takeIf { it.isNotBlank() }, friendsFormat(manga))
     }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MugiBook.IslandNavy,
-    ) {
+    val body: @androidx.compose.runtime.Composable () -> Unit = {
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         ) {
             androidx.compose.material3.Text(
                 "${manga.title} with friends", color = MugiBook.Text, fontSize = 22.sp,
-                fontFamily = eu.kanade.presentation.components.MugiPlayfair, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                fontFamily = if (MugiBook.glass) null else eu.kanade.presentation.components.MugiPlayfair, fontWeight = if (MugiBook.glass) androidx.compose.ui.text.font.FontWeight.ExtraBold else null,
+                fontStyle = if (MugiBook.glass) null else androidx.compose.ui.text.font.FontStyle.Italic,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             androidx.compose.material3.Text("Only the title and kind of book are shared. Never your source or progress.", color = MugiBook.Muted, fontSize = 13.sp)
@@ -217,6 +215,16 @@ internal fun MugiBookFriendsSheet(manga: tachiyomi.domain.manga.model.Manga, onD
             FriendsSheetRow(Icons.AutoMirrored.Outlined.MenuBook, "Read together", "A chat for this book with a spoiler shield") { go("read") }
             FriendsSheetRow(Icons.Outlined.Extension, "Send my extensions", "A link with your reading and watching repositories") { go("extensions") }
         }
+    }
+    if (MugiBook.glass) {
+        eu.kanade.presentation.library.components.MugiGlassSheet(onDismiss) { body() }
+        return
+    }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MugiBook.IslandNavy,
+    ) {
+        body()
     }
 }
 
@@ -389,11 +397,23 @@ internal fun androidx.compose.ui.Modifier.mugiBookGlow(strength: () -> Float = {
 
 /** Modern book page top bar: dark rounds behind the arrow and the [right] buttons, so they read on any cover. */
 internal fun androidx.compose.ui.Modifier.mugiBookTopButtons(right: Int, strength: () -> Float): androidx.compose.ui.Modifier =
-    if (!MugiBook.modern) this else drawBehind {
+    if (!MugiBook.modern) this else if (MugiBook.glass) drawBehind {
+        val d = 42.dp.toPx()
+        val y = size.height - 32.dp.toPx()
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val light = eu.kanade.presentation.components.MugiGlass.light
+        fun round(x: Float) {
+            val c = androidx.compose.ui.geometry.Offset(if (rtl) size.width - x else x, y)
+            drawCircle(if (light) Color(0xC7FFFFFF) else Color(0x80101013), d / 2, c)
+            if (!light) drawCircle(Color(0x1FFFFFFF), d / 2, c)
+            drawCircle(if (light) Color.White else Color(0x5CFFFFFF), d / 2, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        }
+        round(28.dp.toPx())
+        repeat(right) { round(size.width - 28.dp.toPx() - it * 48.dp.toPx()) }
+    } else drawBehind {
         val a = strength().coerceIn(0f, 1f)
         if (a > 0f) {
-            val light = MugiBook.glass && eu.kanade.presentation.components.MugiGlass.light
-            val c = (if (light) Color.White else Color(0xFF0A0A0B)).copy(alpha = (if (light) 0.72f else if (MugiBook.glass) 0.5f else 0.66f) * a)
+            val c = Color(0xFF0A0A0B).copy(alpha = 0.66f * a)
             val h = 40.dp.toPx()
             val y = size.height - 32.dp.toPx() - h / 2
             val r = androidx.compose.ui.geometry.CornerRadius(h / 2)

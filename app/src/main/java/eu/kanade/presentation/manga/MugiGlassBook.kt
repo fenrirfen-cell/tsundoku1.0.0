@@ -72,13 +72,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,6 +134,12 @@ private class OpenBook : RememberObserver {
 @Composable
 internal fun MugiGlassBookTheme(content: @Composable () -> Unit) {
     remember { OpenBook() }
+    // "Return to top" goes above the bar
+    val toTop = tachiyomi.presentation.core.components.LocalToTopHost.current
+    if (toTop != null) androidx.compose.runtime.DisposableEffect(toTop) {
+        toTop.corners.intValue += 1
+        onDispose { toTop.corners.intValue -= 1 }
+    }
     if (!MugiGlass.light) return content()
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
@@ -173,12 +183,16 @@ internal fun MugiGlassBookTop(
     val from = (topPadding - 2.dp).coerceAtLeast(60.dp)
     Box(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.fillMaxWidth().height(from + cover + 34.dp)
+            // it goes on under the next card, so there is no empty strip between them
+            Modifier.layout { m, c ->
+                val p = m.measure(c.copy(minHeight = 0, maxHeight = (from + cover + 90.dp).roundToPx()))
+                layout(p.width, 0) { p.place(0, 0) }
+            }.fillMaxWidth().height(from + cover + 90.dp)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     drawRect(Brush.verticalGradient(0f to Color(0x80000000), 0.35f to Color(0x2E000000), 0.6f to Color(0x59000000), 1f to Color(0x99000000)))
-                    drawRect(Brush.verticalGradient(0f to Color.Black, 0.72f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 }
                 .clickable(onClickLabel = "See the whole cover", onClick = onCover),
         ) {
@@ -302,15 +316,23 @@ internal fun MugiGlassAbout(
     var all by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = MugiBookSide, end = MugiBookSide, top = 9.dp).mugiGlass(Panel).padding(top = 10.dp, bottom = 4.dp)) {
         val text = description?.trim()?.takeIf { it.isNotEmpty() } ?: "No summary yet."
-        var cut by remember(text) { mutableStateOf(false) }
+        // "… Read more" stands at the end of the second line
+        var end by remember(text) { mutableStateOf<Int?>(null) }
+        val red = MugiBook.glassAccent
+        val shown = remember(text, end, all, red) {
+            buildAnnotatedString {
+                val stop = end
+                when {
+                    all -> { append(text); if (stop != null) withStyle(SpanStyle(color = red, fontWeight = FontWeight.Bold)) { append("  Read less") } }
+                    stop == null -> append(text)
+                    else -> { append(text.take(stop).trimEnd(' ', ',', '.', '\n') + "… "); withStyle(SpanStyle(color = red, fontWeight = FontWeight.Bold)) { append("Read more") } }
+                }
+            }
+        }
         Text(
-            text, color = MugiGlass.ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = if (all) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!all) cut = it.hasVisualOverflow },
-            modifier = Modifier.fillMaxWidth().then(if (cut || all) Modifier.clickable { all = !all } else Modifier).padding(horizontal = 15.dp),
-        )
-        if (cut || all) Text(
-            if (all) "Read less" else "Read more", color = MugiBook.glassAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 7.dp).clip(CircleShape).clickable(role = Role.Button) { all = !all }.padding(horizontal = 8.dp, vertical = 5.dp),
+            shown, color = MugiGlass.ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = if (all) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { l -> if (!all && end == null && l.hasVisualOverflow) end = (l.getLineEnd(1, true) - 15).coerceAtLeast(0).let { e -> text.lastIndexOf(' ', e).takeIf { it > 0 } ?: e } },
+            modifier = Modifier.fillMaxWidth().then(if (end != null) Modifier.clickable(onClickLabel = if (all) "Read less" else "Read more") { all = !all } else Modifier).padding(horizontal = 15.dp),
         )
         if (notes.isNotBlank()) Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).mugiGlassKey(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Edit notes", onClick = onNotes).padding(11.dp),
@@ -327,7 +349,7 @@ internal fun MugiGlassAbout(
         ) {
             items(tags.distinct(), key = { it }) { t ->
                 Box(
-                    Modifier.height(40.dp).combinedClickable(onClickLabel = "Search $t", onLongClickLabel = "Copy", onClick = { onTag(t) }, onLongClick = { onCopyTag(t) }),
+                    Modifier.height(36.dp).combinedClickable(onClickLabel = "Search $t", onLongClickLabel = "Copy", onClick = { onTag(t) }, onLongClick = { onCopyTag(t) }),
                     contentAlignment = Alignment.Center,
                 ) { Text(t, color = MugiGlass.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.mugiGlassKey(CircleShape).padding(horizontal = 11.dp, vertical = 5.dp)) }
             }
@@ -514,14 +536,14 @@ internal fun MugiAnimeLine(sure: Boolean) = Row(Modifier.fillMaxWidth().padding(
 }
 
 /** The list fades out under the top buttons once you scroll, so the page's own colors stay there. [down]: 0 at the very top. */
-internal fun Modifier.mugiFadeTop(height: Dp, down: () -> Float): Modifier =
+internal fun Modifier.mugiFadeTop(height: () -> Dp, down: () -> Float): Modifier =
     graphicsLayer { compositingStrategy = if (down() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
         drawContent()
         val d = down().coerceIn(0f, 1f)
         if (d > 0f) {
-            val h = height.toPx()
+            val h = height().toPx()
             drawRect(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - d), 0.72f to Color.Black.copy(alpha = 1f - d), 1f to Color.Black, startY = 0f, endY = h),
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - d), 0.8f to Color.Black.copy(alpha = 1f - d), 1f to Color.Black, startY = 0f, endY = h),
                 size = Size(size.width, h), blendMode = BlendMode.DstIn,
             )
         }
@@ -529,7 +551,7 @@ internal fun Modifier.mugiFadeTop(height: Dp, down: () -> Float): Modifier =
 
 /** One glass card for the other tabs. The ones that were drawn for a dark page keep a dark card in a light look. */
 @Composable
-internal fun MugiGlassTabCard(dark: Boolean, content: @Composable () -> Unit) = Box(
+internal fun MugiGlassTabCard(dark: Boolean, content: @Composable () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(start = MugiBookSide, end = MugiBookSide, top = 9.dp)
         .then(if (dark && MugiGlass.light) Modifier.clip(Panel).background(Color(0xF0151518)) else Modifier.mugiGlass(Panel)).padding(vertical = 6.dp),
 ) {

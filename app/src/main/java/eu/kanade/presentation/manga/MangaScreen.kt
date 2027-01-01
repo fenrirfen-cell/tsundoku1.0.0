@@ -543,7 +543,7 @@ private fun MangaScreenSmallImpl(
         val topPadding = contentPadding.calculateTopPadding()
 
         PullRefresh(
-            modifier = if (glass) Modifier.mugiFadeTop(topPadding) { if (chapterListState.firstVisibleItemIndex > 0) 1f else (chapterListState.firstVisibleItemScrollOffset - 300f) / 300f } else readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
+            modifier = if (glass) Modifier.mugiFadeTop({ if (chapterListState.firstVisibleItemIndex >= 3) topPadding + 48.dp else topPadding }) { if (chapterListState.firstVisibleItemIndex > 0) 1f else (chapterListState.firstVisibleItemScrollOffset - 300f) / 300f } else readingBackdrop?.let { Modifier.hazeSource(state = it) } ?: Modifier,
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             onForceRefresh = onForceRefresh,
