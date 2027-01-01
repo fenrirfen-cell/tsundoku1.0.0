@@ -645,6 +645,7 @@ private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big:
     }
     if (books.isEmpty()) return@BoxWithConstraints
     val unit = wide.value / 144f
+    val edge = ((maxWidth - wide * 0.64f) / 2).coerceAtLeast(0.dp)
     // a wide screen has room for more of them
     val beside = (1 + ((maxWidth.value / 2 / unit - 130f) / 58f).toInt()).coerceIn(2, 7)
     val pager = rememberPagerState(if (books.size >= 5) 2 else 0) { books.size }
@@ -706,7 +707,7 @@ private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big:
             }
             // only for the swipe: the covers above follow it
             HorizontalPager(
-                pager, Modifier.matchParentSize().zIndex(1f), contentPadding = PaddingValues(horizontal = ((maxWidth - wide * 0.64f) / 2).coerceAtLeast(0.dp)), pageSize = PageSize.Fixed(wide * 0.64f), key = { it },
+                pager, Modifier.matchParentSize().zIndex(1f), contentPadding = PaddingValues(horizontal = edge), pageSize = PageSize.Fixed(wide * 0.64f), key = { it },
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, androidx.compose.foundation.pager.PagerSnapDistance.atMost(4)),
             ) { Box(Modifier.fillMaxSize()) }
         }

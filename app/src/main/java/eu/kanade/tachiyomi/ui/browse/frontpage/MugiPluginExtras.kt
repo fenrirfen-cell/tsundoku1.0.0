@@ -54,9 +54,9 @@ internal object MugiPluginExtras {
         val no = eu.kanade.tachiyomi.ui.browse.MugiForYou.no.value
         val hidden = MugiRowSetup.sharedOff()
         val lists = all.filter { it.name !in hidden && mayShow(it.name) }.mapNotNull { e ->
-            books[key(e.name, novel)]?.let { l -> e.name to l.map { MugiRowPlan.same(it.manga.title) to it }.filter { it.first !in no } }
+            books[key(e.name, novel)]?.let { l -> e.name to l.filter { MugiRowPlan.same(it.manga.title) !in no }.map { MugiRowPlan.known(it.manga.title) to it } }
         }
-        val shown = apart(own.map { r -> r.books.orEmpty().map { MugiRowPlan.same(it.manga.title) } }, lists).toMap()
+        val shown = apart(own.map { r -> r.books.orEmpty().map { MugiRowPlan.known(it.manga.title) } }, lists).toMap()
         // one that's turned off still has its place in "Change this page"
         return all.filter { it.name in hidden && mayShow(it.name) || it.name in shown }.map { e ->
             MugiShelf(

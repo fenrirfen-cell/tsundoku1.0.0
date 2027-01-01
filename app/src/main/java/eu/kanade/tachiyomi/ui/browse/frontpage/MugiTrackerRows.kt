@@ -191,6 +191,7 @@ internal enum class MugiTracker(val id: Long, val title: String, val icon: Int, 
     private fun shelved(b: MugiAniListBook, line: String?): MugiShelfBook {
         val id = -(ordinal + 1) * PART - b.number
         MugiAniList.keep(id, b)
+        MugiRowPlan.know(b.names)
         return MugiShelfBook(
             Manga.create().copy(
                 id = id, source = MugiAniList.ID, url = b.key, title = b.title, author = b.authors.firstOrNull(), description = b.story, genre = b.genres.ifEmpty { null },

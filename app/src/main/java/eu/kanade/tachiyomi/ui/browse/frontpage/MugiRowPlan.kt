@@ -77,6 +77,19 @@ object MugiRowPlan {
     fun same(title: String): String = title.lowercase().replace(Regex("['’]"), "")
         .replace(Regex("""\b(the|a|an|manga|manhwa|manhua|novel|official|colored|uncensored)\b"""), "").filter { it.isLetterOrDigit() }.ifEmpty { title }
 
+    /** The same book under another name: AniList knows the English, Japanese and short ones (owner, Jan 1: are the rows really different?). */
+    private val other = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun know(names: List<String>) {
+        val keys = names.map(::same).filter { it.length >= 5 }.distinct()
+        if (keys.size < 2) return
+        val one = keys.firstNotNullOfOrNull { other[it] } ?: keys.first()
+        keys.forEach { other.putIfAbsent(it, one) }
+    }
+
+    /** What a book is called for telling books apart. */
+    fun known(title: String): String = same(title).let { other[it] ?: it }
+
     /**
      * One book from each source in turn, never the same book twice on the page ([used] goes along from row to row).
      * [popular]: books on more than one of your sources go first. Under [least] books it isn't a row.

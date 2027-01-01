@@ -37,4 +37,12 @@ class MugiRowStylesTest {
         // the far side is shorter
         assertTrue(b.cover[5] - b.cover[3] < b.cover[7] - b.cover[1])
     }
+
+    @Test
+    fun `a book under another name is the same book`() {
+        val plan = eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
+        plan.know(listOf("Moon Harbor Nine", "Tsuki no Minato", "MHN"))
+        assertEquals(plan.known("moon harbor nine"), plan.known("Tsuki no Minato"))
+        assertTrue(plan.known("Another Harbor") != plan.known("Tsuki no Minato"))
+    }
 }
