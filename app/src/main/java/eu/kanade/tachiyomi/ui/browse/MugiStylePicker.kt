@@ -1,34 +1,42 @@
 package eu.kanade.tachiyomi.ui.browse
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,12 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,264 +65,211 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.LocalMugiOwnColors
-import eu.kanade.presentation.browse.MugiDots
-import eu.kanade.presentation.browse.MugiLean
+import eu.kanade.presentation.browse.MugiGlassShelfRow
+import eu.kanade.presentation.browse.MugiRowEdit
 import eu.kanade.presentation.browse.MugiShelfActions
-import eu.kanade.presentation.browse.MugiStyledBig
 import eu.kanade.presentation.browse.MugiStyledCovers
-import eu.kanade.presentation.browse.mugiCollector
 import eu.kanade.presentation.components.MugiGlass
 import eu.kanade.presentation.components.mugiGlass
-import eu.kanade.presentation.components.mugiGlassKey
+import eu.kanade.presentation.components.mugiGlassSolid
+import eu.kanade.presentation.more.settings.mugiPageBackdrop
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiFeed
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowStyles
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiStyle
-import tachiyomi.domain.manga.model.asMangaCover
 
-private const val Sheet = 6
-
-/**
- * Row style in Change this page (owner-approved picture, Dec 31): pairs that go well together, or your own two. A tap counts at
- * once; the X on top puts everything back.
- */
+/** What you have now, in Change this page; it opens the page where you pick another. */
 @Composable
-internal fun MugiStylePicker(books: List<MugiShelfBook>, novel: Boolean) {
+internal fun MugiStyleLine(onOpen: () -> Unit) {
     val pick = MugiRowStyles.pick.value
-    var own by remember { mutableStateOf(pick !in MugiRowStyles.Pairs && pick != MugiRowStyles.Pick()) }
-    Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).padding(vertical = 13.dp)) {
-        Text("Row style", color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp).semantics { heading() })
-        Text("For Home and every plugin's page", color = MugiGlass.soft, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, bottom = 9.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Tab("Recommended", !own, Modifier.weight(1f)) { own = false }
-            Tab("Make your own", own, Modifier.weight(1f)) { own = true }
+    val now = MugiRowStyles.Sets.firstOrNull { it.second == pick }?.first ?: listOfNotNull(pick.first.title, pick.second?.title).joinToString(" + ")
+    Row(
+        Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 68.dp).padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("How rows look", color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(now, color = MugiGlass.soft, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(8.dp))
-        if (own) Own(pick, books) else Recommended(pick, books, novel)
-    }
-}
-
-@Composable
-private fun Tab(name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
-    Box(modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().mugiGlassKey(CircleShape, on), contentAlignment = Alignment.Center) { Text(name, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-    }
-
-// ---- recommended ----
-
-@Composable
-private fun Recommended(pick: MugiRowStyles.Pick, books: List<MugiShelfBook>, novel: Boolean) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val across = if (maxWidth >= 600.dp) 3 else 2
-    val sheets = MugiRowStyles.Pairs.chunked(Sheet)
-    val pager = rememberPagerState(MugiRowStyles.Pairs.indexOf(pick).coerceAtLeast(0) / Sheet) { sheets.size }
-    Column {
-        HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, key = { it }) { n ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sheets[n].chunked(across).forEach { line ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        line.forEach { p -> PairCard(p, p == pick, books, novel, Modifier.weight(1f)) }
-                        repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-        MugiDots(pager)
-    }
-}
-
-@Composable
-private fun PairCard(pair: MugiRowStyles.Pick, on: Boolean, books: List<MugiShelfBook>, novel: Boolean, modifier: Modifier) {
-    val second = pair.second ?: pair.first
-    val shape = RoundedCornerShape(18.dp)
-    Column(modifier.choice(shape, on).clickable(role = Role.RadioButton) { MugiRowStyles.use(pair) }.semantics { selected = on }.padding(bottom = 8.dp)) {
-        Box(Modifier.fillMaxWidth().height(140.dp)) {
-            // your own books in both looks, small; nothing in it can be tapped
-            CompositionLocalProvider(LocalMugiOwnColors provides false) {
-                val some = remember(books) { MugiFeed(books.take(6), true, 0) {} }
-                val rest = remember(books) { MugiFeed((books.drop(2) + books.take(2)).take(6), true, 0) {} }
-                Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clipToBounds().shrunk(0.4f).clearAndSetSemantics {}.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    if (books.isNotEmpty()) {
-                        MugiStyledBig(pair.first, some, novel, Idle)
-                        Spacer(Modifier.height(10.dp))
-                        MugiStyledCovers(second, rest, novel, Idle, small = true, turn = 1)
-                    }
-                }
-            }
-            Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { MugiRowStyles.use(pair) }.clearAndSetSemantics {})
-            if (on) {
-                Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(MugiGlass.main), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = MugiGlass.onMain, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-        Text(
-            buildAnnotatedString {
-                append(pair.first.title)
-                pushStyle(SpanStyle(color = MugiGlass.soft))
-                append(" + ${second.title}")
-                pop()
-            },
-            color = MugiGlass.ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 7.dp),
-        )
+        Text("Change", color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MugiGlass.progress, modifier = Modifier.size(22.dp))
     }
 }
 
 private val Idle = MugiShelfActions(onOpen = {})
 
+/**
+ * How rows look (owner-approved picture, Jan 1): your own page on top as it will be, and under it ready-made sets, one look for
+ * every row, or a look for the row you tap. Nothing counts until "Use this".
+ */
 @Composable
-private fun Modifier.choice(shape: Shape, on: Boolean): Modifier =
-    clip(shape).background(if (MugiGlass.light) Color(0x66FFFFFF) else Color(0x2E000000)).border(if (on) 2.5.dp else 1.dp, if (on) MugiGlass.main else MugiGlass.line, shape)
+internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean, onClose: () -> Unit) {
+    var pick by remember { mutableStateOf(MugiRowStyles.pick.value) }
+    var own by remember { mutableStateOf(MugiRowSetup.of(page).styles) }
+    val pool = remember(all.map { it.id }) { all.flatMap { it.books.orEmpty().take(10) }.distinctBy { it.manga.id } }
+    // the rows you can see; a genres row has its books once it was opened, so it borrows some here
+    val rows = remember(all.map { it.id to it.on }, pool.size) { all.filter { it.on && (!it.books.isNullOrEmpty() || it.look == Look.GENRES) } }
+    fun lookOf(i: Int): MugiStyle = own[rows[i].id] ?: pick.at(i)
+    var tab by remember { mutableIntStateOf(if (own.isNotEmpty()) 2 else if (MugiRowStyles.Sets.any { it.second == pick }) 0 else if (pick.second == null) 1 else 0) }
+    var marked by remember { mutableStateOf(rows.firstOrNull { it.look != Look.LIST }?.id) }
+    val scroll = rememberScrollState()
+    val tops = remember { HashMap<String, Int>() }
+    BackHandler(onBack = onClose)
+    Column(Modifier.fillMaxSize().mugiPageBackdrop().pointerInput(Unit) { detectTapGestures {} }.statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).mugiGlass(CircleShape).clickable(role = Role.Button, onClickLabel = "Close", onClick = onClose).semantics { contentDescription = "Close without changing" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(21.dp))
+            }
+            Text("How rows look", color = MugiGlass.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() })
+            Box(
+                Modifier.height(46.dp).clip(CircleShape).background(MugiGlass.main).clickable(role = Role.Button) {
+                    MugiRowStyles.use(pick)
+                    MugiRowSetup.set(page, MugiRowSetup.of(page).copy(styles = own))
+                    onClose()
+                }.padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Use this", color = MugiGlass.onMain, fontSize = 15.5.sp, fontWeight = FontWeight.Bold) }
+        }
+        // your page
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val frame = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            Box(
+                Modifier.widthIn(max = 400.dp).fillMaxWidth(0.8f).fillMaxHeight().shadow(14.dp, frame).clip(frame).background(if (MugiGlass.light) Color(0xFF2A2018) else Color(0xFF3A3A40))
+                    .padding(start = 5.dp, end = 5.dp, top = 5.dp).clip(RoundedCornerShape(topStart = 27.dp, topEnd = 27.dp)).mugiPageBackdrop(),
+            ) {
+                CompositionLocalProvider(LocalMugiOwnColors provides false) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(scroll).small(0.76f).padding(top = 12.dp, bottom = 20.dp)) {
+                        rows.forEachIndexed { i, r ->
+                            val on = tab == 2 && marked == r.id
+                            Box(Modifier.onGloballyPositioned { tops[r.id] = it.positionInParent().y.toInt() }) {
+                                Box(Modifier.clearAndSetSemantics {}) { Sample(r, lookOf(i), pool, i, novel) }
+                                Box(
+                                    Modifier.matchParentSize().padding(horizontal = 10.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(26.dp))
+                                        .then(if (on) Modifier.border(4.dp, MugiGlass.progress, RoundedCornerShape(26.dp)) else Modifier)
+                                        .clickable(role = Role.Button, onClickLabel = "Change only this row") { marked = r.id; tab = 2 }.semantics { contentDescription = r.name; selected = on },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(tab, marked) { if (tab == 2) tops[marked]?.let { scroll.animateScrollTo((it * 0.76f).toInt().coerceAtLeast(0)) } }
+        Panel(tab, { tab = it }) {
+            when (tab) {
+                0 -> {
+                    Strip(MugiRowStyles.Sets, MugiRowStyles.Sets.indexOfFirst { it.second == pick && own.isEmpty() }) { (name, p) ->
+                        Choice(name, pick == p && own.isEmpty(), 122.dp, 166.dp, { pick = p; own = emptyMap() }) {
+                            Column(Modifier.fillMaxWidth().small(0.27f).padding(top = 18.dp)) {
+                                rows.filter { it.look != Look.LIST }.take(3).forEachIndexed { i, r -> Sample(r, p.at(i), pool, i, novel, Look.COVERS) }
+                            }
+                        }
+                    }
+                    Hint("Sets that go well together. Tap one to see it on your page.")
+                }
+                1 -> {
+                    Looks(pick.first.takeIf { pick.second == null && own.isEmpty() }, pool, novel) { pick = MugiRowStyles.Pick(it); own = emptyMap() }
+                    Hint("Every row gets this look.")
+                }
+                else -> {
+                    val at = rows.indexOfFirst { it.id == marked }
+                    val row = rows.getOrNull(at)
+                    Text(
+                        buildAnnotatedString {
+                            append("Look for ")
+                            pushStyle(SpanStyle(color = MugiGlass.progress, fontWeight = FontWeight.Bold))
+                            append(row?.name?.removeSuffix(", everywhere") ?: "a row")
+                            pop()
+                        },
+                        color = MugiGlass.soft, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp),
+                    )
+                    if (row?.look == Look.LIST) {
+                        Hint("This row is a list. Hold its name on the page to make it covers first.")
+                    } else {
+                        Looks(if (at >= 0) lookOf(at) else null, pool, novel) { l -> if (row != null) own = if (l == pick.at(at)) own - row.id else own + (row.id to l) }
+                        Hint("Tap a row above, then pick its look.")
+                    }
+                }
+            }
+        }
+    }
+}
 
-/** The real rows, laid out as wide as a phone and drawn small. */
-private fun Modifier.shrunk(by: Float) = layout { m, c ->
+/** One of your rows, in this look. */
+@Composable
+private fun Sample(r: MugiEditRow, style: MugiStyle, pool: List<MugiShelfBook>, place: Int, novel: Boolean, look: Look? = null) {
+    val books = remember(r.id, r.books?.size, pool.size) { (r.books?.takeIf { it.size >= 3 } ?: pool.drop(place * 3 % pool.size.coerceAtLeast(1)) + pool).take(8) }
+    MugiGlassShelfRow(
+        remember(r.id, books, look) { MugiShelf(r.name, r.kind, look ?: if (r.look == Look.GENRES) Look.COVERS else r.look, books, true) }, novel, Idle,
+        edit = MugiRowEdit(style, place, false, {}, r.look, null, null, null, null, null) {},
+    ) {}
+}
+
+@Composable
+private fun Panel(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    Column(Modifier.fillMaxWidth().shadow(18.dp, shape).mugiGlassSolid(shape).then(if (MugiGlass.light) Modifier.background(Color(0xA6FFFFFF)) else Modifier).navigationBarsPadding().padding(top = 14.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(CircleShape).background(MugiGlass.ink.copy(alpha = 0.08f)).padding(4.dp)) {
+            listOf("Ready-made", "One look", "Row by row").forEachIndexed { i, t ->
+                val on = i == tab
+                Box(
+                    Modifier.weight(1f).height(44.dp).then(if (on) Modifier.shadow(if (MugiGlass.light) 3.dp else 0.dp, CircleShape).background(if (MugiGlass.light) Color.White else Color(0x3DFFFFFF), CircleShape) else Modifier)
+                        .clip(CircleShape).clickable(role = Role.Tab) { onTab(i) }.semantics { selected = on },
+                    contentAlignment = Alignment.Center,
+                ) { Text(t, color = if (on) MugiGlass.ink else MugiGlass.soft, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        // the same height in all three, so the page above stays still
+        Column(Modifier.fillMaxWidth().heightIn(min = 234.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Hint(text: String) = Text(text, color = MugiGlass.soft, fontSize = 13.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp))
+
+@Composable
+private fun <T> Strip(all: List<T>, at: Int, card: @Composable (T) -> Unit) {
+    val list = rememberLazyListState((at - 1).coerceAtLeast(0))
+    LazyRow(Modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) { items(all) { card(it) } }
+}
+
+@Composable
+private fun Looks(now: MugiStyle?, pool: List<MugiShelfBook>, novel: Boolean, onPick: (MugiStyle) -> Unit) = Strip(MugiRowStyles.All, MugiRowStyles.All.indexOf(now)) { l ->
+    Choice(l.title, l == now, 142.dp, 116.dp, { onPick(l) }) {
+        val feed = remember(pool.size) { MugiFeed(pool.drop(MugiRowStyles.All.indexOf(l)).ifEmpty { pool }.take(8), true, 0) {} }
+        Column(Modifier.fillMaxWidth().small(0.36f).padding(top = 30.dp)) { MugiStyledCovers(l, feed, novel, Idle) }
+    }
+}
+
+@Composable
+private fun Choice(name: String, on: Boolean, wide: Dp, tall: Dp, onClick: () -> Unit, picture: @Composable () -> Unit) =
+    Column(Modifier.width(wide).clip(RoundedCornerShape(19.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
+        val shape = RoundedCornerShape(18.dp)
+        Box(Modifier.fillMaxWidth().height(tall).clip(shape).mugiPageBackdrop().clipToBounds()) {
+            CompositionLocalProvider(LocalMugiOwnColors provides false) { Box(Modifier.fillMaxSize().clearAndSetSemantics {}) { picture() } }
+            Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.progress else MugiGlass.line, shape).pointerInput(onClick) { detectTapGestures { onClick() } })
+        }
+        Text(name, color = if (on) MugiGlass.progress else MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp, bottom = 2.dp))
+    }
+
+/** The real rows, laid out as wide as a phone and drawn small; as tall as they are. */
+private fun Modifier.small(by: Float) = layout { m, c ->
     val wide = (c.maxWidth / by).toInt()
     val p = m.measure(Constraints(minWidth = wide, maxWidth = wide))
-    layout(c.maxWidth, c.maxHeight) {
+    val tall = (p.height * by).toInt()
+    layout(c.maxWidth, if (c.hasBoundedHeight) tall.coerceAtMost(c.maxHeight) else tall) {
         p.placeWithLayer(0, 0) {
             scaleX = by
             scaleY = by
             transformOrigin = TransformOrigin(0f, 0f)
-        }
-    }
-}
-
-// ---- your own two ----
-
-@Composable
-private fun Own(pick: MugiRowStyles.Pick, books: List<MugiShelfBook>) {
-    // which of the two the next tap changes
-    var slot by remember { mutableIntStateOf(1) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Slot(1, "First look", pick.first.title, slot == 1, Modifier.weight(1f)) { slot = 1 }
-        Slot(2, "Second look", pick.second?.title ?: "Same as the first", slot == 2, Modifier.weight(1f)) { slot = 2 }
-    }
-    Spacer(Modifier.height(10.dp))
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val across = if (maxWidth >= 600.dp) 7 else 4
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            MugiStyle.entries.chunked(across).forEach { line ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    line.forEach { s ->
-                        val number = if (s == pick.first) 1 else if (s == pick.second) 2 else 0
-                        Look(s, number, books, Modifier.weight(1f)) {
-                            if (slot == 1) {
-                                // the second one was picked as first: they change places
-                                MugiRowStyles.use(if (s == pick.second) MugiRowStyles.Pick(s, pick.first) else pick.copy(first = s))
-                                slot = 2
-                            } else {
-                                MugiRowStyles.use(if (s == pick.first && pick.second != null) MugiRowStyles.Pick(pick.second, s) else pick.copy(second = s))
-                                slot = 1
-                            }
-                        }
-                    }
-                    repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-    if (pick.second != null) {
-        Box(
-            Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().heightIn(min = 48.dp).mugiGlassKey(CircleShape).clickable(role = Role.Button) { MugiRowStyles.use(MugiRowStyles.Pick(pick.first)); slot = 1 },
-            contentAlignment = Alignment.Center,
-        ) { Text("Use one look for every row", color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) }
-    }
-}
-
-@Composable
-private fun Number(n: Int, modifier: Modifier = Modifier) = Box(modifier.size(21.dp).clip(CircleShape).background(MugiGlass.main), contentAlignment = Alignment.Center) {
-    Text("$n", color = MugiGlass.onMain, fontSize = 12.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold)
-}
-
-@Composable
-private fun Slot(n: Int, word: String, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
-    Row(modifier.heightIn(min = 52.dp).mugiGlassKey(RoundedCornerShape(16.dp), on).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Number(n)
-        Column(Modifier.padding(start = 9.dp)) {
-            Text(word, color = MugiGlass.soft, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(name, color = MugiGlass.ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-
-@Composable
-private fun Look(style: MugiStyle, number: Int, books: List<MugiShelfBook>, modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics { selected = number > 0; contentDescription = style.title }, horizontalAlignment = Alignment.CenterHorizontally) {
-        val shape = RoundedCornerShape(13.dp)
-        Box(Modifier.fillMaxWidth().height(84.dp).choice(shape, number > 0)) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(2) { row -> Small(style, List(4) { i -> books.getOrNull((row * 3 + i) % books.size.coerceAtLeast(1)) }) }
-            }
-            if (number > 0) Number(number, Modifier.align(Alignment.BottomEnd).padding(4.dp))
-        }
-        Text(style.title, color = MugiGlass.ink, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {})
-    }
-
-/** A look in a few strokes: a row's name and its books. */
-@Composable
-private fun Small(style: MugiStyle, books: List<MugiShelfBook?>) {
-    val ink = MugiGlass.ink
-    val glass = Modifier.background(ink.copy(alpha = 0.16f))
-
-    @Composable
-    fun Art(i: Int, m: Modifier, shape: Shape = RoundedCornerShape(4.dp), up: Boolean = true) = Box(m.clip(shape).background(MugiGlass.line)) {
-        books.getOrNull(i)?.let { AsyncImage(it.manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, alignment = if (up) Alignment.TopCenter else Alignment.BottomCenter, modifier = Modifier.fillMaxSize()) }
-    }
-
-    @Composable
-    fun Bar(m: Modifier) = Box(m.height(3.dp).clip(CircleShape).background(ink.copy(alpha = 0.9f)))
-    val box = when (style) {
-        MugiStyle.BOXES -> Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(6.dp)).then(glass).border(0.7.dp, ink.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 3.dp)
-        MugiStyle.BANDS -> glass.padding(horizontal = 7.dp, vertical = 3.dp)
-        else -> Modifier.padding(horizontal = 7.dp)
-    }
-    Column(Modifier.fillMaxWidth().then(box), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (style != MugiStyle.BOXES && style != MugiStyle.BANDS) Bar(Modifier.width(18.dp))
-        val tall = if (style == MugiStyle.BOXES || style == MugiStyle.BANDS) 25.dp else 25.5.dp
-        Row(Modifier.fillMaxWidth().height(tall), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            val each = Modifier.weight(1f).fillMaxHeight()
-            when (style) {
-                MugiStyle.POSTERS -> repeat(2) { Art(it, each, RoundedCornerShape(5.dp)) }
-                MugiStyle.TILES -> repeat(2) { c ->
-                    Column(each, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        repeat(2) { r ->
-                            Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(3.dp)).then(glass).padding(1.5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Art(c + r * 2, Modifier.fillMaxHeight().aspectRatio(0.8f), RoundedCornerShape(2.dp))
-                                Bar(Modifier.padding(horizontal = 2.dp).weight(1f))
-                            }
-                        }
-                    }
-                }
-                MugiStyle.DEPTH -> repeat(3) { i ->
-                    val turn = 1 - i
-                    Art(i, each.graphicsLayer { transformOrigin = TransformOrigin(if (turn > 0) 1f else 0f, 0.5f); cameraDistance = 5f * density; rotationY = turn * 34f; if (turn != 0) scaleY = 0.86f })
-                }
-                MugiStyle.PANELS -> repeat(3) { i -> Art(i, each, MugiLean(i > 0, i < 2, 4.dp, 1.5.dp)) }
-                MugiStyle.BOOKS -> repeat(3) { i ->
-                    Box(each) {
-                        Box(Modifier.fillMaxSize().padding(start = 1.5.dp, top = 1.5.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFF1ECE0)))
-                        Art(i, Modifier.fillMaxSize().padding(end = 1.8.dp, bottom = 1.8.dp), RoundedCornerShape(2.dp))
-                    }
-                }
-                MugiStyle.ARCHES -> repeat(3) { Art(it, each, RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 12, bottomStartPercent = 12)) }
-                MugiStyle.COLLECTOR -> repeat(3) { i -> Box(each.mugiCollector(5.dp)) { Art(i, Modifier.fillMaxSize(), RoundedCornerShape(2.dp)) } }
-                MugiStyle.MIRROR -> repeat(3) { i ->
-                    Column(each, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Art(i, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(3.dp))
-                        Art(i, Modifier.height(6.dp).fillMaxWidth().graphicsLayer { scaleY = -1f; alpha = 0.4f }, RoundedCornerShape(2.dp), up = false)
-                    }
-                }
-                MugiStyle.MIXED -> {
-                    Art(0, Modifier.weight(0.42f).fillMaxHeight())
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        repeat(3) { Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(2.5.dp)).background(ink.copy(alpha = if (it == 0) 0.42f else 0.16f))) }
-                    }
-                }
-                MugiStyle.CARDS -> repeat(3) { i -> Column(each.clip(RoundedCornerShape(4.dp)).then(glass).border(0.7.dp, ink.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(1.5.dp)) { Art(i, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(3.dp)); Spacer(Modifier.height(3.dp)) } }
-                else -> repeat(3) { Art(it, each) }
-            }
         }
     }
 }

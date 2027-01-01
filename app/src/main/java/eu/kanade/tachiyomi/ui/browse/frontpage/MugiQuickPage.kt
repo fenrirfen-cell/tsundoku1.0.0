@@ -41,7 +41,6 @@ internal object MugiQuickPage {
     suspend fun of(source: CatalogueSource, book: SManga): Said? {
         if (source !is JsSource || (silent[source.id] ?: 0) >= 3) return null
         val url = source.getMangaUrlOrNull(book)?.takeIf { it.startsWith("http") } ?: return null
-        val speed = System.currentTimeMillis()
         val said = turns.getOrPut(source.id) { Semaphore(AT_ONCE) }.withPermit {
             try {
                 withContext(Dispatchers.IO) {
@@ -58,7 +57,6 @@ internal object MugiQuickPage {
                 null
             }
         }
-        android.util.Log.i("MugiSpeed", "${source.pluginId} QUICK ${System.currentTimeMillis() - speed}ms story=${said?.story?.length} tags=${said?.genres?.size} $url")
         if (said?.story == null) silent.merge(source.id, 1, Int::plus) else silent.remove(source.id)
         return said
     }
@@ -78,7 +76,7 @@ internal object MugiQuickPage {
         // some put the whole story in the page's own description, others only its beginning
         val story = whole ?: short?.replace(Cut, "…")
         val tags = meta("og:novel:genre", "og:novel:category", "book:genre", "books:genre")?.split(',', '|', ';', '/')
-            ?: page.select("[itemprop=genre]").eachText().flatMap { it.split(',') }
+            ?: page.select("[itemprop=genre]").eachText().flatMap { it.split(',') }.ifEmpty { inList(page) }
         val status = meta("og:novel:status", "og:novel:book_status")?.lowercase().orEmpty()
         return Said(
             story, meta("og:novel:author", "books:author", "book:author") ?: page.selectFirst("[itemprop=author]")?.let { it.attr("content").ifBlank { it.text() } }?.trim()?.takeIf { it.length in 1..60 },
@@ -91,6 +89,10 @@ internal object MugiQuickPage {
             },
         )
     }
+
+    /** "Genre: Action, Fantasy" in the list of facts beside the cover. */
+    private fun inList(page: Document): List<String> = page.select(".info-meta li, .info > div, .book-info li, .novel-info li, .post-content_item, .header-stats span")
+        .firstOrNull { Regex("""(?i)^\s*(genre|category|categories)""").containsMatchIn(it.text()) }?.select("a")?.eachText().orEmpty()
 
     /** Paragraphs stay apart; buttons like "See more" aren't part of the story. */
     private fun words(e: Element): String {

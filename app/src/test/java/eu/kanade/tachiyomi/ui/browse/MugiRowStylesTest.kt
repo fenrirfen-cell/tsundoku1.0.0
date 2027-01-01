@@ -17,14 +17,24 @@ class MugiRowStylesTest {
 
     @Test
     fun `what you picked is read back and nothing picked is Cards`() {
-        (MugiRowStyles.Pairs + MugiRowStyles.Pick(MugiStyle.BOOKS)).forEach { assertEquals(it, MugiRowStyles.read(MugiRowStyles.write(it))) }
+        (MugiRowStyles.Sets.map { it.second } + MugiRowStyles.Pick(MugiStyle.BOOKS)).forEach { assertEquals(it, MugiRowStyles.read(MugiRowStyles.write(it))) }
         assertEquals(MugiRowStyles.Pick(MugiStyle.CARDS), MugiRowStyles.read(null))
         assertEquals(MugiRowStyles.Pick(MugiStyle.CARDS), MugiRowStyles.read("GLOW"))
     }
 
     @Test
-    fun `a pair is two different looks and is there once`() {
-        assertTrue(MugiRowStyles.Pairs.all { it.second != null && it.second != it.first })
-        assertEquals(MugiRowStyles.Pairs.size, MugiRowStyles.Pairs.distinct().size)
+    fun `looks saved before became Covers`() {
+        assertEquals(MugiRowStyles.Pick(MugiStyle.BOXES), MugiRowStyles.read("BANDS+BOXES"))
+        assertEquals(MugiRowStyles.Pick(MugiStyle.DEPTH, MugiStyle.BOXES), MugiRowStyles.read("DEPTH+OPEN"))
+        assertTrue(MugiRowStyles.All.all { it == it.real } && MugiRowStyles.All.size == 11)
+    }
+
+    @Test
+    fun `a standing book shows its cover its spine and its pages inside its picture`() {
+        val b = eu.kanade.presentation.browse.MugiBookShape(300f)
+        (b.cover + b.spine + b.pages).toList().chunked(2).forEach { (x, y) -> assertTrue(x >= -1f && x <= 301f && y >= -1f && y <= b.tall + 1f, "$x $y") }
+        assertEquals(b.spine[2], b.cover[0], 0.01f)
+        // the far side is shorter
+        assertTrue(b.cover[5] - b.cover[3] < b.cover[7] - b.cover[1])
     }
 }

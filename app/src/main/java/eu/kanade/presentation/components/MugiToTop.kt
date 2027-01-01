@@ -36,17 +36,29 @@ import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.LocalToTopHost
 import tachiyomi.presentation.core.components.ToTopHost
 
+/** The way up of the page on Home: the Home button in the bar becomes Top then, and no arrow lies over the books (owner-approved, Jan 1). */
+object MugiTopWay {
+    internal val now = androidx.compose.runtime.mutableStateOf<ToTopHost.Way?>(null)
+}
+
 /**
  * Draws "Return to top" over [content], [bottom] above its lower edge (owner, Dec 27): the same button as Cinema's, in the
  * Library's navy, or the Private Library's plum and red while that's open.
  */
 @Composable
-fun MugiToTopHost(modifier: Modifier = Modifier, bottom: Dp? = null, content: @Composable BoxScope.() -> Unit) {
+fun MugiToTopHost(modifier: Modifier = Modifier, bottom: Dp? = null, inBar: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val host = remember { ToTopHost() }
     CompositionLocalProvider(LocalToTopHost provides if (EmbeddedHost.isMugi) host else null) {
         Box(modifier) {
             content()
-            val way = host.way
+            val way = host.way.takeIf { !inBar }
+            if (inBar) {
+                val up = host.way
+                androidx.compose.runtime.DisposableEffect(up) {
+                    MugiTopWay.now.value = up
+                    onDispose { if (MugiTopWay.now.value === up) MugiTopWay.now.value = null }
+                }
+            }
             val scope = rememberCoroutineScope()
             val secret = MugiIslandLook.secretNow()
             val room = (bottom ?: (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp)) + if (host.raised) 72.dp else 0.dp

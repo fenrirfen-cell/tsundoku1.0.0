@@ -262,6 +262,6 @@ internal fun MugiSetupEditor(page: String, rows: List<MugiEditRow>, more: Pair<S
     MugiPageEditor(
         rows,
         MugiPageChanges({ MugiRowSetup.set(page, MugiRowSetup.of(page).copy(order = it)) }, { id, on -> MugiRowSetup.show(page, id, on) }, { id, l -> MugiRowSetup.look(page, id, l) }) { MugiRowSetup.set(page, was); MugiRowStyles.use(looked) },
-        more, onClose,
+        more, page, onClose,
     )
 }

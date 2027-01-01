@@ -87,7 +87,8 @@ internal class MugiPageChanges(val onOrder: (List<String>) -> Unit, val onShow: 
  * [more]: what only Home has.
  */
 @Composable
-internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, more: Pair<String, () -> Unit>? = null, onClose: () -> Unit) {
+internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, more: Pair<String, () -> Unit>? = null, page: String? = null, onClose: () -> Unit) {
+    var looks by remember { mutableStateOf(false) }
     val before = remember { MugiGlass.look }
     val head = remember { MugiHeads.look.value }
 
@@ -139,10 +140,7 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
                     }
                 }
                 item(key = "head") { MugiHeadPicker(eu.kanade.presentation.library.components.MugiRecentSources.novels.value) }
-                item(key = "style") {
-                    val some = rows.filter { it.on }.firstNotNullOfOrNull { r -> r.books?.takeIf { it.size >= 4 } } ?: rows.flatMap { it.books.orEmpty() }.distinctBy { it.manga.id }.take(6)
-                    MugiStylePicker(remember(some.take(6).map { it.manga.id }) { some.take(6) }, eu.kanade.presentation.library.components.MugiRecentSources.novels.value)
-                }
+                if (page != null) item(key = "style") { MugiStyleLine { looks = true } }
                 item(key = "theme") {
                     Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).padding(vertical = 13.dp)) {
                         Text("Theme", color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp).semantics { heading() })
@@ -152,6 +150,7 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
                 }
             }
         }
+        if (looks && page != null) MugiStylePage(page, rows, eu.kanade.presentation.library.components.MugiRecentSources.novels.value) { looks = false }
     }
 }
 

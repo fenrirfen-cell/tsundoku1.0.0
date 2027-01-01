@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
@@ -1495,13 +1496,16 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
     onHoldLibrary: (() -> Unit)? = null,
     shadow: Boolean = false,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val context = LocalContext.current
     pages.shown.forEach { p ->
         val here = p == pages.current
         val library = p == MugiReadPages.Page.LIBRARY
+        // scrolled far down on Home: this button brings you back up
+        val up = if (here && p == MugiReadPages.Page.HOME) MugiTopWay.now.value else null
         ReadBarButton(
-            label = p.label,
-            icon = when (p) {
+            label = if (up != null) "Top" else p.label,
+            icon = if (up != null) Icons.Filled.ArrowUpward else when (p) {
                 MugiReadPages.Page.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook
                 MugiReadPages.Page.HOME -> Icons.Filled.Home
                 MugiReadPages.Page.SETTINGS -> Icons.Filled.Settings
@@ -1515,10 +1519,11 @@ private fun androidx.compose.foundation.layout.RowScope.ReadBarPages(
             onHold = if (library && here) onHoldLibrary else null,
             action = when {
                 library && here -> if (wheelOn) "Put the wheel away" else "Show the wheel"
+                up != null -> "Return to top"
                 p == MugiReadPages.Page.HOME && here -> "Search"
                 else -> "Open ${p.label}"
             },
-        ) { if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
+        ) { if (up != null) scope.launch { up.go() } else if (library && here) MugiReadWheelRow.toggle(context) else pages.open(p) }
     }
 }
 

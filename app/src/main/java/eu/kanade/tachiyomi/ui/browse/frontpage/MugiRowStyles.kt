@@ -6,8 +6,13 @@ import uy.kohesive.injekt.api.get
 
 /** The shape a row's books have (owner-approved pictures, Dec 31). Colors, names and buttons are the same in all of them. */
 internal enum class MugiStyle(val title: String) {
-    BOXES("Boxes"), OPEN("Open"), CARDS("Cards"), POSTERS("Posters"), TILES("Tiles"), DEPTH("3D"), BANDS("Bands"),
-    PANELS("Manga panels"), BOOKS("Real books"), ARCHES("Arches"), COLLECTOR("Collector"), MIRROR("Mirror"), MIXED("Big and small"),
+    BOXES("Covers"), OPEN("Covers"), CARDS("Cards"), POSTERS("Posters"), TILES("Tiles"), DEPTH("3D"), BANDS("Covers"),
+    PANELS("Manga panels"), BOOKS("Real books"), ARCHES("Arches"), COLLECTOR("Collector"), MIRROR("Mirror"), MIXED("Big and small");
+
+    /** Boxes, Open and Bands became one look (owner-approved, Jan 1); what was saved before still counts. */
+    val real: MugiStyle get() = if (this == OPEN || this == BANDS) BOXES else this
+
+    companion object { fun of(name: String?): MugiStyle? = entries.firstOrNull { it.name == name }?.real }
 }
 
 /** The one or two looks you picked. With two, the rows take turns. One pick for Home, every source's page and AniList. */
@@ -17,14 +22,17 @@ internal object MugiRowStyles {
         fun at(place: Int): MugiStyle = if (second != null && place.coerceAtLeast(0) % 2 == 1) second else first
     }
 
-    /** Pairs that go well together, six at a time. */
-    val Pairs = listOf(
-        Pick(MugiStyle.POSTERS, MugiStyle.TILES), Pick(MugiStyle.ARCHES, MugiStyle.MIRROR),
-        Pick(MugiStyle.COLLECTOR, MugiStyle.PANELS), Pick(MugiStyle.MIXED, MugiStyle.CARDS),
-        Pick(MugiStyle.BOOKS, MugiStyle.TILES), Pick(MugiStyle.MIXED, MugiStyle.MIRROR),
-        Pick(MugiStyle.POSTERS, MugiStyle.CARDS), Pick(MugiStyle.DEPTH, MugiStyle.OPEN),
-        Pick(MugiStyle.PANELS, MugiStyle.POSTERS), Pick(MugiStyle.COLLECTOR, MugiStyle.TILES),
-        Pick(MugiStyle.ARCHES, MugiStyle.CARDS), Pick(MugiStyle.BANDS, MugiStyle.BOXES),
+    /** The eleven you can pick, in this order. */
+    val All = listOf(
+        MugiStyle.BOXES, MugiStyle.CARDS, MugiStyle.POSTERS, MugiStyle.TILES, MugiStyle.BOOKS, MugiStyle.DEPTH,
+        MugiStyle.PANELS, MugiStyle.MIXED, MugiStyle.COLLECTOR, MugiStyle.ARCHES, MugiStyle.MIRROR,
+    )
+
+    /** Ready-made: looks that go well together. */
+    val Sets = listOf(
+        "Clean" to Pick(MugiStyle.BOXES), "Bookshelf" to Pick(MugiStyle.BOOKS), "Manga page" to Pick(MugiStyle.PANELS, MugiStyle.BOXES),
+        "Showroom" to Pick(MugiStyle.DEPTH, MugiStyle.CARDS), "Cinema" to Pick(MugiStyle.POSTERS, MugiStyle.BOXES), "Magazine" to Pick(MugiStyle.MIXED, MugiStyle.BOXES),
+        "Collection" to Pick(MugiStyle.COLLECTOR, MugiStyle.TILES), "Gallery" to Pick(MugiStyle.ARCHES, MugiStyle.MIRROR),
     )
 
     private fun prefs() = runCatching {
@@ -42,7 +50,7 @@ internal object MugiRowStyles {
     fun write(p: Pick) = listOfNotNull(p.first.name, p.second?.name).joinToString("+")
 
     fun read(text: String?): Pick {
-        val both = text.orEmpty().split("+").mapNotNull { n -> MugiStyle.entries.firstOrNull { it.name == n } }
-        return Pick(both.getOrNull(0) ?: MugiStyle.CARDS, both.getOrNull(1))
+        val both = text.orEmpty().split("+").mapNotNull { MugiStyle.of(it) }
+        return Pick(both.getOrNull(0) ?: MugiStyle.CARDS, both.getOrNull(1)?.takeIf { it != both[0] })
     }
 }

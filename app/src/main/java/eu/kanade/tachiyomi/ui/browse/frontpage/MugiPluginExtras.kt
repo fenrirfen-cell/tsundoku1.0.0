@@ -4,9 +4,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * Rows under a plugin's own ones (owner-approved, Dec 31): books like the ones you read, and what everyone reads now. They
@@ -31,6 +35,7 @@ internal object MugiPluginExtras {
     private val about = mutableStateMapOf<String, String>()
     private val at = HashMap<Boolean, Long>()
     private val busy = Mutex()
+    private const val TRIES = 20
     private const val KEEP_MS = 30 * 60_000L
     private fun key(name: String, novel: Boolean) = (if (novel) "n|" else "m|") + name
 
@@ -70,22 +75,34 @@ internal object MugiPluginExtras {
             MugiAniList.know()
             val hidden = MugiRowSetup.sharedOff()
             var any = false
-            val last = MugiTaste.now.value.last.filter { it.book.novel == novel }.map { it.book.title }.distinct()
-            var n = 0
-            for (title in last.take(5)) {
-                if (n == 2) break
-                val name = if (n == 0) READ else AGAIN
-                if (name in hidden) { n++; continue }
-                val like = MugiStoryLink.about(title, novel)?.like.orEmpty()
-                if (like.size < 4) continue
-                about[key(name, novel)] = title
-                books[key(name, novel)] = MugiAniList.shelved(like.map { it.book }).map { b -> MugiShelfBook(b.manga, b.chapter, b.ago, b.from, "Like $title") }
-                any = true
-                n++
-            }
-            for (e in all.filter { it.name !in hidden && it.name != READ && it.name != AGAIN }) {
-                val page = if (e.from != null) e.from.list((if (novel) "n" else "m") + e.list, 1) else MugiAniList.more(Kind.AL_TRENDING, novel, null, 1)
-                if (page.books.isNotEmpty()) { books[key(e.name, novel)] = page.books.take(24); any = true }
+            coroutineScope {
+                // what everyone reads doesn't wait for your own books
+                launch {
+                    for (e in all.filter { it.name !in hidden && it.name != READ && it.name != AGAIN }) {
+                        val page = if (e.from != null) e.from.list((if (novel) "n" else "m") + e.list, 1) else MugiAniList.more(Kind.AL_TRENDING, novel, null, 1)
+                        if (page.books.isNotEmpty()) { books[key(e.name, novel)] = page.books.take(24); any = true }
+                    }
+                }
+                launch {
+                    // sites often have their own name for a book, so a few don't match (owner, Jan 1: this row was missing): the
+                    // books you read lately are tried until two did, by the id you or a tracker gave them first
+                    val ids = runCatching {
+                        eu.kanade.presentation.more.MugiBookIdentity.matches(Injekt.get<android.app.Application>()).filter { it.usable }.mapNotNull { m -> m.aniListId?.takeIf { it > 0 }?.let { m.mangaId to it } }.toMap()
+                    }.getOrDefault(emptyMap())
+                    val last = MugiTaste.now.value.last.map { it.book }.filter { it.novel == novel }.distinctBy { it.title }
+                    var n = 0
+                    for (book in last.take(TRIES)) {
+                        if (n == 2) break
+                        val name = if (n == 0) READ else AGAIN
+                        if (name in hidden) { n++; continue }
+                        val like = MugiStoryLink.about(book.title, novel, ids[book.id])?.like.orEmpty()
+                        if (like.size < 4) continue
+                        about[key(name, novel)] = book.title
+                        books[key(name, novel)] = MugiAniList.shelved(like.map { it.book }).map { b -> MugiShelfBook(b.manga, b.chapter, b.ago, b.from, "Like ${book.title}") }
+                        any = true
+                        n++
+                    }
+                }
             }
             if (any) at[novel] = now
         }

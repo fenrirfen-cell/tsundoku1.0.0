@@ -105,7 +105,6 @@ class JsSource(
                 }
                 if (existing != null) return@withLock existing
 
-                val speedStart = System.currentTimeMillis()
                 val runtime = PluginRuntime(pluginId, context, dispatcher, baseUrl, protobuf = listOf("rotobuf", "etchProto", "arseProto").any { it in jsCode })
                 val newInstance = try {
                     runtime.executePlugin(jsCode)
@@ -126,7 +125,6 @@ class JsSource(
                     )
                 }
 
-                android.util.Log.i("MugiSpeed", "$pluginId lane$number START ${System.currentTimeMillis() - speedStart}ms code=${jsCode.length}")
                 synchronized(instanceLock) {
                     lastUsed = System.currentTimeMillis()
                     cachedInstance = newInstance
@@ -159,7 +157,6 @@ class JsSource(
                 throw e
             }
 
-            val speedCall = System.currentTimeMillis()
             val token = "tsundoku_${System.nanoTime()}"
             val escapedSiteOverride = siteOverride
                 ?.takeIf { it.isNotBlank() }
@@ -228,7 +225,6 @@ class JsSource(
                 val error = instance.execute("globalThis.__tsundoku_error_$token") as? String
                 val jsonResult = instance.execute("globalThis.__tsundoku_result_$token") as? String
 
-                android.util.Log.i("MugiSpeed", "$pluginId lane$number CALL ${System.currentTimeMillis() - speedCall}ms polls=$attempts size=${jsonResult?.length} err=${error?.take(80)} ${methodCall.take(70)}")
                 // Cleanup global variables AFTER reading
                 instance.execute(
                     """

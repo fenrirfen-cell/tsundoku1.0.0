@@ -73,6 +73,6 @@ internal object MugiRowSetup {
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val l = o.optJSONObject("l")
         Setup(list("o"), list("x").toSet(), l?.keys()?.asSequence()?.mapNotNull { k -> Look.entries.firstOrNull { it.name == l.getString(k) }?.let { k to it } }?.toMap().orEmpty(),
-            o.optJSONObject("s")?.let { st -> st.keys().asSequence().mapNotNull { k -> MugiStyle.entries.firstOrNull { it.name == st.getString(k) }?.let { k to it } }.toMap() }.orEmpty())
+            o.optJSONObject("s")?.let { st -> st.keys().asSequence().mapNotNull { k -> MugiStyle.of(st.getString(k))?.let { k to it } }.toMap() }.orEmpty())
     }.getOrDefault(Setup())
 }

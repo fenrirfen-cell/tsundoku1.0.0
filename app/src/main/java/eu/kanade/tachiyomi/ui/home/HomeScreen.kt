@@ -339,6 +339,7 @@ object HomeScreen : Screen() {
                                 eu.kanade.presentation.components.MugiToTopHost(
                                     Modifier.fillMaxSize(),
                                     bottom = (if (behindIsland) islandInset else pad) + 14.dp,
+                                    inBar = it == BrowseTab && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.collectAsState().value,
                                 ) {
                                     val libGlow = mugi && eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && (it == LibraryTab || it == NovelsTab)
                                     if (libGlow) {

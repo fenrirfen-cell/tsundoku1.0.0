@@ -1,7 +1,11 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,30 +19,38 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -47,14 +59,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +81,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.MugiBackdrop
 import eu.kanade.presentation.components.MugiGlass
@@ -72,19 +90,26 @@ import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiFeed
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiStyle
+import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * The thirteen looks of a row (owner-approved pictures, Dec 31). Only the shape of the books differs: the theme's colors, the
- * names, the space around a row and what the buttons do are the same, so any two go together.
+ * The eleven looks of a row (owner-approved pictures, Jan 1). Every row lies in the same glass card with the same title; only
+ * the books in it differ. No dots: the next book looks in at the edge, so you can see that there is more.
  */
 
-private val CardRound = RoundedCornerShape(18.dp)
-private val PosterRound = RoundedCornerShape(17.dp)
+private val CardRound = RoundedCornerShape(17.dp)
+private val PosterRound = RoundedCornerShape(16.dp)
 private val ArchCover = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 12, bottomStartPercent = 12)
-private val BookRound = RoundedCornerShape(topStart = 5.dp, topEnd = 11.dp, bottomEnd = 11.dp, bottomStart = 5.dp)
 private val PosterSoft = Color(0xD1FFFFFF)
+private val FoilInk = Color(0xFF3A2813)
+
+/** How much of the next group of books looks in at the edge. */
+private val Peek = 18.dp
 
 // ---- the shapes ----
 
@@ -113,76 +138,139 @@ internal class MugiLean(private val left: Boolean, private val right: Boolean, p
     }
 }
 
-/** A collector card: a bright metal edge around a deep card. Both let the page through, so they take the theme's color. */
-internal fun Modifier.mugiCollector(round: Dp): Modifier = drawBehind {
-    val light = MugiGlass.light
-    val rim = 3.dp.toPx()
-    val r = round.toPx()
-    val dim = if (light) lerp(Color.White, MugiGlass.progress, 0.38f) else Color(0x6BFFFFFF)
-    val lit = if (light) Color.White else Color(0xF2FFFFFF)
-    drawRoundRect(
-        Brush.verticalGradient(if (light) listOf(Color(0xE0FFFFFF), Color(0xB8FFFFFF)) else listOf(Color(0x7A14122A), Color(0xB30E0C1E))),
-        topLeft = Offset(rim, rim), size = Size(size.width - rim * 2, size.height - rim * 2), cornerRadius = CornerRadius(r - rim),
+/** A collector card: gold foil. */
+internal fun Modifier.mugiCollector(round: Dp): Modifier = shadow(4.dp, RoundedCornerShape(round), ambientColor = Color(0xFF7A5C2A), spotColor = Color(0xFF7A5C2A)).clip(RoundedCornerShape(round)).drawBehind {
+    drawRect(
+        Brush.linearGradient(
+            0f to Color(0xFFE9C98A), 0.3f to Color(0xFFFFF1CF), 0.6f to Color(0xFFD9B06A), 1f to Color(0xFFF6E0B0),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        ),
     )
-    drawRoundRect(
-        Brush.linearGradient(0f to lit, 0.22f to dim, 0.42f to lit, 0.62f to dim, 0.82f to lit, 1f to dim, start = Offset.Zero, end = Offset(size.width, size.height)),
-        topLeft = Offset(rim / 2, rim / 2), size = Size(size.width - rim, size.height - rim), cornerRadius = CornerRadius(r - rim / 2), style = Stroke(rim),
-    )
-}.clip(RoundedCornerShape(round)).padding(3.dp)
+}
 
-/** A book you could pick up: its spine on the left, its pages on the right and under it. */
+/** A small card that lies on the row's own card. */
+private fun Modifier.raised(shape: Shape): Modifier =
+    if (MugiGlass.light) shadow(3.dp, shape, ambientColor = Color(0xFF7A5C2A), spotColor = Color(0xFF7A5C2A)).background(Color(0xFFFFFDF9), shape).clip(shape)
+    else background(Color(0x21FFFFFF), shape).border(1.dp, Color(0x2EFFFFFF), shape).clip(shape)
+
+// ---- a real book ----
+
+/** Pure (tested): where the corners of a standing book are on the screen, as seen from a bit above and from its left. */
+internal class MugiBookShape(wide: Float) {
+    private val turn = Math.toRadians(24.0)
+    private val tip = Math.toRadians(9.0)
+
+    /** The cover's own size and how thick the book is. */
+    val w = wide / 1.03f
+    val h = w * 1.45f
+    val d = w * 0.28f
+    private val left = d * sin(turn).toFloat()
+    private val far = w * 9.5f
+    private val up = (raw(w, -h, -d).second).let { -it }
+
+    /** The whole picture's height. */
+    val tall = up + 2f
+
+    private fun raw(x: Float, y: Float, z: Float): Pair<Float, Float> {
+        val x1 = x * cos(turn) + z * sin(turn)
+        val z1 = -x * sin(turn) + z * cos(turn)
+        val y1 = y * cos(tip) + z1 * sin(tip)
+        val z2 = -y * sin(tip) + z1 * cos(tip)
+        // a little perspective, seen from the middle of the cover
+        val k = far / (far - z2)
+        return ((x1 - w / 2) * k + w / 2).toFloat() to ((y1 + h / 2) * k - h / 2).toFloat()
+    }
+
+    private fun at(x: Float, y: Float, z: Float): List<Float> = raw(x, y, z).let { (a, b) -> listOf(a + left, b + up) }
+
+    /** Corners from the top left, clockwise. */
+    val cover = (at(0f, -h, 0f) + at(w, -h, 0f) + at(w, 0f, 0f) + at(0f, 0f, 0f)).toFloatArray()
+    val spine = (at(0f, -h, -d) + at(0f, -h, 0f) + at(0f, 0f, 0f) + at(0f, 0f, -d)).toFloatArray()
+    val pages = (at(0f, -h, -d) + at(w, -h, -d) + at(w, -h, 0f) + at(0f, -h, 0f)).toFloatArray()
+}
+
+/** Draws what's inside as if it lay on the side of a book with these [corners]. */
+private fun Modifier.onSide(corners: FloatArray): Modifier = drawWithContent {
+    val m = android.graphics.Matrix()
+    m.setPolyToPoly(floatArrayOf(0f, 0f, size.width, 0f, size.width, size.height, 0f, size.height), 0, corners, 0, 4)
+    drawIntoCanvas { c ->
+        c.nativeCanvas.save()
+        c.nativeCanvas.concat(m)
+        this@drawWithContent.drawContent()
+        c.nativeCanvas.restore()
+    }
+}
+
+/** A book you could pick up: its spine with its name, its cover, the pages on top and the shadow where it stands. */
 @Composable
-private fun RealBook(book: Manga, modifier: Modifier, badge: Boolean = true) = Box(modifier) {
-    Box(
-        Modifier.matchParentSize().padding(start = 4.dp, top = 4.dp).shadow(9.dp, BookRound).clip(BookRound).drawBehind {
-            drawRect(Color(0xFFF1ECE0))
-            val step = 1.7.dp.toPx()
-            var x = size.width
-            while (x > size.width - 9.dp.toPx()) {
-                drawRect(Color(0xFFCBC4B3), Offset(x, 0f), Size(step * 0.38f, size.height))
-                x -= step
+private fun RealBook(book: Manga, title: String, wide: Dp, modifier: Modifier = Modifier, badge: Boolean = true) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shape = remember(wide, density) { MugiBookShape(with(density) { wide.toPx() }) }
+    with(density) {
+        Box(
+            modifier.size(wide, shape.tall.toDp()).drawBehind {
+                val s = shape
+                // where it stands
+                drawOval(
+                    Brush.radialGradient(listOf(Color(0x8C2A1A08), Color(0x002A1A08)), center = Offset(s.w * 0.6f, s.tall - s.h * 0.012f), radius = s.w * 0.62f),
+                    topLeft = Offset(-s.w * 0.02f, s.tall - s.h * 0.07f), size = Size(s.w * 1.24f, s.h * 0.11f),
+                )
+                val p = s.pages
+                drawPath(
+                    Path().apply { moveTo(p[0], p[1]); lineTo(p[2], p[3]); lineTo(p[4], p[5]); lineTo(p[6], p[7]); close() },
+                    Brush.horizontalGradient(listOf(Color(0xFFD9CBA8), Color(0xFFFBF4E2), Color(0xFFFBF4E2), Color(0xFFE4D6B4)), startX = p[0], endX = p[2]),
+                )
+            },
+        ) {
+            // the spine carries on with the colors at the edge of the cover
+            Box(Modifier.onSide(shape.spine).size(shape.d.toDp(), shape.h.toDp()).clipToBounds(), contentAlignment = Alignment.Center) {
+                AsyncImage(
+                    book.asMangaCover(), contentDescription = null, contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize().wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth((shape.d * 14).toDp()),
+                )
+                Box(Modifier.matchParentSize().background(Color(0x8F15110C)))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0x33000000), 0.4f to Color(0x38FFFFFF), 0.7f to Color.Transparent, 1f to Color(0x70000000))))
+                Box(Modifier.matchParentSize().padding(vertical = (shape.h * 0.02f).toDp()).drawBehind {
+                    drawRect(Color(0xFFE9CF8C), size = Size(size.width, 1.3.dp.toPx()))
+                    drawRect(Color(0xFFE9CF8C), topLeft = Offset(0f, size.height - 1.3.dp.toPx()), size = Size(size.width, 1.3.dp.toPx()))
+                })
+                Text(
+                    title, color = Color(0xFFFFF6E0), fontSize = (shape.d * 0.46f).toSp(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.requiredWidth((shape.h * 0.84f).toDp()).rotate(90f),
+                )
             }
-            var y = size.height
-            while (y > size.height - 7.dp.toPx()) {
-                drawRect(Color(0xFFCBC4B3), Offset(0f, y), Size(size.width, step * 0.38f))
-                y -= step
+            val round = RoundedCornerShape(topStart = 2.dp, topEnd = 5.dp, bottomEnd = 5.dp, bottomStart = 2.dp)
+            Box(Modifier.onSide(shape.cover).size(shape.w.toDp(), shape.h.toDp()).clip(round)) {
+                MugiCoverArt(book, Modifier.fillMaxSize(), badge, round)
+                // the groove where it folds open, and the light on the cover
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.horizontalGradient(
+                            0f to Color(0x38FFFFFF), 0.02f to Color.Transparent, 0.05f to Color.Transparent, 0.065f to Color(0x60000000), 0.085f to Color(0x42FFFFFF), 0.12f to Color.Transparent,
+                            0.38f to Color(0x22FFFFFF), 0.6f to Color.Transparent, 1f to Color(0x2B000000),
+                        ),
+                    ),
+                )
             }
-        },
-    )
-    Box(Modifier.fillMaxSize().padding(end = 5.dp, bottom = 5.dp).clip(BookRound)) {
-        MugiCoverArt(book, Modifier.fillMaxSize(), badge, BookRound)
-        Box(Modifier.fillMaxHeight().fillMaxWidth(0.11f).background(Brush.horizontalGradient(0f to Color(0x55FFFFFF), 0.25f to Color(0x10FFFFFF), 0.72f to Color(0x59000000), 0.84f to Color(0x2EFFFFFF), 1f to Color.Transparent)))
+        }
     }
 }
 
 /** The end of the cover again, upside down and fading, as if it stood on a shining floor. */
 @Composable
-private fun Mirrored(book: Manga, modifier: Modifier, ratio: Float = 0.7f) = Box(
-    modifier.padding(top = 3.dp).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+private fun Mirrored(book: Manga, modifier: Modifier, ratio: Float = 0.7f, strong: Float = 0.42f) = Box(
+    modifier.padding(top = 2.dp).clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
-        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = if (MugiGlass.light) 0.42f else 0.62f), 0.95f to Color.Transparent), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = strong), 0.95f to Color.Transparent), blendMode = BlendMode.DstIn)
     },
 ) {
     AsyncImage(
         book.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).aspectRatio(ratio).graphicsLayer { scaleY = -1f }.blur(1.dp),
+        modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).aspectRatio(ratio).graphicsLayer { scaleY = -1f },
     )
 }
 
-/** A cover in the shape of the look: lists use it. */
-@Composable
-internal fun MugiStyledArt(style: MugiStyle, book: Manga, modifier: Modifier, badge: Boolean = true, round: Dp = 14.dp) = when (style) {
-    MugiStyle.BOOKS -> RealBook(book, modifier, badge)
-    MugiStyle.ARCHES -> MugiCoverArt(book, modifier, badge, ArchCover, look = Alignment.TopCenter)
-    MugiStyle.PANELS -> MugiLean(left = false, right = true, by = if (round < 12.dp) 9.dp else 16.dp, round = if (round < 12.dp) 5.dp else 8.dp).let { MugiCoverArt(book, modifier.border(1.5.dp, MugiGlass.ink, it), badge, it) }
-    MugiStyle.COLLECTOR -> RoundedCornerShape(round - 2.dp).let { MugiCoverArt(book, modifier.border(1.5.dp, Color(0x8CFFFFFF), it), badge, it) }
-    else -> MugiCoverArt(book, modifier, badge, RoundedCornerShape(round))
-}
-
 // ---- words ----
-
-/** Small words on a lit box: the usual grey can't be read there. */
-private val OnLit: Color get() = MugiGlass.ink.copy(alpha = 0.86f)
 
 /** The one line under a name: the new chapter, and its genre when both fit. */
 @Composable
@@ -192,38 +280,40 @@ private fun under(shelved: MugiShelfBook, book: Manga, novel: Boolean): String {
     return if (tag.isNotEmpty() && chapter.length + tag.length <= 17) "$chapter · $tag" else chapter
 }
 
+/** [even]: a short name takes the room of [lines] too, so the lines under names beside each other are at the same height. */
 @Composable
-private fun Name(text: String, lines: Int, modifier: Modifier = Modifier, size: TextUnit = 13.5.sp, color: Color = MugiGlass.ink, center: Boolean = false, style: TextStyle = TextStyle.Default) = Text(
-    text, color = color, fontSize = size, lineHeight = size * 1.24f, fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis,
-    textAlign = if (center) TextAlign.Center else null, style = style, modifier = modifier,
+private fun Name(text: String, lines: Int, modifier: Modifier = Modifier, size: TextUnit = 13.5.sp, color: Color = MugiGlass.ink, center: Boolean = false, even: Boolean = false) = Text(
+    text, color = color, fontSize = size, lineHeight = size * 1.24f, fontWeight = FontWeight.Bold, maxLines = lines, minLines = if (even) lines else 1, overflow = TextOverflow.Ellipsis,
+    textAlign = if (center) TextAlign.Center else null, modifier = modifier,
 )
 
-/** Room for the whole name and the line under it, so cards beside each other end at the same height. */
 @Composable
-private fun Words(lines: Int, more: Boolean, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val tall = with(androidx.compose.ui.platform.LocalDensity.current) { (13.5f * 1.24f * lines + if (more) 15f else 0f).sp.toDp() } + if (more) 3.dp else 0.dp
-    Column(modifier.heightIn(min = tall), content = content)
+private fun Under(text: String, modifier: Modifier = Modifier, color: Color = MugiGlass.soft, center: Boolean = false) = Text(
+    text, color = color, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    textAlign = if (center) TextAlign.Center else null, modifier = modifier,
+)
+
+/** A cover's name and the line under it. */
+@Composable
+private fun Said(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, center: Boolean = false) {
+    val book = live(shelved.manga)
+    Column(modifier) {
+        Name(actions.titleOf(book), 2, Modifier.fillMaxWidth(), center = center, even = true)
+        Under(under(shelved, book, novel), Modifier.fillMaxWidth().padding(top = 2.dp), center = center)
+    }
 }
 
+/** What a big card says. */
 @Composable
-private fun Under(text: String, modifier: Modifier = Modifier, color: Color = MugiGlass.soft, center: Boolean = false, style: TextStyle = TextStyle.Default) = Text(
-    text, color = color, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    textAlign = if (center) TextAlign.Center else null, style = style, modifier = modifier,
-)
-
-/** What a big card says. [boxed]: the name goes first and the story has its own box. */
-@Composable
-private fun About(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, boxed: Boolean = false) {
+private fun About(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
     val told = told(book, novel)
     val from = actions.sourceOf?.invoke(book.source)
     val small = shelved.why ?: from?.name ?: told.author
     Column(modifier) {
-        if (!boxed && small != null) MugiQuiet(small)
-        Name(actions.titleOf(book), 2, Modifier.padding(top = if (boxed) 0.dp else 2.dp), 18.sp)
-        if (boxed && small != null) MugiQuiet(small, Modifier.padding(top = 2.dp))
-        val room = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)
-        Box(if (boxed && (told.story != null || told.waiting)) room.clip(RoundedCornerShape(9.dp)).background(MugiGlass.ink.copy(alpha = 0.1f)).padding(horizontal = 9.dp, vertical = 6.dp) else room) {
+        if (small != null) MugiQuiet(small)
+        Name(actions.titleOf(book), 2, Modifier.padding(top = 2.dp), 18.sp)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 5.dp)) {
             when {
                 told.story != null -> Text(told.story, color = MugiGlass.ink.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis)
                 told.waiting -> MugiWaiting(0.95f, 0.88f, 0.6f)
@@ -240,45 +330,60 @@ private fun About(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActi
 
 // ---- covers ----
 
-/** Rows of covers. [small]: the genres row, with less under a cover. [turn]: which row it is, so Big and small can swap sides. */
+/** Rows of covers, in the look you picked. */
 @Composable
-internal fun MugiStyledCovers(style: MugiStyle, feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, small: Boolean = false, turn: Int = 0) = when (style) {
-    MugiStyle.BOXES -> CoverPages(feed, novel, actions, small)
-    MugiStyle.OPEN, MugiStyle.BANDS -> CoverPages(feed, novel, actions, small, Edge)
-    MugiStyle.CARDS -> CoverPages(feed, novel, actions, small, Edge, 8.dp) { b, m -> Card(b, novel, actions, m, small) }
-    MugiStyle.BOOKS -> CoverPages(feed, novel, actions, small, Edge, 11.dp) { b, m -> BookCard(b, novel, actions, m, small) }
-    MugiStyle.ARCHES -> CoverPages(feed, novel, actions, small, Edge, 8.dp) { b, m -> Arch(b, novel, actions, m) }
-    MugiStyle.COLLECTOR -> CoverPages(feed, novel, actions, small, Edge, 8.dp) { b, m -> Collected(b, novel, actions, m) }
-    MugiStyle.MIRROR -> CoverPages(feed, novel, actions, small, Edge, 10.dp) { b, m -> Reflected(b, novel, actions, m, small) }
-    MugiStyle.POSTERS -> Posters(feed, novel, actions, small)
-    MugiStyle.TILES -> Groups(feed, novel, 4, 94.dp * 2 + 8.dp, small) { books, m -> TileGroup(books, novel, actions, m) }
-    MugiStyle.PANELS -> Panels(feed, novel, actions, small)
-    MugiStyle.DEPTH -> Turning(feed, novel, small) { b, m -> Card(b, novel, actions, m, small, one = true) }
-    MugiStyle.MIXED -> Groups(feed, novel, 3, 206.dp, small) { books, m -> Mixed(books, novel, actions, m, flip = turn % 2 == 1) }
+internal fun MugiStyledCovers(style: MugiStyle, feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = when (style) {
+    MugiStyle.BOXES, MugiStyle.OPEN, MugiStyle.BANDS -> CoverRow(feed, novel) { b, m -> PlainCover(b, novel, actions, m) }
+    MugiStyle.CARDS -> CoverRow(feed, novel, 1.6f) { b, m -> Card(b, novel, actions, m) }
+    MugiStyle.ARCHES -> CoverRow(feed, novel) { b, m -> Arch(b, novel, actions, m) }
+    MugiStyle.COLLECTOR -> CoverRow(feed, novel, 1.72f) { b, m -> Collected(b, novel, actions, m) }
+    MugiStyle.MIRROR -> CoverRow(feed, novel) { b, m -> Reflected(b, novel, actions, m) }
+    MugiStyle.POSTERS -> Posters(feed, novel, actions)
+    MugiStyle.BOOKS -> Shelf(feed, novel, actions)
+    MugiStyle.DEPTH -> Flow(feed, novel, actions, false)
+    MugiStyle.TILES -> Groups(feed, novel, 4, TileTall * 2 + 8.dp) { books, m -> TileGroup(books, novel, actions, m) }
+    MugiStyle.MIXED -> Groups(feed, novel, 4, 222.dp) { books, m -> Mixed(books, novel, actions, m) }
+    MugiStyle.PANELS -> Panels(feed, novel, actions)
+}
+
+/** Three whole covers on a phone and the edge of the next one. */
+@Composable
+private fun CoverRow(feed: MugiFeed, novel: Boolean, tall: Float = 1.8f, card: @Composable (MugiShelfBook, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val books = feed.books?.toList()
+    val across = mugiCoversAcross(maxWidth.value)
+    val gap = 10.dp
+    val one = (maxWidth - Edge - gap * across) / (across + 0.24f)
+    if (books == null) {
+        Row(Modifier.fillMaxWidth().padding(start = Edge).clipToBounds(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(across) { Box(Modifier.width(one).aspectRatio(1f / tall, matchHeightConstraintsFirst = false)) { Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverRound).background(MugiGlass.line)) } }
+        }
+        return@BoxWithConstraints
+    }
+    val row = rememberLazyListState()
+    val first by remember { derivedStateOf { row.firstVisibleItemIndex } }
+    MugiAsk(books, first, across * 2 + 1, novel)
+    MugiMore(feed, first + across, books.size, across)
+    LazyRow(
+        Modifier.fillMaxWidth(), state = row, contentPadding = PaddingValues(start = Edge, end = Edge, top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(gap),
+        flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start),
+    ) { itemsIndexed(books) { _, b -> card(b, Modifier.width(one)) } }
 }
 
 @Composable
-private fun Card(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, small: Boolean, one: Boolean = false) {
+private fun PlainCover(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
-    val lines = if (small || one) 1 else 2
-    Column(modifier.mugiGlass(CardRound).mugiOpens(book, actions).padding(start = 5.5.dp, end = 5.5.dp, top = 5.5.dp, bottom = 9.dp)) {
-        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.7f), shape = RoundedCornerShape(13.dp))
-        Words(lines, !small, Modifier.padding(top = 7.dp, start = 3.dp, end = 3.dp)) {
-            Name(actions.titleOf(book), lines)
-            if (!small) Under(under(shelved, book, novel), Modifier.padding(top = 3.dp))
-        }
+    Column(modifier.clip(CoverRound).mugiOpens(book, actions)) {
+        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.69f))
+        Said(shelved, novel, actions, Modifier.padding(top = 7.dp, start = 2.dp))
     }
 }
 
 @Composable
-private fun BookCard(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, small: Boolean) {
+private fun Card(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
-    Column(modifier.mugiOpens(book, actions)) {
-        RealBook(book, Modifier.fillMaxWidth().aspectRatio(0.72f))
-        Words(if (small) 1 else 2, !small, Modifier.padding(top = 8.dp, start = 1.dp)) {
-            Name(actions.titleOf(book), if (small) 1 else 2)
-            if (!small) Under(under(shelved, book, novel), Modifier.padding(top = 3.dp))
-        }
+    Column(modifier.raised(CardRound).mugiOpens(book, actions).padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 9.dp)) {
+        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.69f), shape = RoundedCornerShape(13.dp))
+        Said(shelved, novel, actions, Modifier.padding(top = 7.dp, start = 4.dp, end = 2.dp))
     }
 }
 
@@ -287,14 +392,10 @@ private fun Arch(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
     val book = live(shelved.manga)
     BoxWithConstraints(modifier) {
         val r = maxWidth / 2
-        Column(
-            Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(topStart = r, topEnd = r, bottomEnd = 18.dp, bottomStart = 18.dp)).mugiOpens(book, actions).padding(start = 5.5.dp, end = 5.5.dp, top = 5.5.dp, bottom = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val inner = r - 5.5.dp
-            MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.72f), shape = RoundedCornerShape(topStart = inner, topEnd = inner, bottomEnd = 13.dp, bottomStart = 13.dp), look = Alignment.TopCenter)
-            Name(actions.titleOf(book), 1, Modifier.padding(top = 7.dp, start = 3.dp, end = 3.dp), center = true)
-            Under(under(shelved, book, novel), Modifier.padding(top = 2.dp, start = 3.dp, end = 3.dp), center = true)
+        val shape = RoundedCornerShape(topStart = r, topEnd = r, bottomEnd = 13.dp, bottomStart = 13.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).mugiOpens(book, actions)) {
+            MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.71f).border(3.dp, if (MugiGlass.light) Color(0xFFFFFDF9) else Color(0x8CFFFFFF), shape), shape = shape, badgeAt = Alignment.BottomCenter, look = Alignment.TopCenter)
+            Said(shelved, novel, actions, Modifier.padding(top = 7.dp), center = true)
         }
     }
 }
@@ -304,39 +405,33 @@ private fun Collected(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
     val book = live(shelved.manga)
     val score = MugiBookFacts.of(book.title, novel)?.score
     val tag = mugiTagLine(book, novel).substringBefore(" · ")
-    Column(modifier.mugiCollector(18.dp).mugiOpens(book, actions).padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 6.dp)) {
-        Name(actions.titleOf(book), 1, Modifier.padding(start = 2.dp, end = 2.dp, bottom = 5.dp), 12.5.sp)
-        val r = RoundedCornerShape(10.dp)
-        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.78f).border(1.5.dp, Color(0x8CFFFFFF), r), shape = r)
+    Column(modifier.mugiCollector(15.dp).mugiOpens(book, actions).padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 7.dp)) {
+        Name(actions.titleOf(book), 1, Modifier.padding(start = 2.dp, end = 2.dp, bottom = 5.dp), 12.sp, FoilInk)
+        val r = RoundedCornerShape(9.dp)
+        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.74f).border(2.dp, Color(0x8CFFFFFF), r), shape = r)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(19.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val left = tag.ifEmpty { shelved.chapter?.let(::brief).orEmpty() }
             if (left.isNotEmpty()) {
-                Box(Modifier.weight(1f, fill = false).fillMaxHeight().clip(CircleShape).background(MugiGlass.ink.copy(alpha = 0.14f)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                    Text(left, color = MugiGlass.ink, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f, fill = false).fillMaxHeight().clip(CircleShape).background(Color(0x2E3A2813)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                    Text(left, color = FoilInk, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (score != null) {
                 Spacer(Modifier.weight(0.01f))
-                Text(mugiRating(score), color = MugiGlass.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("★ $score", color = FoilInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun Reflected(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, small: Boolean) {
+private fun Reflected(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
-    val shade = if (MugiGlass.light) TextStyle.Default else TextStyle(shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), 12f))
-    val round = RoundedCornerShape(11.dp)
-    Column(modifier.mugiOpens(book, actions)) {
-        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.7f).border(1.dp, if (MugiGlass.light) Color(0xB3FFFFFF) else Color(0x66FFFFFF), round), shape = round)
-        Box(Modifier.fillMaxWidth().height(if (small) 44.dp else 56.dp)) {
-            Mirrored(book, Modifier.fillMaxWidth().height(50.dp))
-            Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Name(actions.titleOf(book), 1, Modifier.fillMaxWidth(), center = true, style = shade)
-                if (!small) Under(under(shelved, book, novel), Modifier.fillMaxWidth().padding(top = 1.dp), if (MugiGlass.light) MugiGlass.soft else PosterSoft, true, shade)
-            }
-        }
+    val round = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
+    Column(modifier.clip(round).mugiOpens(book, actions)) {
+        MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.72f), shape = round)
+        Mirrored(book, Modifier.fillMaxWidth().height(26.dp), 0.72f)
+        Said(shelved, novel, actions, Modifier.padding(top = 3.dp, start = 2.dp))
     }
 }
 
@@ -345,68 +440,62 @@ private fun Reflected(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
 private fun BoxScope.Shade(from: Float) = Box(Modifier.matchParentSize().background(Brush.verticalGradient(from to Color.Transparent, from + (1f - from) * 0.72f to Color(0xD9000000), 1f to Color(0xE6000000))))
 
 @Composable
-private fun Posters(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, small: Boolean) {
-    val wide = if (small) 140.dp else 160.dp
-    val tall = if (small) 187.dp else 220.dp
-    val books = feed.books?.toList()
-    if (books == null) {
-        Row(Modifier.fillMaxWidth().clipToBounds().padding(start = Edge, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) { repeat(2) { Box(Modifier.size(wide, tall).mugiGlass(PosterRound)) } }
-        return
-    }
-    val pager = rememberPagerState { books.size }
-    val at = if (!pager.canScrollForward && pager.canScrollBackward) books.lastIndex else pager.currentPage
-    MugiAsk(books, pager.currentPage, 6, novel)
-    MugiMore(feed, at, books.size, 3)
-    HorizontalPager(
-        pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 9.dp, beyondViewportPageCount = 1, key = { it },
-        flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, androidx.compose.foundation.pager.PagerSnapDistance.atMost(4)),
-    ) { n ->
-        val shelved = books.getOrNull(n) ?: return@HorizontalPager
-        val book = live(shelved.manga)
-        Box(Modifier.fillMaxWidth().height(tall).clip(PosterRound).mugiOpens(book, actions)) {
-            MugiCoverArt(book, Modifier.fillMaxSize(), shape = PosterRound, badgeAt = Alignment.TopStart)
-            Shade(0.35f)
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 9.dp, bottom = 10.dp)) {
-                Name(actions.titleOf(book), if (small) 1 else 2, size = 14.sp, color = Color.White)
-                if (!small) Under(under(shelved, book, novel), Modifier.padding(top = 2.dp), PosterSoft)
-            }
-            Box(Modifier.matchParentSize().border(1.dp, Color(0x40FFFFFF), PosterRound))
+private fun Poster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, lines: Int = 2) {
+    val book = live(shelved.manga)
+    Box(modifier.clip(PosterRound).mugiOpens(book, actions)) {
+        MugiCoverArt(book, Modifier.fillMaxSize(), shape = PosterRound, badgeAt = Alignment.TopStart)
+        Shade(0.4f)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 10.dp, bottom = 11.dp)) {
+            Name(actions.titleOf(book), lines, size = 15.sp, color = Color.White)
+            Under(under(shelved, book, novel), Modifier.padding(top = 2.dp), PosterSoft)
         }
     }
-    if (small) Spacer(Modifier.height(6.dp)) else MugiDots(pager, at)
 }
 
-/** Pages of a few books that make one picture together; two such pictures side by side on a wide screen. */
 @Composable
-private fun Groups(feed: MugiFeed, novel: Boolean, many: Int, tall: Dp, small: Boolean, group: @Composable (List<MugiShelfBook>, Modifier) -> Unit) {
+private fun Posters(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val wide = minOf(176.dp, (maxWidth - Edge - 20.dp) / 2.14f)
+    val tall = wide * 1.32f
     val books = feed.books?.toList()
     if (books == null) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 16.dp).height(tall).mugiGlass(CardRound))
-        return
+        Row(Modifier.fillMaxWidth().clipToBounds().padding(start = Edge), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(2) { Box(Modifier.size(wide, tall).clip(PosterRound).background(MugiGlass.line)) } }
+        return@BoxWithConstraints
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val beside = if (maxWidth >= 600.dp) 2 else 1
-        val parts = books.chunked(many * beside)
-        val pager = rememberPagerState { parts.size }
-        MugiAsk(books, pager.currentPage * many * beside, many * beside * 2, novel)
-        MugiMore(feed, pager.currentPage, parts.size)
-        Column {
-            HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    val two = parts.getOrNull(n).orEmpty().chunked(many)
-                    two.forEach { group(it, Modifier.weight(1f)) }
-                    repeat(beside - two.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            if (small) Spacer(Modifier.height(6.dp)) else MugiDots(pager)
-        }
+    val row = rememberLazyListState()
+    val first by remember { derivedStateOf { row.firstVisibleItemIndex } }
+    MugiAsk(books, first, 6, novel)
+    MugiMore(feed, first + 2, books.size, 3)
+    LazyRow(
+        Modifier.fillMaxWidth(), state = row, contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start),
+    ) { itemsIndexed(books) { _, b -> Poster(b, novel, actions, Modifier.size(wide, tall)) } }
+}
+
+/** Groups of a few books that make one picture together, and the edge of the next one. */
+@Composable
+private fun Groups(feed: MugiFeed, novel: Boolean, many: Int, tall: Dp, group: @Composable (List<MugiShelfBook>, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val books = feed.books?.toList()
+    if (books == null) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).height(tall).clip(CardRound).background(MugiGlass.line))
+        return@BoxWithConstraints
+    }
+    val parts = books.chunked(many)
+    val beside = if (maxWidth >= 600.dp) 2 else 1
+    val wide = if (parts.size <= beside) (maxWidth - Edge * 2 - 10.dp * (beside - 1)) / beside else (maxWidth - Edge - Peek - 10.dp * beside) / beside
+    val pager = rememberPagerState { parts.size }
+    MugiAsk(books, pager.currentPage * many, many * (beside + 1), novel)
+    MugiMore(feed, pager.currentPage + beside - 1, parts.size)
+    HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 10.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+        group(parts.getOrNull(n).orEmpty(), Modifier.fillMaxWidth().padding(vertical = 2.dp))
     }
 }
+
+private val TileTall = 94.dp
 
 @Composable
 private fun TileGroup(books: List<MugiShelfBook>, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     books.chunked(2).forEach { two ->
-        Row(Modifier.fillMaxWidth().height(94.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(TileTall), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             two.forEach { Tile(it, novel, actions, Modifier.weight(1f).fillMaxHeight()) }
             if (two.size == 1) Spacer(Modifier.weight(1f))
         }
@@ -414,165 +503,249 @@ private fun TileGroup(books: List<MugiShelfBook>, novel: Boolean, actions: MugiS
 }
 
 @Composable
-private fun Tile(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, art: Dp = 57.dp, lines: Int = 2) {
+private fun Tile(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, art: Dp = 56.dp, lines: Int = 3) {
     val book = live(shelved.manga)
-    Row(modifier.mugiGlass(PosterRound).mugiOpens(book, actions).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        MugiCoverArt(book, Modifier.width(art).fillMaxHeight(), badge = false, shape = RoundedCornerShape(if (art > 50.dp) 12.dp else 10.dp))
-        Column(Modifier.weight(1f).padding(start = 9.dp, end = 3.dp)) {
-            Name(actions.titleOf(book), lines)
-            under(shelved, book, novel).takeIf { it.isNotEmpty() }?.let { Under(it, Modifier.padding(top = 3.dp)) }
+    Row(modifier.raised(RoundedCornerShape(15.dp)).mugiOpens(book, actions).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MugiCoverArt(book, Modifier.width(art).fillMaxHeight(), badge = false, shape = RoundedCornerShape(10.dp))
+        Column(Modifier.weight(1f).padding(start = 9.dp, end = 2.dp)) {
+            Name(actions.titleOf(book), lines, size = 13.sp)
+            under(shelved, book, novel).takeIf { it.isNotEmpty() }?.let { Under(it, Modifier.padding(top = 2.dp)) }
         }
     }
 }
 
-/** Big and small: one large cover with its name in a lit box, and two more under it. */
+/** Big and small: one large cover with its name on it, and three more beside it. */
 @Composable
-private fun Mixed(books: List<MugiShelfBook>, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, flip: Boolean) = Row(modifier.height(206.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+private fun Mixed(books: List<MugiShelfBook>, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) = Row(modifier.height(222.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     val main = books.firstOrNull() ?: return@Row
-    val book = live(main.manga)
-    val cover = @Composable { MugiCoverArt(book, Modifier.width(143.dp).fillMaxHeight().clip(CardRound).mugiOpens(book, actions), shape = CardRound) }
-    if (!flip) cover()
-    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth().mugiGlass(RoundedCornerShape(15.dp), on = true).mugiOpens(book, actions).padding(horizontal = 11.dp), verticalArrangement = Arrangement.Center) {
-            Name(actions.titleOf(book), 1, size = 14.5.sp)
-            under(main, book, novel).takeIf { it.isNotEmpty() }?.let { Under(it, Modifier.padding(top = 2.dp), OnLit) }
-        }
-        books.drop(1).take(2).forEach { Tile(it, novel, actions, Modifier.weight(1f).fillMaxWidth(), 38.dp, 1) }
-        repeat(3 - books.size.coerceAtMost(3)) { Spacer(Modifier.weight(1f)) }
+    Poster(main, novel, actions, Modifier.weight(0.74f).fillMaxHeight(), 3)
+    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        books.drop(1).take(3).forEach { Tile(it, novel, actions, Modifier.weight(1f).fillMaxWidth(), 42.dp, 2) }
+        repeat((4 - books.size).coerceIn(0, 3)) { Spacer(Modifier.weight(1f)) }
     }
-    if (flip) cover()
 }
 
 /** A strip of a manga page. */
 @Composable
-private fun Panels(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, small: Boolean) {
-    val tall = 187.dp
-    val lean = 27.dp
+private fun Panels(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) {
+    val tall = 196.dp
+    val lean = 23.dp
     val gap = 4.dp
     val books = feed.books?.toList()
     if (books == null) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 16.dp).height(tall).mugiGlass(CardRound))
+        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).height(tall).clip(CardRound).background(MugiGlass.line))
         return
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val across = mugiCoversAcross(maxWidth.value)
-        val one = (maxWidth - Edge * 2 - gap * (across - 1)) / across
         val parts = books.chunked(across)
+        val wide = if (parts.size < 2) maxWidth - Edge * 2 else maxWidth - Edge - Peek - 10.dp
+        val one = (wide - gap * (across - 1)) / across
         val pager = rememberPagerState { parts.size }
         MugiAsk(books, pager.currentPage * across, across * 2, novel)
         MugiMore(feed, pager.currentPage, parts.size)
-        Column {
-            HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1, key = { it }) { n ->
-                val part = parts.getOrNull(n).orEmpty()
-                Box(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 2.dp, bottom = 4.dp).height(tall)) {
-                    part.forEachIndexed { i, shelved ->
-                        val book = live(shelved.manga)
-                        val left = i > 0
-                        val right = i < part.lastIndex
-                        val shape = MugiLean(left, right, lean)
-                        // a slanted side goes half its lean over the straight line between two books
-                        val from = (one + gap) * i - if (left) lean / 2 else 0.dp
-                        val to = (one + gap) * i + one + if (right) lean / 2 else 0.dp
-                        Box(Modifier.offset(x = from).width(to - from).fillMaxHeight().clip(shape).mugiOpens(book, actions)) {
-                            MugiCoverArt(book, Modifier.fillMaxSize(), shape = shape, badgeAt = Alignment.TopCenter)
-                            Shade(0.5f)
-                            Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = if (right) lean else 9.dp, bottom = 8.dp)) {
-                                Name(actions.titleOf(book), 2, size = 13.sp, color = Color.White)
-                                Under(under(shelved, book, novel), Modifier.padding(top = 1.dp), PosterSoft)
-                            }
-                            Box(Modifier.matchParentSize().border(2.dp, MugiGlass.ink, shape))
+        HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 10.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+            val part = parts.getOrNull(n).orEmpty()
+            Box(Modifier.width((one + gap) * part.size - gap).height(tall).clip(RoundedCornerShape(14.dp))) {
+                part.forEachIndexed { i, shelved ->
+                    val book = live(shelved.manga)
+                    val left = i > 0
+                    val right = i < part.lastIndex
+                    val shape = MugiLean(left, right, lean, 2.dp)
+                    // a slanted side goes half its lean over the straight line between two books
+                    val from = (one + gap) * i - if (left) lean / 2 else 0.dp
+                    val to = (one + gap) * i + one + if (right) lean / 2 else 0.dp
+                    Box(Modifier.offset(x = from).width(to - from).fillMaxHeight().clip(shape).mugiOpens(book, actions)) {
+                        MugiCoverArt(book, Modifier.fillMaxSize(), shape = shape, badgeAt = Alignment.TopCenter, look = androidx.compose.ui.BiasAlignment(0f, -0.6f))
+                        Shade(0.5f)
+                        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = if (right) lean else 9.dp, bottom = 10.dp)) {
+                            Name(actions.titleOf(book), 2, size = 13.5.sp, color = Color.White)
+                            Under(under(shelved, book, novel), Modifier.padding(top = 1.dp), PosterSoft)
                         }
                     }
                 }
             }
-            if (small) Spacer(Modifier.height(8.dp)) else MugiDots(pager)
         }
     }
 }
 
-/** How a page of a turning row stands: the one in front is flat, the ones beside it turn away. */
-private fun Modifier.turned(pager: PagerState, n: Int, shrink: Float, angle: Float) = graphicsLayer {
-    val far = (pager.currentPage - n) + pager.currentPageOffsetFraction
-    val away = far.coerceIn(-1f, 1f)
-    // a turned card is narrower: the ones behind it move up, so the gaps stay even
-    val narrow = 1f - (1f - shrink) * kotlin.math.cos(Math.toRadians(angle.toDouble())).toFloat()
-    translationX = (far - away) * size.width * narrow
-    val much = kotlin.math.abs(away)
-    transformOrigin = TransformOrigin(if (away > 0) 1f else 0f, 0.5f)
-    cameraDistance = 9f * density
-    rotationY = away * angle
-    scaleX = 1f - much * shrink
-    scaleY = 1f - much * shrink
-    alpha = 1f - much * 0.22f
+// ---- the shelf ----
+
+/** A ledge in the theme's own color; the books slide over it. */
+private fun Modifier.ledge(): Modifier = drawBehind {
+    val front = 11.dp.toPx()
+    val top = size.height - front
+    val inset = size.width * 0.035f
+    val board = Path().apply { moveTo(inset, 0f); lineTo(size.width - inset, 0f); lineTo(size.width, top); lineTo(0f, top); close() }
+    val face = androidx.compose.ui.geometry.RoundRect(0f, top, size.width, size.height, bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()), bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+    // the shadow under it
+    drawRect(Brush.verticalGradient(listOf(Color(if (MugiGlass.light) 0x2E3A2813 else 0x66000000), Color.Transparent), startY = size.height, endY = size.height + 11.dp.toPx()), topLeft = Offset(5.dp.toPx(), size.height), size = Size(size.width - 10.dp.toPx(), 11.dp.toPx()))
+    if (MugiGlass.light) {
+        val base = MugiGlass.base
+        drawPath(board, Brush.verticalGradient(listOf(lerp(Color.White, base, 0.62f), lerp(Color.White, base, 0.14f)), startY = 0f, endY = top))
+        drawPath(Path().apply { addRoundRect(face) }, Brush.verticalGradient(listOf(Color.White, lerp(Color.White, base, 0.95f)), startY = top, endY = size.height))
+    } else {
+        drawPath(board, Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x52FFFFFF)), startY = 0f, endY = top))
+        drawPath(Path().apply { addRoundRect(face) }, Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x33FFFFFF)), startY = top, endY = size.height))
+    }
 }
 
+/** Real books (owner's pick, Jan 1: the light shelf): whole books side by side, and their names under the shelf. */
 @Composable
-private fun Turning(feed: MugiFeed, novel: Boolean, small: Boolean, card: @Composable (MugiShelfBook, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun Shelf(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val across = mugiCoversAcross(maxWidth.value).let { if (it > 3) it - 1 else it }
+    val cell = (maxWidth - 16.dp) / across
+    val wide = minOf(cell - 16.dp, 130.dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tall = remember(wide, density) { with(density) { MugiBookShape(wide.toPx()).tall.toDp() } }
     val books = feed.books?.toList()
-    val wide = 126.dp
-    val side = ((maxWidth - wide) / 2).coerceAtLeast(0.dp)
+    Box(Modifier.padding(top = 4.dp + tall - 15.dp, start = 8.dp, end = 8.dp).fillMaxWidth().height(41.dp).ledge())
     if (books == null) {
-        Box(Modifier.padding(start = side, bottom = 16.dp).size(wide, 212.dp).mugiGlass(CardRound))
+        Spacer(Modifier.height(tall + 76.dp))
         return@BoxWithConstraints
     }
-    // the second book in front, so there's one on each side
-    val pager = rememberPagerState(if (books.size > 2) (side / wide).toInt().coerceIn(1, (books.size - 1) / 2) else 0) { books.size }
+    val parts = books.chunked(across)
+    val pager = rememberPagerState { parts.size }
+    MugiAsk(books, pager.currentPage * across, across * 2, novel)
+    MugiMore(feed, pager.currentPage, parts.size)
+    HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+        val part = parts.getOrNull(n).orEmpty()
+        Row(Modifier.fillMaxWidth()) {
+            part.forEach { shelved ->
+                val book = live(shelved.manga)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).mugiOpens(book, actions), horizontalAlignment = Alignment.CenterHorizontally) {
+                    RealBook(book, actions.titleOf(book), wide, Modifier.padding(top = 4.dp))
+                    Said(shelved, novel, actions, Modifier.padding(top = 38.dp, start = 5.dp, end = 5.dp), center = true)
+                }
+            }
+            repeat(across - part.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+// ---- 3D ----
+
+/** Pure (tested): how far from the middle a cover of the 3D row stands, for a front cover that is 144 wide. */
+internal fun mugiFlowAt(away: Float): Float {
+    val far = abs(away)
+    val x = if (far <= 1f) far * 92f else 92f + (far - 1f) * 58f
+    return if (away < 0) -x else x
+}
+
+/** One big cover in front, two behind it on each side, all on a shining floor; only the one in front has its name. */
+@Composable
+private fun Flow(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, big: Boolean) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val books = feed.books?.toList()
+    val wide = minOf(maxWidth / 2.62f, if (big) 168.dp else 150.dp)
+    val tall = wide / 0.69f
+    val floor = 34.dp
+    if (books == null) {
+        Box(Modifier.fillMaxWidth().height(tall + floor + 46.dp), contentAlignment = Alignment.TopCenter) { Box(Modifier.size(wide, tall).clip(RoundedCornerShape(12.dp)).background(MugiGlass.line)) }
+        return@BoxWithConstraints
+    }
+    if (books.isEmpty()) return@BoxWithConstraints
+    val unit = wide.value / 144f
+    // a wide screen has room for more of them
+    val beside = (1 + ((maxWidth.value / 2 / unit - 130f) / 58f).toInt()).coerceIn(2, 7)
+    val pager = rememberPagerState(if (books.size >= 5) 2 else 0) { books.size }
     MugiAsk(books, (pager.currentPage - 2).coerceAtLeast(0), 6, novel)
-    MugiMore(feed, pager.currentPage, books.size, 3)
-    Column {
-        HorizontalPager(
-            pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = side), pageSize = PageSize.Fixed(wide), pageSpacing = 9.dp, beyondViewportPageCount = 2, key = { it },
-            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, androidx.compose.foundation.pager.PagerSnapDistance.atMost(4)),
-        ) { n -> books.getOrNull(n)?.let { card(it, Modifier.fillMaxWidth().padding(vertical = 3.dp).turned(pager, n, 0.12f, 34f)) } }
-        if (small) Spacer(Modifier.height(6.dp)) else MugiDots(pager)
+    MugiMore(feed, pager.currentPage, books.size, 4)
+    if (big) InFront(books.getOrNull(pager.currentPage))
+    val scope = rememberCoroutineScope()
+    val now by rememberUpdatedState(books)
+    val front = live(books[pager.currentPage.coerceIn(0, books.lastIndex)].manga)
+    val open = rememberUpdatedState(actions)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.fillMaxWidth().height(tall + floor).clipToBounds()
+                .semantics { role = Role.Button; contentDescription = actions.titleOf(front); onClick { open.value.onOpen(front); true } }
+                .pointerInput(Unit) {
+                    // which cover was tapped: the one in front opens, one behind it comes to the front
+                    fun hit(x: Float): Int {
+                        val off = (x - size.width / 2) / density / unit
+                        val far = abs(off)
+                        val step = if (far <= 72f) 0 else 1 + ((far - 134f).coerceAtLeast(-1f) / 58f + 1f).toInt().coerceAtLeast(0)
+                        return pager.currentPage + if (off < 0) -step else step
+                    }
+                    detectTapGestures(
+                        onLongPress = { p -> if (hit(p.x) == pager.currentPage) now.getOrNull(pager.currentPage)?.let { b -> open.value.onHold?.invoke(b.manga) } },
+                    ) { p ->
+                        val n = hit(p.x)
+                        if (n == pager.currentPage) now.getOrNull(n)?.let { open.value.onOpen(it.manga) } else if (n in now.indices) scope.launch { pager.animateScrollToPage(n) }
+                    }
+                },
+        ) {
+            ((pager.currentPage - beside - 1).coerceAtLeast(0)..(pager.currentPage + beside + 1).coerceAtMost(books.lastIndex)).forEach { n ->
+                key(n) {
+                    val book = live(books[n].manga)
+                    val round = RoundedCornerShape(11.dp)
+                    Column(
+                        Modifier.align(Alignment.TopCenter).zIndex(-abs(n - pager.currentPage).toFloat()).width(wide).graphicsLayer {
+                            val away = n - pager.currentPage - pager.currentPageOffsetFraction
+                            val deep = abs(away)
+                            translationX = mugiFlowAt(away) * unit * density
+                            transformOrigin = TransformOrigin(0.5f, 0.5f * tall.toPx() / size.height)
+                            cameraDistance = 6f
+                            rotationY = -away.coerceIn(-1f, 1f) * 48f
+                            val s = if (deep <= 1f) 1f - 0.13f * deep else (0.87f - 0.09f * (deep - 1f)).coerceAtLeast(0.5f)
+                            scaleX = s
+                            scaleY = s
+                            alpha = (beside + 1f - deep).coerceIn(0f, 1f)
+                        },
+                    ) {
+                        Box(Modifier.size(wide, tall).shadow(7.dp, round).clip(round)) {
+                            MugiCoverArt(book, Modifier.fillMaxSize(), badge = n == pager.currentPage, shape = round)
+                            // the ones behind stand in the shade
+                            val dark by animateFloatAsState(if (n == pager.currentPage) 0f else 0.3f, label = "shade")
+                            Box(Modifier.matchParentSize().drawBehind { drawRect(Color(0xFF1A0F06).copy(alpha = dark)) })
+                            if (n == pager.currentPage) Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0x30FFFFFF), Color.Transparent), end = Offset(260f, 420f))).border(1.dp, Color(0x59FFFFFF), round))
+                        }
+                        Mirrored(book, Modifier.fillMaxWidth().height(floor), 0.69f, 0.34f)
+                    }
+                }
+            }
+            // only for the swipe: the covers above follow it
+            HorizontalPager(
+                pager, Modifier.matchParentSize().zIndex(1f), contentPadding = PaddingValues(horizontal = ((maxWidth - wide * 0.64f) / 2).coerceAtLeast(0.dp)), pageSize = PageSize.Fixed(wide * 0.64f), key = { it },
+                flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, androidx.compose.foundation.pager.PagerSnapDistance.atMost(4)),
+            ) { Box(Modifier.fillMaxSize()) }
+        }
+        val shelved = books.getOrNull(pager.currentPage) ?: return@Column
+        Name(actions.titleOf(front), 1, Modifier.fillMaxWidth().padding(horizontal = 24.dp), 16.sp, center = true)
+        Under(under(shelved, front, novel), Modifier.fillMaxWidth().padding(top = 2.dp), center = true)
     }
 }
 
 // ---- big cards ----
 
+private val BigTall = 166.dp
+
+/** One book with its story, in the look you picked. They lie on the row's own card, so there's no second card around them. */
 @Composable
-internal fun MugiStyledBig(style: MugiStyle, feed: MugiFeed, novel: Boolean, actions: MugiShelfActions, turn: Int = 0) = when (style) {
-    MugiStyle.BOXES, MugiStyle.OPEN, MugiStyle.CARDS, MugiStyle.TILES -> BigOnes(feed, novel, actions)
-    MugiStyle.POSTERS -> BigOnes(feed, novel, actions, 213.dp) { b, wide -> WidePoster(b, novel, actions, Modifier.size(wide, 213.dp)) }
-    MugiStyle.COLLECTOR -> BigOnes(feed, novel, actions, 197.dp) { b, wide ->
-        Row(Modifier.size(wide, 197.dp).mugiCollector(20.dp).mugiOpens(live(b.manga), actions).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MugiStyledArt(style, live(b.manga), Modifier.fillMaxHeight().aspectRatio(0.7f), round = 13.dp)
-            About(b, novel, actions, Modifier.weight(1f).fillMaxHeight().padding(top = 2.dp, end = 4.dp, bottom = 2.dp), boxed = true)
-        }
-    }
-    MugiStyle.ARCHES -> BigOnes(feed, novel, actions, 186.dp) { b, wide ->
-        Row(Modifier.size(wide, 186.dp).mugiGlass(RoundedCornerShape(topStart = 26.dp, topEnd = 70.dp, bottomEnd = 26.dp, bottomStart = 26.dp)).mugiOpens(live(b.manga), actions).padding(9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            About(b, novel, actions, Modifier.weight(1f).fillMaxHeight().padding(start = 7.dp, top = 5.dp, bottom = 5.dp))
-            MugiCoverArt(live(b.manga), Modifier.fillMaxHeight().aspectRatio(0.73f), shape = RoundedCornerShape(topStart = 61.dp, topEnd = 61.dp, bottomEnd = 18.dp, bottomStart = 18.dp), look = Alignment.TopCenter)
-        }
-    }
-    MugiStyle.BANDS -> BigPages(feed, novel, 157.dp) { b, m ->
-        Beside(b, novel, actions, m) { MugiCoverArt(it, Modifier.fillMaxHeight().aspectRatio(0.667f)) }
-    }
-    MugiStyle.BOOKS -> BigPages(feed, novel, 178.dp) { b, m ->
-        Beside(b, novel, actions, m) { RealBook(it, Modifier.fillMaxHeight().aspectRatio(0.71f)) }
-    }
-    MugiStyle.MIRROR -> BigPages(feed, novel, 222.dp) { b, m ->
-        Row(m.mugiOpens(live(b.manga), actions), horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-            Column(Modifier.width(122.dp)) {
-                val round = RoundedCornerShape(11.dp)
-                MugiCoverArt(live(b.manga), Modifier.size(122.dp, 174.dp).border(1.dp, Color(0x66FFFFFF), round), shape = round)
-                Mirrored(live(b.manga), Modifier.fillMaxWidth().height(48.dp))
-            }
-            About(b, novel, actions, Modifier.weight(1f).height(174.dp).padding(vertical = 3.dp))
-        }
-    }
+internal fun MugiStyledBig(style: MugiStyle, feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = when (style) {
+    MugiStyle.DEPTH -> Flow(feed, novel, actions, true)
+    MugiStyle.POSTERS -> BigPages(feed, novel, 213.dp) { b, m -> WidePoster(b, novel, actions, m) }
     MugiStyle.PANELS -> BigPages(feed, novel, 199.dp) { b, m -> BigPanels(b, novel, actions, m) }
-    MugiStyle.DEPTH -> BigTurning(feed, novel, actions)
-    MugiStyle.MIXED -> BigPages(feed, novel, 206.dp, 2) { b, m -> BigMixed(b, feed.books.orEmpty(), novel, actions, m, turn % 2 == 1) }
+    MugiStyle.BOOKS -> BigPages(feed, novel, 176.dp) { b, m -> Beside(b, novel, actions, m) { RealBook(it, actions.titleOf(it), 112.dp) } }
+    MugiStyle.ARCHES -> BigPages(feed, novel, BigTall) { b, m -> Beside(b, novel, actions, m) { MugiCoverArt(it, Modifier.fillMaxHeight().aspectRatio(0.7f).border(3.dp, if (MugiGlass.light) Color(0xFFFFFDF9) else Color(0x8CFFFFFF), ArchCover), shape = ArchCover, look = Alignment.TopCenter) } }
+    MugiStyle.COLLECTOR -> BigPages(feed, novel, 176.dp) { b, m -> Beside(b, novel, actions, m) { c -> Box(Modifier.fillMaxHeight().aspectRatio(0.7f).mugiCollector(15.dp).padding(6.dp)) { MugiCoverArt(c, Modifier.fillMaxSize(), shape = RoundedCornerShape(9.dp)) } } }
+    MugiStyle.MIRROR -> BigPages(feed, novel, BigTall + 28.dp) { b, m ->
+        Beside(b, novel, actions, m) {
+            Column(Modifier.width(114.dp)) {
+                MugiCoverArt(it, Modifier.size(114.dp, 163.dp), shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp, bottomEnd = 3.dp, bottomStart = 3.dp))
+                Mirrored(it, Modifier.fillMaxWidth().height(30.dp))
+            }
+        }
+    }
+    else -> BigPages(feed, novel, BigTall) { b, m -> Beside(b, novel, actions, m) { MugiCoverArt(it, Modifier.fillMaxHeight().aspectRatio(0.69f)) } }
 }
 
 @Composable
 private fun Beside(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, art: @Composable (Manga) -> Unit) {
     val book = live(shelved.manga)
-    Row(modifier.mugiOpens(book, actions), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(modifier.clip(CoverRound).mugiOpens(book, actions), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         art(book)
-        About(shelved, novel, actions, Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp))
+        About(shelved, novel, actions, Modifier.weight(1f).fillMaxHeight().padding(vertical = 1.dp))
     }
 }
 
@@ -580,8 +753,8 @@ private fun Beside(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfAct
 private fun WidePoster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
     val book = live(shelved.manga)
     val told = told(book, novel)
-    Box(modifier.clip(PanelRound).mugiOpens(book, actions)) {
-        MugiCoverArt(book, Modifier.fillMaxSize(), shape = PanelRound, badgeAt = Alignment.TopStart, look = androidx.compose.ui.BiasAlignment(0f, -0.55f))
+    Box(modifier.clip(PosterRound).mugiOpens(book, actions)) {
+        MugiCoverArt(book, Modifier.fillMaxSize(), shape = PosterRound, badgeAt = Alignment.TopStart, look = androidx.compose.ui.BiasAlignment(0f, -0.55f))
         Shade(0.22f)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 15.dp, end = 15.dp, bottom = 13.dp)) {
             (shelved.why ?: actions.sourceOf?.invoke(book.source)?.name)?.let { Under(it, Modifier.padding(bottom = 1.dp), PosterSoft) }
@@ -596,9 +769,10 @@ private fun WidePoster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShel
                 told.facts?.score?.let { Text("★ $it%", color = Color(0xFFF5C45E), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
-        Box(Modifier.matchParentSize().border(1.dp, Color(0x55FFFFFF), PanelRound))
+        Box(Modifier.matchParentSize().border(1.dp, Color(0x55FFFFFF), PosterRound))
     }
 }
+
 
 /** The book in front gives the page its colors, as the big cards always did. */
 @Composable
@@ -607,26 +781,23 @@ private fun InFront(book: MugiShelfBook?) {
     LaunchedEffect(book?.manga?.id, own) { if (own && book != null) MugiBackdrop.page.value = book.manga.asMangaCover() }
 }
 
-/** One big book at a time over the whole width (two on a wide screen). [step]: how many books one page shows. */
+/** One big book at a time and the edge of the next one (two on a wide screen). */
 @Composable
-private fun BigPages(feed: MugiFeed, novel: Boolean, tall: Dp, step: Int = 1, page: @Composable (MugiShelfBook, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun BigPages(feed: MugiFeed, novel: Boolean, tall: Dp, page: @Composable (MugiShelfBook, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val books = feed.books?.toList()
     if (books == null) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 16.dp).height(tall).mugiGlass(PanelRound))
+        Box(Modifier.fillMaxWidth().padding(horizontal = Edge).height(tall).clip(CardRound).background(MugiGlass.line))
         return@BoxWithConstraints
     }
-    val heads = books.filterIndexed { i, _ -> i % step == 0 }
-    val pager = rememberPagerState { heads.size }
-    val wide = if (maxWidth >= 600.dp) (maxWidth - Edge * 3) / 2 else maxWidth - Edge * 2
-    val at = if (!pager.canScrollForward && pager.canScrollBackward) heads.lastIndex else pager.currentPage
-    MugiAsk(books, pager.currentPage * step, 4 * step, novel)
-    MugiMore(feed, at, heads.size, 3)
-    InFront(heads.getOrNull(pager.currentPage))
-    Column {
-        HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = Edge, beyondViewportPageCount = 1, key = { it }) { n ->
-            heads.getOrNull(n)?.let { page(it, Modifier.fillMaxWidth().padding(top = 2.dp).height(tall)) }
-        }
-        MugiDots(pager, at)
+    val pager = rememberPagerState { books.size }
+    val beside = if (maxWidth >= 600.dp) 2 else 1
+    val wide = if (books.size <= beside) (maxWidth - Edge * 2 - 14.dp * (beside - 1)) / beside else (maxWidth - Edge - Peek - 14.dp * beside) / beside
+    val at = if (!pager.canScrollForward && pager.canScrollBackward) books.lastIndex else pager.currentPage
+    MugiAsk(books, pager.currentPage, 4, novel)
+    MugiMore(feed, at, books.size, 3)
+    InFront(books.getOrNull(pager.currentPage))
+    HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 14.dp, beyondViewportPageCount = 1, key = { it }) { n ->
+        books.getOrNull(n)?.let { page(it, Modifier.fillMaxWidth().height(tall)) }
     }
 }
 
@@ -640,56 +811,10 @@ private fun BigPanels(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelf
         val second = MugiLean(left = true, right = false, by = lean, round = 13.dp)
         Box(Modifier.width(cut).fillMaxHeight().clip(first).mugiOpens(book, actions)) {
             MugiCoverArt(book, Modifier.fillMaxSize(), shape = first, look = Alignment.TopCenter)
-            Box(Modifier.matchParentSize().border(2.dp, MugiGlass.ink, first))
         }
-        Box(Modifier.offset(x = cut - lean + 5.dp).width(maxWidth - cut + lean - 5.dp).fillMaxHeight().mugiGlass(second).border(2.dp, MugiGlass.ink, second).mugiOpens(book, actions)) {
+        Box(Modifier.offset(x = cut - lean + 5.dp).width(maxWidth - cut + lean - 5.dp).fillMaxHeight().raised(second).mugiOpens(book, actions)) {
             About(shelved, novel, actions, Modifier.fillMaxSize().padding(start = lean + 5.dp, end = 11.dp, top = 11.dp, bottom = 12.dp))
         }
     }
 }
 
-@Composable
-private fun BigTurning(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val books = feed.books?.toList()
-    val wide = minOf(maxWidth - 78.dp, 380.dp)
-    val side = (maxWidth - wide) / 2
-    if (books == null) {
-        Box(Modifier.padding(start = side, bottom = 16.dp).size(wide, BigTall).mugiGlass(PanelRound))
-        return@BoxWithConstraints
-    }
-    val pager = rememberPagerState { books.size }
-    MugiAsk(books, pager.currentPage, 5, novel)
-    MugiMore(feed, pager.currentPage, books.size, 4)
-    InFront(books.getOrNull(pager.currentPage))
-    Column {
-        HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = side), pageSize = PageSize.Fixed(wide), pageSpacing = 7.dp, beyondViewportPageCount = 1, key = { it }) { n ->
-            books.getOrNull(n)?.let { b -> Box(Modifier.padding(vertical = 3.dp).turned(pager, n, 0.1f, 30f)) { BigOne(b, novel, wide, actions) } }
-        }
-        MugiDots(pager)
-    }
-}
-
-/** Big and small, large: one book with its story, and the next one under it. */
-@Composable
-private fun BigMixed(shelved: MugiShelfBook, all: List<MugiShelfBook>, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, flip: Boolean) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-    val book = live(shelved.manga)
-    val told = told(book, novel)
-    val next = all.getOrNull(all.indexOfFirst { it.manga.id == shelved.manga.id } + 1)
-    val cover = @Composable { MugiCoverArt(book, Modifier.width(143.dp).fillMaxHeight().clip(CardRound).mugiOpens(book, actions), shape = CardRound) }
-    if (!flip) cover()
-    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Column(Modifier.weight(1.45f).fillMaxWidth().mugiGlass(CardRound, on = true).mugiOpens(book, actions).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            (shelved.why ?: actions.sourceOf?.invoke(book.source)?.name ?: told.author)?.let { Under(it, color = OnLit) }
-            Name(actions.titleOf(book), if (told.story == null) 2 else 1, Modifier.padding(top = 1.dp), 17.sp)
-            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 3.dp)) {
-                told.story?.let { Text(it, color = MugiGlass.ink.copy(alpha = 0.9f), fontSize = 12.5.sp, lineHeight = 16.5.sp, overflow = TextOverflow.Ellipsis) }
-            }
-            Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                told.facts?.score?.let { Text(mugiRating(it), color = MugiGlass.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                Under(under(shelved, book, novel), color = OnLit)
-            }
-        }
-        if (next != null) Tile(next, novel, actions, Modifier.weight(1f).fillMaxWidth(), 44.dp, 2) else Spacer(Modifier.weight(1f))
-    }
-    if (flip) cover()
-}
