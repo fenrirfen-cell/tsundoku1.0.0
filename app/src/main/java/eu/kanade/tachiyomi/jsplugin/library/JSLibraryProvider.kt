@@ -356,7 +356,10 @@ class JSLibraryProvider(
                     requestBuilder.method(method, "".toRequestBody(null))
                 }
 
-                val response = client.newCall(requestBuilder.build()).execute()
+                // somebody is waiting for this: no turns, whatever address of the site it is
+                val waited = siteUrl?.toHttpUrlOrNull()?.host?.let { eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.isBypassed(it) } == true
+                val call = client.newCall(requestBuilder.build())
+                val response = eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.onThisThread(waited) { call.execute() }
                 response.use { resp ->
                     val responseBytes = resp.body?.bytes() ?: ByteArray(0)
                     val responseText = if (isBinaryBase64) {
@@ -368,10 +371,12 @@ class JSLibraryProvider(
                     // Keep WebView cookie store in sync with OkHttp responses.
                     try {
                         val cookieManager = CookieManager.getInstance()
-                        resp.headers.values("Set-Cookie").forEach { setCookie ->
+                        val set = resp.headers.values("Set-Cookie")
+                        set.forEach { setCookie ->
                             cookieManager.setCookie(resp.request.url.toString(), setCookie)
                         }
-                        cookieManager.flush()
+                        // writes to the phone's storage, so only when there is something new
+                        if (set.isNotEmpty()) cookieManager.flush()
                     } catch (_: Exception) {
                         // Non-fatal: plugin fetch should still proceed if cookie sync fails.
                     }

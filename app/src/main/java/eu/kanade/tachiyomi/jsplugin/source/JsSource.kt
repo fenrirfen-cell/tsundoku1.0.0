@@ -304,6 +304,7 @@ class JsSource(
     companion object {
         /** Copies of one plugin that may run beside each other, and of all plugins together besides the first ones. */
         private const val LANES = 3
+        private const val PAGES_AT_ONCE = 6
         private const val SIDE_MOST = 4
         private const val SIDE_KEEP_MS = 60_000L
         private val running = java.util.concurrent.atomic.AtomicInteger(0)
@@ -667,7 +668,31 @@ class JsSource(
                     "JsSource[$pluginId]: Paged source detected, totalPages=$totalPages, startPage=$startPage, existingChapters=${chapters.size}, hasParsePage=$hasParsePage"
                 }
                 if (hasParsePage && startPage <= maxPages) {
+                    // several pages at once (owner, Jan 1: novels load slow): a long novel has dozens, and one after the
+                    // other each waited for the website. One that didn't come is asked for again on its own.
+                    val got = java.util.TreeMap<Int, List<SChapter>>()
+                    for (some in (startPage..maxPages).chunked(PAGES_AT_ONCE)) {
+                        if (some.size == 1) break
+                        val answers = try {
+                            val one = "function(p) { return Promise.resolve().then(function() { return plugin.parsePage('$path', p); }).catch(function() { return null; }); }"
+                            json.parseToJsonElement(executePluginMethod("Promise.all([${some.joinToString(",")}].map($one))")) as? kotlinx.serialization.json.JsonArray
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        } ?: break
+                        some.forEachIndexed { i, p ->
+                            answers.getOrNull(i)?.takeIf { it is JsonObject }?.let { parsePageChapters(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { got[p] = it }
+                        }
+                        // nothing came at all: the site doesn't like it, so one at a time
+                        if (some.none { it in got }) break
+                    }
                     for (page in startPage..maxPages) {
+                        val here = got[page]
+                        if (here != null) {
+                            chapters.addAll(here)
+                            continue
+                        }
                         try {
                             val pageResult = executePluginMethod("plugin.parsePage('$path', $page)")
                             val pageChapters = parsePageChapters(pageResult)

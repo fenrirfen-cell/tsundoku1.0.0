@@ -18,6 +18,25 @@ object InteractiveRateLimitBypass {
 
     fun isBypassed(host: String): Boolean = refCounter.isActive(host)
 
+    private val here = ThreadLocal<Boolean>()
+
+    /**
+     * For a request made and answered on this very thread, whatever its host: a novel plugin often asks another address of
+     * its site (api.example.com) than the one that is bypassed, and then somebody looking at the screen waited in line.
+     */
+    fun <T> onThisThread(on: Boolean, block: () -> T): T {
+        if (!on) return block()
+        val before = here.get()
+        here.set(true)
+        try {
+            return block()
+        } finally {
+            if (before == null) here.remove() else here.set(before)
+        }
+    }
+
+    internal fun isOnThisThread(): Boolean = here.get() == true
+
     suspend fun <T> bypassing(host: String?, block: suspend () -> T): T = refCounter.track(host, block)
 
     /** Non-suspend twin of [bypassing], for use from [RateLimitExemptInterceptor]. */

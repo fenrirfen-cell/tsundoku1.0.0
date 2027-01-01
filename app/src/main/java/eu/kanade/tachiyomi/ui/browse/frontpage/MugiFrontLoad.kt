@@ -173,7 +173,7 @@ internal object MugiFrontLoad {
 
         val request = if (source is HttpSource) GET(home, source.headers) else GET(home)
         val client = if (source is HttpSource) source.client else Injekt.get<NetworkHelper>().client
-        val (html, at) = client.newCall(request).awaitSuccess().use { r ->
+        val (html, at) = eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(request.url.host) { client.newCall(request).awaitSuccess() }.use { r ->
             val type = r.header("Content-Type").orEmpty()
             if (type.isNotEmpty() && "html" !in type) return emptyList()
             r.peekBody(BIG).string() to r.request.url
@@ -212,7 +212,7 @@ internal object MugiFrontLoad {
     private suspend fun opens(client: OkHttpClient, page: Request, picture: String): Boolean = try {
         withTimeout(6_000L) {
             val ask = page.newBuilder().url(picture).header("Referer", page.url.toString()).header("Range", "bytes=0-1023").build()
-            client.newCall(ask).awaitSuccess().use { it.header("Content-Type").orEmpty().startsWith("image") }
+            eu.kanade.tachiyomi.network.interceptor.InteractiveRateLimitBypass.bypassing(ask.url.host) { client.newCall(ask).awaitSuccess() }.use { it.header("Content-Type").orEmpty().startsWith("image") }
         }
     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
         false
