@@ -14,7 +14,7 @@ import uy.kohesive.injekt.api.get
 
 /**
  * Rows under a plugin's own ones (owner-approved, Dec 31): books like the ones you read, and what everyone reads now. They
- * are the same on every plugin, so they're turned on and off once for all of them, and no book is in two rows.
+ * are the same on every plugin, so they're turned on and off once for all of them.
  */
 internal object MugiPluginExtras {
     private class Extra(val name: String, val line: String, val kind: Kind, val on: Boolean, val from: MugiTracker?, val list: String?)
@@ -24,7 +24,7 @@ internal object MugiPluginExtras {
     private val all = listOf(
         Extra(READ, "", Kind.RECOMMENDED, true, null, null), Extra("Popular and new today", "AniList", Kind.AL_TRENDING, true, null, null),
         Extra("Popular this week, everywhere", "MangaUpdates", Kind.AL_TRENDING, true, MugiTracker.UPDATES, "Popular this week"), Extra(AGAIN, "", Kind.RECOMMENDED, true, null, null),
-        Extra("Top rated, everywhere", "MyAnimeList", Kind.AL_TOP, false, MugiTracker.MAL, "Top rated"), Extra("Most read, everywhere", "MyAnimeList", Kind.POPULAR, false, MugiTracker.MAL, "Most read"),
+        Extra("Top rated, everywhere", "MyAnimeList", Kind.AL_TOP, true, MugiTracker.MAL, "Top rated"), Extra("Most read, everywhere", "MyAnimeList", Kind.POPULAR, true, MugiTracker.MAL, "Most read"),
         Extra("Trending, everywhere", "Kitsu", Kind.AL_TRENDING, false, MugiTracker.KITSU, "Trending"),
     )
     val names = all.map { it.name }.toSet()
@@ -44,10 +44,28 @@ internal object MugiPluginExtras {
     /** What your reading says is never shown while your books are kept closed. */
     private fun mayShow(name: String) = (name != READ && name != AGAIN) || MugiTaste.now.value.tags.isNotEmpty()
 
-    /** Pure (tested): the rows after [own], without the books that are higher on the page already. */
+    /**
+     * Pure (tested): the rows after [own]. Books that are higher on the page already go behind the others and aren't taken
+     * out: popular books are in every list, and a row would be gone without them (owner, Jan 1).
+     */
     fun apart(own: List<List<String>>, extra: List<Pair<String, List<Pair<String, MugiShelfBook>>>>): List<Pair<String, List<MugiShelfBook>>> {
         val seen = own.flatten().toHashSet()
-        return extra.map { (name, list) -> name to list.filter { seen.add(it.first) }.map { it.second } }.filter { it.second.size >= 4 }
+        return extra.map { (name, list) ->
+            val (new, again) = list.distinctBy { it.first }.partition { it.first !in seen }
+            // only what you see without swiping far counts as shown
+            new.take(8).forEach { seen += it.first }
+            name to (new + again).map { it.second }
+        }.filter { it.second.size >= 4 }
+    }
+
+    /**
+     * Pure (tested): every plugin has other books. The list that brings the most books this plugin's own rows don't have goes
+     * first; what's about your reading stays where it is (owner, Jan 1).
+     */
+    fun byNew(names: List<String>, books: Map<String, List<String>>, own: Set<String>): List<String> {
+        val moving = names.filter { it != READ && it != AGAIN }
+        val sorted = moving.sortedByDescending { n -> books[n]?.take(12)?.count { it !in own } ?: -1 }.iterator()
+        return names.map { if (it == READ || it == AGAIN) it else sorted.next() }
     }
 
     fun rows(own: List<MugiShelf>, novel: Boolean): List<MugiShelf> {
@@ -56,9 +74,11 @@ internal object MugiPluginExtras {
         val lists = all.filter { it.name !in hidden && mayShow(it.name) }.mapNotNull { e ->
             books[key(e.name, novel)]?.let { l -> e.name to l.filter { MugiRowPlan.same(it.manga.title) !in no }.map { MugiRowPlan.known(it.manga.title) to it } }
         }
-        val shown = apart(own.map { r -> r.books.orEmpty().map { MugiRowPlan.known(it.manga.title) } }, lists).toMap()
+        val mine = own.map { r -> r.books.orEmpty().map { MugiRowPlan.known(it.manga.title) } }
+        val shown = apart(mine, lists).toMap()
+        val order = byNew(all.map { it.name }, lists.toMap().mapValues { l -> l.value.map { it.first } }, mine.flatten().toSet())
         // one that's turned off still has its place in "Change this page"
-        return all.filter { it.name in hidden && mayShow(it.name) || it.name in shown }.map { e ->
+        return order.mapNotNull { n -> all.firstOrNull { it.name == n } }.filter { it.name in hidden && mayShow(it.name) || it.name in shown }.map { e ->
             MugiShelf(
                 e.name, e.kind, Look.COVERS, shown[e.name] ?: books[key(e.name, novel)], e.from != null || e.kind == Kind.AL_TRENDING,
                 ids = if (e.from != null) listOf(e.from.id) else if (e.kind == Kind.AL_TRENDING) listOf(MugiAniList.ID) else emptyList(),
