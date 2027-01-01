@@ -5,10 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -245,8 +242,11 @@ private fun Hint(text: String) = Text(text, color = MugiGlass.soft, fontSize = 1
 
 @Composable
 private fun <T> Strip(all: List<T>, at: Int, card: @Composable (T) -> Unit) {
-    val list = rememberLazyListState((at - 1).coerceAtLeast(0))
-    LazyRow(Modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) { items(all) { card(it) } }
+    // all of them at once: a swipe never waits for the next picture
+    val list = rememberScrollState()
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.roundToPx() }
+    LaunchedEffect(Unit) { if (at > 1) list.scrollTo((at - 1) * step) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(list).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) { all.forEach { card(it) } }
 }
 
 @Composable

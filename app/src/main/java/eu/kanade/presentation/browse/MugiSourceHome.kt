@@ -142,7 +142,9 @@ internal fun MugiSourceHome(
                     listState, adding, { adding = it }, emptyList(), novel, if (adding) shelves.flatMap { it.books.orEmpty().take(4) } else emptyList(), plugin = source,
                 ) { kind, genre, tracker ->
                     adding = false
-                    MugiPluginRows.add(source.id, kind, genre, tracker, novel)?.let { name ->
+                    // one that belongs to the page anyway is only turned on, so it's never there twice
+                    val there = MugiPluginExtras.nameOf(tracker, genre)
+                    if (there != null) MugiRowSetup.show(page, there, true) else MugiPluginRows.add(source.id, kind, genre, tracker, novel)?.let { name ->
                         MugiRowSetup.of(page).let { if (it.order.isNotEmpty()) MugiRowSetup.set(page, it.copy(order = names + name)) }
                     }
                 }

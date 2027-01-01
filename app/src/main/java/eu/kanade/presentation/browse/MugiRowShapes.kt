@@ -295,10 +295,10 @@ private fun Under(text: String, modifier: Modifier = Modifier, color: Color = Mu
 
 /** A cover's name and the line under it. */
 @Composable
-private fun Said(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, center: Boolean = false) {
+private fun Said(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier, center: Boolean = false, size: TextUnit = 13.5.sp) {
     val book = live(shelved.manga)
     Column(modifier) {
-        Name(actions.titleOf(book), 2, Modifier.fillMaxWidth(), center = center, even = true)
+        Name(actions.titleOf(book), 2, Modifier.fillMaxWidth(), size, center = center, even = true)
         Under(under(shelved, book, novel), Modifier.fillMaxWidth().padding(top = 2.dp), center = center)
     }
 }
@@ -382,7 +382,7 @@ private fun Card(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActio
     val book = live(shelved.manga)
     Column(modifier.raised(CardRound).mugiOpens(book, actions).padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 9.dp)) {
         MugiCoverArt(book, Modifier.fillMaxWidth().aspectRatio(0.69f), shape = RoundedCornerShape(13.dp))
-        Said(shelved, novel, actions, Modifier.padding(top = 7.dp, start = 4.dp, end = 2.dp))
+        Said(shelved, novel, actions, Modifier.padding(top = 7.dp, start = 3.dp), size = 12.8.sp)
     }
 }
 
@@ -607,7 +607,7 @@ private fun Shelf(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = B
     val pager = rememberPagerState { parts.size }
     MugiAsk(books, pager.currentPage * across, across * 2, novel)
     MugiMore(feed, pager.currentPage, parts.size)
-    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = 8.dp), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = 8.dp), pageSpacing = 16.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
         val part = parts.getOrNull(n).orEmpty()
         Row(Modifier.fillMaxWidth()) {
             part.forEach { shelved ->

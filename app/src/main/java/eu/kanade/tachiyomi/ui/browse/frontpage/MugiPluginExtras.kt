@@ -28,6 +28,8 @@ internal object MugiPluginExtras {
         Extra("Trending, everywhere", "Kitsu", Kind.AL_TRENDING, false, MugiTracker.KITSU, "Trending"),
     )
     val names = all.map { it.name }.toSet()
+    /** The row that shows this list of a tracker already, when there is one. */
+    fun nameOf(tracker: MugiTracker?, list: String?): String? = if (tracker == null) null else all.firstOrNull { it.from == tracker && it.list == list }?.name
     val off = all.filter { !it.on }.map { it.name }.toSet()
 
     private val books = mutableStateMapOf<String, List<MugiShelfBook>>()
