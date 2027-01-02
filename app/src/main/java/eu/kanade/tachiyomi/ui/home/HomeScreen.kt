@@ -239,7 +239,7 @@ object HomeScreen : Screen() {
                         val bottomNavVisible by produceState(initialValue = true) {
                             showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                         }
-                        val islandVisible = (mugiMenu.value || bottomNavVisible && barsShown) &&
+                        val islandVisible = (mugiMenu.value || bottomNavVisible && barsShown) && !eu.kanade.presentation.components.MugiGlass.editing &&
                             eu.kanade.presentation.library.components.FenrirBookFlight.current == null &&
                             // a released wheel preview has the screen to itself until Open chapter / Back
                             eu.kanade.presentation.library.components.MugiWheel.pinned.value == null

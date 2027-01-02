@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,12 +24,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import eu.kanade.presentation.browse.LocalMugiOwnColors
+import eu.kanade.presentation.browse.LocalMugiStill
+import eu.kanade.presentation.browse.MugiStyledCovers
+import eu.kanade.presentation.components.MugiLook
+import eu.kanade.presentation.library.components.MugiRecentSources
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiFeed
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowSetup
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowStyles
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -46,7 +63,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -55,16 +71,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.presentation.browse.MugiLooks
-import eu.kanade.presentation.browse.mugiRowIcon
 import eu.kanade.presentation.components.LocalMugiGlass
 import eu.kanade.presentation.components.MugiGlass
-import eu.kanade.presentation.components.MugiIslandLook
-import eu.kanade.presentation.components.MugiMenuRow
 import eu.kanade.presentation.components.mugiGlass
-import eu.kanade.presentation.components.mugiGlassKey
 import eu.kanade.presentation.more.settings.MugiThemes
 import eu.kanade.presentation.more.settings.mugiPageBackdrop
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
@@ -72,7 +82,6 @@ import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Look
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import tachiyomi.domain.manga.model.asMangaCover
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -83,30 +92,113 @@ internal class MugiEditRow(val id: String, val name: String, val kind: Kind, val
 internal class MugiPageChanges(val onOrder: (List<String>) -> Unit, val onShow: (String, Boolean) -> Unit, val onLook: (String, Look) -> Unit, val undo: () -> Unit)
 
 /**
- * Change this page (owner-approved picture, Dec 30): its rows and the theme, right on the page and never by way of Settings.
- * [more]: what only Home has.
+ * Change this page (owner-approved picture, Jan 2): your own page stays in view on the left, drawn small and as it is right now;
+ * what you can change is on the right and goes up and down. Everything counts at once; the cross puts it all back.
  */
 @Composable
 internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, more: Pair<String, () -> Unit>? = null, page: String? = null, onClose: () -> Unit) {
-    var looks by remember { mutableStateOf(false) }
-    val before = remember { MugiGlass.look }
-    val head = remember { MugiHeads.look.value }
-
+    val before = remember { Triple(MugiGlass.look, MugiLook.entries.associateWith { MugiGlass.shade(it) }, MugiHeads.look.value) }
     // kept from the start: every change makes new ones
     val first = remember { changes.undo }
-    val cancel = { first(); MugiGlass.use(before); MugiHeads.use(head); onClose() }
+    val cancel = {
+        first()
+        MugiGlass.use(before.first)
+        before.second.forEach { (l, v) -> if (MugiGlass.shade(l) != v) MugiGlass.shade(l, v, true) }
+        MugiHeads.use(before.third)
+        onClose()
+    }
     BackHandler { cancel() }
     val plugin = remember { MugiGlass.plugin }
     DisposableEffect(Unit) {
-        // the shared parts (the themes) go along with the look here too
+        // the shared parts (the themes) go along with the look here too; the island would only be in the way
         MugiGlass.plugin = true
         MugiGlass.inside.intValue++
+        MugiGlass.editing = true
         onDispose {
             MugiGlass.plugin = plugin
             MugiGlass.inside.intValue--
+            MugiGlass.editing = false
         }
     }
-    var open by remember { mutableStateOf(rows.firstOrNull { it.on }?.id) }
+    val novel = MugiRecentSources.novels.value
+    val tabs = if (page != null) listOf("Rows", "Looks", "Top", "Theme") else listOf("Rows", "Top", "Theme")
+    var tab by remember { mutableStateOf("Rows") }
+    // the row whose look you pick; null = all rows together
+    var marked by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(rows.firstOrNull { it.on && it.look != Look.GENRES && it.look != Look.SURPRISE }?.id) }
+    val pick = MugiRowStyles.pick.value
+    val own = if (page != null) MugiRowSetup.of(page).styles else emptyMap()
+    val pool = remember(rows.map { it.id }) { rows.flatMap { it.books.orEmpty().take(10) }.distinctBy { it.manga.id } }
+    val seen = rows.filter { it.on && it.look != Look.SURPRISE && (!it.books.isNullOrEmpty() || it.look == Look.GENRES) }
+    CompositionLocalProvider(LocalMugiGlass provides true) {
+        Column(Modifier.fillMaxSize().mugiPageBackdrop().pointerInput(Unit) { detectTapGestures {} }.statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).mugiGlass(CircleShape, on = true).clickable(role = Role.Button, onClickLabel = "Put it back", onClick = cancel).semantics { contentDescription = "Put it back" }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Close, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(21.dp))
+                }
+                Text(
+                    "Change this page", color = MugiGlass.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() },
+                )
+                Box(Modifier.height(44.dp).clip(CircleShape).background(MugiGlass.main).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                    Text("Done", color = MugiGlass.onMain, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                tabs.forEach { t ->
+                    val on = t == tab
+                    Box(
+                        Modifier.weight(1f).height(40.dp).then(if (on) Modifier.mugiGlass(CircleShape, on = true) else Modifier.clip(CircleShape)).clickable(role = Role.Tab) { tab = t }.semantics { selected = on },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(t, color = if (on) MugiGlass.ink else MugiGlass.soft, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                }
+            }
+            Row(Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LivePage(seen, pool, novel, marked.takeIf { tab == "Looks" }, { i, r -> own[r.id] ?: pick.at(i) }, Modifier.weight(0.49f).fillMaxHeight()) { id ->
+                    if (page != null) { marked = id; tab = "Looks" }
+                }
+                Box(Modifier.weight(0.51f).fillMaxHeight()) {
+                    when (tab) {
+                        "Rows" -> RowsPart(rows, changes, more, open) { open = it }
+                        "Looks" -> if (page != null) LooksPart(page, seen, pool, novel, marked) { marked = it }
+                        "Top" -> Column(Modifier.verticalScroll(rememberScrollState())) { MugiHeadPicker(novel) }
+                        else -> Column(Modifier.verticalScroll(rememberScrollState()).mugiGlass(RoundedCornerShape(24.dp)).padding(vertical = 12.dp)) { MugiThemes(remember { Injekt.get<UiPreferences>() }, 2) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Your page as it is now, in a dark frame; it scrolls, and a tap on a row is for its look. */
+@Composable
+private fun LivePage(rows: List<MugiEditRow>, pool: List<MugiShelfBook>, novel: Boolean, marked: String?, style: (Int, MugiEditRow) -> MugiStyle, modifier: Modifier, onRow: (String) -> Unit) {
+    val scroll = rememberScrollState()
+    val tops = remember { HashMap<String, Int>() }
+    val frame = RoundedCornerShape(26.dp)
+    BoxWithConstraints(modifier.clip(frame).background(if (MugiGlass.light) Color(0xFF2A2018) else Color(0xFF3A3A40)).padding(4.dp).clip(RoundedCornerShape(22.dp)).mugiPageBackdrop()) {
+        // as wide as the phone, made small
+        val by = (maxWidth / 400.dp).coerceIn(0.3f, 1f)
+        LaunchedEffect(marked) { tops[marked]?.let { scroll.animateScrollTo((it - 20).coerceAtLeast(0)) } }
+        CompositionLocalProvider(LocalMugiOwnColors provides false, LocalMugiStill provides true) {
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll).mugiSmall(by).padding(top = 14.dp, bottom = 24.dp)) {
+                rows.forEachIndexed { i, r ->
+                    val on = marked == r.id
+                    Box(Modifier.onGloballyPositioned { tops[r.id] = (it.positionInParent().y * by).toInt() }) {
+                        Box(Modifier.clearAndSetSemantics {}) { MugiRowSample(r, style(i, r), pool, i, novel) }
+                        Box(
+                            Modifier.matchParentSize().padding(horizontal = 10.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(26.dp)).then(if (on) Modifier.border(6.dp, MugiGlass.ink, RoundedCornerShape(26.dp)) else Modifier)
+                                .clickable(role = Role.Button, onClickLabel = "Change only this row") { onRow(r.id) }.semantics { contentDescription = r.name; selected = on },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowsPart(rows: List<MugiEditRow>, changes: MugiPageChanges, more: Pair<String, () -> Unit>?, open: String?, onOpen: (String?) -> Unit) {
     val list = rememberLazyListState()
     val order by rememberUpdatedState(rows.map { it.id })
     val reorder = rememberReorderableLazyListState(list) { from, to ->
@@ -114,113 +206,85 @@ internal fun MugiPageEditor(rows: List<MugiEditRow>, changes: MugiPageChanges, m
         val b = order.indexOf(to.key)
         if (a >= 0 && b >= 0) changes.onOrder(order.toMutableList().apply { add(b, removeAt(a)) })
     }
-    CompositionLocalProvider(LocalMugiGlass provides true) {
-        Column(Modifier.fillMaxSize().mugiPageBackdrop().pointerInput(Unit) { detectTapGestures {} }.statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(54.dp).mugiGlass(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Put it back", onClick = cancel).semantics { contentDescription = "Put it back" }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Close, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(22.dp))
-                }
-                Text(
-                    "Change this page", color = MugiGlass.ink, fontSize = 18.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
-                )
-                Box(Modifier.height(46.dp).clip(CircleShape).background(MugiGlass.main).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-                    Text("Done", color = MugiGlass.onMain, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 136.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(rows, key = { it.id }) { r ->
-                    ReorderableItem(reorder, key = r.id) {
-                        EditedRow(r, open == r.id, Modifier.draggableHandle(), { open = if (open == r.id) null else r.id }, { changes.onShow(r.id, it) }) { open = r.id; changes.onLook(r.id, it) }
+    LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+        items(rows, key = { it.id }) { r ->
+            ReorderableItem(reorder, key = r.id) {
+                val plain = r.look != Look.GENRES && r.look != Look.SURPRISE
+                Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(20.dp))) {
+                    Row(Modifier.fillMaxWidth().clickable(enabled = plain && r.on, onClickLabel = "How it looks") { onOpen(if (open == r.id) null else r.id) }.heightIn(min = 52.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.draggableHandle().size(34.dp, 52.dp).semantics { contentDescription = "Move ${r.name}" }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = MugiGlass.soft, modifier = Modifier.size(19.dp)) }
+                        Column(Modifier.weight(1f).alpha(if (r.on) 1f else 0.5f).padding(vertical = 6.dp)) {
+                            Text(r.name.substringBefore(" · "), color = MugiGlass.ink, fontSize = 14.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            r.name.substringAfter(" · ", "").takeIf { it.isNotEmpty() }?.let { Text(it, color = MugiGlass.soft, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                        Switch(
+                            r.on, { changes.onShow(r.id, it) }, modifier = Modifier.scale(0.82f).semantics { contentDescription = r.name },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = MugiGlass.main, checkedThumbColor = MugiGlass.onMain, checkedBorderColor = Color.Transparent,
+                                uncheckedTrackColor = MugiGlass.track, uncheckedThumbColor = MugiGlass.soft, uncheckedBorderColor = Color.Transparent,
+                            ),
+                        )
                     }
-                }
-                if (more != null) item(key = "more") {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).mugiGlass(CircleShape).clickable(role = Role.Button, onClick = more.second), contentAlignment = Alignment.Center) {
-                        Text(more.first, color = MugiGlass.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                item(key = "head") { MugiHeadPicker(eu.kanade.presentation.library.components.MugiRecentSources.novels.value) }
-                if (page != null) item(key = "style") { MugiStyleLine { looks = true } }
-                item(key = "theme") {
-                    Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp)).padding(vertical = 13.dp)) {
-                        Text("Theme", color = MugiGlass.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp).semantics { heading() })
-                        Text("For the whole app", color = MugiGlass.soft, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, bottom = 11.dp))
-                        MugiThemes(remember { Injekt.get<UiPreferences>() })
+                    if (open == r.id && r.on && plain) Row(Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, bottom = 7.dp)) {
+                        listOf(Look.BIG to "Big", Look.COVERS to "Covers", Look.LIST to "List").forEach { (l, word) ->
+                            val on = l == r.look
+                            Box(
+                                Modifier.weight(1f).height(36.dp).then(if (on) Modifier.mugiGlass(CircleShape, on = true) else Modifier.clip(CircleShape)).clickable(role = Role.RadioButton) { changes.onLook(r.id, l) }.semantics { selected = on },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(word, color = if (on) MugiGlass.ink else MugiGlass.soft, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                        }
                     }
                 }
             }
         }
-        if (looks && page != null) MugiStylePage(page, rows, eu.kanade.presentation.library.components.MugiRecentSources.novels.value) { looks = false }
-    }
-}
-
-@Composable
-private fun EditedRow(r: MugiEditRow, open: Boolean, handle: Modifier, onOpen: () -> Unit, onShow: (Boolean) -> Unit, onLook: (Look) -> Unit) {
-    Column(Modifier.fillMaxWidth().mugiGlass(RoundedCornerShape(26.dp))) {
-        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Show some books", onClick = onOpen).heightIn(min = 56.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(handle.size(46.dp, 56.dp).semantics { contentDescription = "Move ${r.name}" }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = MugiGlass.soft, modifier = Modifier.size(22.dp)) }
-            Row(Modifier.weight(1f).alpha(if (r.on) 1f else 0.5f), verticalAlignment = Alignment.CenterVertically) {
-                Icon(mugiRowIcon(r.kind, r.name), contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(20.dp))
-                Text(r.name, color = MugiGlass.ink, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 9.dp, end = 8.dp))
-                if (r.look != Look.GENRES && r.look != Look.SURPRISE) LookButton(r.look, r.on, onLook)
+        if (more != null) item(key = "more") {
+            Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(CircleShape).clickable(role = Role.Button, onClick = more.second), contentAlignment = Alignment.Center) {
+                Text(more.first, color = MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            Switch(
-                r.on, onShow, modifier = Modifier.padding(start = 10.dp).semantics { contentDescription = r.name },
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = MugiGlass.main, checkedThumbColor = MugiGlass.onMain, checkedBorderColor = Color.Transparent,
-                    uncheckedTrackColor = MugiGlass.track, uncheckedThumbColor = MugiGlass.soft, uncheckedBorderColor = Color.Transparent,
-                ),
-            )
-        }
-        val books = r.books
-        if (open && r.on && !books.isNullOrEmpty()) Peek(r.look, books)
-    }
-}
-
-@Composable
-private fun LookButton(look: Look, on: Boolean, onLook: (Look) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.height(44.dp).clip(CircleShape).clickable(enabled = on, role = Role.DropdownList, onClickLabel = "How it looks") { menu = true }.padding(vertical = 6.dp).mugiGlassKey(CircleShape).padding(start = 12.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(MugiLooks.first { it.first == look }.second, color = MugiGlass.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = MugiGlass.progress, modifier = Modifier.size(18.dp))
-        }
-        DropdownMenu(menu, { menu = false }, modifier = Modifier.width(176.dp), shape = RoundedCornerShape(20.dp), containerColor = MugiIslandLook.Sheet) {
-            MugiLooks.forEach { (l, word) -> MugiMenuRow(word, on = l == look) { menu = false; onLook(l) } }
         }
     }
 }
 
-/** A small piece of the row as it will look. */
 @Composable
-private fun Peek(look: Look, books: List<MugiShelfBook>) {
-    @Composable
-    fun Cover(b: MugiShelfBook, m: Modifier) =
-        AsyncImage(b.manga.asMangaCover(), contentDescription = null, contentScale = ContentScale.Crop, modifier = m.clip(RoundedCornerShape(11.dp)).background(MugiGlass.line))
-    when (look) {
-        Look.BIG -> Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).height(118.dp).mugiGlass(RoundedCornerShape(20.dp), tint = false).padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(books[0].manga.title, color = MugiGlass.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                books[0].manga.author?.let { Text(it, color = MugiGlass.soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) }
+private fun LooksPart(page: String, rows: List<MugiEditRow>, pool: List<MugiShelfBook>, novel: Boolean, marked: String?, onMark: (String?) -> Unit) {
+    val pick = MugiRowStyles.pick.value
+    val setup = MugiRowSetup.of(page)
+    val one = marked != null
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            listOf("All rows" to false, "One row" to true).forEach { (t, v) ->
+                Box(
+                    Modifier.weight(1f).height(38.dp).then(if (v == one) Modifier.mugiGlass(CircleShape, on = true) else Modifier.clip(CircleShape))
+                        .clickable(role = Role.Tab) { onMark(if (v) (rows.firstOrNull { it.look == Look.COVERS } ?: rows.firstOrNull())?.id else null) }.semantics { selected = v == one },
+                    contentAlignment = Alignment.Center,
+                ) { Text(t, color = if (v == one) MugiGlass.ink else MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
-            Cover(books[0], Modifier.size(66.dp, 98.dp))
         }
-        Look.LIST -> Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
-            books.take(2).forEach { b ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(b, Modifier.size(40.dp, 57.dp))
-                    Text(b.manga.title, color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        val at = rows.indexOfFirst { it.id == marked }
+        val row = rows.getOrNull(at)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            if (!one) {
+                item(key = "sets") { Small("Ready-made sets") }
+                items(MugiRowStyles.Sets, key = { "s-${it.first}" }) { (name, p) ->
+                    MugiPictureChoice(name, pick == p && setup.styles.isEmpty(), 128.dp, { MugiRowStyles.use(p); MugiRowSetup.set(page, setup.copy(styles = emptyMap())) }) {
+                        Column(Modifier.fillMaxWidth().mugiSmall(0.4f).padding(top = 16.dp)) { rows.filter { it.look != Look.LIST }.take(2).forEachIndexed { i, r -> MugiRowSample(r, p.at(i), pool, i, novel, Look.COVERS) } }
+                    }
+                }
+                item(key = "one") { Small("One look for all") }
+            } else item(key = "row") { Small(if (row?.look == Look.LIST) "${row.name.substringBefore(" · ")} is a list. Make it covers in Rows first." else "Look for ${row?.name?.substringBefore(" · ") ?: "a row"}. Tap another row on the page.") }
+            if (row?.look != Look.LIST) items(MugiRowStyles.All, key = { it.name }) { l ->
+                val on = if (row != null) (setup.styles[row.id] ?: pick.at(at)) == l else pick.first == l && pick.second == null && setup.styles.isEmpty()
+                MugiPictureChoice(l.title, on, 104.dp, {
+                    if (row != null) MugiRowSetup.set(page, setup.copy(styles = if (l == pick.at(at)) setup.styles - row.id else setup.styles + (row.id to l)))
+                    else { MugiRowStyles.use(MugiRowStyles.Pick(l)); MugiRowSetup.set(page, setup.copy(styles = emptyMap())) }
+                }) {
+                    val feed = remember(pool.size) { MugiFeed(pool.drop(MugiRowStyles.All.indexOf(l)).ifEmpty { pool }.take(8), true, 0) {} }
+                    Column(Modifier.fillMaxWidth().mugiSmall(0.42f).padding(top = 20.dp)) { MugiStyledCovers(l, feed, novel, MugiIdle) }
                 }
             }
         }
-        else -> Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(3) { i -> books.getOrNull(i)?.let { Cover(it, Modifier.weight(1f).aspectRatio(1.15f)) } ?: Box(Modifier.weight(1f)) }
-        }
     }
 }
+
+@Composable
+private fun Small(text: String) = Text(text, color = MugiGlass.soft, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, end = 4.dp, top = 4.dp))

@@ -101,6 +101,9 @@ object MugiGlass {
 
     private fun toned(c: Color): Color = androidx.compose.ui.graphics.lerp(c, deep(look), DEEP * shade())
 
+    /** Change this page is open: the island stays out of the way. */
+    var editing by mutableStateOf(false)
+
     /** A page in the glass look is showing: the bottom bar goes along with it. */
     var page by mutableStateOf(false)
 

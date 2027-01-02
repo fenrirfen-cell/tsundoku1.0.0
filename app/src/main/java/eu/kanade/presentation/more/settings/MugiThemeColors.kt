@@ -78,7 +78,7 @@ import tachiyomi.presentation.core.util.collectAsState
 
 /** The seven looks, each with a small picture of itself (owner, Dec 30); the page behind changes the moment you tap one. */
 @Composable
-internal fun MugiThemes(ui: UiPreferences) {
+internal fun MugiThemes(ui: UiPreferences, across: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val look = MugiGlass.look
@@ -102,13 +102,14 @@ internal fun MugiThemes(ui: UiPreferences) {
     // the row that holds this lays its parts on top of each other, so they stand in one column
     Column(Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MugiLook.entries.partition { !it.light }.toList().forEach { row ->
+        (if (across > 0) MugiLook.entries.chunked(across) else MugiLook.entries.partition { !it.light }.toList()).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 row.forEach { l ->
                     ThemePicture(l, l == look, if (l == MugiLook.PICTURE) photo else if (l == MugiLook.BOOK && !closed) book else null, Modifier.weight(1f)) {
                         if (l == MugiLook.PICTURE && !MugiBackdrop.hasPicture(context)) choosePhoto() else MugiGlass.use(l)
                     }
                 }
+                repeat(across - row.size) { Box(Modifier.weight(1f)) }
             }
         }
         if (look == MugiLook.PICTURE || saving) {
