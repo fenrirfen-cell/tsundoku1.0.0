@@ -87,6 +87,8 @@ import eu.kanade.presentation.components.drawMugiGlass
 import eu.kanade.presentation.components.LocalMugiGlass
 import eu.kanade.presentation.components.mugiBackdrop
 import eu.kanade.presentation.components.mugiGlass
+import eu.kanade.presentation.components.mugiGlassSolid
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiBookFacts
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
@@ -145,7 +147,7 @@ internal object MugiBookFind {
 
 /** Behind a row's All button: the look button, and one search for names, writers and tags. */
 @Composable
-internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String, novel: Boolean, actions: MugiShelfActions, start: List<String> = emptyList(), onBack: () -> Unit) {
+internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String, novel: Boolean, actions: MugiShelfActions, start: List<String> = emptyList(), bar: (@Composable () -> Unit)? = null, onBack: () -> Unit) {
     val look = MugiBookLook.now
     val list = rememberLazyListState()
     var find by rememberSaveable { mutableStateOf(false) }
@@ -170,6 +172,16 @@ internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String
             if (want == true && stop == false && (!busy || left == true)) {
                 if (busy) spare--
                 page.more()
+            }
+        }
+    }
+    // the bar goes away while you go down and is back with a little up
+    var away by remember { mutableStateOf(false) }
+    val follow = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, from: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y < -2f) away = true else if (available.y > 2f) away = false
+                return androidx.compose.ui.geometry.Offset.Zero
             }
         }
     }
@@ -198,8 +210,8 @@ internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String
                 // they come in above the first book: go up to them
                 LaunchedEffect(find, pickable.isNotEmpty()) { if (find) list.scrollToItem(0) }
                 LazyColumn(
-                    Modifier.fillMaxSize().then(if (look == MugiBookLook.CARDS) Modifier else Modifier.panel(list)), state = list,
-                    contentPadding = PaddingValues(top = 10.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 28.dp),
+                    Modifier.fillMaxSize().nestedScroll(follow).then(if (look == MugiBookLook.CARDS) Modifier else Modifier.panel(list)), state = list,
+                    contentPadding = PaddingValues(top = 10.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (bar != null) 130.dp else 28.dp),
                 ) {
                     if (pickable.isNotEmpty()) item(key = "tags") { Tags(pickable) { tags = tags + it; close() } }
                     if (busy) item(key = "count") { Count(shown.size, page.end, tags) { tags = tags - it } }
@@ -227,6 +239,10 @@ internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String
                     }
                     item(key = "end") { End(page, busy && spare == 0) { spare = 3 } }
                 }
+                if (bar != null && !find) androidx.compose.animation.AnimatedVisibility(
+                    !away, Modifier.align(Alignment.BottomCenter),
+                    enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+                ) { Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp).fillMaxWidth().mugiGlassSolid(RoundedCornerShape(32.dp))) { bar() } }
             }
         }
     }

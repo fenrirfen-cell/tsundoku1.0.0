@@ -255,7 +255,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
     override fun newImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(this).apply {
-            val callFactoryLazy = lazy { Injekt.get<NetworkHelper>().client }
+            // pictures of one site: more at once than the five that are usual (owner, Jan 2: covers came one by one)
+            val callFactoryLazy = lazy { Injekt.get<NetworkHelper>().client.newBuilder().dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 }).build() }
             // The default fetcher handles everything that isn't a manga/novel cover (extension
             // icons, tracker avatars, ...) - not source traffic, so exempt it from novel-source
             // rate limiting same as the other non-source consumers (see RateLimitExemptInterceptor).
@@ -284,12 +285,12 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
                     .build(),
             )
 
-            crossfade((300 * this@App.animatorDurationScale).toInt())
+            crossfade((140 * this@App.animatorDurationScale).toInt())
             allowRgb565(DeviceUtil.isLowRamDevice(this@App))
             if (networkPreferences.verboseLogging.get()) logger(DebugLogger())
 
             // Coil spawns a new thread for every image load by default
-            fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(8))
+            fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(16))
             decoderCoroutineContext(Dispatchers.IO.limitedParallelism(3))
         }
             .build()

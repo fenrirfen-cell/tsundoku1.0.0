@@ -60,7 +60,8 @@ internal object MugiBookFacts {
     /** Only for a card you're looking at, a few at a time for each source, and without the wait meant for background work. */
     suspend fun readOwn(book: Manga) {
         if (book.id in own && gaveUp[book.id].let { it == null || System.currentTimeMillis() - it < GAVE_UP_MS }) return
-        kotlinx.coroutines.delay(250)
+        // only so long that a book flying past isn't asked about
+        kotlinx.coroutines.delay(60)
         val source = MugiShelfFill.source(book.source)
         if (source == null) {
             own[book.id] = null

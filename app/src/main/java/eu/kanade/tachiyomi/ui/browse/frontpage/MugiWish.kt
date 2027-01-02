@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
+import uy.kohesive.injekt.api.get
 
 /** In which order the books of a genre come (owner, Jan 2: a genre only ever showed old, finished books). */
 internal enum class MugiOrder(val title: String, val kind: Kind) {
@@ -105,5 +106,19 @@ internal object MugiBump {
     /** [dy]: how the finger or the page moved; less than 0 is down the page. */
     fun moved(dy: Float) {
         if (dy < -2f) { away = true; open = false } else if (dy > 2f) away = false
+    }
+}
+
+/** The order Home's Genres row is in; stays how you left it. */
+internal object MugiGenreOrder {
+    private fun prefs() = runCatching {
+        uy.kohesive.injekt.Injekt.get<android.app.Application>().getSharedPreferences("mugi_read_bar", android.content.Context.MODE_PRIVATE)
+    }.getOrNull()
+    var now by mutableStateOf(MugiOrder.entries.firstOrNull { it.name == prefs()?.getString("genre_order", null) } ?: MugiOrder.UPDATED)
+        private set
+
+    fun use(o: MugiOrder) {
+        now = o
+        prefs()?.edit()?.putString("genre_order", o.name)?.apply()
     }
 }

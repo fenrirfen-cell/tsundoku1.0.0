@@ -28,6 +28,9 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import eu.kanade.presentation.components.mugiGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -64,6 +67,8 @@ import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiRowPlan.Kind
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfBook
 import eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder
+import eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -195,7 +200,28 @@ internal data class MugiShelfScreen(
         }
         // the regular side in glass (owner, Dec 30); the Private Library keeps its look
         if (eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) {
-            MugiGlassShelfPage(page, title, line, novel, actions, tags) { nav.pop() }
+            val from = remember(id) {
+                MugiWish.read(genre).let { w -> if (w.order != null) w else w.copy(order = when (kind) { Kind.LATEST, Kind.GENRES -> MugiOrder.UPDATED; Kind.FINISHED -> MugiOrder.FINISHED; else -> MugiOrder.POPULAR }) }
+            }
+            var wish by remember(id) { mutableStateOf(from) }
+            var every by remember { mutableStateOf(false) }
+            // a plugin's own lists can be asked for genres and another order, right here
+            val plugins = remember(id) { if (kind in setOf(Kind.POPULAR, Kind.LATEST, Kind.GENRES, Kind.FINISHED)) ids.mapNotNull { MugiShelfFill.source(it) } else emptyList() }
+            val names by androidx.compose.runtime.produceState(emptyList<String>(), id) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { plugins.flatMap { MugiShelfFill.genres(it) }.distinctBy { it.lowercase() } }
+            }
+            val can by androidx.compose.runtime.produceState(emptyList<MugiOrder>(), id) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MugiOrder.entries.filter { o -> plugins.any { o in MugiShelfFill.orders(it) } } }
+            }
+            val shownPage = if (wish == from) page else remember(wish.text) { MugiShelfPage.of("$id|${wish.text}") { MugiShelfPage(Kind.GENRES, ids, wish.text).apply { start(emptyList()) } } }
+            val name = if (wish == from) title else wish.label ?: wish.order?.title ?: title
+            androidx.compose.runtime.key(shownPage) {
+                MugiGlassShelfPage(
+                    shownPage, name, if (wish == from) line else listOfNotNull(wish.order?.title, line).joinToString(" · "), novel, actions, tags,
+                    bar = if (names.size < 4 || tags.isNotEmpty()) null else ({ MugiListBar(names, can, wish, { wish = it }) { every = true } }),
+                ) { nav.pop() }
+            }
+            if (every) eu.kanade.presentation.components.MugiAllTags(names, wish) { every = false; wish = it }
             return
         }
         val lines = rememberLazyListState()
@@ -268,6 +294,24 @@ internal data class MugiShelfScreen(
                 }
                 !page.end -> CircularProgressIndicator(Modifier.size(24.dp), color = MugiScreenColors.Accent, strokeWidth = 2.5.dp)
                 page.books.isEmpty() -> Text("Nothing here right now.", color = Color(0xFFB4B5BA), fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+/** At the bottom of a list: the genres, and the order under them, in one piece of glass. */
+@Composable
+private fun MugiListBar(names: List<String>, can: List<MugiOrder>, wish: MugiWish, onWish: (MugiWish) -> Unit, onAll: () -> Unit) {
+    Column {
+        eu.kanade.presentation.components.MugiTagLine(names, wish, onWish, onAll)
+        if (can.size > 1) androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
+            can.forEach { o ->
+                val on = o == wish.order
+                Box(
+                    Modifier.weight(1f).height(36.dp).then(if (on) Modifier.mugiGlass(androidx.compose.foundation.shape.CircleShape, on = true) else Modifier)
+                        .clickable(interactionSource = null, indication = null, role = androidx.compose.ui.semantics.Role.Button) { onWish(wish.copy(order = o)) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(o.title, color = if (on) eu.kanade.presentation.components.MugiGlass.ink else eu.kanade.presentation.components.MugiGlass.soft, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
     }

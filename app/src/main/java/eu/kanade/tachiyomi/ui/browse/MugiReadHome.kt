@@ -320,6 +320,13 @@ internal fun MugiReadHome() {
     val broken = MugiSourceHealth.notWorkingIds()
     val sources = eu.kanade.presentation.library.components.MugiSourceOrderRule.brokenLast(mine, openId, broken) { it.id }.let { (a, b) -> a + b }
     RecheckBroken(mine.map { it.id })
+    LaunchedEffect(novels, sources.take(2).map { it.id }) {
+        // only when it costs nothing, and after the page you're on has had its turn
+        val net = runCatching { Injekt.get<android.app.Application>().getSystemService(android.net.ConnectivityManager::class.java) }.getOrNull()
+        if (!novels || net == null || net.isActiveNetworkMetered) return@LaunchedEffect
+        kotlinx.coroutines.delay(1_200)
+        sources.take(2).forEach { s -> eu.kanade.tachiyomi.ui.browse.frontpage.MugiShelfFill.source(s.id)?.let { MugiSourceShelves.load(it) } }
+    }
     var searching by MugiHomeState.searching
     var choosing by remember { mutableStateOf(false) }
     var checks by remember { mutableStateOf(false) }

@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object MugiQuickPage {
     class Said(val story: String?, val author: String?, val genres: List<String>, val status: Int)
 
-    private const val AT_ONCE = 4
+    private const val AT_ONCE = 7
     private const val WAIT_MS = 8_000L
     private const val BIG = 1_500_000L
     private val turns = ConcurrentHashMap<Long, Semaphore>()

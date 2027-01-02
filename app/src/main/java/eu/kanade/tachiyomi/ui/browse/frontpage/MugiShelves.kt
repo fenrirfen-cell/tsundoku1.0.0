@@ -31,6 +31,7 @@ import mihon.domain.manga.model.toDomainManga
 import tachiyomi.data.source.FirstPages
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -333,6 +334,7 @@ internal object MugiSourceShelves {
         // its Popular is asked for anyway (both share one answer): show it the moment it's here
         val popular = MugiShelfFill.list(id, Kind.POPULAR).books.take(30)
         if (pages[id] == null && popular.isNotEmpty()) pages[id] = plan(source, emptyList(), has).map { if (it.kind == Kind.POPULAR) it.copy(books = popular) else it }
+        ahead(listOf(MugiShelf("", Kind.POPULAR, Look.BIG, popular, false)), source.isNovelSource())
         val front = withTimeoutOrNull(FRONT_WAIT_MS) { visit.await() } ?: MugiFrontLoad.last(id)
         val plan = plan(source, front, has).map { if (it.kind == Kind.POPULAR && it.books == null && popular.isNotEmpty()) it.copy(books = popular) else it }
         pages[id] = plan
@@ -346,8 +348,22 @@ internal object MugiSourceShelves {
             }
         }
         remember(id, pages[id].orEmpty())
+        ahead(pages[id].orEmpty(), source.isNovelSource())
         // nothing at all (site down): not kept, so trying again really tries
         if (pages[id].orEmpty().none { !it.books.isNullOrEmpty() }) pages.remove(id) else synchronized(at) { at[id] = if (MugiFrontLoad.soon(id)) now - KEEP_MS + 20_000 else now }
+    }
+
+    /** The covers every row starts with, and the stories of the first books, before you get there (owner, Jan 2: it has to be snappy). */
+    fun ahead(page: List<MugiShelf>, novel: Boolean) {
+        val app = runCatching { Injekt.get<android.app.Application>() }.getOrNull() ?: return
+        scope.launch {
+            val rows = page.mapNotNull { it.books?.take(4) }.filter { it.isNotEmpty() }
+            val loader = coil3.SingletonImageLoader.get(app)
+            rows.flatten().distinctBy { it.manga.id }.take(40).forEach { b ->
+                loader.enqueue(coil3.request.ImageRequest.Builder(app).data(b.manga.asMangaCover()).size(420, 600).build())
+            }
+            if (novel) rows.firstOrNull()?.take(4)?.forEach { b -> launch { runCatching { MugiBookFacts.readOwn(b.manga) } } }
+        }
     }
 
     private fun prefs() = runCatching {

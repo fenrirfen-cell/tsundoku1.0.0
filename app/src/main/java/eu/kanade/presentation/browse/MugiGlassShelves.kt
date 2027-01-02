@@ -81,6 +81,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Close
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -485,7 +486,8 @@ internal fun MugiGlassGenreShelf(
     // nothing tapped yet: the genre you read most
     val on = picked.filter { it in genres }.ifEmpty { listOfNotNull(sorted.firstOrNull()) }
     val touched = picked.any { it in genres }
-    val genre = on.joinToString(MugiShelfFill.AND)
+    val order = eu.kanade.tachiyomi.ui.browse.frontpage.MugiGenreOrder.now
+    val genre = if (own != null) on.joinToString(MugiShelfFill.AND) else eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish(on, order = order).text
     val ids = idsOf(on)
     val feed = if (own != null) {
         MugiFeed(own.books.filter { b -> MugiBookFacts.tagsOf(b.manga, novel).map { it.lowercase() }.let { has -> on.all { it.lowercase() in has } } }, own.end, own.next) { own.more(novel) }
@@ -510,8 +512,9 @@ internal fun MugiGlassGenreShelf(
             androidx.activity.compose.BackHandler { done() }
             Find(words, { words = it }, pad, ::done)
         } else {
-            Title(if (away) "$name: $genre" else name, iconOf(Kind.GENRES, name), { onAll(on) }, pad, edit = edit, tools = {
+            Title(if (away) "$name: ${on.joinToString(MugiShelfFill.AND)}" else name, iconOf(Kind.GENRES, name), { onAll(on) }, pad, edit = edit, tools = {
                 Tool(Icons.Outlined.Search, "Find a genre") { finding = true }
+                if (own == null) MugiOrderKey(order, eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder.entries) { eu.kanade.tachiyomi.ui.browse.frontpage.MugiGenreOrder.use(it) }
             })
         }
         Fours(line, on.toSet(), pages, 14.dp) { g ->
@@ -758,5 +761,24 @@ internal fun MugiSurpriseRow(ids: List<Long>, novel: Boolean, wish: eu.kanade.ta
                 }
             }
         }
+    }
+}
+
+/** The order of a list of genres, and a small menu to change it. */
+@Composable
+internal fun MugiOrderKey(now: eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder, can: List<eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder>, onPick: (eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.padding(horizontal = 4.dp).height(36.dp).mugiGlass(CircleShape, on = true).clickable(role = Role.Button, onClickLabel = "Change the order") { open = true }.padding(start = 13.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(now.title, color = MugiGlass.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(18.dp))
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp),
+            containerColor = eu.kanade.presentation.components.MugiIslandLook.Sheet, border = androidx.compose.foundation.BorderStroke(1.dp, eu.kanade.presentation.components.MugiIslandLook.Rim),
+        ) { can.forEach { o -> MugiMenuRow(o.title, on = o == now) { open = false; onPick(o) } } }
     }
 }

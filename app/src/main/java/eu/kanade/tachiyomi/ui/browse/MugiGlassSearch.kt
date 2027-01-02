@@ -329,7 +329,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
         }
         if (filters) Filters(kind, { kind = it; FenrirSearchKind.remember(it); if (picked != ALL) picked = null }, all, everywhere) { filters = false }
     }
-    held?.let { h -> MugiHoldPreview(h, novel, onInfo = { held = null; open(h) }) { held = null } }
+    held?.let { h -> MugiHoldPreview(h, h.isNovel, onInfo = { held = null; open(h) }) { held = null } }
     adding?.let { MugiAddBook(it, nav.lastItem) { s -> nav.push(s) } }
 }
 
