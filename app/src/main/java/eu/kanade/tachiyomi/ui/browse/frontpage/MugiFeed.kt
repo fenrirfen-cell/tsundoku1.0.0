@@ -30,7 +30,10 @@ internal class MugiFeed(val books: List<MugiShelfBook>?, val end: Boolean, val t
             // one that didn't answer stops here; coming back to the row tries again
             // "Not for me" takes it away at once
             val left = if (shelf.kind == Kind.FORYOU || shelf.kind == Kind.GENRES) page.books.filter { MugiRowPlan.same(it.manga.title) !in eu.kanade.tachiyomi.ui.browse.MugiForYou.no.value } else page.books
-            return MugiFeed(left, page.end || page.failed, page.next) { page.more() }
+            // the site can't always leave a tag out: a book goes as soon as its tags are known
+            val no = if (shelf.kind == Kind.GENRES) MugiWish.read(shelf.genre).copy(with = emptyList()).takeIf { it.without.isNotEmpty() } else null
+            val kept = if (no == null) left else left.filter { no.allows(MugiBookFacts.tagsOf(it.manga, true)) && no.allows(MugiBookFacts.tagsOf(it.manga, false)) }
+            return MugiFeed(kept, page.end || page.failed, page.next) { page.more() }
         }
     }
 }

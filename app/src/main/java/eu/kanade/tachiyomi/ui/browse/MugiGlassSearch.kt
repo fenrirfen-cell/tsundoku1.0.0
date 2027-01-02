@@ -265,7 +265,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
     val busy = asked.isNotBlank() || !wish.empty
     val result = if (source == null) null else if (busy) one.found[one.key(source.id, asked, wishText.takeIf { asked.isBlank() })] else popular
     // with words the plugin only knows the words: the tags are looked up on the books it found
-    val books = result?.books?.let { l -> if (wish.empty || asked.isBlank()) l else l.filter { b -> wish.allows(mugiTagsOf(b.manga, isNovel)) } }
+    val books = result?.books?.let { l -> if (wish.empty) l else if (asked.isBlank()) l.filter { b -> wish.copy(with = emptyList()).allows(mugiTagsOf(b.manga, isNovel)) } else l.filter { b -> wish.allows(mugiTagsOf(b.manga, isNovel)) } }
     val names = genres.ifEmpty { MugiBookFind.tags(popular?.books.orEmpty().map { mugiTagsOf(it.manga, isNovel) }, emptyList(), "", 200).map { it.first } }
     LaunchedEffect(result) { result?.books?.let { l -> MugiBookFacts.ask(l.map { it.manga.title }, isNovel) } }
 
@@ -352,7 +352,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
                                     // the book you searched for, with the rest of its story right under it
                                     val told = story?.takeIf { s -> s.story > 0 && asked.isNotBlank() && MugiRowPlan.same(books.first().manga.title) == MugiRowPlan.same(storyOf) }
                                     if (told != null) item(key = "story") { StoryCard(books.first(), told, isNovel, actions, { nav.push(it) }, buttons) }
-                                    results(if (told != null) books.drop(1) else books, look, covers, wide, told == null, isNovel, actions, buttons)
+                                    results(if (told != null) books.drop(1) else books, look, covers, wide, told == null, isNovel, actions, { adding = MugiAdding(it) }, buttons)
                                     if (asked.isNotBlank()) item(key = "last") {
                                         Panel { Column(Modifier.padding(16.dp)) {
                                             Head("Not the one?")
@@ -551,7 +551,7 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 14.dp).mugiGlass(RoundedCornerShape(26.dp)), content = content)
 
 private fun LazyListScope.results(
-    books: List<MugiShelfBook>, look: MugiFindLook, covers: Int, wide: Boolean, best: Boolean, novel: Boolean, actions: MugiShelfActions, buttons: @Composable (Manga) -> Unit,
+    books: List<MugiShelfBook>, look: MugiFindLook, covers: Int, wide: Boolean, best: Boolean, novel: Boolean, actions: MugiShelfActions, onAdd: (Manga) -> Unit, buttons: @Composable (Manga) -> Unit,
 ) {
     when (look) {
         MugiFindLook.BEST -> {
@@ -562,7 +562,7 @@ private fun LazyListScope.results(
         }
         MugiFindLook.POSTERS -> items(books.chunked(if (wide) 4 else 2), key = { "p-${it.first().manga.id}" }) { row ->
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { FoundPoster(it, novel, actions, Modifier.weight(1f)) }
+                row.forEach { FoundPoster(it, novel, actions, onAdd, Modifier.weight(1f)) }
                 repeat((if (wide) 4 else 2) - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -576,15 +576,20 @@ private fun LazyListScope.results(
 }
 
 @Composable
-private fun FoundPoster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, modifier: Modifier) {
+private fun FoundPoster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfActions, onAdd: (Manga) -> Unit, modifier: Modifier) {
     val book = eu.kanade.presentation.browse.live(shelved.manga)
+    val mine = eu.kanade.presentation.browse.marked(book)
     val shape = RoundedCornerShape(20.dp)
     Box(modifier.aspectRatio(0.72f).clip(shape).mugiOpens(book, actions)) {
-        eu.kanade.presentation.browse.MugiCoverArt(book, Modifier.fillMaxSize(), shape = shape, badgeAt = Alignment.TopEnd)
+        eu.kanade.presentation.browse.MugiCoverArt(book, Modifier.fillMaxSize(), shape = shape, badge = false)
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6000000))))
         MugiBookFacts.of(book.title, novel)?.score?.let {
             Text("★ $it%", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(9.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 9.dp, vertical = 4.dp))
         }
+        Box(
+            Modifier.align(Alignment.TopEnd).size(50.dp).clickable(role = Role.Button) { onAdd(book) }.semantics { contentDescription = if (mine) "In your Library" else "Add to Library" },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) { Icon(if (mine) Icons.Outlined.Check else Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) } }
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             Text(actions.titleOf(book), color = Color.White, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val line = eu.kanade.presentation.browse.mugiTagLine(book, novel)

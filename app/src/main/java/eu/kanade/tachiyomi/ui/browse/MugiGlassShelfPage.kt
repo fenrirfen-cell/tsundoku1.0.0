@@ -156,7 +156,9 @@ internal fun MugiGlassShelfPage(page: MugiShelfPage, title: String, line: String
     val busy = tags.isNotEmpty() || words.isNotBlank()
     // one you didn't want is gone at once
     val no = MugiForYou.no.value
-    val books = if (page.kind == MugiRowPlan.Kind.FORYOU) page.books.filter { MugiRowPlan.same(it.manga.title) !in no } else page.books.toList()
+    // the site can't always leave a tag out: a book goes as soon as its tags are known
+    val not = if (page.kind == MugiRowPlan.Kind.GENRES) eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish.read(page.genre).copy(with = emptyList()) else null
+    val books = if (not != null && not.without.isNotEmpty()) page.books.filter { not.allows(mugiTagsOf(it.manga, novel)) } else if (page.kind == MugiRowPlan.Kind.FORYOU) page.books.filter { MugiRowPlan.same(it.manga.title) !in no } else page.books.toList()
     LaunchedEffect(books.size) { MugiBookFacts.ask(books.map { it.manga.title }, novel) }
     val shown = if (!busy) books else books.filter { MugiBookFind.hit(MugiBookFind.Book(actions.titleOf(it.manga), mugiAuthorOf(it.manga, novel), mugiTagsOf(it.manga, novel)), tags, words) }
 
