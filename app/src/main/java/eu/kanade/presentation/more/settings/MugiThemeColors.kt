@@ -175,7 +175,7 @@ private fun ThemePicture(look: MugiLook, on: Boolean, picture: ImageBitmap?, mod
         modifier.clip(shape).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(116.dp).clip(shape).border(if (on) 2.5.dp else 1.dp, if (on) MugiScreenColors.Accent else MugiIslandLook.Rim, shape)) {
+        Box(Modifier.fillMaxWidth().height(116.dp).clip(shape).border(if (on) 2.5.dp else 1.dp, if (on) eu.kanade.presentation.components.MugiGlass.ink else MugiIslandLook.Rim, shape)) {
             Canvas(Modifier.matchParentSize()) {
                 // drawn as big as a page and then made small, so the light falls the way it does there
                 val s = size.height / 780.dp.toPx()

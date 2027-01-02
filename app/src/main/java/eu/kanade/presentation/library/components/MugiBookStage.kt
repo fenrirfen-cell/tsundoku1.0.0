@@ -157,6 +157,17 @@ internal enum class MugiScene(private val first: Int, private val stands: List<M
         return stands[i].toward(stands[i + 1], p - i).takeIf { it.alpha > 0.01f }
     }
 
+    /** The last book stands next to the first, so both sides are always full; a line that goes away has an end. */
+    val loops: Boolean get() = this != LINE
+
+    /** The same with few books: one that goes from the far right to the far left is out of sight while it does. */
+    fun at(d: Float, count: Int): MugiStand? {
+        val s = at(d) ?: return null
+        if (!loops || count < 3) return s
+        val left = ((count / 2f - abs(d)) * 2f).coerceIn(0f, 1f)
+        return if (left >= 1f) s else if (left <= 0.01f) null else MugiStand(s.cover, s.pages, s.dark, s.alpha * left)
+    }
+
     /** What lies on top when two books are in the same spot: the lowest is drawn last. */
     fun depth(d: Float): Float = if (this == LINE) d else abs(d)
 }
@@ -229,12 +240,12 @@ private fun covers(entries: List<ContinueEntry>, front: Int, round: Boolean, nea
 
 @Composable
 internal fun MugiBookStage(scene: MugiScene, entries: List<ContinueEntry>, front: Int, tall: Dp, enabled: Boolean, go: ContinueActions, onFront: (Int) -> Unit) {
-    val (slide, swipe) = rememberMugiSlide(front, entries.size, scene.round, tall * if (scene == MugiScene.LINE) 0.5f else 0.62f, enabled, onFront)
-    val pictures = covers(entries, front, scene.round, if (scene == MugiScene.LINE) 6 else 4)
+    val (slide, swipe) = rememberMugiSlide(front, entries.size, scene.loops, tall * if (scene == MugiScene.LINE) 0.5f else 0.62f, enabled, onFront)
+    val pictures = covers(entries, front, scene.loops, if (scene == MugiScene.LINE) 6 else 4)
     val turn by rememberUpdatedState(onFront)
     val tools = remember { Tools() }
-    fun away(i: Int) = mugiAway(i, slide.at.value, entries.size, scene.round)
-    fun bring(i: Int) { slide.goal = slide.goal + round(mugiAway(i, slide.goal, entries.size, scene.round)); turn(i) }
+    fun away(i: Int) = mugiAway(i, slide.at.value, entries.size, scene.loops)
+    fun bring(i: Int) { slide.goal = slide.goal + round(mugiAway(i, slide.goal, entries.size, scene.loops)); turn(i) }
     val e = entries[front]
     Box(
         Modifier.fillMaxWidth().height(tall).clipToBounds().then(swipe)
@@ -242,7 +253,7 @@ internal fun MugiBookStage(scene: MugiScene, entries: List<ContinueEntry>, front
                 if (enabled) detectTapGestures { p ->
                     val u = size.height / 640f
                     val x = (p.x - size.width / 2f) / u + 637f
-                    val hit = entries.indices.mapNotNull { i -> scene.at(away(i))?.let { s -> Triple(i, s, scene.depth(away(i))) } }.sortedBy { it.third }
+                    val hit = entries.indices.mapNotNull { i -> scene.at(away(i), entries.size)?.let { s -> Triple(i, s, scene.depth(away(i))) } }.sortedBy { it.third }
                         .firstOrNull { (_, s, _) -> x in s.cover[0]..max(s.pages[0], s.cover[2]) } ?: return@detectTapGestures
                     if (hit.first == front) go.info(e) else bring(hit.first)
                 }
@@ -260,7 +271,7 @@ internal fun MugiBookStage(scene: MugiScene, entries: List<ContinueEntry>, front
                 val at = slide.at.value
                 translate(size.width / 2f - 637f * u, 0f) {
                     scale(u, u, Offset.Zero) {
-                        val seen = entries.indices.mapNotNull { i -> mugiAway(i, at, entries.size, scene.round).let { d -> scene.at(d)?.let { s -> Triple(i, s, scene.depth(d)) } } }.sortedByDescending { it.third }
+                        val seen = entries.indices.mapNotNull { i -> mugiAway(i, at, entries.size, scene.loops).let { d -> scene.at(d, entries.size)?.let { s -> Triple(i, s, scene.depth(d)) } } }.sortedByDescending { it.third }
                         if (scene.round) plate(at) else if (scene.mirror > 0f) floor()
                         seen.forEach { (_, s, _) -> standing(s) }
                         if (scene.mirror > 0f) mirrored(seen.map { it.second to pictures[it.first] }, scene, tools)
@@ -273,7 +284,7 @@ internal fun MugiBookStage(scene: MugiScene, entries: List<ContinueEntry>, front
         if (fresh > 0) MugiNewTag(
             fresh, big = true,
             modifier = Modifier.align(Alignment.TopCenter).offset(x = tall * ((scene.tag.x - 637f) / 640f), y = tall * (scene.tag.y / 640f) - 14.dp)
-                .graphicsLayer { alpha = 1f - (abs(mugiAway(front, slide.at.value, entries.size, scene.round)) * 3f).coerceIn(0f, 1f) },
+                .graphicsLayer { alpha = 1f - (abs(mugiAway(front, slide.at.value, entries.size, scene.loops)) * 3f).coerceIn(0f, 1f) },
         )
     }
 }
@@ -394,7 +405,7 @@ private fun DrawScope.mirrored(books: List<Pair<MugiStand, Painter?>>, scene: Mu
         tools.corners(c[6], c[7] + left + 3f, c[4], c[5] + right + 3f, c[4], c[5] + 3f, c[6], c[7] + 3f)
         onSide(tools, W, H * (1f - part), H * part) { clipRect(0f, H * (1f - part), W, H) { art(picture, W, H, s.alpha.coerceIn(0f, 1f)) } }
     }
-    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = scene.mirror), 1f to Color.Transparent, startY = 515f, endY = if (scene.round) 600f else 632f), area.topLeft, area.size, blendMode = BlendMode.DstIn)
+    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = scene.mirror), 1f to Color.Transparent, startY = 515f, endY = if (scene.loops) 600f else 632f), area.topLeft, area.size, blendMode = BlendMode.DstIn)
     canvas.restore()
 }
 
