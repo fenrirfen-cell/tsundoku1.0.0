@@ -162,7 +162,7 @@ private fun EditedRow(r: MugiEditRow, open: Boolean, handle: Modifier, onOpen: (
             Row(Modifier.weight(1f).alpha(if (r.on) 1f else 0.5f), verticalAlignment = Alignment.CenterVertically) {
                 Icon(mugiRowIcon(r.kind, r.name), contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(20.dp))
                 Text(r.name, color = MugiGlass.ink, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 9.dp, end = 8.dp))
-                if (r.look != Look.GENRES) LookButton(r.look, r.on, onLook)
+                if (r.look != Look.GENRES && r.look != Look.SURPRISE) LookButton(r.look, r.on, onLook)
             }
             Switch(
                 r.on, onShow, modifier = Modifier.padding(start = 10.dp).semantics { contentDescription = r.name },

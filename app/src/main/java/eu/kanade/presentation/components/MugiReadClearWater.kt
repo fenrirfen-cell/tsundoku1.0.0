@@ -1270,6 +1270,8 @@ val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 /** Slim (owner, Jan 2: the island looked chubby). */
 private val ReadFoldDockHeight = 60.dp
 private val ReadWheelHeight = 56.dp
+private val MugiBumpTall = 21.dp
+private val MugiTagsTall = 50.dp
 
 /** The Library's pages in its bar. */
 class MugiReadPages(
@@ -1357,7 +1359,6 @@ private fun ReadFoldDock(
     val worlds = eu.kanade.tachiyomi.EmbeddedHost.worldsOn
     val focused = W.focused()
     val context = LocalContext.current
-    val tray = RoundedCornerShape(36.dp)
     val unlocked = lockedUnlock == null
     val secretShelf by eu.kanade.tachiyomi.vault.Vault.secretView.collectAsState()
     val verifyPrompt = MugiReveal.asking.value
@@ -1374,10 +1375,19 @@ private fun ReadFoldDock(
     val wheelOn = onLibrary && MugiReadWheelRow.shown(context) && !closed
     val wheel by androidx.compose.animation.core.animateFloatAsState(if (wheelOn) 1f else 0f, tween(260), label = "readWheel")
     val clear = !cover && backdropReady && mugiClearIsland()
+    // a plugin's page with genres: a rise in the middle, and the tags come up in the island
+    val bump = eu.kanade.tachiyomi.ui.browse.frontpage.MugiBump
+    val genres = bump.page?.takeIf { unlocked && !secret && pages?.current == MugiReadPages.Page.HOME }
+    val rise by androidx.compose.animation.core.animateFloatAsState(if (genres != null && !bump.away) 1f else 0f, tween(220), label = "bump")
+    val tags by androidx.compose.animation.core.animateFloatAsState(if (genres != null && bump.open && !bump.away) 1f else 0f, tween(260), label = "tags")
+    val wish = genres?.let { bump.wish(it.source) } ?: eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish()
+    val bumpWide by androidx.compose.animation.core.animateDpAsState(if (bump.open) 40.dp else (34 + 7.2f * (wish.label ?: "Genres").length.coerceAtMost(18)).dp, tween(220), label = "bumpWide")
+    val tray: androidx.compose.ui.graphics.Shape = if (rise == 0f) RoundedCornerShape(36.dp) else MugiBumpShape(36.dp, MugiBumpTall * rise, bumpWide)
+    androidx.activity.compose.BackHandler(enabled = genres != null && bump.open) { bump.open = false }
     Column(
         Modifier.widthIn(max = 560.dp)
             .fillMaxWidth()
-            .height(ReadFoldDockHeight + ReadWheelHeight * wheel)
+            .height(ReadFoldDockHeight + ReadWheelHeight * wheel + MugiBumpTall * rise + MugiTagsTall * tags)
             .then(
                 // the closed Library's bar is the same dark bar (owner-approved Dec 27)
                 if (cover) Modifier.mugiFrostedGlass(tray, false, blur = false).readBarColor(false)
@@ -1390,6 +1400,12 @@ private fun ReadFoldDock(
             // the regular side's glass (owner, Dec 30)
             .then(if (cover || secret) Modifier else Modifier.mugiGlass(tray, tint = false)),
     ) {
+        if (rise > 0f && genres != null) Box(Modifier.fillMaxWidth().height(MugiBumpTall * rise).graphicsLayer { alpha = (rise * 1.6f - 0.6f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
+            MugiBumpKey(bump.open, wish, MugiBumpTall) { bump.open = !bump.open }
+        }
+        if (tags > 0f && genres != null) Box(Modifier.fillMaxWidth().height(MugiTagsTall * tags).graphicsLayer { alpha = (tags * 1.6f - 0.6f).coerceIn(0f, 1f) }) {
+            Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true)) { MugiTagLine(genres.genres, wish, { bump.set(genres.source, it) }, { bump.all = true }) }
+        }
         if (wheel > 0f) Box(Modifier.fillMaxWidth().height(ReadWheelHeight * wheel).graphicsLayer { alpha = (wheel * 1.6f - 0.6f).coerceIn(0f, 1f) }) {
             Row(
                 // its own full height, so it slides under the edge instead of being squeezed
@@ -1435,6 +1451,7 @@ private fun ReadFoldDock(
             )
         }
     }
+    if (bump.all && genres != null) MugiAllTags(genres.genres, wish) { bump.all = false; bump.set(genres.source, it) }
     // Silent Reveal prompt (same as the old island): capsule or PIN pad above the dock
     androidx.compose.runtime.DisposableEffect(holdReveal) {
         if (holdReveal) MugiReveal.padHosts.intValue += 1

@@ -80,7 +80,9 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Close
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ArrowDownward
@@ -128,7 +130,7 @@ private val Flame by lazy { drawn("flame", "M13 2c.6 4-4.5 6-5.8 10.2C6 16 8.3 2
 
 internal fun mugiRowIcon(kind: Kind, name: String): ImageVector = iconOf(kind, name)
 
-private fun iconOf(kind: Kind, name: String): ImageVector = when (kind) {
+private fun iconOf(kind: Kind, name: String): ImageVector = if (kind == Kind.GENRES && eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder.entries.any { it.title == name }) iconOf(eu.kanade.tachiyomi.ui.browse.frontpage.MugiOrder.entries.first { it.title == name }.kind, name) else when (kind) {
     Kind.FEATURED, Kind.RECOMMENDED, Kind.FORYOU -> Sparkle
     Kind.LATEST -> if (name.contains("hot", true)) Flame else Clock
     Kind.POPULAR -> if (name.contains("rated", true)) Star else if (name.contains("trend", true)) Rising else Crown
@@ -172,7 +174,7 @@ internal fun MugiGlassShelfRow(
     val feed = MugiFeed.of(shelf)
     val style = edit?.style ?: MugiRowStyles.pick.value.first
     MugiRowShell {
-        Title(eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(shelf.name), icon, all, RowPad, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker, plain = shelf.kind == Kind.RECOMMENDED)
+        Title(eu.kanade.tachiyomi.ui.browse.frontpage.MugiPluginRows.shown(shelf.name), icon, all, RowPad, from.takeIf { tracker == null }, badge.takeIf { tracker == null }, onHold, edit, like, tracker, plain = shelf.kind == Kind.RECOMMENDED, tag = shelf.tag)
         if (shelf.books?.isEmpty() == true) MugiQuiet("Nothing here right now.", Modifier.padding(start = Edge, end = Edge, top = 2.dp, bottom = 4.dp), 14f) else when (shelf.look) {
             Look.BIG -> MugiStyledBig(style, feed, novel, actions)
             Look.LIST -> Lines(feed, novel, actions)
@@ -205,7 +207,7 @@ internal fun MugiTrackerIcon(tracker: eu.kanade.tachiyomi.ui.browse.frontpage.Mu
 private fun Title(
     name: String, icon: ImageVector, onAll: (() -> Unit)?, modifier: Modifier, from: String? = null, badge: (@Composable () -> Unit)? = null,
     onHold: (() -> Unit)? = null, edit: MugiRowEdit? = null, like: tachiyomi.domain.manga.model.MangaCover? = null, tracker: eu.kanade.tachiyomi.ui.browse.frontpage.MugiTracker? = null,
-    tools: (@Composable () -> Unit)? = null, plain: Boolean = false,
+    tools: (@Composable () -> Unit)? = null, plain: Boolean = false, tag: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val hold = onHold ?: edit?.let { { menu = true } }
@@ -224,10 +226,13 @@ private fun Title(
             else Icon(icon, contentDescription = null, tint = MugiGlass.progress, modifier = Modifier.size(21.dp))
             Column(Modifier.weight(1f).padding(start = 9.dp, top = if (tracker != null || from != null || like != null) 7.dp else 0.dp)) {
                 if (like != null) MugiQuiet("Because you read", size = 12f)
-                Text(
-                    name, color = MugiGlass.ink, fontSize = if (like != null) 16.5.sp else 19.sp, lineHeight = if (like != null) 20.sp else 23.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
-                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        name, color = MugiGlass.ink, fontSize = if (like != null) 16.5.sp else 19.sp, lineHeight = if (like != null) 20.sp else 23.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                    )
+                    if (tag != null) MugiQuiet(tag, Modifier.padding(start = 6.dp, bottom = 1.dp), 14f)
+                }
                 // where it's from, small under its name instead of a long button beside it
                 val place = tracker?.title ?: from
                 if (place != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,7 +343,7 @@ internal fun MugiCoverArt(book: Manga, modifier: Modifier, badge: Boolean = true
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.mugiOpens(book: Manga, actions: MugiShelfActions) = combinedClickable(
-    role = Role.Button, onLongClickLabel = "Add to library".takeIf { actions.onHold != null }, onLongClick = actions.onHold?.let { hold -> { hold(book) } },
+    role = Role.Button, onLongClickLabel = "Show what it is about".takeIf { actions.onHold != null }, onLongClick = actions.onHold?.let { hold -> { hold(book) } },
 ) { actions.onOpen(book) }
 
 internal fun mugiGenresOf(book: Manga, told: Told) = book.genre.orEmpty().ifEmpty { told.facts?.genres.orEmpty() }.filter { it.isNotBlank() && !MugiTaste.notGenre(it) }.take(3)
@@ -699,6 +704,59 @@ internal fun MugiGlassBookLine(shelved: MugiShelfBook, novel: Boolean, actions: 
                 }
             }
             end?.invoke()
+        }
+    }
+}
+
+// ---- surprise me ----
+
+/** One book you haven't read, from these plugins and close to what you like (owner-approved, Jan 2); Another rolls a new one. */
+@Composable
+internal fun MugiSurpriseRow(ids: List<Long>, novel: Boolean, wish: eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish, actions: MugiShelfActions, edit: MugiRowEdit?) {
+    val box = remember(ids, novel) { eu.kanade.tachiyomi.ui.browse.frontpage.MugiSurprise.of(ids, novel) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var opening by remember { mutableStateOf(false) }
+    LaunchedEffect(box, wish.text) { box.start(wish) }
+    // the site doesn't answer: no empty card
+    if (box.none) return
+    MugiRowShell {
+        Title("Surprise me", Sparkle, null, RowPad, edit = edit, tag = wish.label)
+        val shelved = box.book
+        Row(Modifier.fillMaxWidth().padding(horizontal = Edge).height(172.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (shelved == null) {
+                Box(Modifier.fillMaxHeight().aspectRatio(0.7f).clip(CoverRound).background(MugiGlass.line))
+                Box(Modifier.weight(1f)) { MugiWaiting(0.8f, 0.5f, 0.95f, 0.9f) }
+            } else {
+                val book = live(shelved.manga)
+                val told = told(book, novel)
+                MugiCoverArt(book, Modifier.fillMaxHeight().aspectRatio(0.7f).clip(CoverRound).mugiOpens(book, actions))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Text(actions.titleOf(book), color = MugiGlass.ink, fontSize = 17.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MugiQuiet((listOfNotNull(actions.sourceOf?.invoke(book.source)?.name) + mugiGenresOf(book, told).take(2)).joinToString(" · "), Modifier.padding(top = 3.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
+                        when {
+                            told.story != null -> Text(told.story, color = MugiGlass.ink.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis)
+                            told.waiting -> MugiWaiting(0.95f, 0.88f, 0.6f)
+                        }
+                    }
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.height(40.dp).clip(CircleShape).background(MugiGlass.main).clickable(enabled = !opening, role = Role.Button) {
+                                opening = true
+                                scope.launch { try { if (!eu.kanade.tachiyomi.ui.browse.mugiReadNow(context, book)) actions.onOpen(book) } finally { opening = false } }
+                            }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
+                        ) { Text(if (opening) "Opening" else "Read", color = MugiGlass.onMain, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) }
+                        Row(
+                            Modifier.height(40.dp).mugiGlass(CircleShape, on = true).clickable(enabled = !box.busy, role = Role.Button) { scope.launch { box.another(wish) } }.padding(start = 13.dp, end = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Casino, contentDescription = null, tint = MugiGlass.ink, modifier = Modifier.size(18.dp))
+                            Text("Another", color = MugiGlass.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -566,11 +566,14 @@ data class BrowseSourceScreen(
                 val onAniList = eu.kanade.tachiyomi.ui.browse.rememberMugiAniListTap { navigator.push(it) }
                 val aniList = eu.kanade.tachiyomi.ui.browse.frontpage.MugiAniList.ID
                 var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
-                held?.let { h -> eu.kanade.tachiyomi.ui.browse.MugiExtraSheet(h, onFind = { onAniList(h) }) { held = null } }
+                held?.let { h ->
+                    if (h.source == aniList) eu.kanade.tachiyomi.ui.browse.MugiExtraSheet(h, onFind = { onAniList(h) }) { held = null }
+                    else eu.kanade.tachiyomi.ui.browse.MugiHoldPreview(h, source.isNovelSource(), onInfo = { held = null; eu.kanade.presentation.library.components.MugiDropUi.open(h) { navigator.push(MangaScreen(h.id, true)) } }) { held = null }
+                }
                 val actions = remember(source.id, state.translateTitles, state.translatedTitles) {
                     eu.kanade.presentation.browse.MugiShelfActions(
                         onOpen = { if (it.source == aniList) onAniList(it) else eu.kanade.presentation.library.components.MugiDropUi.open(it) { navigator.push(MangaScreen(it.id, true)) } },
-                        onHold = { if (it.source == aniList) held = it else onMangaLong(it) },
+                        onHold = { if (it.source == aniList || eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value) held = it else onMangaLong(it) },
                         titleOf = { if (state.translateTitles) state.translatedTitles[it.id] ?: it.title else it.title },
                     )
                 }

@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -127,8 +130,7 @@ internal fun MugiContinueStyles(entries: List<ContinueEntry>, pager: PagerState,
         val page = minOf(maxWidth - 52.dp, 460.dp)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val window = androidx.compose.ui.platform.LocalView.current.rootView.height
-        val bars = androidx.compose.foundation.layout.WindowInsets
-        val tall = with(density) { mugiBooksTall(window.toDp().value, bars.statusBars.getTop(density).toDp().value, bars.navigationBars.getBottom(density).toDp().value) }.dp
+        val tall = with(density) { mugiBooksTall(window.toDp().value, WindowInsets.statusBars.getTop(density).toDp().value, WindowInsets.navigationBars.getBottom(density).toDp().value) }.dp
         val at = front.coerceIn(entries.indices)
         when (style) {
             MugiReadStyle.CARD -> HorizontalPager(

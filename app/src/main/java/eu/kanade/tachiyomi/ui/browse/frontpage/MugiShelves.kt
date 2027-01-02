@@ -45,6 +45,8 @@ internal data class MugiShelf(
     val ids: List<Long> = emptyList(),
     /** What the list is asked for: genres ("Action + Magic"), or AniList's side. */
     val genre: String? = null,
+    /** Small beside its name: the genre that is picked. */
+    val tag: String? = null,
 )
 
 /** What a source's own lists and filters can give, for the rows its front page doesn't have. */
@@ -152,15 +154,6 @@ internal object MugiShelfFill {
         return when (kind) {
             Kind.POPULAR -> if (n == 1) FirstPages.popular(source) else asked { source.getPopularManga(n) }
             Kind.LATEST -> if (!source.supportsLatest) null else if (n == 1) FirstPages.latest(source) else asked { source.getLatestUpdates(n) }
-            Kind.GENRES -> {
-                val f = filters(source)
-                val all = MugiSourceGenres(f).all
-                for (name in genre.orEmpty().split(AND)) {
-                    val g = all.firstOrNull { it.name.trim().equals(name, true) } ?: return null
-                    if (!g.on) g.tap()
-                }
-                if (n == 1) FirstPages.other(source, "genre ${genre.orEmpty().lowercase()}") { source.getSearchManga(1, "", f) } else asked { source.getSearchManga(n, "", f) }
-            }
             Kind.FINISHED -> {
                 val f = filters(source)
                 if (onlyFinished(f)) asked { source.getSearchManga(n, "", f) } else null
@@ -193,7 +186,66 @@ internal object MugiShelfFill {
         return books(source) { InteractiveRateLimitBypass.bypassing(FirstPages.hostOf(source)) { source.getSearchManga(1, words, filters(source)) } }
     }
 
-    private suspend fun ask(source: CatalogueSource, kind: Kind, genre: String?, n: Int): Page = books(source) { page(source, kind, genre, n) }
+    private suspend fun ask(source: CatalogueSource, kind: Kind, genre: String?, n: Int): Page =
+        if (kind == Kind.GENRES) wished(source, MugiWish.read(genre), n) else books(source) { page(source, kind, genre, n) }
+
+    private val can = java.util.concurrent.ConcurrentHashMap<Long, List<MugiOrder>>()
+
+    /** The orders this source really has; Updated also works for one with only a list of the latest. */
+    fun orders(source: CatalogueSource): List<MugiOrder> = can.getOrPut(source.id) {
+        MugiOrder.entries.filter { o ->
+            when (o) {
+                MugiOrder.POPULAR -> true
+                MugiOrder.FINISHED -> onlyFinished(filters(source))
+                MugiOrder.UPDATED -> source.supportsLatest || MugiSorts.set(filters(source), o)
+                MugiOrder.NEW -> MugiSorts.set(filters(source), o)
+            }
+        }
+    }
+
+    /**
+     * Genres with an order (owner, Jan 2). The plugin is asked for everything its filters know; what they don't is looked up in
+     * the tags of the books that came, two pages at a time, so a row isn't left with three books.
+     */
+    private suspend fun wished(source: CatalogueSource, wish: MugiWish, n: Int): Page {
+        val f = filters(source)
+        val g = MugiSourceGenres(f)
+        var tapped = 0
+        val rest = wish.with.filter { name ->
+            val one = g.all.firstOrNull { it.name.trim().equals(name, true) }
+            if (one == null || (tapped > 0 && !g.several)) true else { if (!one.on) one.tap(); tapped++; false }
+        }
+        val out = wish.without.filter { name ->
+            val one = g.all.firstOrNull { it.name.trim().equals(name, true) }
+            if (one == null || !one.canLeaveOut) true else { if (!one.left) one.leaveOut(); tapped++; false }
+        }
+        val ordered = when (wish.order) {
+            null, MugiOrder.POPULAR -> { wish.order?.let { MugiSorts.set(f, it) }; true }
+            MugiOrder.FINISHED -> onlyFinished(f) || return Page(emptyList(), false)
+            else -> MugiSorts.set(f, wish.order)
+        }
+        val list = when {
+            ordered && (tapped > 0 || wish.order == MugiOrder.NEW || wish.order == MugiOrder.FINISHED) -> null
+            wish.order == MugiOrder.NEW -> return Page(emptyList(), false)
+            wish.order == MugiOrder.UPDATED && source.supportsLatest -> Kind.LATEST
+            wish.order == MugiOrder.UPDATED && ordered -> null
+            wish.order == MugiOrder.UPDATED -> return Page(emptyList(), false)
+            else -> Kind.POPULAR
+        }
+        // from a plain list every genre has to be looked up
+        val look = if (list != null) MugiWish(wish.with, wish.without) else MugiWish(rest, out)
+        suspend fun one(at: Int): Page = if (list != null) books(source) { page(source, list, null, at) } else books(source) {
+            val host = FirstPages.hostOf(source)
+            if (at == 1) FirstPages.other(source, "genre ${wish.text.lowercase()}") { source.getSearchManga(1, "", f) } else InteractiveRateLimitBypass.bypassing(host) { source.getSearchManga(at, "", f) }
+        }
+        if (look.empty) return one(n)
+        val novel = source.isNovelSource()
+        val first = one(n * 2 - 1)
+        val second = if (first.next && first.ok) one(n * 2) else null
+        val all = first.books + second?.books.orEmpty()
+        withTimeoutOrNull(20_000) { MugiBookFacts.ask(all.map { it.manga.title }, novel) }
+        return Page(all.distinctBy { it.manga.id }.filter { look.allows(MugiBookFacts.tagsOf(it.manga, novel)) }, (second ?: first).next, first.ok)
+    }
 
     private suspend fun books(source: CatalogueSource, from: suspend () -> MangasPage?): Page = withContext(Dispatchers.IO) {
         val id = source.id

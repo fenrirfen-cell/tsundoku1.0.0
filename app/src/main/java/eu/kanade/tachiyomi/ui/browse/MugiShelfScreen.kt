@@ -175,10 +175,14 @@ internal data class MugiShelfScreen(
         val names = remember(ids) { HashMap<Long, tachiyomi.domain.source.model.Source?>() }
         val onAniList = rememberMugiAniListTap { nav.push(it) }
         var held by remember { mutableStateOf<tachiyomi.domain.manga.model.Manga?>(null) }
-        held?.let { MugiForYouSheet(it, novel, nav.lastItem, { s -> nav.push(s) }) { held = null } }
+        val glassy = eu.kanade.tachiyomi.EmbeddedHost.isMugiModern && !eu.kanade.tachiyomi.vault.Vault.unlocked.value
+        held?.let { h ->
+            if (h.source == MugiAniList.ID) MugiExtraSheet(h, onFind = { onAniList(h) }) { held = null }
+            else MugiHoldPreview(h, novel, kind == Kind.FORYOU, onInfo = { held = null; eu.kanade.presentation.library.components.MugiDropUi.open(h) { nav.push(MangaScreen(h.id, true)) } }) { held = null }
+        }
         val actions = remember(id) {
             MugiShelfActions(
-                onHold = { b: tachiyomi.domain.manga.model.Manga -> held = b }.takeIf { kind == Kind.FORYOU },
+                onHold = { b: tachiyomi.domain.manga.model.Manga -> held = b }.takeIf { kind == Kind.FORYOU || glassy },
                 onOpen = { if (it.source == MugiAniList.ID) onAniList(it) else eu.kanade.presentation.library.components.MugiDropUi.open(it) { nav.push(MangaScreen(it.id, true)) } },
                 sourceOf = shown?.let { all ->
                     { sid ->

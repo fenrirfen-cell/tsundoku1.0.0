@@ -185,6 +185,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
     var filters by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<MugiAdding?>(null) }
     var opening by remember { mutableStateOf<Long?>(null) }
+    var held by remember { mutableStateOf<Manga?>(null) }
 
     val manga = mugiInstalledSources(false)
     val novel = mugiInstalledSources(true)
@@ -252,7 +253,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
         if (asked.isNotBlank()) MugiRecentSearches.add(asked.trim())
         MugiDropUi.open(b) { nav.push(MangaScreen(b.id, true)) }
     }
-    val actions = remember { MugiShelfActions(onOpen = { open(it) }, onHold = { adding = MugiAdding(it) }) }
+    val actions = remember { MugiShelfActions(onOpen = { open(it) }, onHold = { held = it }) }
 
     DisposableEffect(Unit) {
         MugiGlass.over++
@@ -328,6 +329,7 @@ internal fun MugiGlassSearch(first: String, startSource: Long?, startKind: Fenri
         }
         if (filters) Filters(kind, { kind = it; FenrirSearchKind.remember(it); if (picked != ALL) picked = null }, all, everywhere) { filters = false }
     }
+    held?.let { h -> MugiHoldPreview(h, novel, onInfo = { held = null; open(h) }) { held = null } }
     adding?.let { MugiAddBook(it, nav.lastItem) { s -> nav.push(s) } }
 }
 

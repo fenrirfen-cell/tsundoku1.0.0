@@ -68,7 +68,7 @@ internal class MugiHomeRow(
     val id: String, val shelf: MugiShelf, val label: String = shelf.name, val from: String? = null, val badge: (@Composable () -> Unit)? = null, val like: MangaCover? = null,
     val genres: List<Pair<String, List<Long>>> = emptyList(), val mixed: Boolean = false, val note: String? = null, val mine: MugiMyRows.Row? = null, val all: (List<String>) -> Unit,
 ) {
-    fun looks(l: Look?) = if (l == null || shelf.look == Look.GENRES || l == shelf.look) this else MugiHomeRow(id, shelf.copy(look = l), label, from, badge, like, genres, mixed, note, mine, all)
+    fun looks(l: Look?) = if (l == null || shelf.look == Look.GENRES || shelf.look == Look.SURPRISE || l == shelf.look) this else MugiHomeRow(id, shelf.copy(look = l), label, from, badge, like, genres, mixed, note, mine, all)
 }
 
 internal fun mugiHomePage(novels: Boolean) = (if (MugiHomeRows.own.value) "h-own" else if (MugiHomeRows.together.value) "h-mix" else "h-by") + if (novels) "-n" else "-m"
@@ -133,6 +133,11 @@ internal fun mugiHomeRows(sources: List<Source>, novels: Boolean, push: (Screen)
             rows += MugiHomeRow("s${s.id}", MugiShelf(s.name, if (latest) Kind.LATEST else Kind.POPULAR, Look.COVERS, books, true, listOf(s.id)), badge = rowIcon(s.id, byId), note = (got as? MugiDiscoverBooks.Row.Nothing)?.why) { onOpen(s.id) }
         }
     }
+    // right above Genres, from all the plugins in your bar
+    if (ids.isNotEmpty() && rows.isNotEmpty()) rows.add(
+        rows.indexOfFirst { it.shelf.kind == Kind.GENRES && it.like == null }.let { if (it < 0) rows.size else it },
+        MugiHomeRow("surprise", MugiShelf(eu.kanade.tachiyomi.ui.browse.frontpage.MugiSurprise.NAME, Kind.RECOMMENDED, Look.SURPRISE, null, false, ids), mixed = true) {},
+    )
     val setup = MugiRowSetup.of(page)
     return MugiRowSetup.arranged(rows, setup.order) { it.id }.map { it.looks(setup.looks[it.id]) }
 }
@@ -177,9 +182,11 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
     val onAniList = rememberMugiAniListTap(push)
     val open: (Manga) -> Unit = { if (it.source == MugiAniList.ID) onAniList(it) else MugiDropUi.open(it) { push(MangaScreen(it.id, true)) } }
     var held by remember { mutableStateOf<Manga?>(null) }
-    val plain = MugiShelfActions(onOpen = open)
-    val named = MugiShelfActions(onOpen = open, sourceOf = { id: Long -> byId[id] })
-    val forYou = MugiShelfActions(onOpen = open, onHold = { held = it }, sourceOf = { id: Long -> byId[id] })
+    var heldPick by remember { mutableStateOf(false) }
+    val hold: (Manga) -> Unit = { heldPick = false; held = it }
+    val plain = MugiShelfActions(onOpen = open, onHold = hold)
+    val named = MugiShelfActions(onOpen = open, onHold = hold, sourceOf = { id: Long -> byId[id] })
+    val forYou = MugiShelfActions(onOpen = open, onHold = { heldPick = true; held = it }, sourceOf = { id: Long -> byId[id] })
     val picked = remember(novels) { mutableStateOf(emptyList<String>()) }
     var asking by remember { mutableStateOf(false) }
 
@@ -222,7 +229,8 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
                     val edit = mugiRowEdit(page, order, now, r.id, r.shelf.look, r.mine?.let { m -> { MugiMyRows.remove(m.id) } }, r.mine?.takeIf { it.kind != Kind.NEW && it.kind != Kind.AL_TOP && it.tracker == null }?.let { m ->
                         eu.kanade.presentation.browse.MugiRowFrom(m.from, sources, if (m.kind == Kind.AL_POPULAR) Kind.POPULAR else m.kind, m.genre, m.kind == Kind.POPULAR || m.kind == Kind.AL_POPULAR) { MugiMyRows.from(m, it) }
                     })
-                    if (r.shelf.look == Look.GENRES) {
+                    if (r.shelf.look == Look.SURPRISE) eu.kanade.presentation.browse.MugiSurpriseRow(r.shelf.ids, novels, eu.kanade.tachiyomi.ui.browse.frontpage.MugiWish(), named, edit)
+                    else if (r.shelf.look == Look.GENRES) {
                         LaunchedEffect(r.genres) { r.genres.flatMap { it.second }.distinct().forEach { if (it !in many) many[it] = canMany(it) } }
                         if (r.genres.isNotEmpty()) MugiGlassGenreShelf(
                             r.shelf.name, r.genres.map { it.first }, picked.value, { having(r.genres, it) }, many.values.any { it }, novels, plain, { picked.value = it }, edit,
@@ -243,7 +251,10 @@ internal fun MugiGlassHome(sources: List<Source>, ready: Boolean, any: Boolean, 
             }
         }
     }
-    held?.let { MugiForYouSheet(it, novels, nav?.lastItem ?: return@let, push) { held = null } }
+    held?.let { h ->
+        if (h.source == MugiAniList.ID) MugiExtraSheet(h, onFind = { onAniList(h) }) { held = null }
+        else MugiHoldPreview(h, novels, heldPick, onInfo = { held = null; open(h) }) { held = null }
+    }
 }
 
 /** Change this page, for Home. */

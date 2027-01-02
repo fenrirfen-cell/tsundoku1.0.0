@@ -5,7 +5,7 @@ object MugiRowPlan {
     enum class Kind { FEATURED, POPULAR, LATEST, NEW, RECOMMENDED, FINISHED, GENRES, FORYOU, OTHER, AL_TRENDING, AL_POPULAR, AL_MANHWA, AL_TOP, AL_SEARCH }
 
     /** Big colored cards, a list with chapters, covers, or genre buttons with covers. */
-    enum class Look { BIG, LIST, COVERS, GENRES }
+    enum class Look { BIG, LIST, COVERS, GENRES, SURPRISE }
 
     /** [fill]: made from the source's own filters; its books are asked for when the row comes on screen. */
     data class Planned(val name: String, val kind: Kind, val look: Look, val row: MugiFrontRows.Row?, val fill: Boolean = false)

@@ -114,7 +114,7 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
     var own by remember { mutableStateOf(MugiRowSetup.of(page).styles) }
     val pool = remember(all.map { it.id }) { all.flatMap { it.books.orEmpty().take(10) }.distinctBy { it.manga.id } }
     // the rows you can see; a genres row has its books once it was opened, so it borrows some here
-    val rows = remember(all.map { it.id to it.on }, pool.size) { all.filter { it.on && (!it.books.isNullOrEmpty() || it.look == Look.GENRES) } }
+    val rows = remember(all.map { it.id to it.on }, pool.size) { all.filter { it.on && it.look != Look.SURPRISE && (!it.books.isNullOrEmpty() || it.look == Look.GENRES) } }
     fun lookOf(i: Int): MugiStyle = own[rows[i].id] ?: pick.at(i)
     var tab by remember { mutableIntStateOf(if (own.isNotEmpty()) 2 else if (MugiRowStyles.Sets.any { it.second == pick }) 0 else if (pick.second == null) 1 else 0) }
     var marked by remember { mutableStateOf((rows.firstOrNull { it.look == Look.COVERS } ?: rows.firstOrNull { it.look != Look.LIST })?.id) }
