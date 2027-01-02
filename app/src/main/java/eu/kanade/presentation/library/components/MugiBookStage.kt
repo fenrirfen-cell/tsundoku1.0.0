@@ -405,7 +405,7 @@ private fun DrawScope.mirrored(books: List<Pair<MugiStand, Painter?>>, scene: Mu
         tools.corners(c[6], c[7] + left + 3f, c[4], c[5] + right + 3f, c[4], c[5] + 3f, c[6], c[7] + 3f)
         onSide(tools, W, H * (1f - part), H * part) { clipRect(0f, H * (1f - part), W, H) { art(picture, W, H, s.alpha.coerceIn(0f, 1f)) } }
     }
-    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = scene.mirror), 1f to Color.Transparent, startY = 515f, endY = if (scene.loops) 600f else 632f), area.topLeft, area.size, blendMode = BlendMode.DstIn)
+    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = scene.mirror), 1f to Color.Transparent, startY = 515f, endY = if (scene.round) 600f else 632f), area.topLeft, area.size, blendMode = BlendMode.DstIn)
     canvas.restore()
 }
 
