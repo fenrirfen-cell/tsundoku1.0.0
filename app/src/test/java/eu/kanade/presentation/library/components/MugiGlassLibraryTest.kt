@@ -56,31 +56,36 @@ class MugiGlassLibraryTest {
     }
 
     @Test
-    fun `the book in front is always one of the five spines`() {
-        for (count in 1..12) for (front in 0 until count) {
-            val from = mugiSpinesFrom(front, count)
-            (front in from until minOf(from + 5, count)) shouldBe true
+    fun `the books go smoothly from one place to the next`() {
+        MugiScene.entries.forEach { scene ->
+            scene.at(0f)!!.alpha shouldBe 1f
+            val a = scene.at(0.999f)!!
+            val b = scene.at(1f)!!
+            (kotlin.math.abs(a.cover[0] - b.cover[0]) < 2f) shouldBe true
+            scene.at(40f) shouldBe null
         }
-        mugiSpinesFrom(5, 12) shouldBe 3
-        mugiSpinesFrom(11, 12) shouldBe 7
     }
 
     @Test
-    fun `the 3D covers stand the same way on both sides`() {
-        mugiCoverPlace(0f) shouldBe Triple(0f, 1f, 0f)
-        val (rx, rs, rt) = mugiCoverPlace(1f)
-        val (lx, ls, lt) = mugiCoverPlace(-1f)
-        rx shouldBe 116f
-        lx shouldBe -rx
-        ls shouldBe rs
-        lt shouldBe -rt
-        mugiCoverPlace(9f).second shouldBe 0.65f
+    fun `on the turning plate the last book stands beside the first`() {
+        mugiAway(6, 0f, 7, round = true) shouldBe -1f
+        mugiAway(0, 7f, 7, round = true) shouldBe 0f
+        mugiAway(6, 0f, 7, round = false) shouldBe 6f
     }
 
-    @Test fun `letting go of the turning covers brings the nearest one, and a flick the next`() {
-        mugiCoverStop(1.2f, 0f, 7) shouldBe 1
-        mugiCoverStop(1.2f, -4f, 7) shouldBe 2
-        mugiCoverStop(1.0f, 6f, 7) shouldBe 0
-        mugiCoverStop(6.3f, -9f, 7) shouldBe 6
+    @Test
+    fun `the shelf is full and the open book in the middle when it can be`() {
+        val wide = 388f
+        val mid = mugiSpineRow(5f, 12, wide)[5]
+        (mid.first + mid.second / 2f) shouldBe wide / 2f
+        mugiSpineRow(0f, 12, wide)[0].first shouldBe 13f
+        val few = mugiSpineRow(0f, 2, wide)
+        (few.first().first + few.last().first + few.last().second) shouldBe wide
+    }
+
+    @Test
+    fun `the books and their buttons end above the island on a short screen`() {
+        (mugiBooksTall(657f, 36f, 48f) + 36f + 166f + 48f + 76f + 134f <= 657f + 0.5f) shouldBe true
+        mugiBooksTall(914f, 36f, 24f) shouldBe 250f
     }
 }

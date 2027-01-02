@@ -521,7 +521,7 @@ internal fun MugiStoryCover(cover: Any?, name: String, place: String, here: Bool
         AsyncImage(
             cover, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(width = width, height = width * 1.49f).clip(shape).background(MugiGlass.line)
-                .border(if (here) 2.dp else 1.dp, if (here) MugiGlass.progress else Color(0x66FFFFFF), shape),
+                .border(if (here) 2.dp else 1.dp, if (here) MugiGlass.ink else Color(0x66FFFFFF), shape),
         )
         Text(
             name, color = if (here) MugiGlass.progress else MugiGlass.ink, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,

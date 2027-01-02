@@ -151,7 +151,7 @@ internal fun MugiStylePage(page: String, all: List<MugiEditRow>, novel: Boolean,
                                 Box(Modifier.clearAndSetSemantics {}) { Sample(r, lookOf(i), pool, i, novel) }
                                 Box(
                                     Modifier.matchParentSize().padding(horizontal = 10.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(26.dp))
-                                        .then(if (on) Modifier.border(4.dp, MugiGlass.progress, RoundedCornerShape(26.dp)) else Modifier)
+                                        .then(if (on) Modifier.border(4.dp, MugiGlass.ink, RoundedCornerShape(26.dp)) else Modifier)
                                         .clickable(role = Role.Button, onClickLabel = "Change only this row") { marked = r.id; tab = 2 }.semantics { contentDescription = r.name; selected = on },
                                 )
                             }
@@ -267,7 +267,7 @@ private fun Choice(name: String, on: Boolean, wide: Dp, tall: Dp, onClick: () ->
                 // drawn once and kept as a picture, so swiping through them stays light
                 Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.clearAndSetSemantics {}) { picture() }
             }
-            Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.progress else MugiGlass.line, shape).clickable(interactionSource = null, indication = null, onClick = onClick).clearAndSetSemantics {})
+            Box(Modifier.matchParentSize().border(if (on) 3.dp else 1.dp, if (on) MugiGlass.ink else MugiGlass.line, shape).clickable(interactionSource = null, indication = null, onClick = onClick).clearAndSetSemantics {})
         }
         Text(name, color = if (on) MugiGlass.progress else MugiGlass.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp, bottom = 2.dp))
     }

@@ -99,7 +99,7 @@ import kotlin.math.sin
 
 /**
  * The eleven looks of a row (owner-approved pictures, Jan 1). Every row lies in the same glass card with the same title; only
- * the books in it differ. No dots: the next book looks in at the edge, so you can see that there is more.
+ * the books in it differ. No dots, and only whole books.
  */
 
 private val CardRound = RoundedCornerShape(17.dp)
@@ -107,9 +107,6 @@ private val PosterRound = RoundedCornerShape(16.dp)
 private val ArchCover = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 12, bottomStartPercent = 12)
 private val PosterSoft = Color(0xD1FFFFFF)
 private val FoilInk = Color(0xFF3A2813)
-
-/** How much of the next group of books looks in at the edge. */
-private val Peek = 18.dp
 
 // ---- the shapes ----
 
@@ -345,27 +342,36 @@ internal fun MugiStyledCovers(style: MugiStyle, feed: MugiFeed, novel: Boolean, 
     MugiStyle.PANELS -> Panels(feed, novel, actions)
 }
 
-/** Three whole covers on a phone and the edge of the next one. */
+/** Three whole covers on a phone, never a piece of the next one (owner, Jan 2); a swipe brings the next three. */
 @Composable
 private fun CoverRow(feed: MugiFeed, novel: Boolean, tall: Float = 1.8f, card: @Composable (MugiShelfBook, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val books = feed.books?.toList()
     val across = mugiCoversAcross(maxWidth.value)
-    val gap = 10.dp
-    val one = (maxWidth - Edge - gap * across) / (across + 0.24f)
+    Whole(feed, novel, across, 10.dp, { one -> Box(Modifier.width(one).aspectRatio(1f / tall, matchHeightConstraintsFirst = false)) { Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverRound).background(MugiGlass.line)) } }, card)
+}
+
+/** [across] whole books side by side, from one side of the card to the other. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.Whole(
+    feed: MugiFeed, novel: Boolean, across: Int, gap: Dp, waiting: @Composable (Dp) -> Unit, card: @Composable (MugiShelfBook, Modifier) -> Unit,
+) {
+    val books = feed.books?.toList()
+    val one = (maxWidth - Edge * 2 - gap * (across - 1)) / across
     if (books == null) {
-        Row(Modifier.fillMaxWidth().padding(start = Edge).clipToBounds(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            repeat(across) { Box(Modifier.width(one).aspectRatio(1f / tall, matchHeightConstraintsFirst = false)) { Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(CoverRound).background(MugiGlass.line)) } }
-        }
-        return@BoxWithConstraints
+        Row(Modifier.fillMaxWidth().padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(gap)) { repeat(across) { waiting(one) } }
+        return
     }
-    val row = rememberLazyListState()
-    val first by remember { derivedStateOf { row.firstVisibleItemIndex } }
-    MugiAsk(books, first, across * 2 + 1, novel)
-    MugiMore(feed, first + across, books.size, across)
-    LazyRow(
-        Modifier.fillMaxWidth(), state = row, userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(start = Edge, end = Edge, top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(gap),
-        flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start),
-    ) { itemsIndexed(books) { _, b -> card(b, Modifier.width(one)) } }
+    val parts = books.chunked(across)
+    val pager = rememberPagerState { parts.size }
+    MugiAsk(books, pager.currentPage * across, across * 2, novel)
+    MugiMore(feed, pager.currentPage, parts.size)
+    HorizontalPager(
+        pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(start = Edge, end = Edge, top = 2.dp, bottom = 2.dp), pageSpacing = Edge, beyondViewportPageCount = 1,
+        verticalAlignment = Alignment.Top, key = { it },
+    ) { n ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            parts.getOrNull(n).orEmpty().forEach { b -> androidx.compose.runtime.key(b.manga.id) { card(b, Modifier.width(one)) } }
+        }
+    }
 }
 
 @Composable
@@ -453,21 +459,8 @@ private fun Poster(shelved: MugiShelfBook, novel: Boolean, actions: MugiShelfAct
 
 @Composable
 private fun Posters(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val wide = minOf(176.dp, (maxWidth - Edge - 20.dp) / 2.14f)
-    val tall = wide * 1.32f
-    val books = feed.books?.toList()
-    if (books == null) {
-        Row(Modifier.fillMaxWidth().clipToBounds().padding(start = Edge), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(2) { Box(Modifier.size(wide, tall).clip(PosterRound).background(MugiGlass.line)) } }
-        return@BoxWithConstraints
-    }
-    val row = rememberLazyListState()
-    val first by remember { derivedStateOf { row.firstVisibleItemIndex } }
-    MugiAsk(books, first, 6, novel)
-    MugiMore(feed, first + 2, books.size, 3)
-    LazyRow(
-        Modifier.fillMaxWidth(), state = row, userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(10.dp),
-        flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start),
-    ) { itemsIndexed(books) { _, b -> Poster(b, novel, actions, Modifier.size(wide, tall)) } }
+    val across = (maxWidth.value / 200f).toInt().coerceIn(2, 5)
+    Whole(feed, novel, across, 10.dp, { one -> Box(Modifier.size(one, one * 1.32f).clip(PosterRound).background(MugiGlass.line)) }) { b, m -> Poster(b, novel, actions, m.aspectRatio(1f / 1.32f)) }
 }
 
 /** Groups of a few books that make one picture together, and the edge of the next one. */
@@ -480,11 +473,11 @@ private fun Groups(feed: MugiFeed, novel: Boolean, many: Int, tall: Dp, group: @
     }
     val parts = books.chunked(many)
     val beside = if (maxWidth >= 600.dp) 2 else 1
-    val wide = if (parts.size <= beside) (maxWidth - Edge * 2 - 10.dp * (beside - 1)) / beside else (maxWidth - Edge - Peek - 10.dp * beside) / beside
+    val wide = if (parts.size <= beside) (maxWidth - Edge * 2 - 10.dp * (beside - 1)) / beside else (maxWidth - Edge * 2 - Edge * (beside - 1)) / beside
     val pager = rememberPagerState { parts.size }
     MugiAsk(books, pager.currentPage * many, many * (beside + 1), novel)
     MugiMore(feed, pager.currentPage + beside - 1, parts.size)
-    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 10.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = Edge, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
         group(parts.getOrNull(n).orEmpty(), Modifier.fillMaxWidth().padding(vertical = 2.dp))
     }
 }
@@ -538,12 +531,12 @@ private fun Panels(feed: MugiFeed, novel: Boolean, actions: MugiShelfActions) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val across = mugiCoversAcross(maxWidth.value)
         val parts = books.chunked(across)
-        val wide = if (parts.size < 2) maxWidth - Edge * 2 else maxWidth - Edge - Peek - 10.dp
+        val wide = maxWidth - Edge * 2
         val one = (wide - gap * (across - 1)) / across
         val pager = rememberPagerState { parts.size }
         MugiAsk(books, pager.currentPage * across, across * 2, novel)
         MugiMore(feed, pager.currentPage, parts.size)
-        HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 10.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
+        HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = Edge, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { it }) { n ->
             val part = parts.getOrNull(n).orEmpty()
             Box(Modifier.width((one + gap) * part.size - gap).height(tall).clip(RoundedCornerShape(14.dp))) {
                 part.forEachIndexed { i, shelved ->
@@ -791,12 +784,12 @@ private fun BigPages(feed: MugiFeed, novel: Boolean, tall: Dp, page: @Composable
     }
     val pager = rememberPagerState { books.size }
     val beside = if (maxWidth >= 600.dp) 2 else 1
-    val wide = if (books.size <= beside) (maxWidth - Edge * 2 - 14.dp * (beside - 1)) / beside else (maxWidth - Edge - Peek - 14.dp * beside) / beside
+    val wide = (maxWidth - Edge * 2 - Edge * (beside - 1)) / beside
     val at = if (!pager.canScrollForward && pager.canScrollBackward) books.lastIndex else pager.currentPage
     MugiAsk(books, pager.currentPage, 4, novel)
     MugiMore(feed, at, books.size, 3)
     InFront(books.getOrNull(pager.currentPage))
-    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = 14.dp, beyondViewportPageCount = 1, key = { it }) { n ->
+    HorizontalPager(pager, Modifier.fillMaxWidth(), userScrollEnabled = !LocalMugiStill.current, contentPadding = PaddingValues(horizontal = Edge), pageSize = PageSize.Fixed(wide), pageSpacing = Edge, beyondViewportPageCount = 1, key = { it }) { n ->
         books.getOrNull(n)?.let { page(it, Modifier.fillMaxWidth().height(tall)) }
     }
 }

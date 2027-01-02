@@ -1267,7 +1267,8 @@ fun androidx.compose.ui.Modifier.mugiReadIslandGlass(radius: androidx.compose.ui
  */
 val LocalMugiIslandInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
-private val ReadFoldDockHeight = 72.dp
+/** Slim (owner, Jan 2: the island looked chubby). */
+private val ReadFoldDockHeight = 60.dp
 private val ReadWheelHeight = 56.dp
 
 /** The Library's pages in its bar. */
@@ -1593,7 +1594,7 @@ private fun ReadBarButton(
     val color = if (bright) MugiGlass.ink else if (selected) Color.White else if (shadow) Color(0xF2FFFFFF) else Color(0xD1FFFFFF)
     Column(
         modifier.fillMaxHeight()
-            .then(if (glass) Modifier.padding(horizontal = 1.dp, vertical = 5.dp).then(if (selected) Modifier.mugiGlass(RoundedCornerShape(50), on = true) else Modifier.clip(RoundedCornerShape(50))) else Modifier.clip(RoundedCornerShape(24.dp)))
+            .then(if (glass) Modifier.padding(horizontal = 1.dp, vertical = 4.dp).then(if (selected) Modifier.mugiGlass(RoundedCornerShape(50), on = true) else Modifier.clip(RoundedCornerShape(50))) else Modifier.clip(RoundedCornerShape(24.dp)))
             .combinedClickable(
                 interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action,
@@ -1621,7 +1622,7 @@ private fun ReadBarButton(
                 }
             },
         ) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = color, modifier = Modifier.size(21.dp))
             if (count > 0) Text(
                 if (count > 99) "99+" else "$count", color = if (glass) MugiGlass.OnNew else Color(0xFF2A0508), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).offset(x = 13.dp, y = (-5).dp).clip(CircleShape).background(if (glass) MugiGlass.New else accent).widthIn(min = 15.dp).padding(horizontal = 3.dp),
@@ -1629,7 +1630,7 @@ private fun ReadBarButton(
             if (star) androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopStart).offset(x = 17.dp, y = (-7).dp).size(14.dp)) { drawDockStar(if (bright) MugiGlass.progress else if (glass) Color.White else accent, center, 0.85f) }
         }
         Text(
-            label, color = color, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
+            label, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
             style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow && !bright) it.merge(IslandGlassText) else it },
         )
         if (!glass) Box(Modifier.padding(top = 2.dp).width(18.dp).height(3.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))

@@ -48,6 +48,14 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +119,49 @@ internal fun MugiThemes(ui: UiPreferences) {
         }
     }
     if (look == MugiLook.COLOR) Box(Modifier.padding(top = 14.dp)) { MugiThemeColors(ui) }
+    MugiShadeSlider(look)
+    }
+}
+
+/** From lighter to darker, for the look that is on; each look keeps its own. The page behind goes along while you slide. */
+@Composable
+internal fun MugiShadeSlider(look: MugiLook) {
+    val at = MugiGlass.shade(look)
+    val now by androidx.compose.runtime.rememberUpdatedState(look)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Lighter", color = MugiScreenColors.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Darker", color = MugiScreenColors.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(44.dp)
+                .pointerInput(Unit) {
+                    fun to(x: Float) = ((x - 18.dp.toPx()) / (size.width - 36.dp.toPx())).coerceIn(0f, 1f)
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        MugiGlass.shade(now, to(down.position.x), false)
+                        horizontalDrag(down.id) { c -> c.consume(); MugiGlass.shade(now, to(c.position.x), false) }
+                        MugiGlass.shade(now, MugiGlass.shade(now), true)
+                    }
+                }
+                .semantics {
+                    contentDescription = "How light"
+                    progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
+                    setProgress { MugiGlass.shade(now, it, true); true }
+                },
+        ) {
+            val m = size.height / 2
+            val t = 16.dp.toPx()
+            val from = if (look.light) Color.White else Color(0xFF9A9AA2)
+            val end = if (look.light) MugiGlass.deep(look) else Color(0xFF0A0A0C)
+            drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(from, end)), Offset(0f, m - t / 2), Size(size.width, t), CornerRadius(t))
+            drawRoundRect(Color(0xCCFFFFFF), Offset(0f, m - t / 2), Size(size.width, t), CornerRadius(t), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+            val r = 17.dp.toPx()
+            val x = 18.dp.toPx() + (size.width - 36.dp.toPx()) * at
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0.7f to Color(0x59301A08), 1f to Color.Transparent, center = Offset(x, m + 2.dp.toPx()), radius = r * 1.3f), r * 1.3f, Offset(x, m + 2.dp.toPx()))
+            drawCircle(Color(0xFFFFFBF4), r, Offset(x, m))
+            drawCircle(Color(0x33000000), r, Offset(x, m), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+        }
     }
 }
 

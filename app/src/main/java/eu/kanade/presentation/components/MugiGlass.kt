@@ -78,6 +78,29 @@ object MugiGlass {
         prefs()?.edit()?.putString(KEY, next.name)?.apply()
     }
 
+    /** How light each look is (owner, Jan 2): 0 = lightest, 1 = darkest. The light ones start at 0, the dark ones in the middle: as they were. */
+    private val shades = androidx.compose.runtime.mutableStateMapOf<MugiLook, Float>().apply {
+        MugiLook.entries.forEach { l -> prefs()?.let { p -> if (p.contains("shade_${l.name}")) put(l, p.getFloat("shade_${l.name}", 0f).coerceIn(0f, 1f)) } }
+    }
+
+    fun shade(l: MugiLook = look): Float = shades[l] ?: if (l.light) 0f else 0.5f
+
+    fun shade(l: MugiLook, to: Float, keep: Boolean) {
+        shades[l] = to.coerceIn(0f, 1f)
+        if (keep) prefs()?.edit()?.putFloat("shade_${l.name}", to.coerceIn(0f, 1f))?.apply()
+    }
+
+    /** What a light look goes toward when it gets darker. */
+    internal fun deep(l: MugiLook): Color = when (l) {
+        MugiLook.PAPER -> Color(0xFFB98F63)
+        MugiLook.MIST -> Color(0xFF7F93AD)
+        MugiLook.SAKURA -> Color(0xFFC96E94)
+        else -> Color(0xFFB9604E)
+    }
+    internal const val DEEP = 0.42f
+
+    private fun toned(c: Color): Color = androidx.compose.ui.graphics.lerp(c, deep(look), DEEP * shade())
+
     /** A page in the glass look is showing: the bottom bar goes along with it. */
     var page by mutableStateOf(false)
 
@@ -104,7 +127,9 @@ object MugiGlass {
     }
 
     /** Smaller words and the numbers beside names. */
-    val soft: Color get() = when {
+    val soft: Color get() = if (light) androidx.compose.ui.graphics.lerp(softOf(), ink, 0.55f * shade()) else softOf()
+
+    private fun softOf(): Color = when {
         !light -> Color(0xFFC9C6D0)
         look == MugiLook.PAPER -> Color(0xFF6F5F4B)
         look == MugiLook.MIST -> Color(0xFF4F5968)
@@ -131,7 +156,9 @@ object MugiGlass {
     val OnNew = Color(0xFF121214)
 
     /** The page before its picture is there, and what its bottom fades to. */
-    val base: Color get() = when {
+    val base: Color get() = if (light) toned(baseOf()) else baseOf()
+
+    private fun baseOf(): Color = when {
         !light -> Color(0xFF0A0A0A)
         look == MugiLook.PAPER -> Color(0xFFE4D7BE)
         look == MugiLook.MIST -> Color(0xFFC4CCD7)
@@ -160,12 +187,13 @@ internal fun DrawScope.drawMugiGlass(shape: Shape, on: Boolean = false, tint: Bo
     val outline = shape.createOutline(size, layoutDirection, this)
     val light = MugiGlass.light
     if (on) {
-        if (light) {
-            drawOutline(outline, Brush.verticalGradient(listOf(Color.White, Color(0xD1FFFFFF))))
-        } else {
-            drawOutline(outline, Color(0x0FFFFFFF), style = Stroke(9.dp.toPx()))
-            drawOutline(outline, Brush.verticalGradient(0f to Color(0x75FFFFFF), 0.55f to Color(0x33FFFFFF), 1f to Color(0x4DFFFFFF)))
+        // one raised piece of clear glass: soft shadow under it, no red line and no strip on top (owner-approved, Jan 2)
+        val dark = if (light) Color(0xFF5A401A) else Color.Black
+        translate(0f, 1.5.dp.toPx()) {
+            listOf(2.5f to 0.10f, 5.5f to 0.06f, 9f to 0.035f).forEach { (w, a) -> drawOutline(outline, dark.copy(alpha = if (light) a else a * 1.6f), style = Stroke(w.dp.toPx())) }
         }
+        if (light) drawOutline(outline, Brush.verticalGradient(0f to Color.White, 0.55f to Color(0xF2FFFFFF), 1f to Color(0xCCFFFFFF)))
+        else drawOutline(outline, Brush.verticalGradient(0f to Color(0x5CFFFFFF), 0.55f to Color(0x3DFFFFFF), 1f to Color(0x29FFFFFF)))
     } else {
         if (tint && !light) drawOutline(outline, Color(0x420E0E10))
         drawOutline(
@@ -177,8 +205,8 @@ internal fun DrawScope.drawMugiGlass(shape: Shape, on: Boolean = false, tint: Bo
     val w = (if (on) 1.25.dp else 1.dp).toPx()
     val inner = Size(size.width - w, size.height - w)
     val rim = shape.createOutline(inner, layoutDirection, this)
-    val top = if (on) Color(0xE6FFFFFF) else if (light) Color.White else Color(0x80FFFFFF)
-    val side = if (on && light) MugiGlass.progress.copy(alpha = 0.62f) else if (on) Color(0x80FFFFFF) else if (light) Color(0xBFFFFFFF) else Color(0x2EFFFFFF)
+    val top = if (light) Color.White else Color(0x80FFFFFF)
+    val side = if (on && light) Color.White else if (on) Color(0x66FFFFFF) else if (light) Color(0xBFFFFFFF) else Color(0x2EFFFFFF)
     val reach = (22.dp.toPx() / size.height).coerceIn(0.02f, 0.6f)
     translate(w / 2, w / 2) {
         drawOutline(rim, if (on && light) Brush.verticalGradient(listOf(side, side)) else Brush.verticalGradient(0f to top, reach to side, 1f to side), style = Stroke(w))
@@ -433,6 +461,15 @@ internal fun DrawScope.drawMugiBackdrop(look: MugiLook, now: ImageBitmap?, befor
             drawRect(Brush.verticalGradient(0f to Color(0xFFFBC89C), 0.38f to Color(0xFFF6A98C), 0.68f to Color(0xFFEFA3A0), 1f to Color(0xFFD9A0B8)))
             glow(0.74f, 0.2f, 260.dp, Color(0xFFFFE3A0), 0.18f)
         }
+    }
+    val shade = MugiGlass.shade(look)
+    if (look.light) {
+        if (shade > 0f) drawRect(MugiGlass.deep(look), alpha = MugiGlass.DEEP * shade)
+    } else if (shade > 0.5f) {
+        drawRect(Color.Black, alpha = (shade - 0.5f) * 1.1f)
+    } else if (shade < 0.5f) {
+        // white words have to stay clear: only a little lighter
+        drawRect(Color.White, alpha = (0.5f - shade) * 0.24f)
     }
 }
 

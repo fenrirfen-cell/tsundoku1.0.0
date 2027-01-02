@@ -185,7 +185,7 @@ internal fun MugiEpisodesSheet(link: MugiBookLink, read: Pair<String, () -> Unit
                 val story = e.story?.takeIf { hide == MugiSpoilers.OFF || seen }
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = if (here) 4.dp else 0.dp)
-                        .then(if (here) Modifier.clip(RoundedCornerShape(18.dp)).background(MugiGlass.progress.copy(alpha = 0.24f)).border(1.dp, MugiGlass.progress, RoundedCornerShape(18.dp)) else Modifier)
+                        .then(if (here) Modifier.clip(RoundedCornerShape(18.dp)).mugiGlass(RoundedCornerShape(18.dp), on = true) else Modifier)
                         .combinedClickable(
                             onClickLabel = if (story != null) "What happens" else "Play", onLongClickLabel = "I'm at this episode",
                             onLongClick = { MugiAnimeChoice.keepEpisode(link.manga.id, e.n) }, onClick = { if (story != null) open = if (open == e.n) 0 else e.n else play(e.n) },
@@ -343,7 +343,7 @@ internal fun MugiFindSpotSheet(manga: Manga, source: Source, chapters: List<Chap
                     Box(Modifier.padding(start = 32.dp).size(width = 2.dp, height = 14.dp).background(MugiGlass.progress))
                 }
                 if (next != null) Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MugiGlass.progress.copy(alpha = 0.24f)).border(1.dp, MugiGlass.progress, RoundedCornerShape(18.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).mugiGlass(RoundedCornerShape(18.dp), on = true)
                         .clickable(role = Role.Button) { onDismiss(); onRead(next) }.padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
